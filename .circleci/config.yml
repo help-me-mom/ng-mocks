@@ -6,7 +6,7 @@ parameters:
     default: '3'
 
 orbs:
-  windows: circleci/windows@5.1.1
+  windows: circleci/windows@5.2.0
 
 executors:
   core:
