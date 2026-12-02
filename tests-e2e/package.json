@@ -25,7 +25,7 @@
     "@angular/platform-browser-dynamic": "22.3.2",
     "@angular/router": "22.3.2",
     "@jsverse/transloco": "8.4.0",
-    "@ng-select/ng-select": "24.2.1",
+    "@ng-select/ng-select": "24.2.3",
     "@ngrx/effects": "22.0.1",
     "@ngrx/store": "22.0.1",
     "@ngrx/store-devtools": "22.0.1",
