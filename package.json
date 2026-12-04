@@ -272,7 +272,7 @@
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@eslint/js": "10.0.1",
-    "@eslint/json": "2.1.1",
+    "@eslint/json": "2.1.2",
     "@jsdevtools/coverage-istanbul-loader": "3.0.5",
     "@semantic-release/changelog": "7.0.0",
     "@semantic-release/exec": "7.1.0",
