@@ -37,7 +37,10 @@ Begin with a plain Markdown checklist that works in AI Agent:
    - `npm` version
    - `engines.npm`
    - `@types/node` where applicable
-4. Do not assume every Angular fixture can move to the newest Node major. Preserve per-target compatibility unless the task explicitly changes that support boundary.
+4. Check each fixture against [Angular's Node compatibility table](https://angular.dev/reference/versions).
+   Verify that the existing Docker image publishes the selected tag for the configured platform.
+   The CI install uses the image's bundled npm before project dependencies are installed. The host
+   `.nvmrc` selects Node for the nvm workflow.
 5. Re-bootstrap changed targets with `sh compose.sh <target>`.
 6. Validate with `sh test.sh` for root, e2e, and every changed target.
 7. If changing dependency metadata requires a lockfile refresh, use the `update-package-locks` skill instead of an ad-hoc npm command.
@@ -55,7 +58,7 @@ COMPOSE_PROJECT_NAME=ngmocks_node_<unique> sh compose.sh docs
 COMPOSE_PROJECT_NAME=ngmocks_node_<unique> sh test.sh root
 COMPOSE_PROJECT_NAME=ngmocks_node_<unique> sh test.sh e2e
 COMPOSE_PROJECT_NAME=ngmocks_node_<unique> sh test.sh <target>
-COMPOSE_PROJECT_NAME=ngmocks_node_<unique> docker compose run --rm docs npm run build
+COMPOSE_PROJECT_NAME=ngmocks_node_<unique> sh test.sh docs
 ```
 
 ## Validation
@@ -63,7 +66,7 @@ COMPOSE_PROJECT_NAME=ngmocks_node_<unique> docker compose run --rm docs npm run 
 - `COMPOSE_PROJECT_NAME=ngmocks_node_<unique> sh test.sh root`
 - `COMPOSE_PROJECT_NAME=ngmocks_node_<unique> sh test.sh e2e`
 - `COMPOSE_PROJECT_NAME=ngmocks_node_<unique> sh test.sh <target>` for each target whose Node line changed
-- `COMPOSE_PROJECT_NAME=ngmocks_node_<unique> docker compose run --rm docs npm run build` when the docs Node line changed
+- `COMPOSE_PROJECT_NAME=ngmocks_node_<unique> sh test.sh docs` when the docs Node line changed
 
 ## Guardrails
 
