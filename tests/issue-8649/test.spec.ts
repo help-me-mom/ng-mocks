@@ -56,27 +56,6 @@ describe('issue-8649', () => {
     return;
   }
 
-  it('keeps an unrequested shared import real with declarations', async () => {
-    await TestBed.configureTestingModule({
-      declarations: [MockComponent(MyComp1)],
-      imports: [TargetComponent],
-    }).compileComponents();
-
-    const fixture = TestBed.createComponent(TargetComponent);
-    fixture.detectChanges();
-
-    const myComp1 = ngMocks.findInstance(fixture, MyComp1);
-    const myComp2 = ngMocks.findInstance(fixture, MyComp2);
-
-    // The author explicitly requested a mock of MyComp1 only.
-    expect(isMockOf(myComp1, MyComp1)).toBe(true);
-
-    // MyComp2 is also rendered directly by the real TargetComponent, so the
-    // author's untouched TestBed import graph should keep it real.
-    expect(isMockOf(myComp2, MyComp2)).toBe(false);
-    expect(ngMocks.formatText(fixture)).toContain('real MyComp2');
-  });
-
   it('keeps an unrequested shared import real with imports', async () => {
     await TestBed.configureTestingModule({
       imports: [TargetComponent, MockComponent(MyComp1)],

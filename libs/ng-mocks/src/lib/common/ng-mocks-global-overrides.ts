@@ -16,6 +16,7 @@ import funcGetType from './func.get-type';
 import { isMockNgDef } from './func.is-mock-ng-def';
 import { isNgDef } from './func.is-ng-def';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
+import { isStandalone } from './func.is-standalone';
 import { resetDeclarationFactories } from './ng-mocks-declaration-factories';
 import { rememberMockDeclarations, resetInjectedDeclarations } from './ng-mocks-injected-declarations';
 import { applyPlatformOverrides, defineTouches } from './ng-mocks-platform-overrides';
@@ -126,11 +127,8 @@ const configureTestingModule =
     initTestBed();
 
     const useMockBuilder =
-      typeof moduleDef === 'object' &&
-      !!moduleDef &&
-      (!moduleDef.providers || moduleDef.providers.indexOf(MockBuilder) === -1);
-    // 0b10 - mock exist
-    // 0b01 - real exist
+      !!moduleDef && typeof moduleDef === 'object' && (moduleDef.providers ?? []).indexOf(MockBuilder) === -1;
+    // Track mock (0b10) and real (0b01) entries so only mixed configurations go through MockBuilder.
     let hasMocks = 0;
     const declarations: any[] = [];
     for (const key of useMockBuilder ? ['imports', 'declarations'] : []) {
@@ -142,9 +140,13 @@ const configureTestingModule =
         hasMocks |= isMockNgDef(funcGetType(declaration)) ? 0b10 : 0b01;
       }
     }
-    // We should do magic only then both mock and real exist.
-    let finalModuleDef = hasMocks === 0b11 ? undefined : moduleDef;
-    if (!finalModuleDef) {
+    let finalModuleDef = moduleDef;
+    if (hasMocks === 0b11) {
+      // Let Angular validate the original declarations before MockBuilder infers their placement.
+      if (flatten(moduleDef.declarations ?? []).some(isStandalone)) {
+        return original.call(instance, moduleDef);
+      }
+
       const mockBuilder: Array<[any, any, boolean]> = [];
       for (const declaration of declarations) {
         mockBuilder.push([

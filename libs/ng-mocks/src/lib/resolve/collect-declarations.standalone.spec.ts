@@ -43,9 +43,14 @@ describe('collect-declarations:standalone', () => {
         const annotation = Object.freeze({ ngMetadataName });
         const annotations = Object.freeze([annotation]);
         const definition = Object.freeze({ standalone });
+
+        // Production builds can retain only the compiled definition.
+        class StrippedTarget {}
+        coreDefineProperty(StrippedTarget, property, definition);
+        expect(isStandalone(StrippedTarget)).toBe(standalone);
+
         coreDefineProperty(Target, '__annotations__', annotations);
         coreDefineProperty(Target, property, definition);
-
         const actual = collectDeclarations(Target);
 
         expect(actual.standalone).toBe(standalone);
