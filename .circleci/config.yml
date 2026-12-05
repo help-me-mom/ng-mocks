@@ -79,7 +79,7 @@ executors:
     resource_class: medium
   a21:
     docker:
-      - image: satantime/puppeteer-node:24.22.3
+      - image: satantime/puppeteer-node:24.23.0
     resource_class: medium
   a22:
     docker:
