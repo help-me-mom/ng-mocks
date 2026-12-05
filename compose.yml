@@ -366,7 +366,7 @@ services:
       - --no-audit
 
   a21:
-    image: satantime/puppeteer-node:24.22.3
+    image: satantime/puppeteer-node:24.23.0
     platform: linux/amd64
     working_dir: /app
     environment:
