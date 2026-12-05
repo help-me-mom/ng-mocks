@@ -185,6 +185,13 @@ beforeEach(() => {
 });
 ```
 
+:::warning Root providers for kept standalone declarations
+
+You may need to add [`.keep(NG_MOCKS_ROOT_PROVIDERS)`](#ng_mocks_root_providers-token) too, because `MockBuilder` can still mock
+the root services a kept standalone component, directive, or pipe needs to work.
+
+:::
+
 ### .mock()
 
 If we want to turn anything into a mock object, even a part of a kept module we should use `.mock`.
