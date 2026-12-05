@@ -109,6 +109,9 @@ Create and maintain a plain Markdown checklist:
      native-override failures on unchanged upstream before expanding scope: class regeneration and
      removal of rewritten metadata are distinct causes, and new remapping safeguards do not establish
      that general remapping is required for an identity fix.
+     When retaining nested mocks, check visibility from a host declared directly in TestBed.
+     Compare [private imports, re-exports and explicit root imports](../../../tests/mock-module/private-imports.spec.ts)
+     so retaining a class preserves its original scope.
 5. Reproduce before fixing:
    - Add the smallest local test that fails on the current implementation and passes only after the real fix.
    - Keep the test focused on the reported behavior, not the eventual implementation detail.

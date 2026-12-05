@@ -191,7 +191,10 @@ export default ({
 
   initReplaceDef(replaceDef, defValue);
   initExcludeDef(excludeDef);
-  initMockDeclarations(mockDef, defValue);
 
-  return initModules(keepDef, mockDef, replaceDef, defProviders);
+  // Retain nested mock classes for metadata resolution without adding them to the TestBed root.
+  const mocksToInitialize = new Set(mockDef);
+  initMockDeclarations(mocksToInitialize, defValue);
+
+  return initModules(keepDef, mocksToInitialize, replaceDef, defProviders);
 };
