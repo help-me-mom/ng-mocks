@@ -1,3 +1,4 @@
+import { Directive, forwardRef, Pipe, VERSION, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
 import { getTestBed, MetadataOverride, TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
 import funcExtractTokens from '../mock-builder/func.extract-tokens';
@@ -25,6 +26,30 @@ import { installTestBedInjection } from './ng-mocks-test-bed-injection';
 import { rememberTestModuleOptions, resetTestModuleOptions } from './ng-mocks-test-module-metadata';
 import ngMocksUniverse from './ng-mocks-universe';
 import { installViewContainer } from './ng-mocks-view-container';
+
+const reflection = new ReflectionCapabilities();
+const standaloneByDefault = Number(VERSION.major) >= 19;
+
+const isStandaloneDeclaration = (type: Type<unknown>): boolean => {
+  // AOT definitions are stored as values and can survive the removal of development decorators.
+  // Inspect the descriptors so Angular can run JIT getters in its normal validation phase.
+  for (const key of ['ɵcmp', 'ɵdir', 'ɵpipe']) {
+    const definition = Object.getOwnPropertyDescriptor(type, key)?.value;
+    if (definition) {
+      return definition.standalone === true;
+    }
+  }
+  // Reading a JIT component definition here can compile an unresolved external template.
+  const annotations = reflection.annotations(type);
+  for (let index = annotations.length - 1; index >= 0; index -= 1) {
+    const annotation = annotations[index];
+    if (annotation instanceof Directive || annotation instanceof Pipe) {
+      return annotation.standalone ?? standaloneByDefault;
+    }
+  }
+
+  return false;
+};
 
 const syncMockAnnotations = (source: AnyType<unknown>, metadata: Record<string, unknown>): void => {
   if (!isMockNgDef(source, 'm') && !isMockNgDef(source, 'c') && !isMockNgDef(source, 'd')) {
@@ -117,6 +142,34 @@ const collectMockDeclarations = (moduleDef: TestModuleMetadata, mocks?: Map<any,
   return result?.size ? result : undefined;
 };
 
+const collectTestBedEntries = (moduleDef: TestModuleMetadata) => {
+  const useMockBuilder =
+    typeof moduleDef === 'object' &&
+    !!moduleDef &&
+    (!moduleDef.providers || moduleDef.providers.indexOf(MockBuilder) === -1);
+  // 0b10 - mock exist
+  // 0b01 - real exist
+  let hasMocks = 0;
+  const declarations: any[] = [];
+  const forwardDeclarations: Type<unknown>[] = [];
+  for (const key of useMockBuilder ? ['imports', 'declarations'] : []) {
+    for (const declaration of flatten(moduleDef[key as never]) as any[]) {
+      if (!declaration) {
+        continue;
+      }
+      // A declared forward reference may only become available after configureTestingModule returns.
+      if (key === 'declarations' && declaration.__forward_ref__ === forwardRef) {
+        forwardDeclarations.push(declaration);
+      } else {
+        declarations.push(declaration);
+      }
+      hasMocks |= isMockNgDef(funcGetType(declaration)) ? 0b10 : 0b01;
+    }
+  }
+
+  return { declarations, forwardDeclarations, hasMocks };
+};
+
 const configureTestingModule =
   (
     original: TestBedStatic['configureTestingModule'],
@@ -125,26 +178,19 @@ const configureTestingModule =
   (moduleDef: TestModuleMetadata) => {
     initTestBed();
 
-    const useMockBuilder =
-      typeof moduleDef === 'object' &&
-      !!moduleDef &&
-      (!moduleDef.providers || moduleDef.providers.indexOf(MockBuilder) === -1);
-    // 0b10 - mock exist
-    // 0b01 - real exist
-    let hasMocks = 0;
-    const declarations: any[] = [];
-    for (const key of useMockBuilder ? ['imports', 'declarations'] : []) {
-      for (const declaration of flatten(moduleDef[key as never]) as any[]) {
-        if (!declaration) {
-          continue;
-        }
-        declarations.push(declaration);
-        hasMocks |= isMockNgDef(funcGetType(declaration)) ? 0b10 : 0b01;
-      }
-    }
+    const { declarations, forwardDeclarations, hasMocks } = collectTestBedEntries(moduleDef);
     // We should do magic only then both mock and real exist.
     let finalModuleDef = hasMocks === 0b11 ? undefined : moduleDef;
     if (!finalModuleDef) {
+      // Let Angular validate the original placement before rebuilding or installing any mock overrides.
+      if (
+        flatten(moduleDef.declarations ?? [])
+          .filter(Boolean)
+          .some(isStandaloneDeclaration)
+      ) {
+        return original.call(instance, moduleDef);
+      }
+
       const mockBuilder: Array<[any, any, boolean]> = [];
       for (const declaration of declarations) {
         mockBuilder.push([
@@ -233,6 +279,7 @@ const configureTestingModule =
       finalModuleDef = {
         ...moduleDef,
         ...finalModuleDef,
+        declarations: [...finalModuleDef.declarations!, ...forwardDeclarations],
         providers: [...(moduleDef.providers ?? []), ...(finalModuleDef.providers as never)],
       };
     }

@@ -11,6 +11,30 @@ Bug fixes which can affect tests that relied on the previous behavior are listed
 
 If you are facing an issue, despite the instructions, please, feel free to [contact us](need-help.md).
 
+## Standalone mocks in TestBed declarations
+
+On Angular 14 and later, import a standalone child's mock and declare its non-standalone host. Starting in
+ng-mocks `14.5.1`, a TestBed that mixed real and mocked declarations could silently move the child into
+`imports`. With the fix for #15736, Angular reports a standalone component placed directly in `declarations`
+when `TestBed.configureTestingModule` runs. [Issue #15736](https://github.com/help-me-mom/ng-mocks/issues/15736)
+
+You can move the mock before upgrading. Keep any existing test modules in `imports`.
+
+```diff
+ TestBed.configureTestingModule({
+-  declarations: [HostComponent, MockComponent(ChildComponent)],
++  declarations: [HostComponent],
++  imports: [MockComponent(ChildComponent)],
+ });
+```
+
+The same placement applies to standalone directives and pipes. Angular can report those errors later, when it
+initializes the testing module. Tests that already import their standalone mocks, declare non-standalone mocks,
+or use `MockBuilder` need no migration. [Standalone component mocks](api/MockComponent.md#standalone-components)
+
+- [Try it on CodeSandbox](https://codesandbox.io/p/sandbox/github/help-me-mom/ng-mocks-sandbox/tree/tests/?file=/src/tests/issue-15736/test.spec.ts&initialpath=%3Fspec%3Dissue-15736)
+- [Try it on StackBlitz](https://stackblitz.com/github/help-me-mom/ng-mocks-sandbox/tree/tests?file=src/tests/issue-15736/test.spec.ts&initialpath=%3Fspec%3Dissue-15736)
+
 ## From ng-mocks 14.15 to 14.16
 
 ### Signal inputs of mocked components and directives {#signal-inputs-of-mocked-components}
