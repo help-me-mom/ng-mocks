@@ -10,31 +10,25 @@ class CompanionComponent {}
 describe('issue-15736:standalone default', () => {
   it('uses the Angular 19 standalone default before resolving the template', async () => {
     await TestBed.compileComponents();
-    try {
-      class DefaultComponent {}
-      // Omitting standalone is intentional. Its template is still pending when
-      // Angular first checks whether the component belongs in declarations.
-      Component({
-        selector: 'default-15736',
-        templateUrl: 'default-15736.html',
-      })(DefaultComponent);
-      // An additional DI annotation does not change the component's standalone default.
-      Injectable()(DefaultComponent);
+    class DefaultComponent {}
+    Component({ templateUrl: 'default-15736.html' })(
+      DefaultComponent,
+    );
+    // An additional DI annotation leaves the component's standalone default intact.
+    Injectable()(DefaultComponent);
 
-      let message = '';
-      try {
-        TestBed.configureTestingModule({
-          imports: [MockComponent(CompanionComponent)],
-          declarations: [DefaultComponent],
-        });
-      } catch (error) {
-        message = (error as Error).message;
-      }
-      expect(message).toContain(DefaultComponent.name);
-      expect(message).toContain('standalone');
-      expect(message).toContain('"imports"');
-    } finally {
-      TestBed.resetTestingModule();
+    let message = '';
+    try {
+      TestBed.configureTestingModule({
+        imports: [MockComponent(CompanionComponent)],
+        declarations: [DefaultComponent],
+      });
+    } catch (error) {
+      message = (error as Error).message;
     }
+    TestBed.resetTestingModule();
+    expect(message).toContain(DefaultComponent.name);
+    expect(message).toContain('standalone');
+    expect(message).toContain('"imports"');
   });
 });

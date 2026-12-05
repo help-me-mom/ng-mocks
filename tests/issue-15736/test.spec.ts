@@ -1,7 +1,7 @@
-import { Component, InjectionToken } from '@angular/core';
+import { Component, Directive, InjectionToken } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockComponent, ngMocks } from 'ng-mocks';
+import { MockComponent, MockDirective, ngMocks } from 'ng-mocks';
 
 @Component({
   selector: 'child-15736',
@@ -11,81 +11,84 @@ import { MockComponent, ngMocks } from 'ng-mocks';
 class ChildComponent {}
 
 @Component({
-  selector: 'host-15736',
   standalone: false,
   template: '<child-15736></child-15736>',
 })
 class HostComponent {}
 
-@Component({
-  selector: 'unrelated-15736',
-  standalone: false,
-  template: '',
-})
-class UnrelatedComponent {}
+@Directive({ selector: '[unrelated15736]', standalone: false })
+class UnrelatedDirective {}
 
 const VALUE = new InjectionToken<string>('VALUE');
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/15736
-// Rebuilding a mixed TestBed can move a misplaced declaration to imports
-// before Angular gets to check the original configuration.
 describe('issue-15736', () => {
-  it('rejects a declared standalone mock during configuration with the native error', () => {
-    const mock = MockComponent(ChildComponent);
+  for (const mocked of [false, true]) {
+    it(`rejects a declared ${mocked ? 'mock' : 'real'} standalone component before changing TestBed`, () => {
+      const child = MockComponent(ChildComponent);
+      const invalid = mocked ? child : ChildComponent;
+      const companion = mocked
+        ? HostComponent
+        : MockDirective(UnrelatedDirective);
 
-    // With only mock entries, Angular receives the original declarations.
-    let nativeMessage = '';
-    try {
-      TestBed.configureTestingModule({ declarations: [mock] });
-    } catch (error) {
-      nativeMessage = (error as Error).message;
-    }
-    expect(nativeMessage).toContain('standalone');
-    expect(nativeMessage).toContain('"imports"');
-    TestBed.resetTestingModule();
+      // Angular sees the original declarations when all entries are real or all are mocks.
+      let message = '';
+      try {
+        TestBed.configureTestingModule({ declarations: [invalid] });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toContain(invalid.name);
+      expect(message).toContain('standalone');
+      expect(message).toContain('"imports"');
+      TestBed.resetTestingModule();
 
-    expect(() =>
       TestBed.configureTestingModule({
-        declarations: [HostComponent, mock],
-      }),
-    ).toThrow(new Error(nativeMessage));
-  });
+        declarations: [HostComponent],
+        imports: [child],
+        providers: [{ provide: VALUE, useValue: 'original' }],
+      });
+      expect(() =>
+        TestBed.configureTestingModule({
+          declarations: [companion, invalid],
+          providers: [{ provide: VALUE, useValue: 'rejected' }],
+        }),
+      ).toThrow(new Error(message));
 
-  it('rejects a real standalone declaration alongside a mock and preserves the earlier TestBed', () => {
-    let nativeMessage = '';
+      const fixture = TestBed.createComponent(HostComponent);
+      fixture.detectChanges();
+      const element = ngMocks.find(fixture, ChildComponent);
+      expect(element.injector.get(child)).toBe(
+        element.componentInstance,
+      );
+      expect(ngMocks.formatText(fixture)).toBe('');
+      expect(TestBed.inject(VALUE)).toBe('original');
+    });
+  }
+
+  it('rejects a standalone component before resolving its external template', async () => {
+    // Save the resource queue before registering this JIT-only class so reset can clear it.
+    await TestBed.compileComponents();
+    class PendingComponent {}
+    Component({
+      standalone: true,
+      templateUrl: 'pending-15736.html',
+    })(PendingComponent);
+
+    let message = '';
     try {
       TestBed.configureTestingModule({
-        declarations: [ChildComponent],
+        declarations: [
+          PendingComponent,
+          MockDirective(UnrelatedDirective),
+        ],
       });
     } catch (error) {
-      nativeMessage = (error as Error).message;
+      message = (error as Error).message;
     }
-    expect(nativeMessage).toContain('standalone');
-    expect(nativeMessage).toContain('"imports"');
     TestBed.resetTestingModule();
-
-    const child = MockComponent(ChildComponent);
-    TestBed.configureTestingModule({
-      declarations: [HostComponent],
-      imports: [child],
-      providers: [{ provide: VALUE, useValue: 'original' }],
-    });
-    const unrelated = MockComponent(UnrelatedComponent);
-    expect(() =>
-      TestBed.configureTestingModule({
-        declarations: [ChildComponent, unrelated],
-        providers: [{ provide: VALUE, useValue: 'rejected' }],
-      }),
-    ).toThrow(new Error(nativeMessage));
-
-    // The failed addition must leave the previous mock and provider usable.
-    const fixture = TestBed.createComponent(HostComponent);
-    fixture.detectChanges();
-    const element = ngMocks.find(fixture, ChildComponent);
-    expect(element.injector.get(child)).toBe(
-      element.componentInstance,
-    );
-    expect(ngMocks.formatText(fixture)).toBe('');
-    expect(TestBed.inject(VALUE)).toBe('original');
+    expect(message).toContain(PendingComponent.name);
+    expect(message).toContain('standalone');
+    expect(message).toContain('"imports"');
   });
 });

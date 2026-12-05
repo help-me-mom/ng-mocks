@@ -1,87 +1,76 @@
-import {
-  Component,
-  Directive,
-  Injector,
-  Pipe,
-  PipeTransform,
-} from '@angular/core';
+import { LowerCasePipe, UpperCasePipe } from '@angular/common';
+import { Component, Directive, Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
-
-@Component({
-  selector: 'declaration-host-15736',
-  standalone: false,
-  template: '',
-})
-class HostComponent {}
+import {
+  MockComponent,
+  MockDirective,
+  MockPipe,
+  ngMocks,
+} from 'ng-mocks';
 
 @Directive({ selector: '[standalone15736]', standalone: true })
 class StandaloneDirective {}
 
-@Pipe({ name: 'standalone15736', standalone: true })
-class StandalonePipe implements PipeTransform {
-  public transform(value: string): string {
-    return value;
-  }
-}
-
 @Component({
-  selector: 'nested-standalone-15736',
+  selector: 'nested-15736',
   standalone: true,
   template: '',
 })
-class NestedComponent {}
+class StandaloneComponent {}
+
+@Component({
+  standalone: false,
+  template: "{{ 'compiled' | uppercase }}",
+})
+class HostComponent {}
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/15736
 describe('issue-15736:declarations', () => {
-  it('lets Angular validate standalone directives and pipes when the module injector is created', () => {
+  it('lets Angular validate directives, pipes and nested components at injector creation', () => {
     const directive = MockDirective(StandaloneDirective);
-    const pipe = MockPipe(StandalonePipe);
+    const pipe = MockPipe(LowerCasePipe);
+    const component = MockComponent(StandaloneComponent);
 
-    // With only mock entries, Angular receives these declarations directly.
-    TestBed.configureTestingModule({
-      declarations: [directive, pipe],
-    });
-    let message = '';
-    try {
-      TestBed.inject(Injector);
-    } catch (error) {
-      message = (error as Error).message;
+    // Check each kind independently so an error in one declaration cannot hide another.
+    for (const [declaration, name, companion] of [
+      [directive, directive.name, HostComponent],
+      [pipe, pipe.name, HostComponent],
+      [[component], component.name, HostComponent],
+      [
+        UpperCasePipe,
+        UpperCasePipe.name,
+        MockComponent(HostComponent),
+      ],
+    ] as const) {
+      TestBed.configureTestingModule({ declarations: [declaration] });
+      let message = '';
+      try {
+        TestBed.inject(Injector);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toContain(name);
+      expect(message).toContain('standalone');
+      TestBed.resetTestingModule();
+
+      TestBed.configureTestingModule({
+        declarations: [companion, declaration],
+      });
+      expect(() => TestBed.inject(Injector)).toThrow(
+        new Error(message),
+      );
+      TestBed.resetTestingModule();
     }
-    expect(message).toContain(directive.name);
-    expect(message).toContain(pipe.name);
-    expect(message).toContain('standalone');
-
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      declarations: [HostComponent, directive, pipe],
-    });
-    expect(() => TestBed.inject(Injector)).toThrow(
-      new Error(message),
-    );
   });
 
-  it('preserves when Angular validates a component inside a nested declarations array', () => {
-    const component = MockComponent(NestedComponent);
-
-    // Angular's immediate component check visits the top-level entries.
-    TestBed.configureTestingModule({ declarations: [[component]] });
-    let message = '';
-    try {
-      TestBed.inject(Injector);
-    } catch (error) {
-      message = (error as Error).message;
-    }
-    expect(message).toContain(component.name);
-    expect(message).toContain('standalone');
-
-    TestBed.resetTestingModule();
+  it('renders an imported Angular pipe alongside a standalone mock', () => {
     TestBed.configureTestingModule({
-      declarations: [HostComponent, [component]],
+      declarations: [HostComponent],
+      imports: [UpperCasePipe, MockDirective(StandaloneDirective)],
     });
-    expect(() => TestBed.inject(Injector)).toThrow(
-      new Error(message),
-    );
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    expect(ngMocks.formatText(fixture)).toBe('COMPILED');
   });
 });

@@ -112,9 +112,6 @@ Create and maintain a plain Markdown checklist:
 5. Reproduce before fixing:
    - Add the smallest local test that fails on the current implementation and passes only after the real fix.
    - Keep the test focused on the reported behavior, not the eventual implementation detail.
-   - For mixed TestBed validation, compare the error and the point at which native Angular reports it.
-     Verify that a rejected addition preserves an earlier provider and mock. See the
-     [standalone declaration regressions](../../../tests/issue-15736).
    - After the failing repro is captured, do not weaken or rewrite it to fit the fix. Mechanical compile fixes are acceptable only when they preserve the same failure.
    - Capture failing cases for confirmed adjacent instances too. Keep the direct issue reproducer focused and
      place broader policy coverage in the relevant feature suite, following `Test Style` in `AGENTS.md`.

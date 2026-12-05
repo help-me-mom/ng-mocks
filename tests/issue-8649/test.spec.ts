@@ -56,7 +56,6 @@ describe('issue-8649', () => {
     return;
   }
 
-  // The rejection of a standalone mock in declarations is covered by issue-15736.
   it('keeps an unrequested shared import real with imports', async () => {
     await TestBed.configureTestingModule({
       imports: [TargetComponent, MockComponent(MyComp1)],
@@ -68,8 +67,7 @@ describe('issue-8649', () => {
     const myComp1 = ngMocks.findInstance(fixture, MyComp1);
     const myComp2 = ngMocks.findInstance(fixture, MyComp2);
 
-    // Only MyComp1 was explicitly mocked. MyComp2 is also a direct import of
-    // the real TargetComponent, so its original implementation must still run.
+    // Moving a standalone mock to imports must not widen the requested scope.
     expect(isMockOf(myComp1, MyComp1)).toBe(true);
     expect(isMockOf(myComp2, MyComp2)).toBe(false);
     expect(ngMocks.formatText(fixture)).toContain('real MyComp2');
