@@ -236,10 +236,13 @@ work is checked without machine-dependent timing thresholds.
   GIT_COMMITTER_EMAIL=best@coder.com
   ```
 
-- execute `npm run release` - to ensure everything is fine
-- execute `npm run release -- -d false` - to generate a release and publish it on [github.com](https://github.com/help-me-mom/ng-mocks/releases)
-- execute `npm publish ./tmp/ng-mocks-N.N.N.tgz` - to publish it on [npmjs.com](https://www.npmjs.com/package/ng-mocks)
-- profit
+Run these steps locally from an up-to-date `main`. The `release` script passes `--no-ci` because
+semantic-release 26 checks for CI before reading `.releaserc.yml`.
+
+1. Run `npm run release` to preview the next version and release notes.
+2. Run `npm run release -- --no-dry-run` to create the [GitHub release](https://github.com/help-me-mom/ng-mocks/releases) and attach the package tarball.
+3. Run `npm publish ./tmp/ng-mocks-N.N.N.tgz` to publish that tarball to [npm](https://www.npmjs.com/package/ng-mocks).
+   Replace `N.N.N` with the version from the GitHub release.
 
 ## How to add a new Angular version
 
