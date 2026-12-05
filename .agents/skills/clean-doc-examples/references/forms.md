@@ -1,29 +1,29 @@
 # Writing form interaction guides
 
-Use this reference with the parent skill when writing or updating form guides. Follow the structure in
-[`native-inputs.md`](../../../../docs/articles/guides/native-inputs.md) and
-[`ng-model.md`](../../../../docs/articles/guides/ng-model.md), and compare their executable examples.
+Use this reference with the parent skill to write or update a form guide.
+Follow the structure of [`native-inputs.md`](../../../../docs/articles/guides/native-inputs.md) and
+[`ng-model.md`](../../../../docs/articles/guides/ng-model.md). Compare their executable examples.
 
 ## Teaching order
 
-1. Show the component or directive under test and its template first. Make the relationship between the
-   element, binding and component property visible before showing test code.
-2. Explain `MockBuilder` in a separate test-setup section using `beforeEach`. Keep the subsequent example's
-   rendering and interactions inside `it`; omit repeated imports from these focused snippets.
-3. Show render → find → read → change → assert in one code block, with blank lines and simple comments between
-   actions. Explain required settling or change detection where it matters. Put any update-on-blur/submit
-   caveat near the beginning of this section, qualified for the actual binding rather than copied to every host.
-4. Follow with short recipes for relevant control types, then a complete example and its source and live links.
-   Cover every published recipe in `examples/`, including clearing values and control-specific behavior.
-   Additional regression cases need not all appear in the article.
+1. Show the component or directive under test and its template. Before the test code, show how the element binds to the component property.
+2. Explain `MockBuilder` in a separate test setup section with `beforeEach`.
+   Keep rendering and interactions inside `it` in the next example. Omit repeated imports from these snippets.
+3. Use one code block for render → find → read → change → assert. Separate the actions with blank lines and simple comments.
+   Explain where the test must wait for changes to settle or run change detection.
+   If a binding updates on blur or submit, explain that behavior near the start of this section.
+   Apply that explanation only to hosts with that binding.
+4. Give short recipes for the relevant control types. Follow them with a complete example and its source and live links.
+   Cover each published recipe in `examples/`, including value clearing and behavior specific to the control.
+   The article can omit additional regression cases.
 
-Keep guides about ordinary values focused on those interactions. Put custom-control mocking, validation and
-other independent subjects in their respective articles. Keep related guides beside one another in the existing
-How to test or How to mock sidebar group according to what the test demonstrates.
+Keep ordinary value guides focused on reading and changing values.
+Cover custom-control mocking, validation, and other independent subjects in their respective articles.
+Put related guides together in the existing How to test or How to mock sidebar group. Select the group by what the test demonstrates.
 
 ## Finding and changing controls
 
-For simple native selectors, demonstrate the direct call and the already-found element alternative:
+For simple native selectors, show both ways to change the value. Pass the selector directly or pass the element you found.
 
 ```ts
 // Find the input to read its current value.
@@ -34,17 +34,16 @@ ngMocks.change('[name="inputName"]', 'Grace');
 // or ngMocks.change(input, 'Grace');
 ```
 
-When selection needs a binding reference, find the host once with
-`ngMocks.reveal(['formField', component.f.inputValue])` and reuse that variable. Pass the bound field tree
-without calling it. A shared binding, such as a radio group, needs an option-specific selector or narrower scope.
-Do not add test IDs when existing names or binding references identify the intended host. An HTML `name`
-selector and an Angular template reference such as `#input` serve different purposes; the latter can be needed
-by the component's event handler even when the test selects by name.
+If selection needs a binding reference, find the host once with `ngMocks.reveal(['formField', component.f.inputValue])`.
+Reuse that variable. Pass the bound field tree without calling it.
+For a shared binding such as a radio group, select a specific option or narrow the search scope.
+Use existing names or binding references when they identify the host. Do not add test IDs in that case.
+An HTML `name` selector and an Angular template reference such as `#input` serve different purposes.
+The component's event handler can need the reference even when the test selects the element by name.
 
 ## Keeping examples consistent
 
-Preserve names in existing specs; a similar new variant can reuse their names and structure. Use `inputValue`
-and `inputName` for new independent state and HTML-name examples. Review repeated control tables and prose
-together so supported arguments, clearing values and timing agree with the executable specs and API docs.
-When shortening an article, relocate still-relevant
-guidance rather than silently dropping an original request.
+Keep the names in existing specs. A similar new variant can use the same names and structure.
+For new examples with independent names, use `inputValue` for component state and `inputName` for the HTML name.
+Review repeated control tables and prose together. Check supported arguments, value clearing, and timing against the executable specs and API docs.
+When you shorten an article, move any guidance that still applies. Preserve the information that the original request called for.

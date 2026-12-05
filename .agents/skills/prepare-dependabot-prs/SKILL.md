@@ -5,31 +5,31 @@ description: Use when preparing GitHub Dependabot pull requests by listing open 
 
 # Prepare Dependabot PRs
 
-Use this skill for repetitive Dependabot PR preparation in this repository.
+Use this skill to prepare Dependabot pull requests in this repository.
 
 ## Task List
 
-Use a plain Markdown checklist so the workflow is easy to follow in AI Agent:
+Use a plain Markdown checklist.
 
 ```md
-- [ ] Confirm GitHub auth and list open Dependabot PRs in the upstream repository
-- [ ] Verify authors, changed files, and package.json version changes
-- [ ] Close every PR containing a package.json major-version change
-- [ ] Enable auto-merge with squash for each remaining eligible PR
-- [ ] Approve each remaining eligible PR
-- [ ] Summarize prepared PRs and any blockers
+- [ ] Check GitHub authentication. List open Dependabot PRs in the upstream repository.
+- [ ] Check each author, changed file, and dependency version change in package.json.
+- [ ] Close each PR that changes a dependency's major version in package.json.
+- [ ] Enable squash auto-merge for each remaining eligible PR.
+- [ ] Approve each remaining eligible PR.
+- [ ] Report the prepared PRs and any blockers.
 ```
 
 ## Workflow
 
-1. Confirm GitHub CLI access.
-2. List open PRs authored by `app/dependabot` in `help-me-mom/ng-mocks`.
-3. Verify each candidate's author and changed files.
-4. Inspect every changed `package.json`. Compare the before and after versions in all dependency declarations. Treat the PR as a major-version update when any dependency's SemVer major number changes.
-5. Close each major-version update. Do not enable auto-merge or approve it.
-6. Enable auto-merge with squash for each remaining eligible PR.
+1. Check GitHub CLI access.
+2. List open PRs from `app/dependabot` in `help-me-mom/ng-mocks`.
+3. Check each PR's author and changed files.
+4. Inspect every changed `package.json`. Compare the old and new versions in each dependency declaration. If any dependency's SemVer major number changes, classify the entire PR as a major-version update.
+5. Close each major-version update. Do not approve it or enable auto-merge.
+6. Enable squash auto-merge for each remaining eligible PR.
 7. Approve each remaining eligible PR.
-8. Report prepared and closed PRs, plus any PRs skipped because of missing permissions, unexpected changes, ambiguous versions, or policy blockers.
+8. List the PRs you prepared, closed, or skipped. For each skipped PR, give the reason. Reasons include missing permissions, unexpected changes, ambiguous versions, and policy restrictions.
 
 ## Commands
 
@@ -48,15 +48,15 @@ gh pr view <pr-number> --repo "$REPO" --json state,autoMergeRequest,reviews
 
 ## Validation
 
-- Confirm every detected major-version update is closed.
-- Confirm each prepared PR shows auto-merge enabled.
-- Confirm each prepared PR has an approval from the current reviewer.
+- Check that each PR with a detected major-version update is closed.
+- Check that each prepared PR shows auto-merge enabled.
+- Check that each prepared PR shows approval from the current reviewer.
 
 ## Guardrails
 
-- Do not merge PRs manually; this skill only prepares them for CI-driven auto-merge.
-- Skip any PR that is not clearly a Dependabot dependency update.
-- Never enable auto-merge or approve a PR when any dependency changes SemVer major in a `package.json`.
-- If a changed version is ambiguous or a `package.json` patch is unavailable or truncated, do not assume eligibility; retrieve the base and head file contents or stop and report the blocker.
-- Always target `help-me-mom/ng-mocks`; do not default to the checkout's `origin` remote.
-- If branch protection, reviewer rules, or GitHub permissions block the workflow, stop and report the blocker.
+- Leave the merge to CI-driven auto-merge. Do not merge a PR manually.
+- Skip a PR unless you can confirm it is a Dependabot dependency update.
+- If any dependency changes its SemVer major number in a `package.json`, do not approve the PR or enable auto-merge.
+- If a changed version is unclear or a `package.json` patch is missing or incomplete, do not assume eligibility. Retrieve the base and head file contents, or stop and report the blocker.
+- Always target `help-me-mom/ng-mocks`. Do not use the checkout's `origin` remote as the default.
+- If branch protection, reviewer rules, or GitHub permissions prevent a step, stop and report the blocker.
