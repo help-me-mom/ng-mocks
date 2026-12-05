@@ -17,6 +17,14 @@
   - `test-spread.conf`
   - `test-spread-app.conf`
 - If docs and executable files disagree, trust the current scripts and config first, then update the docs.
+- Before you remove a setting, check which scripts and CI/CD jobs read it.
+
+## Writing Style
+
+- Match the wording and format of the surrounding documentation. If only a command flag changes, edit only that flag.
+- Use short, factual sentences in documentation, pull requests, and work reports. Follow
+  [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/about_STE.html) for new technical text.
+- Give one instruction per sentence. Omit filler. State what you verified. Identify any open question.
 
 ## AI Agents Compatibility
 
