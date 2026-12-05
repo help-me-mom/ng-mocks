@@ -1,17 +1,19 @@
 ---
 name: update-package-locks
-description: Use when refreshing package-lock.json files in ng-mocks, resolving lockfile conflicts in an existing dependency PR, or ensuring a lockfile PR is conflict-free after creation.
+description: Use when refreshing package-lock.json files in ng-mocks, resolving dependency PR lockfile conflicts, repairing generated lockfiles rejected by npm ci, or checking a lockfile PR's mergeability.
 ---
 
 # Update Package Locks
 
-Use this skill for a fresh lockfile refresh or to regenerate a lockfile while resolving an existing dependency PR conflict, without permanently changing the repo's normal install flow.
+Use this skill for a fresh lockfile refresh, a dependency PR merge conflict, or a generated lockfile that fails a CI clean install.
 
 This workflow is intentionally narrow. Follow the sequence exactly. Do not manually add tests, lint, rebases, or unrelated cleanup unless the user explicitly asks for them. All execution must follow `AGENTS.md`'s Docker-only rule.
 
 ## Task List
 
-Create a plain Markdown checklist that any AI agent can follow:
+For a conflict-free dependency PR whose generated lockfile fails `npm ci`, use the
+[clean-install repair](#repair-a-generated-lockfile-that-fails-npm-ci) checklist.
+Use the following checklist for a fresh refresh or a merge conflict.
 
 ```md
 - [ ] Identify whether this is a fresh refresh or an existing dependency PR conflict
@@ -68,6 +70,20 @@ If several worktrees or agent sessions are active, use a unique compose namespac
 COMPOSE_PROJECT_NAME=ngmocks_<unique> sh compose.sh <target>
 ```
 
+## Repair a generated lockfile that fails npm ci
+
+Use this procedure when CI reports a manifest/lockfile mismatch on a conflict-free dependency PR.
+Full refreshes and merge conflicts follow the two wrapper passes above.
+
+- [ ] In an isolated worktree on the PR branch, identify the dependency update's parent and confirm its lockfile
+      passed the target's clean install. Restore only the affected lockfile from that parent. Keep the PR's manifest.
+- [ ] Confirm the target's `npm` script selects its pinned npm version in Docker. With the worktree's Compose
+      namespace, run `docker compose run --rm <service> npm run npm -- install --package-lock-only --no-audit --ignore-scripts`.
+- [ ] Review the lockfile diff against the parent for the intended updates and their transitive changes. Rerun the
+      failing CI job's clean install with its npm version, using the existing script where available (for example,
+      `npm run i:ci:<target>` in the matching Docker toolchain). Confirm it succeeds and preserves the repaired lockfile.
+- [ ] Push the focused repair to the existing PR branch and recheck remote mergeability and CI.
+
 ## Commands
 
 ```bash
@@ -113,8 +129,8 @@ git push
 
 ## Validation
 
-- The required validation for this skill is a successful wrapper-based update pass followed by a successful wrapper-based install pass.
-- For a single target, run `sh compose.sh <target>` once while the service command is temporarily `npm update`, then run `sh compose.sh <target>` again after restoring `npm install`.
+- Fresh refreshes and merge conflict resolutions require a successful wrapper-based update pass followed by a successful wrapper-based install pass.
+- For a single-target refresh or merge conflict, run `sh compose.sh <target>` once while the service command is temporarily `npm update`, then run `sh compose.sh <target>` again after restoring `npm install`.
 - For a repo-wide lock refresh, run every relevant wrapper target once with all relevant service commands temporarily set to `npm update`, then run every same target again after restoring all service commands to `npm install`.
 - Serialize wrapper targets in both passes across worktrees. A pass is successful only when every target command exits successfully.
 - After the final push, the hosting provider must report a definitive conflict-free PR state. A local clean merge is not sufficient, and CI status is a separate signal.
@@ -122,7 +138,7 @@ git push
 
 ## Guardrails
 
-- Always use an isolated worktree: a new branch from current `upstream/main` for fresh work, or the existing PR branch for conflict resolution.
+- Always use an isolated worktree: a new branch from current `upstream/main` for fresh work, or the existing PR branch for a conflict or clean-install repair.
 - Never delete lockfiles.
 - Never hand-merge lockfile conflict blocks or rewrite dependency PR history.
 - Never discard either side of a non-lockfile conflict without inspecting and preserving its intended behavior.

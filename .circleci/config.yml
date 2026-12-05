@@ -3,7 +3,7 @@ version: 2.1
 parameters:
   lockindex:
     type: string
-    default: '3'
+    default: '4'
 
 orbs:
   windows: circleci/windows@5.2.0
@@ -11,7 +11,7 @@ orbs:
 executors:
   core:
     docker:
-      - image: satantime/puppeteer-node:24.22.3
+      - image: satantime/puppeteer-node:26.13.1
     resource_class: medium
   a5:
     docker:
@@ -83,7 +83,7 @@ executors:
     resource_class: medium
   a22:
     docker:
-      - image: satantime/puppeteer-node:24.22.3
+      - image: satantime/puppeteer-node:26.13.1
     resource_class: medium
 
 commands:

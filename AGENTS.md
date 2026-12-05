@@ -65,6 +65,8 @@
 
 - Perform issue edits, dependency installation, builds, tests, checks, and commits in the issue's independent worktree
   and branch. Do not use the primary project checkout as a working directory or change its working files or branch.
+- Run `git fetch`, `git commit`, and `git push` on the host from the isolated worktree. Keep the normal hooks
+  enabled so they run the repository's checks in Docker. The pre-push hook uses the normal Compose configuration.
 - Run the existing Docker commands from that worktree so their bind mounts and generated files belong to it.
 - Do not mount the primary checkout into a worktree's containers or use it as a build workspace.
 - For commit-hook setup and execution only, a temporary Compose override may mount the shared `.git` directory
