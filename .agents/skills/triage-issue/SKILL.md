@@ -5,14 +5,17 @@ description: Use when triaging or fixing ng-mocks GitHub issues and bug reports 
 
 # Triage Issue
 
-Use this workflow to turn a reported ng-mocks issue into a reproducible local test, a minimal fix, validated coverage, and publish-ready GitHub artifacts. Keep these instructions tool-neutral: prefer repo scripts, shell commands, and plain Markdown that any LLM, agent, or human contributor can follow.
+Use this workflow for reported ng-mocks issues. Reproduce the issue in a local test. Make the smallest fix
+and verify coverage. Prepare the GitHub materials needed for the issue.
+Prefer repository scripts, shell commands, and plain Markdown. A contributor, an agent, or an LLM must
+be able to follow the instructions with their own tools.
 
-For a docs-only issue, follow the example and documentation steps. Add runtime changes only for a demonstrated
-behavior gap; a request for documentation does not require inventing a source fix.
+For a documentation-only issue, follow the example and documentation steps. Change runtime code only
+if you can show that the implementation lacks the required behavior.
 
 ## Task List
 
-Create and maintain a plain Markdown checklist:
+Create a plain Markdown checklist. Keep it up to date.
 
 ```md
 - [ ] Inspect repo state, source-of-truth docs, and the GitHub issue
@@ -30,40 +33,40 @@ Create and maintain a plain Markdown checklist:
 
 ## Workflow
 
-1. Inspect the local repo before touching files:
+1. Inspect the local repository before you change files.
    - `git status --short`
    - `git remote -v`
    - `git fetch upstream --prune`
-   - read `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `compose.sh`, `test.sh`, `compose.yml`, `package.json`,
-     `test-spread.conf`, and `test-spread-app.conf` when they affect the issue
-   - read `.commitlintrc.yml`, `.releaserc.yml`, and `semantic-release-release-notes.mjs` when the work changes release
-     behavior or the correct release classification is unclear
-2. Inspect issue context:
-   - Use available GitHub access: `gh`, the GitHub web UI, the GitHub API, or any configured connector.
-   - Prefer commands that are easy to reproduce, such as `gh issue view <issue-number> --repo help-me-mom/ng-mocks --comments`.
-   - Search duplicates and related work with `gh issue list`, `gh pr list --search`, GitHub search, and local `git log --grep`.
-   - Follow [Spec and Documentation Examples](../../../AGENTS.md#spec-and-documentation-examples): read the
-     closest functional specs and their articles, record the reference paths, and use their structure and style.
-     Consult analogous human-authored history when the pattern remains unclear.
-   - Inspect prior fixes with similar symptoms: `git log --no-merges --oneline --all -- 'tests/issue-*' 'tests-e2e/src/issue-*' 'e2e/*/src/tests/issue-*'`.
-   - Separate the initial report from later follow-ups and distinguish measurements from proposed causes.
-     Check whether the reported revision already contains an earlier fix before treating it as the solution.
-     When reviewing a group of issues, map each remaining request to current source, specs and docs, and
-     reconcile dependent PRs with merged changes. An absent published guide can already exist on `main` for
-     the next release; an open investigation may still require a reproduction rather than an implementation.
-     Apply later maintainer scope decisions when an issue's original file target or proposed solution is stale;
-     preserve the underlying requirement rather than restoring an abandoned article structure.
-3. Create a dedicated worktree before changing files:
-   - default branch name: `issues/<issue-number>`
-   - default worktree path: `../ng-mocks-issue-<issue-number>`
-   - default base: latest `upstream/main`
-   - default compose namespace: `COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp>`
-   - do not perform issue triage edits in the original checkout
-   - do not discard unrelated local changes in the original checkout; the worktree isolates the issue branch from them
-   - run installs, builds, tests, checks, and commits from the issue worktree; do not use the original checkout as a
-     fallback working directory or change its branch
-   - do not mount the original checkout into the worktree's Docker containers; shared Git metadata may be mounted
-     only for commit-hook setup and execution as described in `AGENTS.md`, never for ordinary validation
+   - When relevant to the issue, read `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `compose.sh`, `test.sh`,
+     `compose.yml`, `package.json`, `test-spread.conf`, and `test-spread-app.conf`.
+   - Read `.commitlintrc.yml`, `.releaserc.yml`, and `semantic-release-release-notes.mjs` if the work changes
+     release behavior. Also read them if the release classification is unclear.
+2. Read the issue and its history.
+   - Use an available GitHub interface. You can use `gh`, the GitHub web UI, the GitHub API, or a configured connector.
+   - Prefer commands that another contributor can repeat, such as `gh issue view <issue-number> --repo help-me-mom/ng-mocks --comments`.
+   - Search for duplicates and related work. Use `gh issue list`, `gh pr list --search`, GitHub search, and local `git log --grep`.
+   - Follow [Spec and Documentation Examples](../../../AGENTS.md#spec-and-documentation-examples).
+     Read the closest functional specs and their articles. Record their paths. Follow their structure and style.
+     If the pattern is unclear, inspect similar changes from human contributors.
+   - Inspect earlier fixes for similar symptoms with `git log --no-merges --oneline --all -- 'tests/issue-*' 'tests-e2e/src/issue-*' 'e2e/*/src/tests/issue-*'`.
+   - Read the initial report and later comments separately. Distinguish measurements from proposed causes.
+     Check whether the reported revision already contains an earlier fix before you accept that fix as the solution.
+   - For a group of issues, identify the current source, specs, and docs for each remaining request.
+     Reconcile dependent PRs with merged changes. An unpublished guide can already exist on `main` for the next release.
+     An open investigation can require only a reproducer.
+   - Follow later maintainer decisions if they supersede the original file choice or proposed fix.
+     Keep the underlying requirement. Do not restore an article structure that the maintainers abandoned.
+3. Create a dedicated worktree before you change files.
+   - Use `issues/<issue-number>` as the default branch name.
+   - Use `../ng-mocks-issue-<issue-number>` as the default worktree path.
+   - Use the latest `upstream/main` as the default base.
+   - Use `COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp>` as the default Compose namespace.
+   - Make issue edits only in the dedicated worktree. Keep unrelated local changes in the original checkout.
+   - Run installs, builds, tests, checks, and commits in the issue worktree.
+     Do not use the original checkout as a fallback or change its branch.
+   - Do not mount the original checkout in the worktree's Docker containers.
+     Mount shared Git metadata only for commit-hook setup and execution as specified in `AGENTS.md`.
+     Do not mount it for ordinary validation.
 
    ```bash
    git fetch upstream --prune
@@ -73,72 +76,83 @@ Create and maintain a plain Markdown checklist:
    git status --short
    ```
 
-   If `issues/<issue-number>` or the default worktree path already exists, inspect it with `git worktree list`, `git status --short`, and `git log --oneline --decorate --max-count=10`. Reuse it only when it is already the dedicated worktree for this issue. Otherwise create a timestamped branch and path from `upstream/main`, for example `issues/<issue-number>-<timestamp>` and `../ng-mocks-issue-<issue-number>-<timestamp>`.
+   If `issues/<issue-number>` or the default worktree path exists, inspect it.
+   Use `git worktree list`, `git status --short`, and `git log --oneline --decorate --max-count=10`.
+   Reuse the worktree only if it is the dedicated worktree for this issue.
+   Otherwise, create a timestamped branch and path from `upstream/main`.
+   For example, use `issues/<issue-number>-<timestamp>` and `../ng-mocks-issue-<issue-number>-<timestamp>`.
 
-4. Review the wider scope before fixing:
-   - Follow [Fix Scope Review](../../../AGENTS.md#fix-scope-review), including its audit of relevant data
-     producers, shared state and helpers, readers, and callers. Compare the reported failure and proposed fix
-     with analogous implementations and related previous fixes.
-   - Select adjacent cases based on the cause: for example, an input metadata defect may also affect outputs,
-     view/content queries, aliases, inheritance, or other declaration types. Consider decorator/signal forms,
-     provider policies, lookup order, cache state, and Angular profiles when the same mechanism uses them.
-   - Read the existing tests for those cases and identify coverage gaps. Add meaningful regressions for plausible
-     affected paths even when they already work, including preserved behavior and absence of unwanted side effects.
-   - Maintain the scope and evidence mapping required by `Fix Scope Review` in work notes. Include every confirmed
-     instance of the same defect within the task's scope; list distinct causes, out-of-scope work, and unverified
-     areas separately rather than claiming exhaustive coverage from a single reproducer.
-   - For form-control, accessor or binding reports, read the [forms investigation checklist](references/forms.md).
-     It covers real and mocked registration contracts without requiring an external UI library in regressions.
-   - For root-provider failures, distinguish incorrect provider selection from unconfigured mock return values.
+4. Review the scope before you fix the issue.
+   - Follow [Fix Scope Review](../../../AGENTS.md#fix-scope-review). Inspect the relevant data producers,
+     shared state, helpers, readers, and callers. Compare the failure and proposed fix with similar
+     implementations and earlier fixes.
+   - Use the cause to select related cases. For example, an input metadata defect can also affect outputs,
+     view and content queries, aliases, inheritance, or other declaration types. Check decorator and signal
+     forms, provider policies, lookup order, cache state, and Angular profiles when they use the same mechanism.
+   - Read the existing tests for these cases. Identify the missing coverage.
+     Add regression tests for paths that could share the cause, including paths that already work.
+     Check the behavior to preserve and the absence of unwanted side effects.
+   - Record the scope and supporting evidence in work notes as specified in `Fix Scope Review`.
+     Include each confirmed instance of the same defect within scope.
+     List distinct causes, work outside the scope, and unverified areas separately.
+     Do not claim full coverage from a single reproducer.
+   - For form-control, accessor, or binding reports, read the [forms investigation checklist](references/forms.md).
+     It covers real and mocked registration contracts. These regressions do not require an external UI library.
+   - For root-provider failures, check for incorrect provider selection and for unconfigured mock return values separately.
      Compare the [documented policy](../../../docs/articles/api/MockBuilder.md#ng_mocks_root_providers-token)
-     with constructor and `inject()` behavior, with and without auto-spies. Earlier success may reflect missing
-     dependency discovery. Verify existing provider keeps or mock customizations before changing defaults or
-     revising earlier regression expectations.
-   - For declarations also decorated with `@Injectable`, check declaration lookup and DI recipes separately.
-     Preserve both class selection and provider behavior. Compare mock classes with builder metadata;
-     mock instances expose the source prototype, so their `.constructor` is not the generated mock class.
+     with constructor and `inject()` behavior. Check both with and without auto-spies.
+     Earlier tests can pass when dependency discovery misses a provider.
+     Verify existing provider keeps or mock customizations before you change defaults or earlier regression expectations.
+   - For declarations that also have `@Injectable`, check declaration lookup and DI recipes separately.
+     Preserve class selection and provider behavior. Compare mock classes with builder metadata.
+     Mock instances expose the source prototype. Their `.constructor` does not identify the generated mock class.
      See [the injectable declaration regressions](../../../tests/get-mocked-ng-def-of/injectable-declarations.spec.ts).
-   - For Angular 22+ `@Service` regressions, distinguish the injectable category from raw `Service` provider
-     metadata. Use [the Service regressions](../../../tests/issue-15434) and
-     [inherited factory cases](../../../tests/root-providers/service-inheritance.spec.ts) as references.
-     Angular's compiler requires `inject()` instead of constructor DI and rejects another Angular decorator
-     on the same `@Service` class; use valid declaration subclasses when checking category precedence.
-   - For mixed real/mock TestBed configurations, assert supplied mock identities through injector tokens,
-     current dependency/provider/export policies, coherent nested and entry-component metadata, and
-     native-only reuse after reset. Class reuse must not retain earlier resolution. Baseline adjacent
-     native-override failures on unchanged upstream before expanding scope: class regeneration and
-     removal of rewritten metadata are distinct causes, and new remapping safeguards do not establish
-     that general remapping is required for an identity fix.
-     When retaining nested mocks, check visibility from a host declared directly in TestBed.
-     Compare [private imports, re-exports and explicit root imports](../../../tests/mock-module/private-imports.spec.ts)
-     so retaining a class preserves its original scope.
-5. Reproduce before fixing:
-   - Add the smallest local test that fails on the current implementation and passes only after the real fix.
-   - Keep the test focused on the reported behavior, not the eventual implementation detail.
-   - After the failing repro is captured, do not weaken or rewrite it to fit the fix. Mechanical compile fixes are acceptable only when they preserve the same failure.
-   - Capture failing cases for confirmed adjacent instances too. Keep the direct issue reproducer focused and
-     place broader policy coverage in the relevant feature suite, following `Test Style` in `AGENTS.md`.
-6. Fix narrowly:
-   - Change source code after the reproducer exists.
-   - Correct the confirmed shared cause and all its confirmed affected paths in scope. Preserve adjacent cases
-     that already work and avoid speculative source changes for cases that only need regression coverage.
-   - Prefer existing ng-mocks helpers and patterns over new abstractions.
-   - Follow `AGENTS.md`'s typing guidance: avoid `any` where practical, including in regression tests.
-   - Avoid expanding functionality while fixing wider defects; use existing entry points and defaults unless
-     a demonstrated requirement needs an addition, following `Fix Scope Review` in `AGENTS.md`.
-   - Add code comments only for non-obvious Angular behavior, compatibility constraints, or private API handling.
-   - Do not hide failures with skips, broad version exclusions, relaxed assertions, or coverage ignores unless the issue truly cannot be represented otherwise.
-   - Use functional tests during investigation and implementation. Do not run formatting/Prettier, ESLint, or
-     TypeScript checks or fix their findings until the solution is ready to commit.
-7. Assess documentation value before editing:
-   - Follow [Write the articles](../../../AGENTS.md#write-the-articles). Leave docs unchanged when a fix restores
-     expected behavior and there is nothing useful to teach. Do not add obvious capability statements or
-     restate the API contract merely to accompany a fix.
-   - Keep testing a real declaration and mocking a dependency clear, with separate articles for independent APIs.
-     Identify decorator and signal variants where both exist.
-   - Follow the [docs-example skill](../clean-doc-examples/SKILL.md) when syncing published snippets. Keep them
-     readable for the stated Angular version and preserve the executable specs' coverage.
-   - Use sidebar navigation for new guides; do not add incidental backlinks to existing articles.
+   - For Angular 22+ `@Service` regressions, distinguish the injectable category from raw `Service` provider metadata.
+     See [the Service regressions](../../../tests/issue-15434) and
+     [inherited factory cases](../../../tests/root-providers/service-inheritance.spec.ts).
+     Angular's compiler requires `inject()` for these services. It rejects constructor DI.
+     It also rejects a second Angular decorator on the same `@Service` class.
+     Use valid declaration subclasses to check category precedence.
+   - In tests with mixed real and mock TestBed configurations, assert the identity of supplied mocks through injector tokens.
+     Assert that the current dependency, provider, and export policies apply.
+     Assert that nested and entry-component metadata are consistent.
+     Assert native-only reuse after reset. Class reuse must not retain an earlier resolution.
+     Before you expand the scope, check related native-override failures on unchanged upstream.
+     Class regeneration and removal of rewritten metadata have distinct causes.
+     A new remapping safeguard does not establish that an identity fix requires general remapping.
+     When you retain nested mocks, check visibility from a host declared directly in TestBed.
+     Compare [private imports, re-exports and explicit root imports](../../../tests/mock-module/private-imports.spec.ts).
+     Check that each retained class keeps its original scope.
+5. Reproduce the failure before you fix it.
+   - Add the smallest local test that fails on the current implementation and passes only after the actual fix.
+   - Test the reported behavior. Keep the test independent of the implementation of the fix.
+   - After you capture the failure, do not weaken or rewrite the test to fit the fix.
+     Make mechanical compilation corrections only if the test still reproduces the same failure.
+   - Capture failures for confirmed related cases. Keep the direct issue reproducer focused.
+     Put broader policy tests in the relevant feature suite. Follow `Test Style` in `AGENTS.md`.
+6. Limit the source change to the fix.
+   - Change the source after you have a reproducer.
+   - Fix the confirmed shared cause and each confirmed affected path within scope.
+     Preserve related cases that already work. Add tests for these cases only where regression coverage is missing.
+     Avoid speculative source changes.
+   - Prefer existing ng-mocks helpers and patterns to new abstractions.
+   - Follow the typing guidance in `AGENTS.md`. Avoid `any` where practical, including in regression tests.
+   - Use existing entry points and defaults. Add functionality only for a demonstrated requirement.
+     Follow `Fix Scope Review` in `AGENTS.md` when you fix related defects.
+   - Add code comments only for Angular behavior that needs explanation, compatibility constraints, or private API handling.
+   - Do not hide failures with skips, broad version exclusions, weaker assertions, or coverage ignores.
+     Use these only if no other method can represent the issue.
+   - Use functional tests during investigation and implementation.
+     Wait until the solution is ready to commit. Then run formatting/Prettier, ESLint, and TypeScript checks and fix their findings.
+7. Check whether readers need a documentation change.
+   - Follow [Write the articles](../../../AGENTS.md#write-the-articles).
+     Leave docs unchanged if the fix restores expected behavior and readers need no new guidance.
+     Do not add obvious capability statements or repeat the API contract only to accompany a fix.
+   - Distinguish testing a real declaration from mocking a dependency. Use separate articles for independent APIs.
+     Identify the decorator and signal variants when both exist.
+   - Follow the [docs-example skill](../clean-doc-examples/SKILL.md) when you update published snippets to match executable specs.
+     Keep the snippets readable for the stated Angular version. Preserve the coverage in the executable specs.
+   - Add new guides to the sidebar. Do not add incidental backlinks to existing articles.
 
 ## Test Placement
 
@@ -150,24 +164,28 @@ Create and maintain a plain Markdown checklist:
 | External integration           | The matching suite under `tests-e2e/src`                         |
 | Runner or packaging regression | The matching suite under `e2e/jest`, `e2e/jasmine`, or `e2e/min` |
 
-Core examples belong in `examples`, including compiler-dependent variants; do not put them in
-`tests-e2e/src/app`. Follow neighboring filenames and suite names. Keep issue reproducers under
-`describe('issue-<number>')`, with an `@see` issue link and a short root-cause comment when needed.
+Put core examples in `examples`, including variants that require the compiler.
+Do not put them in `tests-e2e/src/app`. Follow the filenames and suite names of neighboring specs.
+Put issue reproducers under `describe('issue-<number>')`. Add an `@see` issue link.
+Add a short comment about the root cause when necessary.
 
-Follow [Test Style](../../../AGENTS.md#test-style): static imports, inline setup and assertions, and no test helpers.
-Use `test-spread.conf` for actual API, version, and environment boundaries. Keep classic and modern APIs in
-separate files when their boundaries differ. For APIs that need Angular compilation, follow the existing
-compiler-metadata check pattern and confirm the compiled spread runners execute the cases.
+Follow [Test Style](../../../AGENTS.md#test-style). Use static imports and inline setup and assertions.
+Do not add test helpers. In `test-spread.conf`, set the actual API, version, and environment boundaries.
+Use separate files for classic and modern APIs with different boundaries.
+For APIs that require Angular compilation, follow the existing compiler-metadata check pattern.
+Verify that the compiled spread runners execute the cases.
 
-Retain compatibility syntax only where an included target needs it. Do not copy legacy runtime version skips
-or add marker methods without a concrete need.
+Keep compatibility syntax only if an included target needs it.
+Do not copy legacy runtime version skips or add marker methods without a specific need.
 
 ## Validation
 
-Run validation from the dedicated issue worktree. Use repo wrappers for required validation. Use a unique `COMPOSE_PROJECT_NAME` when another worktree or automation session might be active.
+Run the required repository wrappers in the dedicated issue worktree.
+Use a unique `COMPOSE_PROJECT_NAME` if another worktree or automation session might be active.
 
-Choose checks using [Validation Expectations](../../../AGENTS.md#validation-expectations). The commands below
-apply to source fixes; docs-only or guidance-only edits may skip wrapper tests with an explicit final summary.
+Select checks from [Validation Expectations](../../../AGENTS.md#validation-expectations).
+Use the following commands for source fixes. For changes to documentation or guidance only,
+you can skip wrapper tests. State this in the final summary.
 
 ```bash
 COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp> sh compose.sh root
@@ -175,25 +193,31 @@ COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp> sh test.sh root
 COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp> sh test.sh coverage
 ```
 
-For a tight reproduction loop after dependencies are installed, a targeted container run is acceptable, but it does not replace wrapper validation:
+After you install dependencies, you can use the following container command to repeat a focused test.
+Also run the required wrappers.
 
 ```bash
 COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp> \
   docker compose run --rm -e KARMA_SUITE='./tests/issue-<issue-number>/**/*.ts' ng-mocks npm run test
 ```
 
-Run affected e2e targets:
+Run the affected e2e targets.
 
-- If `tests/issue-*` changed, run every target whose `test-spread.conf` rules include that file when feasible.
-- At minimum for broad spread coverage, run the oldest included target, an Angular 9 target when the file reaches View Engine/Ivy crossover coverage, the first target for any feature gate, and the latest target.
-- Current representative major targets are `a5`, `a9`, `a14`, `a17`, `a20`, and `a22`; skip targets that `test-spread.conf` excludes for this file.
-- Run `jasmine`, `jest`, `min`, or `nx` when the issue touches runner behavior, packaging, snapshots, minified consumption, or Nx integration.
+- If `tests/issue-*` changed, run every target that `test-spread.conf` includes for the changed file when feasible.
+- For broad spread coverage, include at least the following targets. Run the oldest included target.
+  Include an Angular 9 target if the file runs across the View Engine and Ivy boundary.
+  Run the first target for each feature gate and the latest included target.
+- The current representative major targets are `a5`, `a9`, `a14`, `a17`, `a20`, and `a22`.
+  Skip any target that `test-spread.conf` excludes for the file.
+- Run `jasmine`, `jest`, `min`, or `nx` if the issue affects runner behavior, packaging, snapshots, use of minified code, or Nx integration.
 - If `tests-e2e/src` changed, run `sh test.sh e2e`.
-- If files under a specific `e2e/<target>` project changed, run `sh compose.sh <target>` when dependencies changed and `sh test.sh <target>` afterward.
+- If files in an `e2e/<target>` project changed, run `sh compose.sh <target>` if dependencies changed.
+  Then run `sh test.sh <target>` for that project.
 
-Modern versioned Angular projects retain `.angular/cache` in the bind-mounted `e2e/a<major>` workspace across
-containers. For each affected target whose CLI supports `ng cache`, clear the cache inside Docker before its final
-run after source changes. Run `compose.sh` first when the target dependencies have not been prepared:
+Modern versioned Angular projects keep `.angular/cache` across containers in the bind-mounted `e2e/a<major>` workspace.
+After a source change, check which affected targets support `ng cache`.
+Clear the cache inside Docker before the final run for each of these targets.
+Run `compose.sh` first if the target dependencies are not ready.
 
 ```bash
 COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp> sh compose.sh a<major>
@@ -202,21 +226,22 @@ COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp> \
 COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp> sh test.sh a<major>
 ```
 
-Do not infer a source regression from output that may have reused an older compiled bundle. If a result contradicts
-the current source or the focused reproducer, inspect `e2e/a<major>/node_modules/ng-mocks`, clear the target cache,
-and rerun the wrapper before changing implementation or test code.
+An older compiled bundle can give a false indication of a source regression.
+If a result contradicts the current source or focused reproducer, inspect `e2e/a<major>/node_modules/ng-mocks`.
+Clear the target cache. Run the wrapper again before you change the implementation or test.
 
-Coverage expectations:
+Check coverage.
 
-- Treat `sh test.sh coverage` as required for source fixes.
-- Inspect changed source files in `test-reports/coverage/lcov.info` or the generated HTML report if coverage is uncertain.
-- The PR should keep project and patch coverage at 100%. If Codecov later reports uncovered patch lines, add assertions before updating the PR.
+- Run `sh test.sh coverage` for source fixes.
+- If coverage is uncertain, inspect the changed source files in `test-reports/coverage/lcov.info` or the generated HTML report.
+- The PR should keep project and patch coverage at 100%.
+  If Codecov reports uncovered patch lines, add assertions before you update the PR.
 
-Once the solution and functional validation are complete, run formatting/Prettier, ESLint, and TypeScript checks
-as the final checks immediately before committing. Keep normal commit hooks enabled and let them satisfy the
-required checks they already cover instead of running those checks separately first. Run any remaining required
-checks through Docker at this final stage, using the commands below, and resolve all findings before the commit
-succeeds:
+Complete the solution and functional validation first. Run formatting/Prettier, ESLint, and TypeScript as
+the final checks immediately before the commit. Keep the normal commit hooks enabled.
+Let the hooks run the checks they cover. Do not run these checks separately first.
+Use the following Docker commands for any remaining required checks at this stage.
+Resolve all findings before the commit succeeds.
 
 ```bash
 COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp> docker compose run --rm ng-mocks npm run prettier:repo
@@ -227,10 +252,11 @@ COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp> docker compose run 
 
 ## Comments, Commit, PR
 
-Use this concise structure for pull request descriptions. Use equivalent prose in issue comments or non-trivial commit
-bodies only when it helps that artifact. Prefer `Impact` for user-visible or maintainer outcomes and `Where` when the
-affected locations are more informative. Keep validation details internal to the agent run and final user summary; do
-not put validation commands, logs, or results in GitHub comments, commit bodies, or PR descriptions.
+Use the following short structure for pull request descriptions.
+Use equivalent prose in issue comments or non-trivial commit bodies only when it helps the reader.
+Prefer `Impact` for user or maintainer outcomes. Use `Where` when the affected locations give more information.
+Keep validation details in the agent work notes and final user summary.
+Omit validation commands, logs, and results from GitHub comments, commit bodies, and PR descriptions.
 
 ```md
 ## Why
@@ -247,46 +273,50 @@ not put validation commands, logs, or results in GitHub comments, commit bodies,
 - Callers now ... while ... remains unchanged.
 ```
 
-Commit message rules:
+Use these rules for commit messages.
 
-- Follow the canonical `Commit and Release Semantics` section in `AGENTS.md`. Make every local commit accurate; make
-  the PR title express the aggregate and highest release effect. Align them on a single-commit branch.
-- Prefer `fix(<scope>): <imperative summary> #<issue-number>` for fixes to published behavior, or
-  `test(<scope>): ...` for test-only changes. Classify release, build, and internal work by the AGENTS.md matrix.
-- Keep the issue number in the subject when it improves traceability.
-- Add a body with `Why`, `What`, and `Impact` or `Where` when the fix is subtle.
+- Follow `Commit and Release Semantics` in `AGENTS.md`. Describe each local commit accurately.
+  Use the PR title to describe the complete change and its highest release effect.
+  Match the commit subject and PR title on a single-commit branch.
+- Prefer `fix(<scope>): <imperative summary> #<issue-number>` for a fix to published behavior.
+  Prefer `test(<scope>): ...` for a test-only change. Use the AGENTS.md matrix to classify release, build, and internal work.
+- Include the issue number in the subject if it helps readers trace the change.
+- For a subtle fix, add a body with `Why`, `What`, and `Impact` or `Where`.
 
-PR rules:
+Use these rules for PRs.
 
-- Open the PR against `help-me-mom/ng-mocks` base `main`, from the pushed issue branch.
-- Confirm the PR branch was created in the dedicated worktree from `upstream/main`.
-- Use a conventional PR title that summarizes the complete change and its highest release effect.
-- Include `Closes #<issue-number>` or `Fixes #<issue-number>` when this PR completes the reported issue. Use
-  `Related to`, `Follow-up to`, or equivalent wording when it should not close the reference.
-- Describe the root cause, focused fix, regression coverage, documentation changes, and impact as applicable; omit
-  validation commands and results.
-- Summarize the confirmed wider scope and adjacent regression coverage when they extend beyond the original report.
-- Link related issues, duplicate reports, and previous PRs when they influenced the fix.
-- Do not commit, push, post GitHub comments, or create a PR when the requester explicitly asks to review locally first.
-- Follow [Validation Expectations](../../../AGENTS.md#validation-expectations) when reporting CI status.
-  If green CI is requested, verify all required checks on the pushed commit before handing back the PR.
-- Review repository security-tool findings and verified GitHub Advanced Security comments while CI runs,
-  and confirm valid findings are fixed on the current PR head as required by `AGENTS.md`.
+- Open the PR from the pushed issue branch against the `main` branch of `help-me-mom/ng-mocks`.
+- Verify that the PR branch started from `upstream/main` in the dedicated worktree.
+- Use a conventional PR title. Summarize the complete change and its highest release effect.
+- Use `Closes #<issue-number>` or `Fixes #<issue-number>` when the PR completes the reported issue.
+  Use `Related to`, `Follow-up to`, or equivalent wording when the issue should stay open.
+- Describe the applicable root cause, focused fix, regression coverage, documentation changes, and impact.
+  Omit validation commands and results.
+- Summarize the confirmed wider scope and related regression tests if they extend beyond the original report.
+- Link related issues, duplicate reports, and previous PRs if they influenced the fix.
+- If the requester asks for a local review first, do not commit, push, post GitHub comments, or create a PR.
+- Follow [Validation Expectations](../../../AGENTS.md#validation-expectations) when you report CI status.
+  If the requester requires green CI, verify all required checks on the pushed commit before you return the PR.
+- While CI runs, review repository security-tool findings and verified GitHub Advanced Security comments.
+  Verify that the current PR head fixes each valid finding, as specified in `AGENTS.md`.
 
 ## Guardrails
 
-- Do not start with a source fix before a failing local reproduction exists unless the bug is already covered by an existing failing test.
-- Apply the completion review in [Fix Scope Review](../../../AGENTS.md#fix-scope-review) before declaring the
-  issue fixed. A defensive guard, no-throw assertion, or green tests and coverage cannot replace the shared-cause
-  audit and evidence of intended and preserved behavior.
-- Do not triage issue fixes in the original checkout; create or reuse a dedicated worktree based on `upstream/main` first.
-- Do not change the reproducer after fixing source behavior, except for mechanical compatibility edits that preserve the original failure.
-- Do not delete or regenerate lockfiles for ordinary issue fixes. If dependency refresh is required, use the `update-package-locks` skill.
-- Follow `AGENTS.md`'s Docker-only execution rule: use the existing wrappers or repo Compose services running existing
-  npm scripts for installs, builds, tests, and checks. Never use local runtimes or custom validation scripts, even for
-  diagnostics or inside Docker.
-- If an approved command fails or required tooling is missing, report the command, error, and remaining work to the
-  user and discuss the solution before trying a workaround. Do not bypass hooks or checks.
-- Do not claim full matrix validation unless every affected target was run. State skipped targets and why.
-- Trust current scripts and config over stale docs, then update docs if the issue changes documented compatibility.
-- Keep the final patch scoped to the issue. Avoid unrelated refactors, formatting churn, and dependency changes.
+- Get a failing local reproducer before you change the source. An existing failing test is sufficient if it covers the bug.
+- Complete the review in [Fix Scope Review](../../../AGENTS.md#fix-scope-review) before you report the fix.
+  Audit the shared cause. Provide evidence of intended and preserved behavior.
+  A defensive guard, a no-throw assertion, or passing tests and coverage cannot replace this work.
+- Create or reuse a dedicated worktree based on `upstream/main` before you triage a fix.
+  Do not use the original checkout for this work.
+- After you fix the source, change the reproducer only for mechanical compatibility corrections that preserve the original failure.
+- Do not delete or regenerate lockfiles for ordinary issue fixes.
+  If you must refresh dependencies, use the `update-package-locks` skill.
+- Follow the Docker-only rule in `AGENTS.md`. For installs, builds, tests, and checks, use existing wrappers
+  or repository Compose services that run existing npm scripts.
+  Do not use local runtimes, including for diagnostics. Do not use custom validation scripts, even inside Docker.
+- If an approved command fails or required tooling is missing, report the command, error, and remaining work to the user.
+  Discuss the solution before you try a workaround. Do not bypass hooks or checks.
+- Claim full matrix validation only if you ran every affected target. List the skipped targets and the reasons.
+- If scripts or configuration conflict with stale docs, follow the current scripts and configuration.
+  Update the docs if the issue changes documented compatibility.
+- Limit the final patch to the issue. Avoid unrelated refactors, formatting changes, and dependency changes.

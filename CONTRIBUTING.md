@@ -237,7 +237,7 @@ work is checked without machine-dependent timing thresholds.
   ```
 
 - execute `npm run release` - to ensure everything is fine
-- execute `npm run release -- -d false` - to generate a release and publish it on [github.com](https://github.com/help-me-mom/ng-mocks/releases)
+- execute `npm run release -- --no-dry-run` - to generate a release and publish it on [github.com](https://github.com/help-me-mom/ng-mocks/releases)
 - execute `npm publish ./tmp/ng-mocks-N.N.N.tgz` - to publish it on [npmjs.com](https://www.npmjs.com/package/ng-mocks)
 - profit
 

@@ -5,66 +5,87 @@ description: Use when refreshing package-lock.json files in ng-mocks, resolving 
 
 # Update Package Locks
 
-Use this skill for a fresh lockfile refresh, a dependency PR merge conflict, or a generated lockfile that fails a CI clean install.
+Use this skill to refresh lockfiles or resolve a dependency PR conflict.
+Also use it to repair a generated lockfile after a failed CI clean install.
 
-This workflow is intentionally narrow. Follow the sequence exactly. Do not manually add tests, lint, rebases, or unrelated cleanup unless the user explicitly asks for them. All execution must follow `AGENTS.md`'s Docker-only rule.
+Follow the steps in order. Add tests, lint, rebases, or unrelated cleanup only on explicit request.
+Follow the Docker-only rule in `AGENTS.md` for all executable work.
 
 ## Task List
 
-For a conflict-free dependency PR whose generated lockfile fails `npm ci`, use the
+If `npm ci` rejects a generated lockfile on a conflict-free dependency PR, use the
 [clean-install repair](#repair-a-generated-lockfile-that-fails-npm-ci) checklist.
-Use the following checklist for a fresh refresh or a merge conflict.
+Use this checklist for a fresh refresh or a merge conflict.
 
 ```md
-- [ ] Identify whether this is a fresh refresh or an existing dependency PR conflict
+- [ ] Identify a fresh refresh or a conflict on an existing dependency PR
 - [ ] Create an isolated worktree from `upstream/main` or the existing PR branch
-- [ ] For a PR conflict, merge `upstream/main` and keep the dependency PR's lockfile side as the regeneration base
-- [ ] Temporarily change the relevant `compose.yml` service command line(s) from `npm install` to `npm update`
-- [ ] Run the update wrapper pass one target at a time, coordinated with other worktrees
-- [ ] Restore `compose.yml` back to `npm install`
-- [ ] Run the install wrapper pass one target at a time, coordinated with other worktrees
-- [ ] Commit the refreshed lockfiles with only the dependency or merge changes already in scope
-- [ ] Push a fresh branch and create a PR, or push the existing PR branch
-- [ ] Check the remote PR mergeability after every push
-- [ ] If conflicts exist, merge current `upstream/main`, preserve both sides' intended changes, regenerate affected lockfiles, push, and recheck
-- [ ] Summarize the two wrapper passes and any npm warnings
+- [ ] For a conflict, merge `upstream/main`. Use the PR's lockfile as the base for regeneration
+- [ ] Temporarily change the affected `compose.yml` service commands from `npm install` to `npm update`
+- [ ] Run the update wrapper for one target at a time across worktrees
+- [ ] Restore `npm install` in `compose.yml`
+- [ ] Run the install wrapper for one target at a time across worktrees
+- [ ] Commit the refreshed lockfiles with only the dependency or merge changes in scope
+- [ ] Push the new branch and create a PR, or push to the existing PR branch
+- [ ] Check remote PR mergeability after each push
+- [ ] For conflicts, merge current `upstream/main`. Preserve both sides' intended changes. Regenerate affected lockfiles. Push and recheck
+- [ ] Summarize both wrapper passes and any npm warnings
 ```
 
 ## Workflow
 
-1. Work in an isolated worktree:
-   - For a fresh refresh, fetch the current base and create a new branch from `upstream/main`.
-   - For an existing dependency PR conflict, fetch that PR branch into an isolated worktree, merge `upstream/main` without rewriting history, and keep the dependency PR's lockfile side as the regeneration base.
-2. In that new worktree, inspect `compose.yml`.
-3. Temporarily change only the affected `compose.yml` service command line(s) from `npm install` to `npm update`.
-4. For a repo-wide refresh, derive the current wrapper targets from `compose.sh` and `compose.yml`, then run them sequentially, coordinated with other worktrees as described below. If the user explicitly named one target, run only that target.
-5. Restore the same service command line(s) back to `npm install`.
-6. Run the same target set again sequentially so the resulting lockfiles match the normal CI install flow.
-7. Commit the refreshed `package-lock.json` files with only the dependency or merge changes already in scope, plus `.agents/skills/update-package-locks/SKILL.md` if this skill was intentionally edited.
-8. For a fresh refresh, push the branch to a writable remote and create a PR against `upstream/main`. For an existing dependency PR, push back to that PR branch.
-9. After creating the PR or pushing its branch, query the hosting provider for the PR's current mergeability. If the result is indeterminate, wait and query again. Do not treat pending or failed CI checks as merge conflicts.
-10. If the provider reports conflicts:
-    - Fetch current `upstream/main` and merge it into the PR branch in the same isolated worktree without rebasing or rewriting history.
-    - Inspect every conflicted file. Resolve non-lockfile conflicts semantically so both sides' intended changes remain; never choose an entire side without checking what it would discard.
-    - When merging `upstream/main` into the PR branch, keep the PR side of each conflicted `package-lock.json` only as the regeneration base, then run the update and install wrapper passes for every affected target against the combined manifests. Never hand-merge lockfile conflict blocks.
-    - Verify there are no unmerged paths, restore every affected `compose.yml` command to `npm install`, commit with normal hooks, push, and query remote mergeability again.
-    - Repeat the check if the base advances. Finish only when the provider returns a definitive conflict-free state.
+1. Use an isolated worktree for this task. For a fresh refresh, fetch the current base.
+   Create a new branch from `upstream/main`. For an existing dependency PR conflict, fetch the PR branch into an isolated worktree.
+   Merge `upstream/main` without rewriting history. Use the PR's lockfile as the base for regeneration.
+2. Inspect `compose.yml` in the new worktree.
+3. Temporarily change only the affected service commands from `npm install` to `npm update`.
+4. For a repository-wide refresh, get the current wrapper targets from `compose.sh` and `compose.yml`.
+   Run one target at a time across worktrees. If the user named one target, run only that target.
+5. Restore `npm install` in the same service commands.
+6. Run the same targets again, one at a time. This pass uses the normal CI install procedure.
+7. Commit the refreshed `package-lock.json` files. Include only the dependency or merge changes already in scope.
+   If you intentionally edited this skill, also include `.agents/skills/update-package-locks/SKILL.md`.
+8. For a fresh refresh, push the branch to a writable remote. Create a PR against `upstream/main`.
+   For an existing PR, push to its branch.
+9. After you create the PR or push its branch, ask the hosting provider for the current mergeability.
+   If the result is indeterminate, wait before you query it again. A pending or failed CI check does not establish a merge conflict.
+10. If the provider reports conflicts, use the following procedure.
+    - Fetch current `upstream/main`. Merge it into the PR branch in the same isolated worktree. Do not rebase or rewrite history.
+    - Inspect each conflicted file. For a non-lockfile conflict, preserve the intended changes from both sides.
+      Before you select a whole side, check what you would discard.
+    - For each conflicted `package-lock.json`, use the PR side only as the base for regeneration.
+      Run the update and install wrapper passes for each affected target with the combined manifests.
+      Do not hand-merge lockfile conflict blocks.
+    - Check that there are no unmerged paths. Restore `npm install` in each affected `compose.yml` command.
+      Commit with the normal hooks. Push the branch. Check remote mergeability again.
+    - If the base advances, repeat the check. Finish only when the provider confirms that the PR has no conflicts.
 
-Do not use the current active worktree. A fresh refresh needs a new branch; an existing dependency PR conflict stays on its PR branch in an isolated worktree. Do not manually run `sh test.sh`, root tests, lint, or TypeScript checks as part of this workflow unless the user explicitly asks for them. Never use local runtimes or ad-hoc dependency commands.
+Keep the current active worktree out of this workflow. Use a new branch for a fresh refresh.
+Keep an existing PR conflict on its PR branch in an isolated worktree.
+Run `sh test.sh`, root tests, lint, or TypeScript checks manually only if the user explicitly requests them.
+Do not use local runtimes or ad-hoc dependency commands.
 
-For a repo-wide refresh, the affected command lines are all service command entries in `compose.yml` that currently read `- install`. Change only those entries to `- update`, run the wrapper, then change those same entries back to `- install`. Do not edit `package.json`, shell scripts, or lockfiles by hand.
+For a repository-wide refresh, change every service command entry in `compose.yml` that reads `- install` to `- update`.
+Change only those entries. Run the wrapper. Restore `- install` in the same entries.
+Do not edit `package.json`, shell scripts, or lockfiles by hand.
 
-For repo-wide refreshes, derive targets from the current `compose.sh` and `compose.yml`; do not hardcode target names or rely on bare `sh compose.sh`. Run each target once per pass, with a unique `COMPOSE_PROJECT_NAME` for this worktree. Clean the compose project with `docker compose down -v` after each successful target.
+For a repository-wide refresh, get the targets from the current `compose.sh` and `compose.yml`.
+Do not hardcode target names or use bare `sh compose.sh`.
+Use a unique `COMPOSE_PROJECT_NAME` for this worktree. Run each target once per pass.
+After each successful target, clean the Compose project with `docker compose down -v`.
 
-Serialize both wrapper passes across targets and worktrees, even when they install different browser builds:
-`compose.sh` removes empty build directories in the shared Docker cache after each project's setup step and
-before its explicit browser installation. Populated test containers may still run concurrently. Cleanup
-retains the external browser volume; do not remove it
-while another worktree may be using it. See [Shared browser downloads](../../../CONTRIBUTING.md#shared-browser-downloads) for cache revision mappings.
+Run one wrapper target at a time across all worktrees during both passes.
+This rule includes targets that install different browser builds.
+After each project's setup, `compose.sh` removes empty build directories from the shared Docker cache before its explicit browser installation.
+Test containers with populated caches can run concurrently. Cleanup retains the external browser volume.
+Do not remove the volume while another worktree might use it.
+See [Shared browser downloads](../../../CONTRIBUTING.md#shared-browser-downloads) for cache revision mappings.
 
-If a wrapper target fails, including Docker address-pool or Puppeteer cache errors, report the command, error, and remaining work to the user and discuss the solution before cleanup, retries, or other recovery steps. Do not switch to local runtimes or create a workaround.
+If a wrapper target fails, report the command, error, and remaining work to the user.
+This includes Docker address-pool errors and Puppeteer cache errors.
+Discuss the solution before cleanup, retries, or other recovery steps. Do not switch to a local runtime or create a workaround.
 
-If several worktrees or agent sessions are active, use a unique compose namespace for this worktree:
+When multiple worktrees or agent sessions are active, select a unique Compose namespace for this worktree.
 
 ```bash
 COMPOSE_PROJECT_NAME=ngmocks_<unique> sh compose.sh <target>
@@ -72,17 +93,19 @@ COMPOSE_PROJECT_NAME=ngmocks_<unique> sh compose.sh <target>
 
 ## Repair a generated lockfile that fails npm ci
 
-Use this procedure when CI reports a manifest/lockfile mismatch on a conflict-free dependency PR.
-Full refreshes and merge conflicts follow the two wrapper passes above.
+Use this procedure if CI reports a manifest/lockfile mismatch on a conflict-free dependency PR.
+For a full refresh or a merge conflict, use the two wrapper passes above.
 
-- [ ] In an isolated worktree on the PR branch, identify the dependency update's parent and confirm its lockfile
-      passed the target's clean install. Restore only the affected lockfile from that parent. Keep the PR's manifest.
-- [ ] Confirm the target's `npm` script selects its pinned npm version in Docker. With the worktree's Compose
-      namespace, run `docker compose run --rm <service> npm run npm -- install --package-lock-only --no-audit --ignore-scripts`.
-- [ ] Review the lockfile diff against the parent for the intended updates and their transitive changes. Rerun the
-      failing CI job's clean install with its npm version, using the existing script where available (for example,
-      `npm run i:ci:<target>` in the matching Docker toolchain). Confirm it succeeds and preserves the repaired lockfile.
-- [ ] Push the focused repair to the existing PR branch and recheck remote mergeability and CI.
+- [ ] Use an isolated worktree on the PR branch. Identify the parent of the dependency update.
+      Confirm that its lockfile passed the target's clean install. Restore only the affected lockfile from that parent.
+      Keep the PR's manifest.
+- [ ] Confirm that the target's `npm` script selects its pinned npm version in Docker.
+      Use the worktree's Compose namespace to run `docker compose run --rm <service> npm run npm -- install --package-lock-only --no-audit --ignore-scripts`.
+- [ ] Compare the repaired lockfile with the parent. Check the intended updates and their transitive changes.
+      Repeat the failing CI job's clean install with its npm version. Use the existing script when available,
+      for example `npm run i:ci:<target>` in the matching Docker toolchain.
+      Confirm that the install succeeds and preserves the repaired lockfile.
+- [ ] Push only the repair to the existing PR branch. Check remote mergeability and CI again.
 
 ## Commands
 
@@ -97,13 +120,14 @@ git worktree add ../<pr-worktree> <pr-branch>
 git merge --no-edit upstream/main
 git checkout --ours path/to/package-lock.json # PR side when merging main into the PR branch
 
-# Repo-wide lockfile refresh.
-# Edit compose.yml to npm update, run current wrapper targets sequentially, then restore npm install and repeat.
+# Repository-wide refresh.
+# Set the service commands to npm update in compose.yml. Run the current wrapper targets one at a time.
+# Restore npm install. Run the same targets again.
 
-# Specific target lockfile refresh, only when the user named a target.
-# First edit that target's compose.yml service command to npm update.
+# Single-target refresh. Use this sequence only if the user named a target.
+# Set that target's service command to npm update in compose.yml.
 COMPOSE_PROJECT_NAME=ngmocks_<unique> sh compose.sh <target>
-# Then restore that target's compose.yml service command to npm install.
+# Restore npm install for that service.
 COMPOSE_PROJECT_NAME=ngmocks_<unique> sh compose.sh <target>
 
 # Commit and publish after the wrapper sequence succeeds.
@@ -119,37 +143,42 @@ git fetch upstream main
 git merge --no-edit upstream/main
 git diff --name-only --diff-filter=U
 git checkout --ours path/to/package-lock.json # PR side is only the regeneration base
-# Resolve non-lockfile conflicts semantically, rerun both wrapper passes for affected targets,
-# restore compose.yml to npm install, and then finish the merge.
+# Resolve non-lockfile conflicts. Preserve the intended changes from both sides.
+# Repeat both wrapper passes for the affected targets. Restore npm install in compose.yml before you finish the merge.
 git diff --check
 git commit --no-edit
 git push
-# Query the remote PR mergeability again; repeat if the base advanced and conflicts remain.
+# Check remote PR mergeability again. Repeat if the base advanced and conflicts remain.
 ```
 
 ## Validation
 
-- Fresh refreshes and merge conflict resolutions require a successful wrapper-based update pass followed by a successful wrapper-based install pass.
-- For a single-target refresh or merge conflict, run `sh compose.sh <target>` once while the service command is temporarily `npm update`, then run `sh compose.sh <target>` again after restoring `npm install`.
-- For a repo-wide lock refresh, run every relevant wrapper target once with all relevant service commands temporarily set to `npm update`, then run every same target again after restoring all service commands to `npm install`.
-- Serialize wrapper targets in both passes across worktrees. A pass is successful only when every target command exits successfully.
-- After the final push, the hosting provider must report a definitive conflict-free PR state. A local clean merge is not sufficient, and CI status is a separate signal.
-- Do not run `sh test.sh`, `npm test`, lint, or TypeScript checks as part of this skill's default validation.
+- For a fresh refresh or a merge conflict, complete the wrapper update pass before the install pass. Both passes must succeed.
+- For a single-target refresh or conflict, run `sh compose.sh <target>` once with `npm update` in the service command.
+  Restore `npm install`. Run `sh compose.sh <target>` again.
+- For a repository-wide refresh, set all relevant service commands to `npm update`. Run each affected target once.
+  Restore `npm install` in all relevant service commands. Run each of the same targets again.
+- Run one target at a time across worktrees in both passes. A pass succeeds only if each target command exits successfully.
+- After the final push, obtain a definitive conflict-free result from the hosting provider.
+  A successful local merge does not confirm remote mergeability. CI status and remote mergeability are separate results.
+- Omit `sh test.sh`, `npm test`, lint, and TypeScript checks from this skill's default validation.
 
 ## Guardrails
 
-- Always use an isolated worktree: a new branch from current `upstream/main` for fresh work, or the existing PR branch for a conflict or clean-install repair.
-- Never delete lockfiles.
-- Never hand-merge lockfile conflict blocks or rewrite dependency PR history.
-- Never discard either side of a non-lockfile conflict without inspecting and preserving its intended behavior.
-- Never leave `compose.yml` in an `npm update` state after finishing.
-- Use only the documented wrapper flow and repo images. Never use local runtimes or custom install, build, test, or
-  check scripts, including inside Docker.
-- If multiple worktrees or agent sessions are active, set a unique `COMPOSE_PROJECT_NAME` for this worktree and serialize wrapper runs across worktrees.
-- Clean up temporary compose projects with `docker compose down -v` after successful targets. Discuss failed setup
-  runs with the user before recovery steps.
-- When committing or pushing, let the repository's normal git hooks run. Do not bypass hooks unless the user explicitly asks.
-- Do not manually invoke extra validation beyond this skill. If a hook requires local runtime execution or fails,
-  report it and discuss the solution; do not bypass it or use local tooling to make it pass.
-- Push to a configured writable remote; never assume `upstream` accepts contributor branches.
-- Never declare the PR conflict-free from local Git state alone; query its remote mergeability after the final push.
+- Always use an isolated worktree. For fresh work, create a branch from current `upstream/main`.
+  For a conflict or clean-install repair, use the existing PR branch.
+- Do not delete lockfiles.
+- Do not hand-merge lockfile conflict blocks or rewrite dependency PR history.
+- For each non-lockfile conflict, inspect both sides. Preserve the intended behavior of each side.
+- Restore `npm install` in `compose.yml` before you finish.
+- Use only the documented wrapper procedure and repository images. Do not use local runtimes.
+  Do not use custom install, build, test, or check scripts, even inside Docker.
+- When multiple worktrees or agent sessions are active, set a unique `COMPOSE_PROJECT_NAME` for this worktree.
+  Run one wrapper at a time across worktrees.
+- Clean temporary Compose projects with `docker compose down -v` after successful targets.
+  Discuss failed setup runs with the user before recovery.
+- Use the repository's normal Git hooks for commits and pushes. Bypass hooks only on explicit user request.
+- Do not manually run validation outside this skill. If a hook requires a local runtime or fails, report it.
+  Discuss the solution. Do not bypass the hook or use local tooling to make it pass.
+- Push to a configured writable remote. Do not assume that `upstream` accepts contributor branches.
+- After the final push, check remote mergeability before you report the PR as conflict-free.
