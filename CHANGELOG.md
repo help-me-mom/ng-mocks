@@ -1,3 +1,10 @@
+## [14.18.7](https://github.com/help-me-mom/ng-mocks/compare/v14.18.6...v14.18.7) (2026-12-06)
+
+### Bug Fixes
+
+* **TestBed:** preserve Angular validation of standalone declarations [#15736](https://github.com/help-me-mom/ng-mocks/issues/15736) ([#15740](https://github.com/help-me-mom/ng-mocks/issues/15740)) ([12e0ea2](https://github.com/help-me-mom/ng-mocks/commit/12e0ea2fe0cf06d9fa01222aa4a86fafae6577fc))
+* **TestBed:** preserve the scope of nested mock imports [#15710](https://github.com/help-me-mom/ng-mocks/issues/15710) ([#15739](https://github.com/help-me-mom/ng-mocks/issues/15739)) ([d482a51](https://github.com/help-me-mom/ng-mocks/commit/d482a5111ed682e3c377678bc023e18ce74f81d8))
+
 ## [14.18.6](https://github.com/help-me-mom/ng-mocks/compare/v14.18.5...v14.18.6) (2026-11-08)
 
 
