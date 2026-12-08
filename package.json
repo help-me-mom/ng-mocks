@@ -295,7 +295,7 @@
     "coveralls": "3.1.1",
     "dts-bundle-generator": "10.0.0",
     "eslint": "10.16.0",
-    "eslint-config-prettier": "10.1.9",
+    "eslint-config-prettier": "10.2.0",
     "eslint-import-resolver-typescript": "4.4.6",
     "eslint-plugin-es-x": "10.1.0",
     "eslint-plugin-import-x": "4.19.0",
