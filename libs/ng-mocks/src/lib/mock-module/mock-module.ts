@@ -133,9 +133,8 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any
   const [changed, ngModuleDef, resolutions] = mockModule
     ? [false]
     : mockNgDef(coreReflectModuleResolve(ngModule), ngModule);
-  if (resolutions) {
-    coreDefineProperty(ngModule, '__ngMocksResolutions', resolutions);
-  }
+  // Clear stale resolutions when using a cached mock to prevent leaks between tests
+  coreDefineProperty(ngModule, '__ngMocksResolutions', resolutions);
 
   if (changed) {
     const parent = ngMocksUniverse.flags.has('skipMock') ? ngModule : Mock;
