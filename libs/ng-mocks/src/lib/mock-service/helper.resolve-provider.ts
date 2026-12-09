@@ -19,13 +19,8 @@ const anyDiffers = (a: any, b: any, ...keys: string[]): boolean => {
   return false;
 };
 
-const createFromResolution = (provide: any, resolution: any) => {
-  let mockDef = resolution;
-
-  const existingMock = ngMocksUniverse.builtProviders.get(provide);
-  if (existingMock) {
-    mockDef = existingMock;
-  }
+const createFromResolution = (provide: any, resolutions: CoreDefStack<any, any>) => {
+  let mockDef = ngMocksUniverse.builtProviders.get(provide) || resolutions.get(provide);
 
   // A case when a provider is actually a component, directive, pipe.
   if (typeof mockDef === 'function') {
@@ -201,10 +196,13 @@ export default (provider: any, resolutions: CoreDefStack<any, any>, changed?: ()
 
     return provider;
   }
-  // A cached declaration class must not replace a kept provider's recipe and value remapping.
+  // A kept module supplies its own provider recipes unless the token has an explicit resolution.
+  const resolution = ngMocksUniverse.getResolution(provide);
+  const keepRecipe =
+    resolution === 'keep' || (!resolution && provider !== provide && ngMocksUniverse.flags.has('skipMock'));
   const mockDef =
-    resolutions.has(provide) && ngMocksUniverse.getResolution(provide) !== 'keep'
-      ? createFromResolution(provide, resolutions.get(provide))
+    resolutions.has(provide) && !keepRecipe
+      ? createFromResolution(provide, resolutions)
       : createMockProvider(provider, provide, change);
 
   return multi && mockDef && typeof mockDef === 'object' ? { ...mockDef, multi } : mockDef;

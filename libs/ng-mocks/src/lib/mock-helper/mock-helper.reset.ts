@@ -5,7 +5,6 @@ export default (): void => {
   ngMocksUniverse.builtDeclarations = new Map();
   ngMocksUniverse.builtProviders = new Map();
   ngMocksUniverse.cacheDeclarations = new Map();
-  ngMocksUniverse.cacheModuleResolutions = new Map();
   ngMocksUniverse.cacheProviders = new Map();
   ngMocksUniverse.config = new Map();
   ngMocksUniverse.configInstance = new Map();

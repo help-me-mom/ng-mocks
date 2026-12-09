@@ -34,11 +34,17 @@ class CachedModule {}
 @NgModule({ imports: [CachedModule], exports: [LeafPipe] })
 class ProbeModule {}
 
+@NgModule({ imports: [LeafModule, CachedModule] })
+class SiblingModule {}
+
 @NgModule({ imports: [LeafModule], exports: [LeafPipe] })
 class DirectProbeModule {}
 
 @NgModule({ imports: [LeafModule], providers: [LeafPipe] })
 class ProviderProbeModule {}
+
+@NgModule({ imports: [LeafModule], providers: [LeafPipe] })
+class SecondProviderProbeModule {}
 
 @Component({
   selector: 'cached-resolutions-host',
@@ -69,6 +75,104 @@ describe('MockModule:cached resolutions', () => {
     });
     const fixture = MockRender("{{ 'value' | cachedResolution }}");
     expect(ngMocks.formatText(fixture)).toBe('real:value');
+  });
+
+  it('re-exports a pipe when a sibling resolved its module first', () => {
+    ngMocks.globalKeep(LeafModule);
+    MockModule(SiblingModule);
+
+    // CachedModule first saw LeafModule after its sibling import had already resolved it.
+    TestBed.configureTestingModule({
+      imports: [MockModule(ProbeModule)],
+    });
+    const fixture = MockRender("{{ 'value' | cachedResolution }}");
+    expect(ngMocks.formatText(fixture)).toBe('real:value');
+  });
+
+  it('re-exports the pipe from a directly imported generated module', () => {
+    ngMocks.globalKeep(LeafPipe);
+    const retained = MockModule(LeafModule);
+    ngMocks.globalWipe(LeafPipe);
+
+    @NgModule({ imports: [retained], exports: [LeafPipe] })
+    class ExplicitProbeModule {}
+
+    TestBed.configureTestingModule({
+      imports: [ExplicitProbeModule],
+    });
+    const original = MockRender("{{ 'value' | cachedResolution }}");
+    expect(ngMocks.formatText(original)).toBe('real:value');
+    TestBed.resetTestingModule();
+
+    // The declaration imports the generated class itself, not its source module.
+    TestBed.configureTestingModule({
+      imports: [MockModule(ExplicitProbeModule)],
+    });
+    const mocked = MockRender("{{ 'value' | cachedResolution }}");
+    expect(ngMocks.formatText(mocked)).toBe('real:value');
+  });
+
+  it('uses the active override when the generated module is imported directly', () => {
+    const retained = MockModule(LeafModule);
+    ngMocks.globalKeep(LeafPipe);
+    TestBed.configureTestingModule({
+      imports: [HostModule, retained],
+    });
+    const active = TestBed.createComponent(HostComponent);
+    active.detectChanges();
+    expect(ngMocks.formatText(active)).toBe('real:value');
+    ngMocks.globalWipe(LeafPipe);
+
+    @NgModule({ imports: [retained], providers: [LeafPipe] })
+    class ExplicitProviderModule {}
+
+    const during = MockModule(ExplicitProviderModule);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ imports: [during] });
+    expect(ngMocks.findInstance(LeafPipe).transform('value')).toBe(
+      'real:value',
+    );
+  });
+
+  it('uses the same generated replacement before and after the first cache hit', () => {
+    ngMocks.globalKeep(LeafPipe);
+    const retained = MockModule(LeafModule);
+    ngMocks.globalWipe(LeafPipe);
+    ngMocks.globalReplace(LeafModule, retained);
+
+    // Both probes provide the pipe declared by the selected replacement.
+    const first = MockModule(ProviderProbeModule);
+    const second = MockModule(SecondProviderProbeModule);
+    TestBed.configureTestingModule({ imports: [first] });
+    expect(ngMocks.findInstance(LeafPipe).transform('value')).toBe(
+      'real:value',
+    );
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({ imports: [second] });
+    expect(ngMocks.findInstance(LeafPipe).transform('value')).toBe(
+      'real:value',
+    );
+  });
+
+  it('keeps historical pipe choices from a foreign replacement out of both probes', () => {
+    ngMocks.globalKeep(LeafPipe);
+    const foreign = MockModule(CachedModule);
+    ngMocks.globalWipe(LeafPipe);
+    ngMocks.globalReplace(LeafModule, foreign);
+
+    const first = MockModule(ProviderProbeModule);
+    const second = MockModule(SecondProviderProbeModule);
+    TestBed.configureTestingModule({ imports: [first] });
+    expect(
+      ngMocks.findInstance(LeafPipe).transform('value'),
+    ).toBeUndefined();
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({ imports: [second] });
+    expect(
+      ngMocks.findInstance(LeafPipe).transform('value'),
+    ).toBeUndefined();
   });
 
   it('uses a retained module override only while its mixed TestBed is active', () => {

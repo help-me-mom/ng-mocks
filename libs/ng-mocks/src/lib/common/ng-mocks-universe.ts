@@ -1,7 +1,7 @@
 import { IMockBuilderConfig } from '../mock-builder/types';
 
 import coreConfig from './core.config';
-import { AnyDeclaration, Type } from './core.types';
+import { AnyDeclaration } from './core.types';
 import funcGetGlobal from './func.get-global';
 import funcGetName from './func.get-name';
 
@@ -23,7 +23,6 @@ interface NgMocksUniverse {
   builtDeclarations: Map<any, any>;
   builtProviders: Map<any, any>;
   cacheDeclarations: Map<any, any>;
-  cacheModuleResolutions: Map<Type<unknown>, { module: Type<unknown>; resolutions: Map<unknown, unknown> }>;
   cacheProviders: Map<any, any>;
   config: Map<any, any>;
   configInstance: Map<any, any>;
@@ -43,20 +42,12 @@ interface NgMocksUniverse {
   index: () => number;
 }
 
-// A generated class has permanent metadata. A mixed TestBed can temporarily override it.
-export const generatedModuleResolutions = new WeakMap<
-  Type<unknown>,
-  { source: Type<unknown>; resolutions: Map<unknown, unknown> }
->();
-export const fixtureModuleResolutions = new WeakMap<Map<unknown, unknown>, NgMocksUniverse['cacheModuleResolutions']>();
-
 funcGetGlobal().ngMocksUniverse = funcGetGlobal().ngMocksUniverse || {};
 const ngMocksUniverse: NgMocksUniverse = funcGetGlobal().ngMocksUniverse;
 
 ngMocksUniverse.builtDeclarations = new Map();
 ngMocksUniverse.builtProviders = new Map();
 ngMocksUniverse.cacheDeclarations = new Map();
-ngMocksUniverse.cacheModuleResolutions = new Map();
 ngMocksUniverse.cacheProviders = new Map();
 ngMocksUniverse.config = new Map();
 ngMocksUniverse.configInstance = new Map();

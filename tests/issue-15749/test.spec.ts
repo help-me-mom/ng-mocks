@@ -51,6 +51,7 @@ describe('issue-15749', () => {
       '<leaf-classic-15749></leaf-classic-15749>',
     );
     expect(ngMocks.formatText(first)).toBe('real leaf');
+    expect(ngMocks.get(SharedReplacementModule)).toBeDefined();
     TestBed.resetTestingModule();
 
     await MockBuilder().keep(SharedModule);
@@ -65,5 +66,6 @@ describe('issue-15749', () => {
       '<leaf-classic-15749></leaf-classic-15749>',
     );
     expect(ngMocks.formatText(next)).toBe('real leaf');
+    expect(ngMocks.get(SharedReplacementModule)).toBeDefined();
   });
 });

@@ -180,7 +180,7 @@ describe('mock-ng-def', () => {
     expect(ngMocksUniverse.flags.has('cachePipe')).toBe(true);
 
     const callerFrame = resolver.pop();
-    expect(callerFrame).not.toBe(resolutions);
+    expect<object>(callerFrame).not.toBe(resolutions);
     expect(callerFrame.get(callerToken)).toBe(callerValue);
     expect(callerFrame.get(Dependency)).toBe(MockDependency);
     expect(resolver.pop().size).toBe(0);

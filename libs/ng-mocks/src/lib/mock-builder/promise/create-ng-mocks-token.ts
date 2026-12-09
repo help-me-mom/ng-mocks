@@ -2,7 +2,8 @@ import { ValueProvider } from '@angular/core';
 
 import { NG_MOCKS } from '../../common/core.tokens';
 import { getNgType } from '../../common/func.get-ng-type';
-import ngMocksUniverse, { fixtureModuleResolutions } from '../../common/ng-mocks-universe';
+import { getModuleResolutionScope, getModuleResolutionStore } from '../../common/ng-mocks-module-resolutions';
+import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 export default (): ValueProvider => {
   const mocks = new Map();
@@ -29,7 +30,7 @@ export default (): ValueProvider => {
     }
   }
 
-  fixtureModuleResolutions.set(mocks, ngMocksUniverse.cacheModuleResolutions);
+  getModuleResolutionStore().scoped.set(mocks, getModuleResolutionScope(ngMocksUniverse.cacheDeclarations));
   return {
     provide: NG_MOCKS,
     useValue: mocks,

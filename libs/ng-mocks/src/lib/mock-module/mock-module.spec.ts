@@ -14,7 +14,9 @@ import { BrowserModule, By } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 
 import coreReflectModuleResolve from '../common/core.reflect.module-resolve';
+import { getModuleResolutions } from '../common/ng-mocks-module-resolutions';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { MockBuilderStash } from '../mock-builder/mock-builder-stash';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockRender } from '../mock-render/mock-render';
 import mockProvider from '../mock-service/mock-provider';
@@ -377,5 +379,24 @@ describe('MockModuleWithProviders', () => {
 
     const actual = MockModule(def);
     expect(actual.ngModule).toBeDefined();
+  });
+
+  it('keeps the module without caching its class or resolutions when caching is disabled', () => {
+    const stash = new MockBuilderStash();
+    stash.backup();
+    try {
+      ngMocksUniverse.flags.add('skipMock');
+      ngMocksUniverse.flags.delete('cacheModule');
+      const def = { ngModule: TargetModule };
+
+      expect(MockModule(def)).toBe(def);
+      const cache = ngMocksUniverse.cacheDeclarations;
+      expect(cache.has(TargetModule)).toBe(false);
+      expect(
+        getModuleResolutions(cache, TargetModule, TargetModule),
+      ).toBeUndefined();
+    } finally {
+      stash.restore();
+    }
   });
 });

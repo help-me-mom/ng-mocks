@@ -116,6 +116,12 @@ Create a plain Markdown checklist. Keep it up to date.
    - Preserve whether an earlier spec instantiated TestBed when reproducing duplicate module declarations.
      An extra injection or render can hide the error. Check whether a mocked dependency's real constructor ran.
      See the [module replacement regressions](../../../tests/issue-15749).
+   - For cached re-exports, warm a shared import through an earlier sibling. Verify that a repeated
+     `ModuleWithProviders` import retains its provider choices and that the bare module excludes those choices.
+     Compare cold and warm imports with native Angular provider order. See the [wrapper regression](../../../tests/mock-module/cached-wrapper-resolutions.spec.ts)
+     and the [import order cases](../../../tests/mock-module/cache-order.spec.ts).
+   - When the package entries share a cached declaration, exercise both entries in one process.
+     See the [CommonJS and ESM cases](../../../e2e/jest/src/esm/issue-15749/test.spec.ts).
    - In tests with mixed real and mock TestBed configurations, assert the identity of supplied mocks through injector tokens.
      Assert that the current dependency, provider, and export policies apply.
      Assert that nested and entry-component metadata are consistent.

@@ -9,7 +9,6 @@ export class MockBuilderStash {
       builtDeclarations: ngMocksUniverse.builtDeclarations,
       builtProviders: ngMocksUniverse.builtProviders,
       cacheDeclarations: ngMocksUniverse.cacheDeclarations,
-      cacheModuleResolutions: ngMocksUniverse.cacheModuleResolutions,
       cacheProviders: ngMocksUniverse.cacheProviders,
       config: ngMocksUniverse.config,
       configInstance: ngMocksUniverse.configInstance,
@@ -20,7 +19,6 @@ export class MockBuilderStash {
     ngMocksUniverse.builtDeclarations = new Map();
     ngMocksUniverse.builtProviders = new Map();
     ngMocksUniverse.cacheDeclarations = new Map();
-    ngMocksUniverse.cacheModuleResolutions = new Map();
     ngMocksUniverse.cacheProviders = new Map();
     ngMocksUniverse.config = new Map();
     ngMocksUniverse.configInstance = new Map();
