@@ -1,7 +1,6 @@
 import { NgModule } from '@angular/core';
 
 import coreConfig from '../common/core.config';
-import coreDefineProperty from '../common/core.define-property';
 import { extendClass } from '../common/core.helpers';
 import coreReflectModuleResolve from '../common/core.reflect.module-resolve';
 import { AnyType, Type } from '../common/core.types';
@@ -12,7 +11,7 @@ import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgModuleDefWithProviders, NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { Mock } from '../common/mock';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import ngMocksUniverse, { generatedModuleResolutions } from '../common/ng-mocks-universe';
 import returnCachedMock from '../mock/return-cached-mock';
 
 import mockNgDef from './mock-ng-def';
@@ -129,14 +128,12 @@ const getExistingMockModule = (ngModule: Type<any>, isRootModule: boolean): Type
   return undefined;
 };
 
-const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any> => {
-  const [changed, ngModuleDef, resolutions] = mockModule
-    ? [false]
-    : mockNgDef(coreReflectModuleResolve(ngModule), ngModule);
-  if (resolutions) {
-    coreDefineProperty(ngModule, '__ngMocksResolutions', resolutions);
+const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): [Type<any>, Map<unknown, unknown>?] => {
+  if (mockModule) {
+    return [mockModule];
   }
 
+  const [changed, ngModuleDef, resolutions] = mockNgDef(coreReflectModuleResolve(ngModule), ngModule);
   if (changed) {
     const parent = ngMocksUniverse.flags.has('skipMock') ? ngModule : Mock;
     const mock = extendClass(parent);
@@ -144,11 +141,12 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any
     // the last thing is to apply decorators.
     NgModule(ngModuleDef)(mock);
     decorateMock(mock, ngModule);
+    generatedModuleResolutions.set(mock, { source: ngModule, resolutions });
 
-    return mock;
+    return [mock];
   }
 
-  return mockModule || ngModule;
+  return [ngModule, resolutions];
 };
 
 const getMockProviders = (ngModuleProviders: NgModule['providers']): NgModule['providers'] => {
@@ -212,9 +210,14 @@ export function MockModule(def: any): any {
   const { ngModule, ngModuleProviders } = extractModuleAndProviders(def);
   const flags = preProcessFlags(ngModule);
   try {
-    const mockModule = detectMockModule(ngModule, getExistingMockModule(ngModule, flags.isRootModule));
+    const [mockModule, resolutions] = detectMockModule(ngModule, getExistingMockModule(ngModule, flags.isRootModule));
     // istanbul ignore else
     if (ngMocksUniverse.flags.has('cacheModule')) {
+      if (resolutions) {
+        ngMocksUniverse.cacheModuleResolutions.set(ngModule, { module: mockModule, resolutions });
+      } else if (ngMocksUniverse.cacheDeclarations.get(ngModule) !== mockModule) {
+        ngMocksUniverse.cacheModuleResolutions.delete(ngModule);
+      }
       ngMocksUniverse.cacheDeclarations.set(ngModule, mockModule);
     }
     if (ngMocksUniverse.flags.has('skipMock')) {

@@ -1,0 +1,163 @@
+import {
+  Component,
+  NgModule,
+  Pipe,
+  PipeTransform,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import {
+  getMockedNgDefOf,
+  MockBuilder,
+  MockModule,
+  MockRender,
+  NG_MOCKS,
+  ngMocks,
+} from 'ng-mocks';
+
+@Pipe({
+  name: 'cachedResolution',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class LeafPipe implements PipeTransform {
+  public transform(value: string): string {
+    return `real:${value}`;
+  }
+}
+
+@NgModule({ declarations: [LeafPipe], exports: [LeafPipe] })
+class LeafModule {}
+
+@NgModule({ imports: [LeafModule], exports: [LeafModule] })
+class CachedModule {}
+
+@NgModule({ imports: [CachedModule], exports: [LeafPipe] })
+class ProbeModule {}
+
+@NgModule({ imports: [LeafModule], exports: [LeafPipe] })
+class DirectProbeModule {}
+
+@NgModule({ imports: [LeafModule], providers: [LeafPipe] })
+class ProviderProbeModule {}
+
+@Component({
+  selector: 'cached-resolutions-host',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  template: "{{ 'value' | cachedResolution }}",
+})
+class HostComponent {}
+
+@NgModule({ declarations: [HostComponent], imports: [LeafModule] })
+class HostModule {}
+
+// @see https://github.com/help-me-mom/ng-mocks/issues/15749
+describe('MockModule:cached resolutions', () => {
+  afterEach(() => {
+    ngMocks.globalWipe(LeafModule);
+    ngMocks.globalWipe(LeafPipe);
+  });
+
+  it('re-exports a real pipe from a previously generated module mock', () => {
+    ngMocks.globalKeep(LeafModule);
+    const cached = MockModule(CachedModule);
+    expect(cached).not.toBe(CachedModule);
+    expect(MockModule(CachedModule)).toBe(cached);
+
+    // The re-export must resolve to the same pipe as the cached import.
+    TestBed.configureTestingModule({
+      imports: [MockModule(ProbeModule)],
+    });
+    const fixture = MockRender("{{ 'value' | cachedResolution }}");
+    expect(ngMocks.formatText(fixture)).toBe('real:value');
+  });
+
+  it('uses a retained module override only while its mixed TestBed is active', () => {
+    const retained = MockModule(LeafModule);
+    ngMocks.globalKeep(LeafPipe);
+    TestBed.configureTestingModule({
+      imports: [HostModule, retained],
+    });
+    const active = TestBed.createComponent(HostComponent);
+    active.detectChanges();
+    expect(getMockedNgDefOf(LeafModule, 'm')).toBe(retained);
+    expect(ngMocks.formatText(active)).toBe('real:value');
+
+    // Drop the global rule. The active TestBed still uses its kept pipe.
+    ngMocks.globalWipe(LeafPipe);
+    expect(MockModule(LeafModule)).not.toBe(retained);
+    const during = MockModule(ProviderProbeModule);
+    expect(MockModule(LeafModule)).toBe(retained);
+    TestBed.resetTestingModule();
+
+    // The provider records which pipe was selected while the fixture was active.
+    const after = MockModule(DirectProbeModule);
+    TestBed.configureTestingModule({ imports: [during] });
+    expect(ngMocks.findInstance(LeafPipe).transform('value')).toBe(
+      'real:value',
+    );
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({ imports: [after] });
+    const restored = MockRender("{{ 'value' | cachedResolution }}");
+    expect(ngMocks.formatText(restored)).toBe('');
+  });
+
+  it('re-exports the pipe from a mock supplied through the NG_MOCKS token', () => {
+    ngMocks.globalKeep(LeafPipe);
+    const retained = MockModule(LeafModule);
+    ngMocks.globalWipe(LeafPipe);
+    expect(MockModule(LeafModule)).not.toBe(retained);
+
+    // The fixture supplies the retained class directly. It still declares the real pipe.
+    TestBed.configureTestingModule({
+      imports: [retained],
+      providers: [
+        {
+          provide: NG_MOCKS,
+          useValue: new Map([[LeafModule, retained]]),
+        },
+      ],
+    });
+    MockRender('');
+    expect(MockModule(LeafModule)).toBe(retained);
+    const probe = MockModule(DirectProbeModule);
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({ imports: [probe] });
+    const fixture = MockRender("{{ 'value' | cachedResolution }}");
+    expect(ngMocks.formatText(fixture)).toBe('real:value');
+  });
+
+  describe('with a different module mock in the active fixture', () => {
+    beforeEach(() => {
+      const cached = MockModule(LeafModule);
+      TestBed.configureTestingModule(
+        MockBuilder().mock(LeafModule).keep(LeafPipe).build(),
+      );
+      MockRender('');
+      expect(getMockedNgDefOf(LeafModule, 'm')).not.toBe(cached);
+    });
+
+    it('re-exports the real pipe used by the fixture', () => {
+      const probe = MockModule(DirectProbeModule);
+      TestBed.resetTestingModule();
+
+      TestBed.configureTestingModule({ imports: [probe] });
+      const fixture = MockRender("{{ 'value' | cachedResolution }}");
+      expect(ngMocks.formatText(fixture)).toBe('real:value');
+    });
+
+    it('re-exports the same pipe after another build mocks it', () => {
+      const selected = getMockedNgDefOf(LeafModule, 'm');
+      // Build another graph for the same source while the fixture stays active.
+      MockBuilder().mock(LeafModule).build();
+      expect(MockModule(LeafModule)).toBe(selected);
+      const probe = MockModule(DirectProbeModule);
+      TestBed.resetTestingModule();
+
+      TestBed.configureTestingModule({ imports: [probe] });
+      const fixture = MockRender("{{ 'value' | cachedResolution }}");
+      expect(ngMocks.formatText(fixture)).toBe('real:value');
+    });
+  });
+});

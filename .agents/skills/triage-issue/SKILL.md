@@ -113,6 +113,9 @@ Create a plain Markdown checklist. Keep it up to date.
      Angular's compiler requires `inject()` for these services. It rejects constructor DI.
      It also rejects a second Angular decorator on the same `@Service` class.
      Use valid declaration subclasses to check category precedence.
+   - Preserve whether an earlier spec instantiated TestBed when reproducing duplicate module declarations.
+     An extra injection or render can hide the error. Check whether a mocked dependency's real constructor ran.
+     See the [module replacement regressions](../../../tests/issue-15749).
    - In tests with mixed real and mock TestBed configurations, assert the identity of supplied mocks through injector tokens.
      Assert that the current dependency, provider, and export policies apply.
      Assert that nested and entry-component metadata are consistent.
