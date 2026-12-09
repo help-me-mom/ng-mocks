@@ -2,6 +2,7 @@ import { Component, Directive, NgModule } from '@angular/core';
 
 import { Type } from '../../common/core.types';
 import { isNgDef } from '../../common/func.is-ng-def';
+import { getModuleResolutionScope } from '../../common/ng-mocks-module-resolutions';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import cloneProviders from '../../mock/clone-providers';
 import toExistingProvider from '../../mock/to-existing-provider';
@@ -9,7 +10,7 @@ import mockNgDef from '../../mock-module/mock-ng-def';
 
 export const getMockOverrideDef = (source: Type<unknown>, mock: Type<unknown>, meta: Component & NgModule) => {
   const declaration = isNgDef(source, 'c') || isNgDef(source, 'd');
-  const [, result] = mockNgDef(
+  const [, result, resolutions] = mockNgDef(
     declaration ? { ...meta, providers: [], viewProviders: [], skipExports: true } : meta,
     declaration ? undefined : source,
   );
@@ -21,6 +22,7 @@ export const getMockOverrideDef = (source: Type<unknown>, mock: Type<unknown>, m
     ];
     result.viewProviders = cloneProviders(source, mock, meta.viewProviders ?? [], resolver).providers;
   } else {
+    getModuleResolutionScope(ngMocksUniverse.cacheDeclarations).set(mock, resolutions);
     // A cached exportAll artifact can have exports absent from the current source.
     result.exports = result.exports || [];
   }

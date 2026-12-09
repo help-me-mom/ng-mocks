@@ -1,19 +1,25 @@
 import { NgModule } from '@angular/core';
 
 import coreConfig from '../common/core.config';
-import coreDefineProperty from '../common/core.define-property';
+import CoreDefStack from '../common/core.def-stack';
 import { extendClass } from '../common/core.helpers';
 import coreReflectModuleResolve from '../common/core.reflect.module-resolve';
 import { AnyType, Type } from '../common/core.types';
 import decorateMock from '../common/decorate.mock';
 import funcGetName from '../common/func.get-name';
+import { getSourceOfMock } from '../common/func.get-source-of-mock';
 import funcImportExists from '../common/func.import-exists';
 import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgModuleDefWithProviders, NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { Mock } from '../common/mock';
+import {
+  getModuleResolutions,
+  getModuleResolutionScope,
+  getModuleResolutionStore,
+} from '../common/ng-mocks-module-resolutions';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import returnCachedMock from '../mock/return-cached-mock';
+import { getCachedMockEntry } from '../mock/return-cached-mock';
 
 import mockNgDef from './mock-ng-def';
 
@@ -98,9 +104,22 @@ const extractModuleAndProviders = (
   };
 };
 
+const reuseModule = (source: Type<unknown>, selected?: Type<unknown>): Type<any> => {
+  const [cached, declarations] = getCachedMockEntry(source);
+  const mock = selected ?? cached;
+  // A fixture override applies only to its selected class.
+  const owner = mock === cached ? declarations : ngMocksUniverse.cacheDeclarations;
+  const resolutions = getModuleResolutions(owner, source, mock);
+  if (resolutions) {
+    ngMocksUniverse.config.get('mockNgDefResolver')?.merge(resolutions);
+  }
+
+  return mock;
+};
+
 const getExistingMockModule = (ngModule: Type<any>, isRootModule: boolean): Type<any> | undefined => {
   if (isMockNgDef(ngModule, 'm')) {
-    return ngModule;
+    return reuseModule(getSourceOfMock(ngModule), ngModule);
   }
 
   const selected = ngMocksUniverse.config.get(ngModule)?.__ngMocksMock;
@@ -111,7 +130,7 @@ const getExistingMockModule = (ngModule: Type<any>, isRootModule: boolean): Type
   // Every module should be replaced with its mock copy only once to avoid errors like:
   // Failed: Type ...Component is part of the declarations of 2 modules: ...Module and ...Module...
   if (ngMocksUniverse.flags.has('cacheModule') && ngMocksUniverse.cacheDeclarations.has(ngModule)) {
-    return returnCachedMock(ngModule);
+    return reuseModule(ngModule);
   }
 
   // Now we check if we need to keep the original module or to replace it with some other.
@@ -122,7 +141,7 @@ const getExistingMockModule = (ngModule: Type<any>, isRootModule: boolean): Type
   if (ngMocksUniverse.hasBuildDeclaration(ngModule)) {
     const instance = ngMocksUniverse.getBuildDeclaration(ngModule);
     if (isNgDef(instance, 'm') && instance !== ngModule) {
-      return instance;
+      return reuseModule(ngModule, instance);
     }
   }
 
@@ -130,13 +149,11 @@ const getExistingMockModule = (ngModule: Type<any>, isRootModule: boolean): Type
 };
 
 const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any> => {
-  const [changed, ngModuleDef, resolutions] = mockModule
-    ? [false]
-    : mockNgDef(coreReflectModuleResolve(ngModule), ngModule);
-  if (resolutions) {
-    coreDefineProperty(ngModule, '__ngMocksResolutions', resolutions);
+  if (mockModule) {
+    return mockModule;
   }
 
+  const [changed, ngModuleDef, resolutions] = mockNgDef(coreReflectModuleResolve(ngModule), ngModule);
   if (changed) {
     const parent = ngMocksUniverse.flags.has('skipMock') ? ngModule : Mock;
     const mock = extendClass(parent);
@@ -144,11 +161,16 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any
     // the last thing is to apply decorators.
     NgModule(ngModuleDef)(mock);
     decorateMock(mock, ngModule);
+    getModuleResolutionStore().generated.set(mock, resolutions);
 
     return mock;
   }
 
-  return mockModule || ngModule;
+  if (ngMocksUniverse.flags.has('cacheModule')) {
+    getModuleResolutionScope(ngMocksUniverse.cacheDeclarations).set(ngModule, resolutions);
+  }
+
+  return ngModule;
 };
 
 const getMockProviders = (ngModuleProviders: NgModule['providers']): NgModule['providers'] => {
@@ -173,6 +195,51 @@ const generateReturn = (
     : isNgModuleDefWithProviders(module)
       ? { ngModule: mockModule, ...(mockModuleProviders ? { providers: mockModuleProviders } : {}) }
       : mockModule;
+
+const resolveModuleClass = (
+  ngModule: Type<any>,
+  isRootModule: boolean,
+  wrapperResolver?: CoreDefStack<any, any>,
+): Type<any> | undefined => {
+  const resolve = () => detectMockModule(ngModule, getExistingMockModule(ngModule, isRootModule));
+  if (!wrapperResolver) {
+    return resolve();
+  }
+  if (wrapperResolver.has(ngModule)) {
+    return wrapperResolver.get(ngModule);
+  }
+
+  // The bare import owns these dependencies. Each wrapper supplies its own providers below.
+  const [mockModule, dependencies] = wrapperResolver.capture(resolve);
+  wrapperResolver.set(ngModule, mockModule, dependencies);
+
+  return mockModule;
+};
+
+export const resolveMockModule = (def: any, wrapperResolver?: CoreDefStack<any, any>): any => {
+  funcImportExists(def, 'MockModule');
+
+  const { ngModule, ngModuleProviders } = extractModuleAndProviders(def);
+  const flags = preProcessFlags(ngModule);
+  try {
+    const mockModule = resolveModuleClass(ngModule, flags.isRootModule, wrapperResolver);
+    if (!mockModule) {
+      return undefined;
+    }
+    // istanbul ignore else
+    if (ngMocksUniverse.flags.has('cacheModule')) {
+      ngMocksUniverse.cacheDeclarations.set(ngModule, mockModule);
+    }
+    if (ngMocksUniverse.flags.has('skipMock')) {
+      ngMocksUniverse.config.get('ngMocksDepsSkip')?.add(mockModule);
+    }
+    const mockModuleProviders = getMockProviders(ngModuleProviders);
+
+    return generateReturn(def, ngModule, ngModuleProviders, mockModule, mockModuleProviders);
+  } finally {
+    postProcessFlags(flags);
+  }
+};
 
 /**
  * MockModule creates a mock module class out of an arbitrary module.
@@ -207,23 +274,5 @@ export function MockModule<T>(ngModule: Type<T>): Type<T>;
 export function MockModule<T>(ngModule: NgModuleWithProviders<T>): NgModuleWithProviders<T>;
 
 export function MockModule(def: any): any {
-  funcImportExists(def, 'MockModule');
-
-  const { ngModule, ngModuleProviders } = extractModuleAndProviders(def);
-  const flags = preProcessFlags(ngModule);
-  try {
-    const mockModule = detectMockModule(ngModule, getExistingMockModule(ngModule, flags.isRootModule));
-    // istanbul ignore else
-    if (ngMocksUniverse.flags.has('cacheModule')) {
-      ngMocksUniverse.cacheDeclarations.set(ngModule, mockModule);
-    }
-    if (ngMocksUniverse.flags.has('skipMock')) {
-      ngMocksUniverse.config.get('ngMocksDepsSkip')?.add(mockModule);
-    }
-    const mockModuleProviders = getMockProviders(ngModuleProviders);
-
-    return generateReturn(def, ngModule, ngModuleProviders, mockModule, mockModuleProviders);
-  } finally {
-    postProcessFlags(flags);
-  }
+  return resolveMockModule(def);
 }

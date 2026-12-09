@@ -10,7 +10,7 @@ import { MockDirective } from '../mock-directive/mock-directive';
 import { MockPipe } from '../mock-pipe/mock-pipe';
 import helperMockService from '../mock-service/helper.mock-service';
 
-import { MockModule } from './mock-module';
+import { resolveMockModule } from './mock-module';
 
 const processDefMap: Array<[any, any]> = [
   ['c', MockComponent],
@@ -18,9 +18,12 @@ const processDefMap: Array<[any, any]> = [
   ['p', MockPipe],
 ];
 
-const processDef = (def: any) => {
-  if (isNgDef(def, 'm') || isNgModuleDefWithProviders(def)) {
-    return MockModule(def as any);
+const processDef = (def: any, resolutions: CoreDefStack<any, any>) => {
+  if (isNgModuleDefWithProviders(def)) {
+    return resolveMockModule(def, resolutions);
+  }
+  if (isNgDef(def, 'm')) {
+    return resolveMockModule(def);
   }
   if (ngMocksUniverse.hasBuildDeclaration(def)) {
     return ngMocksUniverse.getBuildDeclaration(def);
@@ -40,9 +43,6 @@ const createResolveProvider =
   (resolutions: CoreDefStack<any, any>, change: () => void): ((def: Provider) => any) =>
   (def: Provider) =>
     helperMockService.resolveProvider(def, resolutions, change);
-
-const createResolveWithProviders = (def: any, mockDef: any): boolean =>
-  isNgModuleDefWithProviders(mockDef) && isNgModuleDefWithProviders(def);
 
 const createResolveExisting = (
   def: any,
@@ -88,14 +88,11 @@ const createResolve =
     }
     ngMocksUniverse.touches.add(detectedDef);
 
-    const mockDef = processDef(def);
-    if (createResolveWithProviders(def, mockDef)) {
-      resolutions.set(def.ngModule, mockDef.ngModule);
-    }
+    const [mockDef, dependencies] = resolutions.capture(() => processDef(def, resolutions));
     if (ngMocksUniverse.flags.has('skipMock')) {
       ngMocksUniverse.config.get('ngMocksDepsSkip')?.add(mockDef);
     }
-    resolutions.set(def, mockDef);
+    resolutions.set(def, mockDef, dependencies);
     change(mockDef !== def);
 
     return mockDef;

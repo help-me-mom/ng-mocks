@@ -1,50 +1,106 @@
+interface Selection<K, V> {
+  readonly key: K;
+  readonly value: V;
+  readonly dependencies?: DefResolutions<K, V>;
+}
+
+type Step<K, V> = Selection<K, V> | DefResolutions<K, V>;
+
+// Record direct choices in import order. Shared modules retain one copy of their dependencies.
+export class DefResolutions<K, V> {
+  public readonly steps: Array<Step<K, V>> = [];
+
+  public replay(selections = new Map<K, Selection<K, V>>()): Map<K, Selection<K, V>> {
+    const pending: Array<Step<K, V> | { commit: Selection<K, V> }> = [this];
+    while (pending.length > 0) {
+      const step = pending.pop()!;
+      if ('steps' in step) {
+        for (let i = step.steps.length - 1; i >= 0; i -= 1) {
+          pending.push(step.steps[i]);
+        }
+      } else if ('commit' in step) {
+        selections.set(step.commit.key, step.commit);
+      } else {
+        const existing = selections.get(step.key);
+        // Angular visits an import once. Repeating it must not overwrite a later sibling's providers.
+        if (existing && existing.value === step.value) {
+          continue;
+        }
+        if (step.dependencies) {
+          pending.push({ commit: step }, step.dependencies);
+        } else {
+          selections.set(step.key, step);
+        }
+      }
+    }
+
+    return selections;
+  }
+
+  public has(key: K): boolean {
+    return this.replay().has(key);
+  }
+
+  public get(key: K): V | undefined {
+    return this.replay().get(key)?.value;
+  }
+}
+
 export default class<K, V> {
-  protected stack: Array<Map<K, V>> = [];
+  private readonly live = new Map<K, Selection<K, V>>();
+  private current?: DefResolutions<K, V>;
 
-  public constructor() {
-    this.push();
+  public capture<T>(resolve: () => T): [T, DefResolutions<K, V>] {
+    const parent = this.current;
+    const resolutions = new DefResolutions<K, V>();
+    this.current = resolutions;
+    try {
+      return [resolve(), resolutions];
+    } finally {
+      this.current = parent;
+    }
   }
 
-  public push() {
-    this.stack.push(new Map());
+  public pop(): Map<K, V> {
+    const result = new Map<K, V>();
+    for (const [key, selection] of this.live) {
+      result.set(key, selection.value);
+    }
+    this.live.clear();
+
+    return result;
   }
 
-  public pop(): Map<V, V> {
-    return this.stack.pop() ?? new Map();
+  public has(key: K): boolean {
+    return this.live.has(key);
   }
 
-  public has(key: K): ReturnType<Map<K, V>['has']> {
-    for (let i = this.stack.length - 1; i >= 0; i -= 1) {
-      if (this.stack[i].has(key)) {
-        return true;
-      }
+  public get(key: K): V | undefined {
+    const selection = this.live.get(key);
+    if (selection) {
+      this.current?.steps.push(selection);
     }
 
-    return false;
+    return selection?.value;
   }
 
-  public get(key: K): ReturnType<Map<K, V>['get']> {
-    for (let i = this.stack.length - 1; i >= 0; i -= 1) {
-      if (this.stack[i].has(key)) {
-        return this.stack[i].get(key);
-      }
-    }
-
-    return undefined;
-  }
-
-  public set(key: K, value: V): this {
-    for (let i = this.stack.length - 1; i >= 0; i -= 1) {
-      this.stack[i].set(key, value);
-    }
+  public set(key: K, value: V, dependencies?: DefResolutions<K, V>): this {
+    const selection = { key, value, dependencies: dependencies?.steps.length ? dependencies : undefined };
+    this.live.set(key, selection);
+    this.current?.steps.push(selection);
 
     return this;
   }
 
-  public merge(resolutions: Map<K, V>): this {
-    for (const [key, value] of resolutions) {
-      this.set(key, value);
+  public include(resolutions: DefResolutions<K, V>): void {
+    if (resolutions.steps.length > 0) {
+      this.current?.steps.push(resolutions);
     }
+  }
+
+  public merge(resolutions: DefResolutions<K, V>): this {
+    resolutions.replay(this.live);
+    this.include(resolutions);
 
     return this;
   }

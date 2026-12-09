@@ -1,6 +1,6 @@
 import { NgModule, Provider } from '@angular/core';
 
-import CoreDefStack from '../common/core.def-stack';
+import CoreDefStack, { DefResolutions } from '../common/core.def-stack';
 import { flatten } from '../common/core.helpers';
 import { dependencyKeys, Type } from '../common/core.types';
 import funcGetType from '../common/func.get-type';
@@ -144,35 +144,36 @@ export default <
 >(
   ngModuleDef: T,
   ngModule?: Type<any>,
-): [boolean, Partial<T>, Map<any, any>] => {
+): [boolean, Partial<T>, DefResolutions<any, any>] => {
   const hasResolver = ngMocksUniverse.config.has('mockNgDefResolver');
   if (!hasResolver) {
     ngMocksUniverse.config.set('mockNgDefResolver', new CoreDefStack());
   }
   const resolver: CoreDefStack<any, any> = ngMocksUniverse.config.get('mockNgDefResolver');
-  resolver.push();
 
   let changed = !ngMocksUniverse.flags.has('skipMock');
   const change = (flag = true) => {
     changed = changed || flag;
   };
-  let mockModuleDef: Partial<T>;
-  let resolutions: Map<any, any>;
   try {
-    const { resolve, resolveProvider } = createResolvers(change, resolver);
-    mockModuleDef = processMeta(ngModuleDef, resolve, resolveProvider);
-    if (!ngModuleDef.skipExports) {
-      addExports(resolve, change, ngModuleDef, mockModuleDef, ngModule);
-    }
-    for (const def of ngModule && mockModuleDef.exports ? (flatten(mockModuleDef.exports) as Array<any>) : []) {
-      markExported(def, ngModule);
-    }
+    const [mockModuleDef, resolutions] = resolver.capture(() => {
+      const { resolve, resolveProvider } = createResolvers(change, resolver);
+      const definition = processMeta(ngModuleDef, resolve, resolveProvider);
+      if (!ngModuleDef.skipExports) {
+        addExports(resolve, change, ngModuleDef, definition, ngModule);
+      }
+      for (const def of ngModule && definition.exports ? (flatten(definition.exports) as Array<any>) : []) {
+        markExported(def, ngModule);
+      }
+
+      return definition;
+    });
+
+    resolver.include(resolutions);
+    return [changed, mockModuleDef, resolutions];
   } finally {
-    resolutions = resolver.pop();
     if (!hasResolver) {
       ngMocksUniverse.config.delete('mockNgDefResolver');
     }
   }
-
-  return [changed, mockModuleDef, resolutions];
 };
