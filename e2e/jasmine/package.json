@@ -38,7 +38,7 @@
     "karma-jasmine-html-reporter": "2.3.0",
     "ng-packagr": "22.3.0",
     "npm": "12.2.3",
-    "puppeteer": "26.0.0",
+    "puppeteer": "26.1.0",
     "typescript": "6.0.3"
   },
   "engines": {
