@@ -268,6 +268,77 @@ describe('root-providers', () => {
     });
   });
 
+  describe('global root-provider policy', () => {
+    afterEach(() => ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS));
+
+    it('keeps constructor dependencies of a declaration in a mocked module', async () => {
+      ngMocks.globalKeep(NG_MOCKS_ROOT_PROVIDERS);
+      await MockBuilder(TargetComponent, TargetModule).mock(
+        TargetService,
+      );
+
+      const fixture = MockRender(TargetComponent);
+      expect(fixture.nativeElement.innerHTML).toContain(
+        '"fake:fake"',
+      );
+      expect(fixture.nativeElement.innerHTML).toContain('"service:"');
+      expect(fixture.nativeElement.innerHTML).toContain(
+        '"token:token"',
+      );
+    });
+
+    it('mocks root dependencies of a kept module and honors a kept service', async () => {
+      // The next builder has the same local setup and a different global policy.
+      ngMocks.globalKeep(NG_MOCKS_ROOT_PROVIDERS);
+      MockBuilder(TargetModule).keep(TargetService).build();
+      ngMocks.globalMock(NG_MOCKS_ROOT_PROVIDERS);
+      await MockBuilder(TargetModule).keep(TargetService);
+
+      const fixture = MockRender(TargetComponent);
+      expect(fixture.nativeElement.innerHTML).toContain('"fake:"');
+      expect(fixture.nativeElement.innerHTML).toContain(
+        '"service:service"',
+      );
+      expect(fixture.nativeElement.innerHTML).toContain('"token:"');
+    });
+
+    it('uses the builder mock over the global keep', async () => {
+      ngMocks.globalKeep(NG_MOCKS_ROOT_PROVIDERS);
+      await MockBuilder(TargetModule).mock(NG_MOCKS_ROOT_PROVIDERS);
+
+      const fixture = MockRender(TargetComponent);
+      expect(fixture.nativeElement.innerHTML).toContain('"fake:"');
+      expect(fixture.nativeElement.innerHTML).toContain('"token:"');
+    });
+
+    it('uses the builder keep over the global mock', async () => {
+      ngMocks.globalMock(NG_MOCKS_ROOT_PROVIDERS);
+      await MockBuilder(TargetComponent, TargetModule).keep(
+        NG_MOCKS_ROOT_PROVIDERS,
+      );
+
+      const fixture = MockRender(TargetComponent);
+      expect(fixture.nativeElement.innerHTML).toContain(
+        '"fake:fake"',
+      );
+      expect(fixture.nativeElement.innerHTML).toContain(
+        '"token:token"',
+      );
+    });
+
+    it('uses the current policy when a builder is reused after a global wipe', async () => {
+      const builder = MockBuilder(TargetComponent, TargetModule);
+      ngMocks.globalKeep(NG_MOCKS_ROOT_PROVIDERS);
+      builder.build();
+      ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS);
+
+      await builder;
+      const fixture = MockRender(TargetComponent);
+      expect(fixture.nativeElement.innerHTML).toContain('"fake:"');
+      expect(fixture.nativeElement.innerHTML).toContain('"token:"');
+    });
+  });
+
   describe('keep via component module, and keeps root providers', () => {
     beforeEach(() =>
       MockBuilder(TargetModule)

@@ -68,6 +68,7 @@ export class MockBuilderPerformance extends MockBuilderPromise {
       mockDef: new Set(this.mockDef),
       providerDef: new Map(this.providerDef),
       replaceDef: new Set(this.replaceDef),
+      rootProviderDefault: this.rootProviderDefault,
     };
   }
 
@@ -88,6 +89,9 @@ export class MockBuilderPerformance extends MockBuilderPromise {
       }
     }
 
-    return areEqualMaps(this.configDef, prototype.configDef, areEqualConfigParams);
+    return (
+      this.rootProviderDefault === prototype.rootProviderDefault &&
+      areEqualMaps(this.configDef, prototype.configDef, areEqualConfigParams)
+    );
   }
 }

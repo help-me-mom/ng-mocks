@@ -3,6 +3,7 @@ import { TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testin
 
 import CoreDefStack from '../common/core.def-stack';
 import { flatten } from '../common/core.helpers';
+import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { Type } from '../common/core.types';
 import funcGetName from '../common/func.get-name';
 import { isNgDef } from '../common/func.is-ng-def';
@@ -63,6 +64,12 @@ export class MockBuilderPromise implements IMockBuilder {
   protected replaceDef: BuilderData['replaceDef'] = new Set();
   protected stash: MockBuilderStash = new MockBuilderStash();
 
+  protected get rootProviderDefault() {
+    return this.configDef.has(NG_MOCKS_ROOT_PROVIDERS)
+      ? undefined
+      : ngMocksUniverse.getDefaults().get(NG_MOCKS_ROOT_PROVIDERS)?.[0];
+  }
+
   public constructor(protected configDefault: IMockBuilderConfigAll) {
     // istanbul ignore else
     if (typeof Symbol !== 'undefined') {
@@ -92,8 +99,8 @@ export class MockBuilderPromise implements IMockBuilder {
       applyPlatformModules();
 
       const runtimeInjectProvider = createRuntimeInjectProvider(
-        this.keepDef,
-        this.configDef,
+        params.keepDef,
+        params.configDef,
         ngModule.providers,
         this.configDefault.dependency !== true,
         this.excludeDef,
@@ -237,7 +244,7 @@ export class MockBuilderPromise implements IMockBuilder {
   }
 
   private combineParams(): BuilderData {
-    return {
+    const params = {
       configDef: this.configDef,
       configDefault: this.configDefault,
       defProviders: this.defProviders,
@@ -248,6 +255,18 @@ export class MockBuilderPromise implements IMockBuilder {
       providerDef: this.providerDef,
       replaceDef: this.replaceDef,
     };
+    const rootProviderDefault = this.rootProviderDefault;
+    if (rootProviderDefault === 'keep' || rootProviderDefault === 'mock') {
+      // Apply the global choice to this build. A reused builder must still observe a changed or cleared default.
+      params.configDef = new Map(this.configDef).set(NG_MOCKS_ROOT_PROVIDERS, this.configDefault);
+      if (rootProviderDefault === 'keep') {
+        params.keepDef = new Set(this.keepDef).add(NG_MOCKS_ROOT_PROVIDERS);
+      } else {
+        params.mockDef = new Set(this.mockDef).add(NG_MOCKS_ROOT_PROVIDERS);
+      }
+    }
+
+    return params;
   }
 
   private setConfigDef(def: any, config?: any): void {
