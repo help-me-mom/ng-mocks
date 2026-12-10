@@ -1,0 +1,95 @@
+import {
+  Component,
+  inject,
+  Injectable,
+  InjectionToken,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import {
+  isMockOf,
+  MockBuilder,
+  MockRender,
+  NG_MOCKS_ROOT_PROVIDERS,
+  ngMocks,
+} from 'ng-mocks';
+
+@Injectable({ providedIn: 'root' })
+class RootService {
+  readonly value = 'real';
+}
+
+@Injectable()
+class LocalService {
+  readonly root = inject(RootService);
+}
+
+@Component({
+  selector: 'root-policy-owner',
+  template: '',
+  standalone: true,
+  providers: [LocalService],
+})
+class OwnerComponent {
+  readonly local = inject(LocalService);
+  readonly direct = inject(RootService);
+}
+
+const PARENT_VALUE = new InjectionToken<RootService>(
+  'ancestor factory',
+);
+const VIEW_VALUE = new InjectionToken<RootService>('view factory');
+
+@Component({
+  selector: 'root-policy-child',
+  standalone: true,
+  template: '',
+  viewProviders: [
+    { provide: VIEW_VALUE, useFactory: () => inject(RootService) },
+  ],
+})
+class ChildComponent {
+  readonly ancestor = inject(PARENT_VALUE);
+  readonly view = inject(VIEW_VALUE);
+  readonly direct = inject(RootService);
+}
+
+@Component({
+  imports: [ChildComponent],
+  standalone: true,
+  template: '<root-policy-child></root-policy-child>',
+  providers: [
+    { provide: PARENT_VALUE, useFactory: () => inject(RootService) },
+  ],
+})
+class HostComponent {}
+
+describe('root-providers:declaration-node-providers', () => {
+  it('applies the declaration setting to its direct request and preserves the component provider factory scope', async () => {
+    await MockBuilder()
+      .keep(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(OwnerComponent, { rootDependencies: 'mock' });
+
+    const root = TestBed.inject(RootService);
+    const owner =
+      TestBed.createComponent(OwnerComponent).componentInstance;
+    expect(root.value).toBe('real');
+    expect(isMockOf(owner.direct, RootService)).toBe(true);
+    expect(owner.local.root).toBe(root);
+  });
+  it('resolves ancestor providers and view providers in their own factories', async () => {
+    await MockBuilder()
+      .keep(HostComponent, { shallow: false })
+      .keep(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(ChildComponent, { rootDependencies: 'mock' });
+
+    const child = ngMocks.findInstance(
+      MockRender(HostComponent),
+      ChildComponent,
+    );
+    const root = TestBed.inject(RootService);
+    expect(child.ancestor).toBe(root);
+    expect(child.view).toBe(root);
+    expect(isMockOf(child.direct, RootService)).toBe(true);
+  });
+});

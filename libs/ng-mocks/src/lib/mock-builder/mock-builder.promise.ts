@@ -18,6 +18,10 @@ import createNgMocksOverridesToken from './promise/create-ng-mocks-overrides-tok
 import createNgMocksToken from './promise/create-ng-mocks-token';
 import createNgMocksTouchesToken from './promise/create-ng-mocks-touches-token';
 import createRuntimeInjectProvider from './promise/create-runtime-inject-provider';
+import getRootDependencyPolicies, {
+  collectRootDependencySettings,
+  RootDependencySettings,
+} from './promise/get-root-dependency-policies';
 import handleEntryComponents from './promise/handle-entry-components';
 import handleRootProviders from './promise/handle-root-providers';
 import initNgModules from './promise/init-ng-modules';
@@ -100,7 +104,11 @@ export interface MockBuilderPromise {
 
 export class MockBuilderPromise implements IMockBuilder {
   protected readonly beforeCC: Set<(testBed: TestBedStatic) => void> = new Set();
-  protected readonly buildConfig: { requested: BuilderData; resolved: BuilderData['configDef'] };
+  protected readonly buildConfig: {
+    requested: BuilderData;
+    resolved: BuilderData['configDef'];
+    rootDependencies: RootDependencySettings;
+  };
 
   public constructor(configDefault: IMockBuilderConfigAll) {
     this.buildConfig = {
@@ -116,6 +124,7 @@ export class MockBuilderPromise implements IMockBuilder {
         replaceDef: new Set(),
       },
       resolved: new Map(),
+      rootDependencies: new Map(),
     };
     // istanbul ignore else
     if (typeof Symbol !== 'undefined') {
@@ -141,7 +150,9 @@ export class MockBuilderPromise implements IMockBuilder {
 
       const ngModule = initNgModules(params, initUniverse(params));
       addRequestedProviders(ngModule, params, defStack);
-      handleRootProviders(ngModule, params, defStack);
+      const rootDependencySettings = collectRootDependencySettings(params.configDef);
+      const rootDependencies = getRootDependencyPolicies(rootDependencySettings);
+      handleRootProviders(ngModule, params, defStack, rootDependencies);
       handleEntryComponents(ngModule);
       applyPlatformModules();
 
@@ -151,6 +162,9 @@ export class MockBuilderPromise implements IMockBuilder {
         ngModule.providers,
         params.configDefault.dependency !== true,
         params.excludeDef,
+        rootDependencies,
+        rootDependencySettings.keys(),
+        params.mockDef.has(NG_MOCKS_ROOT_PROVIDERS),
       );
       if (runtimeInjectProvider) {
         ngModule.providers.push(runtimeInjectProvider);
@@ -164,6 +178,7 @@ export class MockBuilderPromise implements IMockBuilder {
       );
 
       this.buildConfig.resolved = params.configDef;
+      this.buildConfig.rootDependencies = rootDependencySettings;
       return ngModule;
     } finally {
       ngMocksUniverse.flags.delete('hasRootModule');

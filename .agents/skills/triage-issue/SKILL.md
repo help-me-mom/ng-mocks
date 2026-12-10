@@ -103,6 +103,11 @@ Create a plain Markdown checklist. Keep it up to date.
      with constructor and `inject()` behavior. Check both with and without auto-spies.
      Earlier tests can pass when dependency discovery misses a provider.
      Verify existing provider keeps or mock customizations before you change defaults or earlier regression expectations.
+     For declaration-level root policies, test a shared service in both construction orders.
+     Check Angular provider overrides, shared instances, and teardown. Compare direct requests with requests
+     from [node providers](../../../tests/root-providers/declaration-node-providers.spec.ts) and
+     [child environment injectors](../../../tests/root-providers/declaration-environment.spec.ts).
+     Check [alias identity](../../../tests/root-providers/declaration-aliases.spec.ts) with the declaration and TestBed as the first reader.
    - For declarations that also have `@Injectable`, check declaration lookup and DI recipes separately.
      Preserve class selection and provider behavior. Compare mock classes with builder metadata.
      Mock instances expose the source prototype. Their `.constructor` does not identify the generated mock class.
