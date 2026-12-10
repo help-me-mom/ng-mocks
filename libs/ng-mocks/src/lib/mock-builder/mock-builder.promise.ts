@@ -53,6 +53,7 @@ export interface MockBuilderPromise {
 }
 
 export class MockBuilderPromise implements IMockBuilder {
+  protected buildConfig: BuilderData['configDef'] = new Map();
   protected beforeCC: Set<(testBed: TestBedStatic) => void> = new Set();
   protected configDef: BuilderData['configDef'] = new Map();
   protected defProviders: BuilderData['defProviders'] = new Map();
@@ -116,6 +117,7 @@ export class MockBuilderPromise implements IMockBuilder {
         MockBuilder as never,
       );
 
+      this.buildConfig = params.configDef;
       return ngModule;
     } finally {
       ngMocksUniverse.flags.delete('hasRootModule');

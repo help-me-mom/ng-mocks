@@ -1,5 +1,8 @@
 import { TestBed, TestModuleMetadata } from '@angular/core/testing';
 
+import coreReflectProvidedIn from '../common/core.reflect.provided-in';
+import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
+import { getNgType } from '../common/func.get-ng-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import { MockBuilderPromise } from './mock-builder.promise';
@@ -8,6 +11,7 @@ import areEqualMaps from './performance/are-equal-maps';
 import areEqualProviders from './performance/are-equal-providers';
 import areEqualSets from './performance/are-equal-sets';
 import requiredMetadata from './performance/required-metadata';
+import { BuilderData } from './promise/types';
 import { IMockBuilderResult } from './types';
 
 export class MockBuilderPerformance extends MockBuilderPromise {
@@ -24,7 +28,12 @@ export class MockBuilderPerformance extends MockBuilderPromise {
 
     const clone = this.cloneConfig();
     const ngModule = super.build();
-    global.set('builder:config', clone);
+    global.set('builder:config', {
+      ...clone,
+      buildConfig: this.buildConfig,
+      defaults: this.getGlobalDefaults(this.buildConfig, clone.defaults),
+      defaultConfigs: this.getDefaultConfigs(this.buildConfig, clone.defaultConfigs),
+    });
     global.set('builder:module', ngModule);
 
     // avoiding influences on cache when users extend the testing module.
@@ -72,7 +81,8 @@ export class MockBuilderPerformance extends MockBuilderPromise {
       mockDef: new Set(this.mockDef),
       providerDef: new Map(this.providerDef),
       replaceDef: new Set(this.replaceDef),
-      defaults: this.getGlobalDefaults(),
+      defaults: new Map(ngMocksUniverse.getDefaults()),
+      defaultConfigs: new Map(ngMocksUniverse.getConfigMock()),
     };
   }
 
@@ -94,16 +104,42 @@ export class MockBuilderPerformance extends MockBuilderPromise {
     }
 
     return (
-      areEqualMaps(this.getGlobalDefaults(), prototype.defaults, (a, b) => a[0] === b[0] && a[1] === b[1]) &&
+      areEqualMaps(
+        this.getGlobalDefaults(prototype.buildConfig),
+        prototype.defaults,
+        (a, b) => a[0] === b[0] && a[1] === b[1],
+      ) &&
+      areEqualMaps(this.getDefaultConfigs(prototype.buildConfig), prototype.defaultConfigs, areEqualConfigParams) &&
       areEqualMaps(this.configDef, prototype.configDef, areEqualConfigParams)
     );
   }
 
-  private getGlobalDefaults() {
-    const defaults = new Map(ngMocksUniverse.getDefaults());
-    // An explicit builder decision takes precedence over the global setting for that token.
-    for (const def of this.configDef.keys()) {
-      defaults.delete(def);
+  private getDefaultConfigs(buildConfig: BuilderData['configDef'], registered = ngMocksUniverse.getConfigMock()) {
+    const defaults = new Map();
+    for (const [def, options] of registered) {
+      if (buildConfig.has(def)) {
+        const local = buildConfig.get(def);
+        const effective = { ...options, ...local };
+        if (!areEqualConfigParams(effective, local)) {
+          defaults.set(def, effective);
+        }
+      }
+    }
+
+    return defaults;
+  }
+
+  private getGlobalDefaults(buildConfig: BuilderData['configDef'], registered = ngMocksUniverse.getDefaults()) {
+    const defaults = new Map(registered);
+    for (const def of registered.keys()) {
+      const type = getNgType(def);
+      const declaration = type && type !== 'Injectable';
+      const usedAsDeclaration = declaration && buildConfig.has(def);
+      // An injector can request a provider outside the declaration graph.
+      const usedAsProvider = !this.providerDef.has(def) && (!declaration || coreReflectProvidedIn(def));
+      if (this.configDef.has(def) || (!usedAsDeclaration && !usedAsProvider && def !== NG_MOCKS_ROOT_PROVIDERS)) {
+        defaults.delete(def);
+      }
     }
 
     return defaults;

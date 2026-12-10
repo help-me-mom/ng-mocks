@@ -4,7 +4,7 @@ export default (prototype: any, source: any): boolean => {
   if (prototype === source) {
     return true;
   }
-  if ((typeof prototype === 'boolean' || typeof source === 'boolean') && prototype !== source) {
+  if (!prototype || !source || typeof prototype !== 'object' || typeof source !== 'object') {
     return false;
   }
 

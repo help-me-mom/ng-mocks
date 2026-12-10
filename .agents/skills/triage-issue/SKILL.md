@@ -117,7 +117,8 @@ Create a plain Markdown checklist. Keep it up to date.
      An extra injection or render can hide the error. Check whether a mocked dependency's real constructor ran.
      See the [module replacement regressions](../../../tests/issue-15749).
    - When changing global builder policies, test repeated builds on one builder and on equivalent fresh builders.
-     See the [builder reuse regression](../../../tests/issue-15719/builder-reuse.spec.ts) and the [root provider cases](../../../tests/root-providers/test.spec.ts).
+     Verify whether the same token controls a declaration, a provider, or both. Preserve the injector when an explicit provider masks a global decision.
+     See the [effective policy cases](../../../tests/issue-15719/global-cache.spec.ts), the [builder reuse regression](../../../tests/issue-15719/builder-reuse.spec.ts) and the [root provider cases](../../../tests/root-providers/test.spec.ts).
    - For cached re-exports, warm a shared import through an earlier sibling. Verify that a repeated
      `ModuleWithProviders` import retains its provider choices and that the bare module excludes those choices.
      Compare cold and warm imports with native Angular provider order. See the [wrapper regression](../../../tests/mock-module/cached-wrapper-resolutions.spec.ts)
