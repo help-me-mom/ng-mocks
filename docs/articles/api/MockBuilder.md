@@ -582,7 +582,12 @@ beforeEach(() => {
 });
 ```
 
-If we do not pass `NG_MOCKS_ROOT_PROVIDERS` anywhere,
+To set the default for all builders, call `ngMocks.globalKeep(NG_MOCKS_ROOT_PROVIDERS)` or
+`ngMocks.globalMock(NG_MOCKS_ROOT_PROVIDERS)` in your test setup file.
+A builder can override this default with `.keep(NG_MOCKS_ROOT_PROVIDERS)` or `.mock(NG_MOCKS_ROOT_PROVIDERS)`.
+Individual services can still be kept or mocked explicitly.
+
+If we do not configure `NG_MOCKS_ROOT_PROVIDERS` globally or on the builder,
 then only root providers for kept modules will stay as they are.
 All other root providers will be replaced with their mocks, even for kept declarations of mock modules.
 
