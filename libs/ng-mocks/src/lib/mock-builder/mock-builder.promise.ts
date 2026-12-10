@@ -64,7 +64,7 @@ export class MockBuilderPromise implements IMockBuilder {
   protected replaceDef: BuilderData['replaceDef'] = new Set();
   protected stash: MockBuilderStash = new MockBuilderStash();
 
-  protected get rootProviderDefault() {
+  private get rootProviderDefault() {
     return this.configDef.has(NG_MOCKS_ROOT_PROVIDERS)
       ? undefined
       : ngMocksUniverse.getDefaults().get(NG_MOCKS_ROOT_PROVIDERS)?.[0];
@@ -103,7 +103,7 @@ export class MockBuilderPromise implements IMockBuilder {
         params.configDef,
         ngModule.providers,
         this.configDefault.dependency !== true,
-        this.excludeDef,
+        params.excludeDef,
       );
       if (runtimeInjectProvider) {
         ngModule.providers.push(runtimeInjectProvider);
@@ -112,7 +112,7 @@ export class MockBuilderPromise implements IMockBuilder {
       ngModule.providers.push(
         createNgMocksToken(),
         createNgMocksTouchesToken(),
-        createNgMocksOverridesToken(this.replaceDef, this.defValue),
+        createNgMocksOverridesToken(params.replaceDef, params.defValue),
         MockBuilder as never,
       );
 
@@ -244,25 +244,25 @@ export class MockBuilderPromise implements IMockBuilder {
   }
 
   private combineParams(): BuilderData {
+    // Dependency discovery adds implicit decisions. Each build starts with the caller's explicit decisions.
     const params = {
-      configDef: this.configDef,
+      configDef: new Map(this.configDef),
       configDefault: this.configDefault,
       defProviders: this.defProviders,
-      defValue: this.defValue,
-      excludeDef: this.excludeDef,
-      keepDef: this.keepDef,
-      mockDef: this.mockDef,
+      defValue: new Map(this.defValue),
+      excludeDef: new Set(this.excludeDef),
+      keepDef: new Set(this.keepDef),
+      mockDef: new Set(this.mockDef),
       providerDef: this.providerDef,
-      replaceDef: this.replaceDef,
+      replaceDef: new Set(this.replaceDef),
     };
     const rootProviderDefault = this.rootProviderDefault;
     if (rootProviderDefault === 'keep' || rootProviderDefault === 'mock') {
-      // Apply the global choice to this build. A reused builder must still observe a changed or cleared default.
-      params.configDef = new Map(this.configDef).set(NG_MOCKS_ROOT_PROVIDERS, this.configDefault);
+      params.configDef.set(NG_MOCKS_ROOT_PROVIDERS, this.configDefault);
       if (rootProviderDefault === 'keep') {
-        params.keepDef = new Set(this.keepDef).add(NG_MOCKS_ROOT_PROVIDERS);
+        params.keepDef.add(NG_MOCKS_ROOT_PROVIDERS);
       } else {
-        params.mockDef = new Set(this.mockDef).add(NG_MOCKS_ROOT_PROVIDERS);
+        params.mockDef.add(NG_MOCKS_ROOT_PROVIDERS);
       }
     }
 

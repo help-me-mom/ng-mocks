@@ -38,7 +38,11 @@ export class MockBuilderPerformance extends MockBuilderPromise {
   ): Promise<TResult1> {
     const global = ngMocksUniverse.global;
 
-    const flags = global.has('bullet') && global.has('builder:module') && global.has('builder:config');
+    const flags =
+      global.has('bullet') &&
+      global.has('builder:promise') &&
+      global.has('builder:module') &&
+      global.has('builder:config');
     if (flags && this.equalsTo(global.get('builder:config'))) {
       return global.get('builder:promise').then(fulfill, reject);
     }
@@ -68,7 +72,7 @@ export class MockBuilderPerformance extends MockBuilderPromise {
       mockDef: new Set(this.mockDef),
       providerDef: new Map(this.providerDef),
       replaceDef: new Set(this.replaceDef),
-      rootProviderDefault: this.rootProviderDefault,
+      defaults: this.getGlobalDefaults(),
     };
   }
 
@@ -90,8 +94,18 @@ export class MockBuilderPerformance extends MockBuilderPromise {
     }
 
     return (
-      this.rootProviderDefault === prototype.rootProviderDefault &&
+      areEqualMaps(this.getGlobalDefaults(), prototype.defaults, (a, b) => a[0] === b[0] && a[1] === b[1]) &&
       areEqualMaps(this.configDef, prototype.configDef, areEqualConfigParams)
     );
+  }
+
+  private getGlobalDefaults() {
+    const defaults = new Map(ngMocksUniverse.getDefaults());
+    // An explicit builder decision takes precedence over the global setting for that token.
+    for (const def of this.configDef.keys()) {
+      defaults.delete(def);
+    }
+
+    return defaults;
   }
 }

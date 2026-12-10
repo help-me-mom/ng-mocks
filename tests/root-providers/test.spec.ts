@@ -269,7 +269,22 @@ describe('root-providers', () => {
   });
 
   describe('global root-provider policy', () => {
-    afterEach(() => ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS));
+    afterEach(() => {
+      ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS);
+      ngMocks.globalWipe(FakeService);
+    });
+
+    it('rebuilds when a global keep changes a concrete constructor dependency', async () => {
+      MockBuilder(TargetComponent, TargetModule).build();
+      ngMocks.globalKeep(FakeService);
+      await MockBuilder(TargetComponent, TargetModule);
+
+      const fixture = MockRender(TargetComponent);
+      const injected: { name: string } =
+        fixture.point.componentInstance.fake;
+      expect(injected).toBe(ngMocks.get(FakeService));
+      expect(injected.name).toBe('fake');
+    });
 
     it('keeps constructor dependencies of a declaration in a mocked module', async () => {
       ngMocks.globalKeep(NG_MOCKS_ROOT_PROVIDERS);

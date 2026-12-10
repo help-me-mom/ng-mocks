@@ -95,6 +95,34 @@ describe('issue-971:MockBuilder', () => {
   });
 });
 
+describe('issue-971:globalWipe', () => {
+  afterEach(() => ngMocks.defaultConfig(HideDirective));
+
+  it('clears a render default before the first build', async () => {
+    TestBed.resetTestingModule();
+    ngMocks.defaultConfig(HideDirective, { render: true });
+    ngMocks.globalWipe(HideDirective);
+    await MockBuilder(TargetComponent, TargetModule);
+
+    const fixture = MockRender(TargetComponent, {
+      content: 'target',
+    });
+    expect(ngMocks.formatText(fixture)).toBe(':show:target:');
+  });
+
+  it('clears the render setting only for the wiped directive', async () => {
+    ngMocks.defaultConfig(HideDirective, { render: true });
+    MockBuilder(TargetComponent, TargetModule).build();
+    ngMocks.globalWipe(HideDirective);
+    await MockBuilder(TargetComponent, TargetModule);
+
+    const fixture = MockRender(TargetComponent, {
+      content: 'target',
+    });
+    expect(ngMocks.formatText(fixture)).toBe(':show:target:');
+  });
+});
+
 describe('issue-971:TestBed', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({
