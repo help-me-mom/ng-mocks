@@ -262,13 +262,13 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@angular/animations": "22.3.2",
-    "@angular/common": "22.3.2",
-    "@angular/core": "22.3.2",
-    "@angular/forms": "22.3.2",
-    "@angular/platform-browser": "22.3.2",
-    "@angular/platform-browser-dynamic": "22.3.2",
-    "@angular/router": "22.3.2",
+    "@angular/animations": "22.3.3",
+    "@angular/common": "22.3.3",
+    "@angular/core": "22.3.3",
+    "@angular/forms": "22.3.3",
+    "@angular/platform-browser": "22.3.3",
+    "@angular/platform-browser-dynamic": "22.3.3",
+    "@angular/router": "22.3.3",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@eslint/js": "10.0.1",
@@ -330,7 +330,7 @@
     "typescript": "6.0.3",
     "webpack": "5.113.0",
     "webpack-cli": "7.3.3",
-    "zone.js": "0.16.3"
+    "zone.js": "0.16.4"
   },
   "engines": {
     "npm": "12.2.3"
