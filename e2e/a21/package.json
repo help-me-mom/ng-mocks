@@ -35,7 +35,7 @@
     "zone.js": "0.16.4"
   },
   "devDependencies": {
-    "@angular/build": "21.2.33",
+    "@angular/build": "22.3.1",
     "@angular/cli": "21.2.33",
     "@angular/compiler-cli": "21.2.27",
     "@types/jasmine": "6.0.0",
