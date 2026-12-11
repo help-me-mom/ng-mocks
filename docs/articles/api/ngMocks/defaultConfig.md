@@ -3,7 +3,8 @@ title: ngMocks.defaultConfig
 description: Documentation about ngMocks.defaultConfig from ng-mocks library
 ---
 
-Sets default config for mocks in [`MockBuilder`](/api/MockBuilder.md#config).
+Sets default options for declarations in [`MockBuilder`](/api/MockBuilder.md#config).
+A builder can override a default such as [`rootDependencies`](/api/MockBuilder.md#rootdependencies-flag) in an individual test.
 
 - `ngMocks.defaultConfig( Component, config )` - sets a default config for a component
 - `ngMocks.defaultConfig( Directive, config )` - sets a default config for a directive
@@ -38,5 +39,5 @@ ngMocks.defaultConfig(ViewComponent, {
 });
 
 // removing the config.
-ngMocks.defaultMock(StructuralDirective);
+ngMocks.defaultConfig(StructuralDirective);
 ```

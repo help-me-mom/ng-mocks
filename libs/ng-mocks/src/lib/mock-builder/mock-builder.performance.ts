@@ -11,6 +11,7 @@ import areEqualMaps from './performance/are-equal-maps';
 import areEqualProviders from './performance/are-equal-providers';
 import areEqualSets from './performance/are-equal-sets';
 import requiredMetadata from './performance/required-metadata';
+import { getRootDependencySetting, RootDependencySettings } from './promise/get-root-dependency-policies';
 import { BuilderData } from './promise/types';
 import { IMockBuilderResult } from './types';
 
@@ -65,9 +66,18 @@ const getGlobalDefaults = (
   return defaults;
 };
 
-type CachedConfig = ReturnType<typeof cloneConfig> & { buildConfig: BuilderData['configDef'] };
+type CachedConfig = ReturnType<typeof cloneConfig> & {
+  buildConfig: BuilderData['configDef'];
+  rootDependencies: RootDependencySettings;
+};
 
 const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: CachedConfig): boolean => {
+  // Compare options only for declarations the cached module can actually instantiate.
+  for (const [def, policy] of cached.rootDependencies) {
+    if (policy !== getRootDependencySetting(def, data.configDef)) {
+      return false;
+    }
+  }
   if (!areEqualSets(beforeCC, cached.beforeCC)) {
     return false;
   }
@@ -112,6 +122,7 @@ export class MockBuilderPerformance extends MockBuilderPromise {
     global.set('builder:config', {
       ...clone,
       buildConfig: this.buildConfig.resolved,
+      rootDependencies: this.buildConfig.rootDependencies,
       defaults: getGlobalDefaults(data, this.buildConfig.resolved, clone.defaults),
       defaultConfigs: getDefaultConfigs(this.buildConfig.resolved, clone.defaultConfigs),
     });

@@ -30,6 +30,7 @@ export type {
   IMockBuilderConfigAll,
   IMockBuilderConfigComponent,
   IMockBuilderConfigDirective,
+  IMockBuilderConfigKeep,
   IMockBuilderConfigModule,
   IMockBuilderResult,
   IMockBuilderProvider,

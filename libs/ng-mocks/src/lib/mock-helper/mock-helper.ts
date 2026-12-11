@@ -5,7 +5,7 @@ import { ComponentFixture, TestModuleMetadata } from '@angular/core/testing';
 
 import { AnyDeclaration, AnyType, DebugNodeSelector, Type } from '../common/core.types';
 import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
-import { IMockBuilderConfig } from '../mock-builder/types';
+import { IMockBuilderConfig, IMockBuilderConfigKeep } from '../mock-builder/types';
 import { MockedDebugElement, MockedDebugNode } from '../mock-render/types';
 import { CustomMockFunction, MockedFunction } from '../mock-service/types';
 
@@ -37,7 +37,7 @@ export const ngMocks: {
    *
    * @see https://ng-mocks.sudo.eu/api/ngMocks/defaultConfig
    */
-  defaultConfig<T>(token: string | AnyDeclaration<T>, config?: IMockBuilderConfig): void;
+  defaultConfig<T>(token: string | AnyDeclaration<T>, config?: IMockBuilderConfig & IMockBuilderConfigKeep): void;
 
   /**
    * ngMocks.defaultMock sets default customizations of mock tokens.

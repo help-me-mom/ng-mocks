@@ -1,24 +1,31 @@
 import coreReflectParametersResolve from '../../common/core.reflect.parameters-resolve';
+import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { NG_MOCKS_ROOT_PROVIDERS } from '../../common/core.tokens';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 import addDefToRootProviderParameters from './add-def-to-root-provider-parameters';
 import checkRootProviderDependency from './check-root-provider-dependency';
 import extractDep from './extract-dep';
+import { RootDependencyPolicies } from './get-root-dependency-policies';
 import getRootProvidersData from './get-root-providers-data';
 import handleProvidedInDependency from './handle-provided-in-dependency';
 import skipRootProviderDependency from './skip-root-provider-dependency';
 import { BuilderData } from './types';
 
-export default (mockDef: BuilderData['mockDef']): Set<any> => {
+export default (mockDef: BuilderData['mockDef'], policies?: RootDependencyPolicies): Set<any> => {
   const parameters = new Set();
   const { buckets } = getRootProvidersData();
 
   for (const bucket of buckets) {
     // A dependency still needs processing in each bucket that reaches it, in priority order.
     const touched = new Set(bucket);
-    for (const def of bucket) {
-      addDefToRootProviderParameters(parameters, mockDef, def);
+    // Discovered parameters are registered by the owner that requests them. A scoped keep still traverses them.
+    const rootCount = bucket.length;
+    for (let index = 0; index < bucket.length; index += 1) {
+      const def = bucket[index];
+      if (index < rootCount) {
+        addDefToRootProviderParameters(parameters, mockDef, def);
+      }
 
       for (const decorators of coreReflectParametersResolve(def)) {
         const provide: any = extractDep(decorators);
@@ -27,6 +34,14 @@ export default (mockDef: BuilderData['mockDef']): Set<any> => {
           continue;
         }
         checkRootProviderDependency(provide, bucket, touched);
+        // The direct root stays real for this owner. Its own constructor dependencies follow the test-wide policy.
+        if (
+          policies?.declarations.get(def) === 'keep' &&
+          coreReflectProvidedIn(provide) === 'root' &&
+          !ngMocksUniverse.getResolution(provide)
+        ) {
+          continue;
+        }
         if (mockDef.has(NG_MOCKS_ROOT_PROVIDERS) || !ngMocksUniverse.config.get('ngMocksDepsSkip').has(def)) {
           parameters.add(provide);
         } else {

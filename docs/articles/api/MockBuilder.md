@@ -189,6 +189,7 @@ beforeEach(() => {
 
 You may need to add [`.keep(NG_MOCKS_ROOT_PROVIDERS)`](#ng_mocks_root_providers-token) too, because `MockBuilder` can still mock
 the root services a kept standalone component, directive, or pipe needs to work.
+On Angular 14 and later, use [`rootDependencies`](#rootdependencies-flag) to keep the root dependencies of a single declaration.
 
 :::
 
@@ -420,6 +421,37 @@ beforeEach(() => {
 });
 ```
 
+### `rootDependencies` flag
+
+On Angular 14 and later, use `rootDependencies: 'keep'` to keep the root dependencies that a real component,
+directive, or pipe requests in its constructor or through `inject()` during construction.
+On Angular 15 and later, a real `RouterLink` uses the router's internal services to render an anchor's `href`.
+
+```ts
+beforeEach(() =>
+  MockBuilder(TargetComponent)
+    .keep(RouterLink, { rootDependencies: 'keep' })
+    .provide(provideRouter([])),
+);
+```
+
+Use `rootDependencies: 'mock'` to mock the declaration's direct root dependencies even when the builder keeps root providers.
+Calling `.keep()`, `.mock()`, or `.provide()` for an individual dependency takes precedence.
+Angular caches provider factory results. For a service injected only in a field initializer, a factory can request
+the service before the field runs. That factory uses its injector's setting. Configure the service itself with
+`.keep(Service)` or `.mock(Service)` when both requests must return the same instance.
+Set the option with [`ngMocks.defaultConfig()`](ngMocks/defaultConfig.md) to reuse it across tests.
+It takes effect when the builder keeps the declaration. A mocked declaration does not run its real factory.
+To keep `RouterLink` even in shallow tests, set both defaults in the test setup file.
+
+```ts
+ngMocks.globalKeep(RouterLink);
+ngMocks.defaultConfig(RouterLink, { rootDependencies: 'keep' });
+```
+
+- [Try it on CodeSandbox](https://codesandbox.io/p/sandbox/github/help-me-mom/ng-mocks-sandbox/tree/tests/?file=/src/tests/issue-15719/root-dependencies.spec.ts&initialpath=%3Fspec%3Dissue-15719%3ArootDependencies)
+- [Try it on StackBlitz](https://stackblitz.com/github/help-me-mom/ng-mocks-sandbox/tree/tests?file=src/tests/issue-15719/root-dependencies.spec.ts&initialpath=%3Fspec%3Dissue-15719%3ArootDependencies)
+
 ### `shallow` flag
 
 The `shallow` flag works with kept standalone declarations.
@@ -587,9 +619,9 @@ To set the default for all builders, call `ngMocks.globalKeep(NG_MOCKS_ROOT_PROV
 A builder can override this default with `.keep(NG_MOCKS_ROOT_PROVIDERS)` or `.mock(NG_MOCKS_ROOT_PROVIDERS)`.
 Individual services can still be kept or mocked explicitly.
 
-If we do not configure `NG_MOCKS_ROOT_PROVIDERS` globally or on the builder,
-then only root providers for kept modules will stay as they are.
-All other root providers will be replaced with their mocks, even for kept declarations of mock modules.
+By default, `MockBuilder` keeps root providers for kept modules and mocks root providers for declarations of mocked modules.
+On Angular 14 and later, a kept declaration can choose a different setting for its direct root dependencies
+with the [`rootDependencies` option](#rootdependencies-flag).
 
 ## Factory function
 

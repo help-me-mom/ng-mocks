@@ -1,4 +1,4 @@
-import { IMockBuilderConfig } from '../mock-builder/types';
+import { IMockBuilderConfig, IMockBuilderConfigKeep } from '../mock-builder/types';
 
 import coreConfig from './core.config';
 import { AnyDeclaration } from './core.types';
@@ -28,7 +28,7 @@ interface NgMocksUniverse {
   configInstance: Map<any, any>;
   flags: Set<string>;
   getBuildDeclaration: (def: any) => any | undefined;
-  getConfigMock: () => Map<any, IMockBuilderConfig>;
+  getConfigMock: () => Map<any, IMockBuilderConfig & IMockBuilderConfigKeep>;
   getDefaults: () => Map<any, ['mock' | 'keep' | 'replace' | 'exclude', any?]>;
   getLocalMocks: () => Array<[any, any]>;
   getOverrides: () => Map<any, any>;

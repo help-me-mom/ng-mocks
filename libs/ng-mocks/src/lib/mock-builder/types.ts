@@ -49,6 +49,15 @@ export interface IMockBuilderConfigModule {
   exportAll?: boolean;
 }
 
+export interface IMockBuilderConfigKeep {
+  /**
+   * Selects how Angular 14+ resolves root dependencies of a real component, directive, or pipe.
+   *
+   * @see https://ng-mocks.sudo.eu/api/MockBuilder#rootdependencies-flag
+   */
+  rootDependencies?: 'keep' | 'mock';
+}
+
 /**
  * The interface with flags which are suitable for components in MockBuilder chain functions.
  *
@@ -140,7 +149,7 @@ export interface IMockBuilder extends Promise<IMockBuilderResult> {
    *
    * @see https://ng-mocks.sudo.eu/api/MockBuilder#keep
    */
-  keep(def: any, config?: IMockBuilderConfigAll & IMockBuilderConfigModule): this;
+  keep(def: any, config?: IMockBuilderConfigAll & IMockBuilderConfigModule & IMockBuilderConfigKeep): this;
 
   /**
    * .mock() with a transform function is useful to mock pipes.
