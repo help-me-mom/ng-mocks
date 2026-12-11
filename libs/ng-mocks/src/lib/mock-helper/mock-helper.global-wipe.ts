@@ -7,6 +7,7 @@ import mockHelperDefaultMock from './mock-helper.default-mock';
 
 const action = (source: AnyDeclaration<any>): void => {
   ngMocksUniverse.getDefaults().delete(source);
+  ngMocksUniverse.getConfigMock().delete(source);
   mockHelperDefaultMock(source);
 };
 

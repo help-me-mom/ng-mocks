@@ -298,6 +298,20 @@ export default defineConfig([
     },
     rules: tsEslintPlugin.configs['eslint-recommended'].overrides[0].rules,
   },
+  /* Prefer helpers and internal state that keeps the published type contract intact. */
+  {
+    files: ['libs/ng-mocks/src/**/*.{ts,js}'],
+    ignores: ['**/*.spec.ts', '**/*.spec.*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: '[accessibility="private"], PrivateIdentifier',
+          message: 'Prefer a module-level helper. Use protected only when the class contract permits subclass access.',
+        },
+      ],
+    },
+  },
   {
     files: ['tests-e2e/**/*.ts'],
     languageOptions: {

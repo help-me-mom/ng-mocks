@@ -269,7 +269,49 @@ describe('root-providers', () => {
   });
 
   describe('global root-provider policy', () => {
-    afterEach(() => ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS));
+    afterEach(() => {
+      ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS);
+      ngMocks.globalWipe(FakeService);
+    });
+
+    it('applies a global root policy even if the marker has a provider value', async () => {
+      const builder = MockBuilder(
+        TargetComponent,
+        TargetModule,
+      ).provide({ provide: NG_MOCKS_ROOT_PROVIDERS, useValue: true });
+      builder.build();
+      ngMocks.globalKeep(NG_MOCKS_ROOT_PROVIDERS);
+      await builder;
+      expect(
+        MockRender(TargetComponent).point.componentInstance.fake.name,
+      ).toBe('fake');
+    });
+
+    describe('reused TestBed', () => {
+      ngMocks.faster();
+
+      it('applies a new global mock to a root service outside the module graph', async () => {
+        const builder = MockBuilder();
+        await builder;
+        expect(ngMocks.get(FakeService).name).toBe('fake');
+        TestBed.resetTestingModule();
+        ngMocks.globalMock(FakeService);
+        await builder;
+        expect(ngMocks.get(FakeService).name).toBeUndefined();
+      });
+    });
+
+    it('rebuilds when a global keep changes a concrete constructor dependency', async () => {
+      MockBuilder(TargetComponent, TargetModule).build();
+      ngMocks.globalKeep(FakeService);
+      await MockBuilder(TargetComponent, TargetModule);
+
+      const fixture = MockRender(TargetComponent);
+      const injected: { name: string } =
+        fixture.point.componentInstance.fake;
+      expect(injected).toBe(ngMocks.get(FakeService));
+      expect(injected.name).toBe('fake');
+    });
 
     it('keeps constructor dependencies of a declaration in a mocked module', async () => {
       ngMocks.globalKeep(NG_MOCKS_ROOT_PROVIDERS);

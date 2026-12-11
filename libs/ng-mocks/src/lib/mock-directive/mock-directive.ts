@@ -20,6 +20,30 @@ import getMock from '../mock/get-mock';
 
 import { MockedDirective } from './types';
 
+const installDirective = (
+  instance: object,
+  vcr: ViewContainerRef,
+  cdr: ChangeDetectorRef,
+  element: ElementRef | null,
+  template: TemplateRef<any> | null,
+): void => {
+  // Angular can supply a template to a directive that does not control rendering.
+  coreDefineProperty(instance, '__element', element);
+  coreDefineProperty(instance, '__template', template);
+  coreDefineProperty(instance, '__viewContainer', vcr);
+  coreDefineProperty(instance, '__vcr', vcr);
+  coreDefineProperty(instance, '__cdr', cdr);
+  coreDefineProperty(instance, '__isStructural', template && vcr);
+
+  coreDefineProperty(instance, '__render', ($implicit?: any, variables?: Record<keyof any, any>) => {
+    if (vcr && template) {
+      vcr.clear();
+      vcr.createEmbeddedView(template, { ...variables, $implicit });
+      cdr.detectChanges();
+    }
+  });
+};
+
 class DirectiveMockBase extends LegacyControlValueAccessor implements OnInit {
   // istanbul ignore next
   public constructor(
@@ -31,7 +55,7 @@ class DirectiveMockBase extends LegacyControlValueAccessor implements OnInit {
     template: TemplateRef<any> | null = null,
   ) {
     super(injector, ngControl);
-    this.__ngMocksInstall(vcr, cdr, element, template);
+    installDirective(this, vcr, cdr, element, template);
   }
 
   public ngOnInit(): void {
@@ -46,31 +70,6 @@ class DirectiveMockBase extends LegacyControlValueAccessor implements OnInit {
           : config.render;
       (this as any).__render($implicit, variables);
     }
-  }
-
-  private __ngMocksInstall(
-    vcr: ViewContainerRef,
-    cdr: ChangeDetectorRef,
-    element: ElementRef | null,
-    template: TemplateRef<any> | null,
-  ): void {
-    // Basically any directive on ng-template is treated as structural, even it does not control render process.
-    // In our case we do not if we should render it or not and due to this we do nothing.
-    coreDefineProperty(this, '__element', element);
-    coreDefineProperty(this, '__template', template);
-    coreDefineProperty(this, '__viewContainer', vcr);
-    coreDefineProperty(this, '__vcr', vcr);
-    coreDefineProperty(this, '__cdr', cdr);
-    coreDefineProperty(this, '__isStructural', template && vcr);
-
-    // Providing method to render mock values.
-    coreDefineProperty(this, '__render', ($implicit?: any, variables?: Record<keyof any, any>) => {
-      if (vcr && template) {
-        vcr.clear();
-        vcr.createEmbeddedView(template, { ...variables, $implicit });
-        cdr.detectChanges();
-      }
-    });
   }
 }
 

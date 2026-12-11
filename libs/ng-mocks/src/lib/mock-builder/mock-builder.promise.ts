@@ -1,4 +1,4 @@
-import { NgModule } from '@angular/core';
+import { InjectionToken, NgModule } from '@angular/core';
 import { TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
 import CoreDefStack from '../common/core.def-stack';
@@ -48,29 +48,75 @@ const generateProviderValue = (provider: any, existing: any, multi: boolean): an
 
 const defaultMock = {}; // simulating Symbol
 
+// Dependency discovery adds implicit decisions. Each build starts with the caller's explicit decisions.
+const getBuildParams = (data: BuilderData): BuilderData => {
+  const params = {
+    ...data,
+    configDef: new Map(data.configDef),
+    defValue: new Map(data.defValue),
+    excludeDef: new Set(data.excludeDef),
+    keepDef: new Set(data.keepDef),
+    mockDef: new Set(data.mockDef),
+    replaceDef: new Set(data.replaceDef),
+  };
+  const rootProviderDefault = data.configDef.has(NG_MOCKS_ROOT_PROVIDERS)
+    ? undefined
+    : ngMocksUniverse.getDefaults().get(NG_MOCKS_ROOT_PROVIDERS)?.[0];
+  if (rootProviderDefault === 'keep' || rootProviderDefault === 'mock') {
+    params.configDef.set(NG_MOCKS_ROOT_PROVIDERS, data.configDefault);
+    if (rootProviderDefault === 'keep') {
+      params.keepDef.add(NG_MOCKS_ROOT_PROVIDERS);
+    } else {
+      params.mockDef.add(NG_MOCKS_ROOT_PROVIDERS);
+    }
+  }
+
+  return params;
+};
+
+const setConfigDef = (
+  data: BuilderData,
+  def: Type<unknown> | InjectionToken<unknown> | string,
+  config?: IMockBuilderConfig,
+): void => {
+  if (config || !data.configDef.has(def)) {
+    data.configDef.set(def, config ?? data.configDefault);
+  }
+};
+
+const wipe = (data: BuilderData, def: Type<unknown> | InjectionToken<unknown> | string): void => {
+  data.defProviders.delete(def);
+  data.defValue.delete(def);
+  data.excludeDef.delete(def);
+  data.keepDef.delete(def);
+  data.mockDef.delete(def);
+  data.providerDef.delete(def);
+  data.replaceDef.delete(def);
+};
+
 export interface MockBuilderPromise {
   [Symbol.toStringTag]: 'Promise';
 }
 
 export class MockBuilderPromise implements IMockBuilder {
-  protected beforeCC: Set<(testBed: TestBedStatic) => void> = new Set();
-  protected configDef: BuilderData['configDef'] = new Map();
-  protected defProviders: BuilderData['defProviders'] = new Map();
-  protected defValue: BuilderData['defValue'] = new Map();
-  protected excludeDef: BuilderData['excludeDef'] = new Set();
-  protected keepDef: BuilderData['keepDef'] = new Set();
-  protected mockDef: BuilderData['mockDef'] = new Set();
-  protected providerDef: BuilderData['providerDef'] = new Map();
-  protected replaceDef: BuilderData['replaceDef'] = new Set();
-  protected stash: MockBuilderStash = new MockBuilderStash();
+  protected readonly beforeCC: Set<(testBed: TestBedStatic) => void> = new Set();
+  protected readonly buildConfig: { requested: BuilderData; resolved: BuilderData['configDef'] };
 
-  protected get rootProviderDefault() {
-    return this.configDef.has(NG_MOCKS_ROOT_PROVIDERS)
-      ? undefined
-      : ngMocksUniverse.getDefaults().get(NG_MOCKS_ROOT_PROVIDERS)?.[0];
-  }
-
-  public constructor(protected configDefault: IMockBuilderConfigAll) {
+  public constructor(configDefault: IMockBuilderConfigAll) {
+    this.buildConfig = {
+      requested: {
+        configDefault,
+        configDef: new Map(),
+        defProviders: new Map(),
+        defValue: new Map(),
+        excludeDef: new Set(),
+        keepDef: new Set(),
+        mockDef: new Set(),
+        providerDef: new Map(),
+        replaceDef: new Set(),
+      },
+      resolved: new Map(),
+    };
     // istanbul ignore else
     if (typeof Symbol !== 'undefined') {
       (this as any)[Symbol.toStringTag] = 'Promise';
@@ -84,13 +130,14 @@ export class MockBuilderPromise implements IMockBuilder {
   }
 
   public build(): TestModuleMetadata {
-    this.stash.backup();
+    const stash = new MockBuilderStash();
+    stash.backup();
     const defStack = new CoreDefStack();
     ngMocksUniverse.config.set('mockNgDefResolver', defStack);
     ngMocksUniverse.flags.add('hasRootModule');
 
     try {
-      const params = this.combineParams();
+      const params = getBuildParams(this.buildConfig.requested);
 
       const ngModule = initNgModules(params, initUniverse(params));
       addRequestedProviders(ngModule, params, defStack);
@@ -102,8 +149,8 @@ export class MockBuilderPromise implements IMockBuilder {
         params.keepDef,
         params.configDef,
         ngModule.providers,
-        this.configDefault.dependency !== true,
-        this.excludeDef,
+        params.configDefault.dependency !== true,
+        params.excludeDef,
       );
       if (runtimeInjectProvider) {
         ngModule.providers.push(runtimeInjectProvider);
@@ -112,15 +159,16 @@ export class MockBuilderPromise implements IMockBuilder {
       ngModule.providers.push(
         createNgMocksToken(),
         createNgMocksTouchesToken(),
-        createNgMocksOverridesToken(this.replaceDef, this.defValue),
+        createNgMocksOverridesToken(params.replaceDef, params.defValue),
         MockBuilder as never,
       );
 
+      this.buildConfig.resolved = params.configDef;
       return ngModule;
     } finally {
       ngMocksUniverse.flags.delete('hasRootModule');
       ngMocksUniverse.config.delete('mockNgDefResolver');
-      this.stash.restore();
+      stash.restore();
     }
   }
 
@@ -130,9 +178,10 @@ export class MockBuilderPromise implements IMockBuilder {
   }
 
   public exclude(def: any): this {
-    this.wipe(def);
-    this.excludeDef.add(def);
-    this.setConfigDef(def);
+    const data = this.buildConfig.requested;
+    wipe(data, def);
+    data.excludeDef.add(def);
+    setConfigDef(data, def);
 
     return this;
   }
@@ -145,16 +194,17 @@ export class MockBuilderPromise implements IMockBuilder {
   public keep(input: any, config?: IMockBuilderConfig): this {
     const { def, providers } = normaliseModule(input);
 
-    const existing = this.keepDef.has(def) ? this.defProviders.get(def) : undefined;
-    this.wipe(def);
-    this.keepDef.add(def);
+    const data = this.buildConfig.requested;
+    const existing = data.keepDef.has(def) ? data.defProviders.get(def) : undefined;
+    wipe(data, def);
+    data.keepDef.add(def);
 
     // a magic to support modules with providers.
     if (providers || existing) {
-      this.defProviders.set(def, [...(existing ?? []), ...(providers ?? [])]);
+      data.defProviders.set(def, [...(existing ?? []), ...(providers ?? [])]);
     }
 
-    this.setConfigDef(def, config);
+    setConfigDef(data, def, config);
 
     return this;
   }
@@ -172,26 +222,30 @@ export class MockBuilderPromise implements IMockBuilder {
       );
     }
 
-    const existing = this.mockDef.has(def) ? this.defProviders.get(def) : undefined;
-    this.wipe(def);
-    this.mockDef.add(def);
+    const data = this.buildConfig.requested;
+    const existing = data.mockDef.has(def) ? data.defProviders.get(def) : undefined;
+    wipe(data, def);
+    data.mockDef.add(def);
 
     // a magic to support modules with providers.
     if (providers || existing) {
-      this.defProviders.set(def, [...(existing ?? []), ...(providers ?? [])]);
+      data.defProviders.set(def, [...(existing ?? []), ...(providers ?? [])]);
     }
 
-    this.setDefValue(def, mock);
-    this.setConfigDef(def, config);
+    if (mock !== defaultMock) {
+      data.defValue.set(def, mock);
+    }
+    setConfigDef(data, def, config);
 
     return this;
   }
 
   public provide(def: IMockBuilderProvider): this {
+    const { providerDef } = this.buildConfig.requested;
     for (const provider of flatten(def)) {
       const { provide, multi } = parseProvider(provider);
-      const existing = this.providerDef.has(provide) ? this.providerDef.get(provide) : [];
-      this.providerDef.set(provide, generateProviderValue(provider, existing, multi));
+      const existing = providerDef.has(provide) ? providerDef.get(provide) : [];
+      providerDef.set(provide, generateProviderValue(provider, existing, multi));
     }
 
     return this;
@@ -215,10 +269,11 @@ export class MockBuilderPromise implements IMockBuilder {
       );
     }
 
-    this.wipe(source);
-    this.replaceDef.add(source);
-    this.defValue.set(source, destination);
-    this.setConfigDef(source, config);
+    const data = this.buildConfig.requested;
+    wipe(data, source);
+    data.replaceDef.add(source);
+    data.defValue.set(source, destination);
+    setConfigDef(data, source, config);
 
     return this;
   }
@@ -241,55 +296,5 @@ export class MockBuilderPromise implements IMockBuilder {
     });
 
     return promise.then(fulfill, reject);
-  }
-
-  private combineParams(): BuilderData {
-    const params = {
-      configDef: this.configDef,
-      configDefault: this.configDefault,
-      defProviders: this.defProviders,
-      defValue: this.defValue,
-      excludeDef: this.excludeDef,
-      keepDef: this.keepDef,
-      mockDef: this.mockDef,
-      providerDef: this.providerDef,
-      replaceDef: this.replaceDef,
-    };
-    const rootProviderDefault = this.rootProviderDefault;
-    if (rootProviderDefault === 'keep' || rootProviderDefault === 'mock') {
-      // Apply the global choice to this build. A reused builder must still observe a changed or cleared default.
-      params.configDef = new Map(this.configDef).set(NG_MOCKS_ROOT_PROVIDERS, this.configDefault);
-      if (rootProviderDefault === 'keep') {
-        params.keepDef = new Set(this.keepDef).add(NG_MOCKS_ROOT_PROVIDERS);
-      } else {
-        params.mockDef = new Set(this.mockDef).add(NG_MOCKS_ROOT_PROVIDERS);
-      }
-    }
-
-    return params;
-  }
-
-  private setConfigDef(def: any, config?: any): void {
-    if (config || !this.configDef.has(def)) {
-      this.configDef.set(def, config ?? this.configDefault);
-    }
-  }
-
-  private setDefValue(def: any, mock: any): void {
-    if (mock === defaultMock) {
-      this.defValue.delete(def);
-    } else {
-      this.defValue.set(def, mock);
-    }
-  }
-
-  private wipe(def: Type<any>): void {
-    this.defProviders.delete(def);
-    this.defValue.delete(def);
-    this.excludeDef.delete(def);
-    this.keepDef.delete(def);
-    this.mockDef.delete(def);
-    this.providerDef.delete(def);
-    this.replaceDef.delete(def);
   }
 }

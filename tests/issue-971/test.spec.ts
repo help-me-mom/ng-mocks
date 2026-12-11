@@ -95,6 +95,36 @@ describe('issue-971:MockBuilder', () => {
   });
 });
 
+describe('issue-971:globalWipe', () => {
+  afterEach(() => ngMocks.defaultConfig(HideDirective));
+
+  it('clears a render default before the first build', async () => {
+    TestBed.resetTestingModule();
+    ngMocks.defaultConfig(HideDirective, { render: true });
+    ngMocks.globalWipe(HideDirective);
+    await MockBuilder(TargetComponent, TargetModule);
+
+    const fixture = MockRender(TargetComponent, {
+      content: 'target',
+    });
+    expect(ngMocks.formatText(fixture)).toBe(':show:target:');
+  });
+
+  it('clears the render setting only for the wiped directive', async () => {
+    ngMocks.defaultConfig(HideDirective, {
+      render: { $implicit: 'visible' },
+    });
+    MockBuilder(TargetComponent, TargetModule).build();
+    ngMocks.globalWipe(HideDirective);
+    await MockBuilder(TargetComponent, TargetModule);
+
+    const fixture = MockRender(TargetComponent, {
+      content: 'target',
+    });
+    expect(ngMocks.formatText(fixture)).toBe(':show:target:');
+  });
+});
+
 describe('issue-971:TestBed', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({
@@ -112,5 +142,33 @@ describe('issue-971:TestBed', () => {
     });
 
     expect(ngMocks.formatText(fixture)).toEqual(':show:target:');
+  });
+});
+
+describe('issue-971:masked render default', () => {
+  ngMocks.faster();
+
+  afterEach(() => ngMocks.globalWipe(HideDirective));
+
+  it('retains the compiled module when a local render option overrides a wiped default', async () => {
+    ngMocks.defaultConfig(HideDirective, { render: false });
+    let compilations = 0;
+    const builder = MockBuilder(TargetComponent, TargetModule)
+      .mock(HideDirective, { render: true })
+      .beforeCompileComponents(() => {
+        compilations += 1;
+      });
+    await builder;
+    TestBed.resetTestingModule();
+
+    ngMocks.globalWipe(HideDirective);
+    await builder;
+    const fixture = MockRender(TargetComponent, {
+      content: 'target',
+    });
+    expect(ngMocks.formatText(fixture)).toMatch(
+      /^:show:target:\s*:hide:target:$/,
+    );
+    expect(compilations).toBe(1);
   });
 });
