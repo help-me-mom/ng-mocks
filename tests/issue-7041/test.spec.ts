@@ -13,7 +13,7 @@ const ENVIRONMENT_NAME = new InjectionToken('ENVIRONMENT_NAME');
 @Injectable()
 class ServiceA {
   constructor(
-    @Inject(ENVIRONMENT_NAME) protected readonly envName: string,
+    @Inject(ENVIRONMENT_NAME) private readonly envName: string,
   ) {}
 
   public getCode(): string {
@@ -23,7 +23,7 @@ class ServiceA {
 
 @Injectable()
 class ServiceB {
-  constructor(protected readonly serviceA: ServiceA) {}
+  constructor(private readonly serviceA: ServiceA) {}
 
   public getCode(): string {
     return this.serviceA.getCode();
@@ -32,7 +32,7 @@ class ServiceB {
 
 @Injectable()
 class ServiceC {
-  constructor(protected readonly serviceA: ServiceA) {}
+  constructor(private readonly serviceA: ServiceA) {}
 
   public getCode(): string {
     return this.serviceA.getCode();

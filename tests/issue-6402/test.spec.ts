@@ -9,7 +9,7 @@ import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
 @Injectable()
 class TargetService {
-  constructor(protected http: HttpClient) {}
+  constructor(private http: HttpClient) {}
 
   getConfig() {
     return this.http.get('/api/config');

@@ -64,7 +64,7 @@ class ProfileComponent implements OnInit {
 
   @Input() public readonly profile: User | null = null;
 
-  public constructor(protected readonly storage: StorageService) {}
+  public constructor(private readonly storage: StorageService) {}
 
   public ngOnInit(): void {
     if (this.profile) {

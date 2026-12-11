@@ -20,7 +20,7 @@ from `ActivatedRoute.snapshot`.
 class TargetComponent {
   public param: string | null = null;
 
-  public constructor(protected route: ActivatedRoute) {}
+  public constructor(private route: ActivatedRoute) {}
 
   ngOnInit() {
     this.param = this.route.snapshot.paramMap.get('paramId');
@@ -116,7 +116,7 @@ import { MockBuilder, MockInstance, MockRender } from 'ng-mocks';
 class RouteComponent implements OnInit {
   public param: string | null = null;
 
-  public constructor(protected route: ActivatedRoute) {}
+  public constructor(private route: ActivatedRoute) {}
 
   ngOnInit() {
     this.param = this.route.snapshot.paramMap.get('paramId');

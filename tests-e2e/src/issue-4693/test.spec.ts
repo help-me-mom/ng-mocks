@@ -13,7 +13,7 @@ class TargetComponent implements OnInit {
     this.resolveChildLoaded = resolve;
   });
 
-  protected resolveChildLoaded!: () => void;
+  private resolveChildLoaded!: () => void;
 
   constructor(public readonly containerRef: ViewContainerRef) {}
 

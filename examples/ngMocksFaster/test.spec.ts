@@ -11,7 +11,7 @@ import {
 @Injectable()
 class TargetService {
   public prop = 0;
-  protected readonly value = 1;
+  private readonly value = 1;
 
   public method(): number {
     return this.value;

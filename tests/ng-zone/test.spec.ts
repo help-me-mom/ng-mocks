@@ -23,8 +23,8 @@ class TargetComponent {
   public v = 0;
 
   public constructor(
-    protected readonly zone: NgZone,
-    protected readonly cdr: ChangeDetectorRef,
+    private readonly zone: NgZone,
+    private readonly cdr: ChangeDetectorRef,
   ) {}
 
   public update() {

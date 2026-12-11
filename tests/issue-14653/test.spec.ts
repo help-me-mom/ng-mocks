@@ -29,10 +29,10 @@ import { MockModule } from 'ng-mocks';
   ],
 })
 class ToggleValueAccessor implements ControlValueAccessor {
-  protected lastValue: unknown;
-  protected onChange: (value: unknown) => void = () => undefined;
+  private lastValue: unknown;
+  private onChange: (value: unknown) => void = () => undefined;
 
-  public constructor(protected readonly elementRef: ElementRef) {}
+  public constructor(private readonly elementRef: ElementRef) {}
 
   // eslint-disable-next-line unicorn/prefer-default-parameters -- Angular forms can pass null.
   public writeValue(value: unknown): void {

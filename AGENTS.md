@@ -357,9 +357,9 @@
 
 ## Pull Request Quality
 
-- Prefer module-level helper functions in the library. Use `protected` when a class needs an internal member.
-  Use `private` or `#` private members only in specs that require them to exercise the use case.
-  State the reason on a lint suppression scoped to those members.
+- Prefer module-level helper functions in the library. Use `protected` only when a class needs the member and
+  subclass access preserves the published contract. Preserve required privacy on exported types.
+  Specs can use private members when the use case requires them.
 - Prefer existing library helpers with the required semantics, including in tests. One example is
   `coreDefineProperty` for compatible property definitions.
 - Avoid `any` where possible, including in tests. Prefer inference, concrete types, or narrower object shapes.

@@ -10,7 +10,7 @@ import { MockBuilder, MockRender } from 'ng-mocks';
 @Injectable()
 class ModalService {
   public constructor(
-    protected readonly componentFactoryResolver: ComponentFactoryResolver,
+    private readonly componentFactoryResolver: ComponentFactoryResolver,
   ) {}
 
   public open(component: any) {

@@ -22,7 +22,7 @@ class FormComponent {
     name: null,
   });
 
-  public constructor(protected readonly fb: FormBuilder) {}
+  public constructor(private readonly fb: FormBuilder) {}
 }
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/377

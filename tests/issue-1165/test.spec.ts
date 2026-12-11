@@ -9,7 +9,7 @@ import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
   template: '{{ value }}',
 })
 class TargetComponent {
-  protected valueOrigin = 0;
+  private valueOrigin = 0;
 
   public get value(): number {
     return this.valueOrigin;

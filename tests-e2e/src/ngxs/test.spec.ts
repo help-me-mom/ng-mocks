@@ -37,10 +37,10 @@ class TestState {
 class TargetComponent {
   public value = '';
 
-  public constructor(store: Store) {
-    store.dispatch(new SetValue('target'));
+  public constructor(private readonly store: Store) {
+    this.store.dispatch(new SetValue('target'));
 
-    store
+    this.store
       .select(state => state.test)
       .pipe(
         first(),

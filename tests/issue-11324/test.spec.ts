@@ -37,7 +37,7 @@ describe('issue-11324', () => {
     ['standalone' as never /* TODO: remove after upgrade to a14 */]: true,
   })
   class BarComponent implements AfterViewInit {
-    constructor(protected vcf: ViewContainerRef) {}
+    constructor(private vcf: ViewContainerRef) {}
 
     @Input()
     context: any;

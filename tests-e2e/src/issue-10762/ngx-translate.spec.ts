@@ -19,8 +19,8 @@ import {
   imports: [TranslatePipe],
 })
 class TargetStandaloneComponent {
-  constructor(translateService: TranslateService) {
-    translateService.setTranslation('en', {
+  constructor(private translateService: TranslateService) {
+    this.translateService.setTranslation('en', {
       TITLE: 'hello world',
     });
   }

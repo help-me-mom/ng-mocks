@@ -4,7 +4,7 @@ describe('mock-service', () => {
   it('detects unnamed classes', () => {
     const instance = MockService(
       class {
-        protected readonly value = 'unnamed';
+        private readonly value = 'unnamed';
 
         public echo1() {
           return this.value;
@@ -17,7 +17,7 @@ describe('mock-service', () => {
   it('adds prefixes', () => {
     const instance = MockService(
       class {
-        protected readonly value = 'unnamed';
+        private readonly value = 'unnamed';
 
         public echo1() {
           return this.value;

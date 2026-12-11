@@ -19,9 +19,9 @@ import { MockBuilder, MockRenderFactory, ngMocks } from 'ng-mocks';
 class TargetComponent implements OnInit, OnDestroy {
   public counter = 0;
   @Input() public value = 0;
-  protected timer: any;
+  private timer: any;
 
-  public constructor(protected readonly zone: NgZone) {}
+  public constructor(private readonly zone: NgZone) {}
 
   public ngOnDestroy(): void {
     clearInterval(this.timer);

@@ -22,7 +22,7 @@ class TargetComponent {
 
   public constructor(
     @Inject(NonNullableFormBuilder)
-    protected readonly fb: NonNullableFormBuilder,
+    private readonly fb: NonNullableFormBuilder,
   ) {}
 }
 

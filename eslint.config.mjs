@@ -298,21 +298,16 @@ export default defineConfig([
     },
     rules: tsEslintPlugin.configs['eslint-recommended'].overrides[0].rules,
   },
-  /* Use module-level helpers. A spec can document an exception when it exercises private members. */
+  /* Prefer helpers and internal state that keeps the published type contract intact. */
   {
-    files: [
-      'libs/ng-mocks/src/**/*.{ts,js}',
-      'examples/**/*.ts',
-      'tests/**/*.ts',
-      'tests-e2e/src/**/*.ts',
-      'e2e/*/src/tests/**/*.ts',
-    ],
+    files: ['libs/ng-mocks/src/**/*.{ts,js}'],
+    ignores: ['**/*.spec.ts', '**/*.spec.*.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
         {
           selector: '[accessibility="private"], PrivateIdentifier',
-          message: 'Prefer a module-level helper. Use protected for necessary class members.',
+          message: 'Prefer a module-level helper. Use protected only when the class contract permits subclass access.',
         },
       ],
     },

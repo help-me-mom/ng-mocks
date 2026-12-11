@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 
 @Injectable()
 export class AppService {
-  protected readonly name = 'app';
+  private readonly name = 'app';
 
   public echo1(): string {
     return `${this.name}:1`;

@@ -38,7 +38,7 @@ const selectValue = createFeatureSelector(myReducer.featureKey);
 class MyComponent implements OnInit {
   public value$ = this.store.select(selectValue);
 
-  public constructor(protected readonly store: Store) {}
+  public constructor(private readonly store: Store) {}
 
   public ngOnInit(): void {
     this.store.dispatch(increaseValue());

@@ -1,12 +1,10 @@
 import { MockService, ngMocks } from 'ng-mocks';
 
 class Example {
-  /* eslint-disable no-restricted-syntax -- The regression stubs private fields behind the public getter and method. */
   private readonly privateDynamicGet = 'return value from dynamicGet';
 
   private readonly privateDynamicMethod =
     'return value from dynamicMethod';
-  /* eslint-enable no-restricted-syntax */
 
   public get dynamicGet() {
     return this.privateDynamicGet;
