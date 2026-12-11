@@ -1,12 +1,18 @@
 import {
   Component,
+  Directive,
   NgModule,
   Pipe,
   PipeTransform,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockComponent, MockModule, ngMocks } from 'ng-mocks';
+import {
+  isMockOf,
+  MockComponent,
+  MockModule,
+  ngMocks,
+} from 'ng-mocks';
 
 @Pipe({ name: 'viewResolution', standalone: false })
 class LeafPipe implements PipeTransform {
@@ -15,14 +21,28 @@ class LeafPipe implements PipeTransform {
   }
 }
 
-@NgModule({ declarations: [LeafPipe], exports: [LeafPipe] })
+@Component({
+  selector: 'view-child',
+  standalone: false,
+  template: '',
+})
+class LeafComponent {}
+
+@Directive({ selector: '[viewChildDirective]', standalone: false })
+class LeafDirective {}
+
+@NgModule({
+  declarations: [LeafComponent, LeafDirective, LeafPipe],
+  exports: [LeafComponent, LeafDirective, LeafPipe],
+})
 class LeafModule {}
 
 @Component({
   selector: 'view-resolution-host',
   standalone: true,
   imports: [LeafModule],
-  viewProviders: [LeafPipe],
+  providers: [LeafComponent],
+  viewProviders: [LeafDirective, LeafPipe],
   template: "{{ 'value' | viewResolution }}",
 })
 class HostComponent {}
@@ -31,10 +51,12 @@ class HostComponent {}
 describe('issue-15764:standalone', () => {
   afterEach(() => {
     ngMocks.globalWipe(LeafModule);
+    ngMocks.globalWipe(LeafComponent);
+    ngMocks.globalWipe(LeafDirective);
     ngMocks.globalWipe(LeafPipe);
   });
 
-  it('uses the real view provider when the imported module is kept', () => {
+  it('uses real providers when the imported module is kept', () => {
     ngMocks.globalKeep(LeafModule);
     const parent = MockComponent(HostComponent);
     TestBed.configureTestingModule({
@@ -46,13 +68,22 @@ describe('issue-15764:standalone', () => {
     fixture.detectChanges();
 
     expect(ngMocks.formatText(fixture)).toBe('real:value');
-    expect(
-      fixture.debugElement.injector.get(LeafPipe).transform('value'),
-    ).toBe('real:value');
+    const injector = fixture.debugElement.injector;
+    expect(isMockOf(injector.get(LeafComponent), LeafComponent)).toBe(
+      false,
+    );
+    expect(isMockOf(injector.get(LeafDirective), LeafDirective)).toBe(
+      false,
+    );
+    expect(injector.get(LeafPipe).transform('value')).toBe(
+      'real:value',
+    );
   });
 
-  it('uses the restored import for the template and its view provider', () => {
+  it('uses the restored import for the template and its providers', () => {
     const retained = MockModule(LeafModule);
+    ngMocks.globalKeep(LeafComponent);
+    ngMocks.globalKeep(LeafDirective);
     ngMocks.globalKeep(LeafPipe);
     TestBed.configureTestingModule({
       imports: [HostComponent, retained],
@@ -60,10 +91,19 @@ describe('issue-15764:standalone', () => {
     const active = TestBed.createComponent(HostComponent);
     active.detectChanges();
     expect(ngMocks.formatText(active)).toBe('real:value');
+    const activeInjector = active.debugElement.injector;
     expect(
-      active.debugElement.injector.get(LeafPipe).transform('value'),
-    ).toBe('real:value');
+      isMockOf(activeInjector.get(LeafComponent), LeafComponent),
+    ).toBe(false);
+    expect(
+      isMockOf(activeInjector.get(LeafDirective), LeafDirective),
+    ).toBe(false);
+    expect(activeInjector.get(LeafPipe).transform('value')).toBe(
+      'real:value',
+    );
 
+    ngMocks.globalWipe(LeafComponent);
+    ngMocks.globalWipe(LeafDirective);
     ngMocks.globalWipe(LeafPipe);
     expect(MockModule(LeafModule)).not.toBe(retained);
     const parent = MockComponent(HostComponent);
@@ -79,8 +119,13 @@ describe('issue-15764:standalone', () => {
     const restored = TestBed.createComponent(parent);
     restored.detectChanges();
     expect(ngMocks.formatText(restored)).toBe('');
-    expect(
-      restored.debugElement.injector.get(LeafPipe).transform('value'),
-    ).toBeUndefined();
+    const injector = restored.debugElement.injector;
+    expect(isMockOf(injector.get(LeafComponent), LeafComponent)).toBe(
+      true,
+    );
+    expect(isMockOf(injector.get(LeafDirective), LeafDirective)).toBe(
+      true,
+    );
+    expect(injector.get(LeafPipe).transform('value')).toBeUndefined();
   });
 });

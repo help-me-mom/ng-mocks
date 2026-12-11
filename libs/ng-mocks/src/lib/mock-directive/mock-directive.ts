@@ -22,8 +22,8 @@ import { MockedDirective } from './types';
 
 const installDirective = (
   instance: object,
-  vcr: ViewContainerRef,
-  cdr: ChangeDetectorRef,
+  vcr: ViewContainerRef | null,
+  cdr: ChangeDetectorRef | null,
   element: ElementRef | null,
   template: TemplateRef<any> | null,
 ): void => {
@@ -36,7 +36,7 @@ const installDirective = (
   coreDefineProperty(instance, '__isStructural', template && vcr);
 
   coreDefineProperty(instance, '__render', ($implicit?: any, variables?: Record<keyof any, any>) => {
-    if (vcr && template) {
+    if (vcr && template && cdr) {
       vcr.clear();
       vcr.createEmbeddedView(template, { ...variables, $implicit });
       cdr.detectChanges();
@@ -49,8 +49,8 @@ class DirectiveMockBase extends LegacyControlValueAccessor implements OnInit {
   public constructor(
     injector: Injector,
     ngControl: any, // NgControl
-    cdr: ChangeDetectorRef,
-    vcr: ViewContainerRef,
+    cdr: ChangeDetectorRef | null,
+    vcr: ViewContainerRef | null,
     element: ElementRef | null = null,
     template: TemplateRef<any> | null = null,
   ) {
@@ -76,8 +76,8 @@ class DirectiveMockBase extends LegacyControlValueAccessor implements OnInit {
 coreDefineProperty(DirectiveMockBase, 'parameters', [
   [Injector],
   [coreForm.NgControl || /* istanbul ignore next */ (() => undefined), new Optional(), new Self()],
-  [ChangeDetectorRef],
-  [ViewContainerRef],
+  [ChangeDetectorRef, new Optional()],
+  [ViewContainerRef, new Optional()],
   [ElementRef, new Optional(), new Self()],
   [TemplateRef, new Optional(), new Self()],
 ]);

@@ -220,6 +220,11 @@ export const resolveMockModule = (def: any, wrapperResolver?: CoreDefStack<any, 
 
   const { ngModule, ngModuleProviders } = extractModuleAndProviders(def);
   const flags = preProcessFlags(ngModule);
+  // A top-level ModuleWithProviders must share the module's selections with its providers.
+  const ownResolver = ngModuleProviders && !ngMocksUniverse.config.has('mockNgDefResolver');
+  if (ownResolver) {
+    ngMocksUniverse.config.set('mockNgDefResolver', new CoreDefStack());
+  }
   try {
     const mockModule = resolveModuleClass(ngModule, flags.isRootModule, wrapperResolver);
     if (!mockModule) {
@@ -236,6 +241,9 @@ export const resolveMockModule = (def: any, wrapperResolver?: CoreDefStack<any, 
 
     return generateReturn(def, ngModule, ngModuleProviders, mockModule, mockModuleProviders);
   } finally {
+    if (ownResolver) {
+      ngMocksUniverse.config.delete('mockNgDefResolver');
+    }
     postProcessFlags(flags);
   }
 };

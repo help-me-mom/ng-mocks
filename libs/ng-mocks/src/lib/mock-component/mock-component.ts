@@ -100,12 +100,16 @@ const mixRenderHandleViews = (
   return index;
 };
 
-const mixRender = (instance: MockConfig & Record<keyof any, any>, cdr: ChangeDetectorRef): void => {
+const mixRender = (instance: MockConfig & Record<keyof any, any>, cdr: ChangeDetectorRef | null): void => {
   // Providing a method to render any @ContentChild based on its selector.
   coreDefineProperty(
     instance,
     '__render',
     (contentChildSelector: string | [string, ...number[]], $implicit?: any, variables?: Record<keyof any, any>) => {
+      // A mock injected by a module has no view.
+      if (!cdr) {
+        return;
+      }
       const [type, key, selector, indices] = getKey(contentChildSelector);
 
       const vcr = mixRenderPrepareVcr(instance, type, selector, cdr);
@@ -144,12 +148,12 @@ const mixHideHandler = (
   }
 };
 
-const mixHide = (instance: MockConfig & Record<keyof any, any>, changeDetector: ChangeDetectorRef): void => {
+const mixHide = (instance: MockConfig & Record<keyof any, any>, changeDetector: ChangeDetectorRef | null): void => {
   // Providing method to hide any @ContentChild based on its selector.
   coreDefineProperty(instance, '__hide', (contentChildSelector: string | [string, ...number[]]) => {
     const [type, , selector, indices] = getKey(contentChildSelector);
 
-    if (!instance[`ngMocksRender_${type}_${selector}`]) {
+    if (!changeDetector || !instance[`ngMocksRender_${type}_${selector}`]) {
       return;
     }
     mixHideHandler(instance, type, selector, indices);
@@ -167,7 +171,7 @@ class ComponentMockBase extends LegacyControlValueAccessor implements AfterViewI
   public constructor(
     injector: Injector,
     ngControl: any, // NgControl
-    changeDetector: ChangeDetectorRef,
+    changeDetector: ChangeDetectorRef | null,
   ) {
     super(injector, ngControl);
     if (funcIsMock(this)) {
@@ -197,7 +201,7 @@ class ComponentMockBase extends LegacyControlValueAccessor implements AfterViewI
 coreDefineProperty(ComponentMockBase, 'parameters', [
   [Injector],
   [coreForm.NgControl || /* istanbul ignore next */ (() => undefined), new Optional(), new Self()],
-  [ChangeDetectorRef],
+  [ChangeDetectorRef, new Optional()],
 ]);
 
 const decorateClass = (component: Type<any>, mock: Type<any>): void => {

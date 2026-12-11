@@ -44,13 +44,13 @@ export default (
     }
 
     const isModule = isNgDef(def, 'm');
-    if (providers.length > 0) {
-      const [, loDef] = mockNgDef({ providers, skipMarkProviders: !isModule, skipExports: true });
-      loProviders.set(def, loDef.providers);
-    }
     if (isModule) {
       ngMocksUniverse.builtDeclarations.set(def, MockModule(def));
       resolveMockMetadata(def);
+    }
+    if (providers.length > 0) {
+      const [, loDef] = mockNgDef({ providers, skipMarkProviders: !isModule, skipExports: true });
+      loProviders.set(def, loDef.providers);
     }
 
     ngMocksUniverse.flags.delete('skipMock');

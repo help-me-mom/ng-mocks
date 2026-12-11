@@ -19,10 +19,14 @@ const anyDiffers = (a: any, b: any, ...keys: string[]): boolean => {
   return false;
 };
 
-const createFromResolution = (provide: any, resolutions: CoreDefStack<any, any>, change: () => void) => {
-  // A keep stores the token itself. Only a concrete provider overrides the selected declaration.
+const createFromResolution = (provider: any, provide: any, resolutions: CoreDefStack<any, any>, change: () => void) => {
   const configured = ngMocksUniverse.builtProviders.get(provide);
-  const mockDef = configured && configured !== provide ? configured : resolutions.get(provide);
+  // MockBuilder can revisit a bare class as its generated useClass provider.
+  // Its default service mock must not replace the declaration in either pass.
+  const defaultMock =
+    configured === ngMocksUniverse.cacheProviders.get(provide) &&
+    (provider === provide || (provider.useClass && !provider.deps && provider.useClass === resolutions.get(provide)));
+  const mockDef = configured && configured !== provide && !defaultMock ? configured : resolutions.get(provide);
   if (mockDef !== provide) {
     change();
   }
@@ -199,7 +203,7 @@ export default (provider: any, resolutions: CoreDefStack<any, any>, changed?: ()
     provider !== provide && (resolution === 'keep' || (!resolution && ngMocksUniverse.flags.has('skipMock')));
   const mockDef =
     resolutions.has(provide) && !keepRecipe
-      ? createFromResolution(provide, resolutions, change)
+      ? createFromResolution(provider, provide, resolutions, change)
       : createMockProvider(provider, provide, change);
 
   return multi && mockDef && typeof mockDef === 'object' ? { ...mockDef, multi } : mockDef;

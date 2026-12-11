@@ -1,5 +1,4 @@
 import {
-  ChangeDetectorRef,
   Component,
   Directive,
   Inject,
@@ -7,17 +6,10 @@ import {
   NgModule,
   Pipe,
   PipeTransform,
-  ViewContainerRef,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import {
-  isMockOf,
-  MockBuilder,
-  MockModule,
-  MockProvider,
-  ngMocks,
-} from 'ng-mocks';
+import { isMockOf, MockBuilder, MockModule, ngMocks } from 'ng-mocks';
 
 let calls: string[] = [];
 
@@ -117,13 +109,7 @@ describe('issue-15001', () => {
   for (const mode of ['native', 'MockModule', 'MockBuilder']) {
     it(`preserves multi providers for cached declarations with ${mode}`, async () => {
       if (mode === 'MockBuilder') {
-        await MockBuilder()
-          .mock(TargetModule)
-          .provide([
-            Consumer,
-            MockProvider(ChangeDetectorRef),
-            MockProvider(ViewContainerRef),
-          ]);
+        await MockBuilder().mock(TargetModule).provide(Consumer);
       } else {
         await TestBed.configureTestingModule({
           imports: [
@@ -131,11 +117,7 @@ describe('issue-15001', () => {
               ? TargetModule
               : MockModule(TargetModule),
           ],
-          providers: [
-            Consumer,
-            MockProvider(ChangeDetectorRef),
-            MockProvider(ViewContainerRef),
-          ],
+          providers: [Consumer],
         }).compileComponents();
       }
 
