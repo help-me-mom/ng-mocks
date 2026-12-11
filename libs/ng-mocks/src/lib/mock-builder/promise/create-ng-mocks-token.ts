@@ -2,7 +2,6 @@ import { ValueProvider } from '@angular/core';
 
 import { NG_MOCKS } from '../../common/core.tokens';
 import { getNgType } from '../../common/func.get-ng-type';
-import { getModuleResolutionScope, getModuleResolutionStore } from '../../common/ng-mocks-module-resolutions';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 export default (): ValueProvider => {
@@ -30,7 +29,6 @@ export default (): ValueProvider => {
     }
   }
 
-  getModuleResolutionStore().scoped.set(mocks, getModuleResolutionScope(ngMocksUniverse.cacheDeclarations));
   return {
     provide: NG_MOCKS,
     useValue: mocks,

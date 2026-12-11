@@ -86,7 +86,16 @@ export default (
     }
     const mock = processProvider(sourceType, mockType, provider, resolutions);
     if (mock) {
+      const index = result.length;
       result.push(mock);
+      if (typeof provider === 'function' && provider !== sourceType) {
+        resolutions.afterImports?.push(() => {
+          if (resolutions.has(provider)) {
+            // An empty provider list omits an excluded class without shifting later slots.
+            result[index] = helperMockService.resolveProvider(provider, resolutions) ?? [];
+          }
+        });
+      }
     }
   }
 

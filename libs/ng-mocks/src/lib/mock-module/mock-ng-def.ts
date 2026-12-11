@@ -55,6 +55,9 @@ const processMeta = <
 ): Partial<T> => {
   const mockModuleDef: Partial<T> = {};
   const keys = configureProcessMetaKeys(resolve, resolveProvider);
+  const resolver: CoreDefStack<unknown, unknown> = ngMocksUniverse.config.get('mockNgDefResolver');
+  const parent = resolver.afterImports;
+  const afterImports: Array<() => void> = [];
 
   const cachePipe = ngMocksUniverse.flags.has('cachePipe');
   if (!cachePipe) {
@@ -63,7 +66,14 @@ const processMeta = <
   try {
     for (const [key, callback] of keys) {
       if (ngModule[key]?.length) {
+        // Routes need local mock classes before imports. Resolve class providers after imports.
+        resolver.afterImports = key === 'declarations' && 'imports' in ngModule ? afterImports : undefined;
         mockModuleDef[key] = flatToExisting(ngModule[key], callback);
+        if (key === 'imports') {
+          for (const update of afterImports) {
+            update();
+          }
+        }
       }
     }
     if (!ngModule.skipMarkProviders) {
@@ -73,6 +83,7 @@ const processMeta = <
 
     return mockModuleDef;
   } finally {
+    resolver.afterImports = parent;
     if (!cachePipe) {
       ngMocksUniverse.flags.delete('cachePipe');
     }

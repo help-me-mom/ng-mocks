@@ -19,18 +19,19 @@ const anyDiffers = (a: any, b: any, ...keys: string[]): boolean => {
   return false;
 };
 
-const createFromResolution = (provide: any, resolutions: CoreDefStack<any, any>) => {
-  let mockDef = ngMocksUniverse.builtProviders.get(provide) || resolutions.get(provide);
-
-  // A case when a provider is actually a component, directive, pipe.
-  if (typeof mockDef === 'function') {
-    mockDef = {
-      provide,
-      useClass: mockDef,
-    };
+const createFromResolution = (provider: any, provide: any, resolutions: CoreDefStack<any, any>, change: () => void) => {
+  const configured = ngMocksUniverse.builtProviders.get(provide);
+  // MockBuilder can revisit a bare class as its generated useClass provider.
+  // Its default service mock must not replace the declaration in either pass.
+  const defaultMock =
+    configured === ngMocksUniverse.cacheProviders.get(provide) &&
+    (provider === provide || (provider.useClass && !provider.deps && provider.useClass === resolutions.get(provide)));
+  const mockDef = configured && configured !== provide && !defaultMock ? configured : resolutions.get(provide);
+  if (mockDef !== provide) {
+    change();
   }
 
-  return mockDef;
+  return typeof mockDef === 'function' ? { provide, useClass: mockDef } : mockDef;
 };
 
 const isSuitableProvider = (provider: any, provide: any): boolean =>
@@ -196,13 +197,13 @@ export default (provider: any, resolutions: CoreDefStack<any, any>, changed?: ()
 
     return provider;
   }
-  // A kept module supplies its own provider recipes unless the token has an explicit resolution.
+  // A bare class follows its declaration. Preserve explicit provider recipes when kept.
   const resolution = ngMocksUniverse.getResolution(provide);
   const keepRecipe =
-    resolution === 'keep' || (!resolution && provider !== provide && ngMocksUniverse.flags.has('skipMock'));
+    provider !== provide && (resolution === 'keep' || (!resolution && ngMocksUniverse.flags.has('skipMock')));
   const mockDef =
     resolutions.has(provide) && !keepRecipe
-      ? createFromResolution(provide, resolutions)
+      ? createFromResolution(provider, provide, resolutions, change)
       : createMockProvider(provider, provide, change);
 
   return multi && mockDef && typeof mockDef === 'object' ? { ...mockDef, multi } : mockDef;

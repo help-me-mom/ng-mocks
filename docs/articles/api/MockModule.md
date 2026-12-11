@@ -16,6 +16,13 @@ TestBed.configureTestingModule({
 });
 ```
 
+When a module re-exports a component, directive, pipe or NgModule, it uses the class from the import.
+A class entry in `providers` or `viewProviders` uses the same class.
+An explicit provider override still takes precedence.
+
+For example, to keep a real directive, call [`ngMocks.globalKeep(LeafDirective)`](ngMocks/globalKeep.md) before you generate the imported module mock.
+If you reuse the mock after `TestBed.resetTestingModule()`, it exposes the classes it had when you generated it.
+
 A mock module provides:
 
 - mocks of all components, directives, pipes and providers

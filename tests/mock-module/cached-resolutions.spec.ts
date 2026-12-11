@@ -112,7 +112,7 @@ describe('MockModule:cached resolutions', () => {
     expect(ngMocks.formatText(mocked)).toBe('real:value');
   });
 
-  it('uses the active override when the generated module is imported directly', () => {
+  it('provides the original mock after a directly imported module loses its temporary override', () => {
     const retained = MockModule(LeafModule);
     ngMocks.globalKeep(LeafPipe);
     TestBed.configureTestingModule({
@@ -129,9 +129,9 @@ describe('MockModule:cached resolutions', () => {
     const during = MockModule(ExplicitProviderModule);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ imports: [during] });
-    expect(ngMocks.findInstance(LeafPipe).transform('value')).toBe(
-      'real:value',
-    );
+    expect(
+      ngMocks.findInstance(LeafPipe).transform('value'),
+    ).toBeUndefined();
   });
 
   it('uses the same generated replacement before and after the first cache hit', () => {
@@ -193,12 +193,12 @@ describe('MockModule:cached resolutions', () => {
     expect(MockModule(LeafModule)).toBe(retained);
     TestBed.resetTestingModule();
 
-    // The provider records which pipe was selected while the fixture was active.
+    // Both parents import the child with its original mocked pipe after reset.
     const after = MockModule(DirectProbeModule);
     TestBed.configureTestingModule({ imports: [during] });
-    expect(ngMocks.findInstance(LeafPipe).transform('value')).toBe(
-      'real:value',
-    );
+    expect(
+      ngMocks.findInstance(LeafPipe).transform('value'),
+    ).toBeUndefined();
     TestBed.resetTestingModule();
 
     TestBed.configureTestingModule({ imports: [after] });

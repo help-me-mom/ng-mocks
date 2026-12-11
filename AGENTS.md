@@ -165,6 +165,9 @@
 - For cache fixes, test invalidation and safe reuse. Include current keep/exclude choices after an earlier mock was
   cached. Check behavior flags, provider tokens, recipes, dependencies, multi flags, and falsy values when they
   contribute to the cached result.
+- When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
+  Test the active fixture and reuse after reset. Inject component and directive mocks before rendering.
+  Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
   declaration-reference remapping inside kept value recipes. See the [provider recipes](tests/ng-mocks-global-keep/provider-recipes.spec.ts)

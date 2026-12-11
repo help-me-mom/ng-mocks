@@ -47,6 +47,7 @@ export class DefResolutions<K, V> {
 }
 
 export default class<K, V> {
+  public afterImports?: Array<() => void>;
   protected readonly live = new Map<K, Selection<K, V>>();
   protected current?: DefResolutions<K, V>;
 

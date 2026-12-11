@@ -19,7 +19,7 @@ import {
   getModuleResolutionStore,
 } from '../common/ng-mocks-module-resolutions';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import { getCachedMockEntry } from '../mock/return-cached-mock';
+import returnCachedMock from '../mock/return-cached-mock';
 
 import mockNgDef from './mock-ng-def';
 
@@ -37,7 +37,8 @@ const preProcessFlags = (ngModule: AnyType<any>): { isRootModule: boolean; toggl
   let toggleSkipMockFlag = false;
   let isRootModule = true;
 
-  if (ngMocksUniverse.flags.has('hasRootModule')) {
+  // A standalone component also resolves its imports as dependencies.
+  if (ngMocksUniverse.flags.has('hasRootModule') || ngMocksUniverse.config.has('mockNgDefConstruction')) {
     isRootModule = false;
   } else {
     ngMocksUniverse.flags.add('hasRootModule');
@@ -105,11 +106,9 @@ const extractModuleAndProviders = (
 };
 
 const reuseModule = (source: Type<unknown>, selected?: Type<unknown>): Type<any> => {
-  const [cached, declarations] = getCachedMockEntry(source);
-  const mock = selected ?? cached;
-  // A fixture override applies only to its selected class.
-  const owner = mock === cached ? declarations : ngMocksUniverse.cacheDeclarations;
-  const resolutions = getModuleResolutions(owner, source, mock);
+  // A fixture can select the class, but its temporary overrides expire on reset.
+  const mock = selected ?? returnCachedMock(source);
+  const resolutions = getModuleResolutions(ngMocksUniverse.cacheDeclarations, source, mock);
   if (resolutions) {
     ngMocksUniverse.config.get('mockNgDefResolver')?.merge(resolutions);
   }
@@ -221,6 +220,11 @@ export const resolveMockModule = (def: any, wrapperResolver?: CoreDefStack<any, 
 
   const { ngModule, ngModuleProviders } = extractModuleAndProviders(def);
   const flags = preProcessFlags(ngModule);
+  // A top-level ModuleWithProviders must share the module's selections with its providers.
+  const ownResolver = ngModuleProviders && !ngMocksUniverse.config.has('mockNgDefResolver');
+  if (ownResolver) {
+    ngMocksUniverse.config.set('mockNgDefResolver', new CoreDefStack());
+  }
   try {
     const mockModule = resolveModuleClass(ngModule, flags.isRootModule, wrapperResolver);
     if (!mockModule) {
@@ -237,6 +241,9 @@ export const resolveMockModule = (def: any, wrapperResolver?: CoreDefStack<any, 
 
     return generateReturn(def, ngModule, ngModuleProviders, mockModule, mockModuleProviders);
   } finally {
+    if (ownResolver) {
+      ngMocksUniverse.config.delete('mockNgDefResolver');
+    }
     postProcessFlags(flags);
   }
 };
