@@ -53,6 +53,25 @@ describe('helper.resolve-provider', () => {
     expect(calls).toEqual([]);
   });
 
+  // Only the resolver exposes whether a kept parent must apply new metadata.
+  it('reports a concrete provider override for a bare kept declaration', () => {
+    class Target {}
+    const configured = { provide: Target, useValue: new Target() };
+    const resolutions = new CoreDefStack<unknown, unknown>();
+    resolutions.set(Target, Target);
+    ngMocksUniverse.config.set(
+      'ngMocksDepsResolution',
+      new Map([[Target, 'keep']]),
+    );
+    ngMocksUniverse.builtProviders.set(Target, configured);
+    const changed = jasmine.createSpy('changed');
+
+    expect(resolveProvider(Target, resolutions, changed)).toBe(
+      configured,
+    );
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
   it('prefers a configured recipe without leaking multi into later scalar uses', () => {
     class Target {}
     class MockTarget {}

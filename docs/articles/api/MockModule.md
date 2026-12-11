@@ -16,6 +16,13 @@ TestBed.configureTestingModule({
 });
 ```
 
+When a parent module re-exports a pipe, it uses the pipe class that the imported module exposes.
+A class provider such as `providers: [LeafPipe]` uses the same class.
+This also applies to `viewProviders: [LeafPipe]` in a standalone component that imports the module.
+
+To keep the real pipe, call [`ngMocks.globalKeep(LeafPipe)`](ngMocks/globalKeep.md) before you generate the imported module mock.
+If you reuse the mock after `TestBed.resetTestingModule()`, it exposes its original pipe again.
+
 A mock module provides:
 
 - mocks of all components, directives, pipes and providers

@@ -3,21 +3,15 @@ import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import funcGetLastFixture from '../mock-helper/func.get-last-fixture';
 
-export const getCachedMockEntry = (declaration: unknown): [any, Map<unknown, unknown>] => {
+export default (declaration: unknown) => {
   try {
-    const mocks = funcGetLastFixture()?.debugElement.injector.get(NG_MOCKS, null);
-    if (mocks) {
-      const result = mocks.get(declaration);
-      if (result && isMockNgDef(result)) {
-        return [result, mocks];
-      }
+    const result = funcGetLastFixture()?.debugElement.injector.get(NG_MOCKS, null)?.get(declaration);
+    if (result && isMockNgDef(result)) {
+      return result;
     }
   } catch {
     // nothing to do.
   }
 
-  const declarations = ngMocksUniverse.cacheDeclarations;
-  return [declarations.get(declaration), declarations];
+  return ngMocksUniverse.cacheDeclarations.get(declaration);
 };
-
-export default (declaration: unknown) => getCachedMockEntry(declaration)[0];
