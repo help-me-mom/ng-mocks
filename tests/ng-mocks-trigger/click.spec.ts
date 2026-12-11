@@ -30,7 +30,7 @@ class TargetComponent implements OnDestroy {
   public clickListener: any;
   public clickTag: any;
 
-  private subscription?: rxjs.Subscription;
+  protected subscription?: rxjs.Subscription;
 
   @ViewChild('element', {} as never)
   public set element(value: ElementRef) {

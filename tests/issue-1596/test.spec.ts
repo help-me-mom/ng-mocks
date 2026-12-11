@@ -17,7 +17,7 @@ import { MockBuilder, ngMocks } from 'ng-mocks';
   template: '<div #parent>parent</div>',
 })
 class ParentComponent implements OnDestroy {
-  private readonly vcr: ViewContainerRef;
+  protected readonly vcr: ViewContainerRef;
 
   public constructor(
     viewContainerRef: ViewContainerRef,

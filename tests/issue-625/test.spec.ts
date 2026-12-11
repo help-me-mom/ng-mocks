@@ -62,7 +62,7 @@ class SomeModule {
   template: '',
 })
 class MyComponent implements OnInit {
-  public constructor(private readonly someService: SomeService) {}
+  public constructor(protected readonly someService: SomeService) {}
 
   public ngOnInit(): void {
     this.someService.method();

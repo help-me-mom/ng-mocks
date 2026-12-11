@@ -583,6 +583,7 @@ describe('MockService', () => {
     class Test {
       public readonly nameRead = 'read';
 
+      // eslint-disable-next-line no-restricted-syntax -- The mock type exposes the accessors and hides the backing field.
       private name = 'test';
 
       public get nameGet(): string {
@@ -619,6 +620,7 @@ describe('MockService', () => {
     class B {}
 
     class Test {
+      // eslint-disable-next-line no-restricted-syntax -- Remapping must reach a private reference through its public getter.
       private readonly member = A;
 
       public getMember() {

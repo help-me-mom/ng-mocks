@@ -21,7 +21,7 @@ const injectableArgs = [
 
 @Injectable(...injectableArgs)
 class TargetService {
-  private readonly name = 'target';
+  protected readonly name = 'target';
 
   public echo(): string {
     return this.name;

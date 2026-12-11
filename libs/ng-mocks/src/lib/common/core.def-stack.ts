@@ -47,8 +47,8 @@ export class DefResolutions<K, V> {
 }
 
 export default class<K, V> {
-  private readonly live = new Map<K, Selection<K, V>>();
-  private current?: DefResolutions<K, V>;
+  protected readonly live = new Map<K, Selection<K, V>>();
+  protected current?: DefResolutions<K, V>;
 
   public capture<T>(resolve: () => T): [T, DefResolutions<K, V>] {
     const parent = this.current;

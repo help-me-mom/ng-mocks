@@ -37,7 +37,7 @@ class TargetComponent implements OnDestroy {
   public focusListener: any;
   public focusTag: any;
 
-  private subscription?: rxjs.Subscription;
+  protected subscription?: rxjs.Subscription;
 
   @ViewChild('element', {} as never)
   public set element(value: ElementRef) {

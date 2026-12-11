@@ -41,10 +41,10 @@ const selectValue = createFeatureSelector<string>(
 class TargetComponent {
   public value = '';
 
-  public constructor(private readonly store: Store) {
-    this.store.dispatch(setValue({ value: 'target' }));
+  public constructor(store: Store) {
+    store.dispatch(setValue({ value: 'target' }));
 
-    this.store
+    store
       .select(selectValue)
       .pipe(
         first(),

@@ -18,7 +18,7 @@ import {
 class RouteComponent implements OnInit {
   public params$: Observable<string | undefined> | null = null;
 
-  public constructor(private route: ActivatedRoute) {}
+  public constructor(protected route: ActivatedRoute) {}
 
   ngOnInit() {
     this.params$ = this.route.params.pipe(

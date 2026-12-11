@@ -44,7 +44,7 @@ const getInputSignalNode = (value: any): any => {
 
 const generateWrapperComponent = ({ bindings, options, inputs, signalInputs, template }: any) => {
   class MockRenderComponent {
-    private __ngMocksPoint?: any;
+    protected __ngMocksPoint?: Record<string, unknown>;
 
     public constructor() {
       // Angular assigns the query result later; keep it out of fixture snapshots.

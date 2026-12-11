@@ -162,7 +162,7 @@ the configuration of `TestBed` should be the next:
 ```ts
 @Injectable()
 class DataResolver implements Resolve<Data> {
-  constructor(private readonly dataService: DataService) {}
+  constructor(protected readonly dataService: DataService) {}
 
   resolve(
     route: ActivatedRouteSnapshot,

@@ -47,15 +47,16 @@ const selectValue = createFeatureSelector(myReducer.featureKey);
 
 @Injectable()
 class MyEffects {
-  private effect = () =>
-    this.actions$.pipe(
-      ofType(resetValue),
-      mapTo(setValue({ value: '' })),
+  public readonly reset$;
+
+  public constructor(actions$: Actions) {
+    this.reset$ = createEffect(() =>
+      actions$.pipe(
+        ofType(resetValue),
+        mapTo(setValue({ value: '' })),
+      ),
     );
-
-  public readonly reset$ = createEffect(this.effect);
-
-  public constructor(private readonly actions$: Actions) {}
+  }
 }
 
 @Component({
@@ -66,7 +67,7 @@ class MyEffects {
 class MyComponent implements OnInit {
   public value$ = this.store.select(selectValue);
 
-  public constructor(private readonly store: Store) {}
+  public constructor(protected readonly store: Store) {}
 
   public ngOnInit(): void {
     this.store.dispatch(setValue({ value: 'target' }));

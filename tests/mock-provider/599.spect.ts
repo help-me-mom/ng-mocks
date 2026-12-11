@@ -10,7 +10,7 @@ const MULTI = new InjectionToken('MULTI');
 
 @Injectable()
 class TargetService {
-  constructor(@Inject(TOKEN) private name: string) {}
+  constructor(@Inject(TOKEN) protected name: string) {}
 
   echo() {
     return this.name;
@@ -18,7 +18,7 @@ class TargetService {
 }
 
 class MockService {
-  constructor(private name: string) {}
+  constructor(protected name: string) {}
 
   echo() {
     return `mock:${this.name}`;

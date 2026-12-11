@@ -5,7 +5,7 @@ import { MockBuilder, MockRender } from 'ng-mocks';
 
 @Injectable()
 class DependencyService {
-  private readonly name: string = 'dependency';
+  protected readonly name: string = 'dependency';
 
   public echo(): string {
     return this.name;

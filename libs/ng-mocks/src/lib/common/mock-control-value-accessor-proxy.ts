@@ -16,7 +16,7 @@ const applyProxy = (proxy: any, method: string, value: any, storage?: string) =>
 export class MockControlValueAccessorProxy implements ControlValueAccessor {
   public instance?: Partial<MockControlValueAccessor & ControlValueAccessor>;
 
-  private readonly registrations = new Map<
+  protected readonly registrations = new Map<
     keyof MockControlValueAccessor,
     { instance: Partial<MockControlValueAccessor & ControlValueAccessor> | undefined; callback: unknown }
   >();

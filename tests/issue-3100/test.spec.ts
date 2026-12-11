@@ -16,7 +16,7 @@ import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 class TestDirective implements AfterViewInit {
   @Input() color = 'red';
 
-  constructor(private el: ElementRef) {}
+  constructor(protected el: ElementRef) {}
 
   ngAfterViewInit(): void {
     this.el.nativeElement.style.backgroundColor = this.color;

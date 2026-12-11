@@ -66,7 +66,7 @@ class HostComponent {
   ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
 })
 class BaseDirective {
-  private readonly emitter = new EventEmitter<string>();
+  protected readonly emitter = new EventEmitter<string>();
 
   @Output()
   @HostBinding('attr.data-event')

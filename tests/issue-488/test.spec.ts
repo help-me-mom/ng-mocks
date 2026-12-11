@@ -16,8 +16,8 @@ class TargetService {
   template: '',
 })
 class TargetComponent {
-  public constructor(private readonly service: TargetService) {
-    this.service.method();
+  public constructor(service: TargetService) {
+    service.method();
   }
 }
 

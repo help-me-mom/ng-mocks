@@ -244,7 +244,7 @@ class PriceService {
 class PriceCellComponent implements ICellRendererAngularComp {
   public price = '';
 
-  public constructor(private readonly priceService: PriceService) {}
+  public constructor(protected readonly priceService: PriceService) {}
 
   public agInit(params: ICellRendererParams): void {
     this.price = this.priceService.format(params.value);

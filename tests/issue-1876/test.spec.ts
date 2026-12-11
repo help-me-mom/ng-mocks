@@ -20,8 +20,8 @@ class HelloService {
 class HelloComponent {
   public serviceDescription = '';
 
-  public constructor(private readonly helloService: HelloService) {
-    this.serviceDescription = this.helloService.description;
+  public constructor(helloService: HelloService) {
+    this.serviceDescription = helloService.description;
   }
 }
 
@@ -34,8 +34,8 @@ class HelloDirective {
   @Input() public name = '';
   public serviceDescription = '';
 
-  public constructor(private readonly helloService: HelloService) {
-    this.serviceDescription = this.helloService.description;
+  public constructor(helloService: HelloService) {
+    this.serviceDescription = helloService.description;
   }
 }
 

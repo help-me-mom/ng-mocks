@@ -40,7 +40,7 @@ class TargetComponent implements OnDestroy {
     updateOn: 'blur',
   });
 
-  private subscription?: rxjs.Subscription;
+  protected subscription?: rxjs.Subscription;
 
   @ViewChild('element', {} as never)
   public set element(value: ElementRef) {
