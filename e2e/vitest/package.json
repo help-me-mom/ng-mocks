@@ -29,7 +29,7 @@
     "@angular/build": "22.3.1",
     "@angular/cli": "22.3.1",
     "@angular/compiler-cli": "22.3.3",
-    "jsdom": "31.1.0",
+    "jsdom": "31.2.0",
     "ng-packagr": "22.3.0",
     "npm": "12.2.3",
     "typescript": "6.0.3",
