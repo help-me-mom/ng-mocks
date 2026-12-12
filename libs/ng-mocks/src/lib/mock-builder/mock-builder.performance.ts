@@ -1,5 +1,6 @@
 import { TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
+import { flatten } from '../common/core.helpers';
 import coreReflectProvidedIn from '../common/core.reflect.provided-in';
 import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { getNgType } from '../common/func.get-ng-type';
@@ -8,7 +9,7 @@ import ngMocksUniverse from '../common/ng-mocks-universe';
 import { cloneBuilderData, MockBuilderPromise } from './mock-builder.promise';
 import areEqualConfigParams from './performance/are-equal-config-params';
 import areEqualMaps from './performance/are-equal-maps';
-import areEqualProviders from './performance/are-equal-providers';
+import areEqualProviders, { snapshotProvider } from './performance/are-equal-providers';
 import areEqualSets from './performance/are-equal-sets';
 import requiredMetadata from './performance/required-metadata';
 import { getRootDependencySetting, RootDependencySettings } from './promise/get-root-dependency-policies';
@@ -19,6 +20,11 @@ type BeforeCompile = Set<(testBed: TestBedStatic) => void>;
 
 const cloneConfig = (data: BuilderData, beforeCC: BeforeCompile) => ({
   ...cloneBuilderData(data),
+  moduleImports: data.moduleImports.map(({ ngModule, providers }) => ({
+    ngModule,
+    providers: providers && snapshotProvider(flatten(providers)),
+  })),
+  providerDef: new Map([...data.providerDef].map(([key, provider]) => [key, snapshotProvider(provider)] as const)),
   beforeCC: new Set(beforeCC),
   defaults: new Map(ngMocksUniverse.getDefaults()),
   defaultConfigs: new Map(ngMocksUniverse.getConfigMock()),

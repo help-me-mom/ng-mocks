@@ -1,0 +1,65 @@
+import { ChangeDetectorRef } from '@angular/core';
+import { ComponentFixture } from '@angular/core/testing';
+
+import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
+import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
+
+type Params = Record<string, unknown>;
+
+// Each shared binding needs one setter. Replacing the property starts a new subscription list.
+const subscribers = new WeakMap<(value: unknown) => void, Set<ChangeDetectorRef>>();
+
+const observe = (source: Params, input: string): Set<ChangeDetectorRef> | undefined => {
+  const own = Object.getOwnPropertyDescriptor(source, input);
+  const current = own?.set && subscribers.get(own.set);
+  if (current) {
+    return current;
+  }
+
+  const descriptor = own ?? helperExtractPropertyDescriptor(source, input);
+  if (
+    (!own && !Object.isExtensible(source)) ||
+    descriptor?.configurable === false ||
+    (descriptor && 'value' in descriptor && descriptor.writable === false) ||
+    (descriptor && !('value' in descriptor) && !descriptor.set)
+  ) {
+    return undefined;
+  }
+
+  const listeners = new Set<ChangeDetectorRef>();
+  let value = descriptor && 'value' in descriptor ? descriptor.value : source[input];
+  const write = descriptor?.set ? descriptor.set.bind(source) : (next: unknown) => (value = next);
+  const set = (next: unknown) => {
+    write(next);
+    // setInput caches values and can skip scheduling after a direct proxy write.
+    for (const listener of listeners) {
+      listener.markForCheck();
+    }
+  };
+  helperDefinePropertyDescriptor(source, input, {
+    enumerable: descriptor?.enumerable ?? true,
+    get: descriptor?.get ? descriptor.get.bind(source) : () => value,
+    set,
+  });
+  subscribers.set(set, listeners);
+
+  return listeners;
+};
+
+export default (
+  fixture: ComponentFixture<Params>,
+  params: Params | undefined,
+  inputs: string[],
+  implicit: boolean,
+): void => {
+  const { changeDetectorRef, componentRef } = fixture;
+  for (const input of inputs) {
+    // Implicit bindings keep the wrapper's defaults for omitted params.
+    const source = params && (!implicit || input in params) ? params : fixture.componentInstance;
+    const listeners = observe(source, input);
+    if (listeners) {
+      listeners.add(changeDetectorRef);
+      componentRef.onDestroy(() => listeners.delete(changeDetectorRef));
+    }
+  }
+};

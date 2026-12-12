@@ -2,27 +2,32 @@ const path = require('node:path');
 
 const { BannerPlugin, Compilation } = require('webpack');
 
-class AngularCommonJsOrderPlugin {
+class AngularImportOrderPlugin {
   apply(compiler) {
-    compiler.hooks.thisCompilation.tap(AngularCommonJsOrderPlugin.name, compilation => {
+    const { filename } = compiler.options.output;
+    compiler.hooks.thisCompilation.tap(AngularImportOrderPlugin.name, compilation => {
       compilation.hooks.processAssets.tap(
         {
-          name: AngularCommonJsOrderPlugin.name,
+          name: AngularImportOrderPlugin.name,
           stage: Compilation.PROCESS_ASSETS_STAGE_REPORT,
         },
         () => {
-          const source = compilation.getAsset('index.js')?.source.source().toString() ?? '';
+          const source = compilation.getAsset(filename)?.source.source().toString() ?? '';
           const coreTestingIndex = source.indexOf('@angular/core/testing');
           const commonIndex = source.indexOf('@angular/common');
 
           if (coreTestingIndex === -1 || commonIndex === -1 || coreTestingIndex > commonIndex) {
-            throw new Error('index.js must load @angular/core/testing before @angular/common');
+            throw new Error(`${filename} must load @angular/core/testing before @angular/common`);
           }
         },
       );
     });
   }
 }
+
+// Webpack can reorder externals. Angular testing must register the JIT facade
+// before Angular common evaluates its partially compiled declarations.
+const angularImportOrder = banner => [new BannerPlugin({ banner, raw: true }), new AngularImportOrderPlugin()];
 
 const performance = {
   hints: 'error',
@@ -31,8 +36,7 @@ const performance = {
 };
 
 const optimization = {
-  // core.helpers uses direct eval. Separate scopes let the minifier remove unused
-  // tslib helpers instead of retaining them in an enclosing concatenated scope.
+  // Separate scopes let the minifier remove unused tslib helpers.
   concatenateModules: false,
   // Avoid repeating full module paths in development UMD imports too.
   moduleIds: 'deterministic',
@@ -64,15 +68,9 @@ module.exports = [
     externals: /^@angular\//,
     performance,
     optimization,
-    plugins: [
-      // The UMD external order is not stable across webpack versions. In CommonJS,
-      // core/testing must register Angular's JIT facade before common is evaluated.
-      new BannerPlugin({
-        banner: "if (typeof exports === 'object' && typeof module === 'object') require('@angular/core/testing');",
-        raw: true,
-      }),
-      new AngularCommonJsOrderPlugin(),
-    ],
+    plugins: angularImportOrder(
+      "if (typeof exports === 'object' && typeof module === 'object') require('@angular/core/testing');",
+    ),
     module: {
       rules: [
         {
@@ -125,6 +123,7 @@ module.exports = [
     externals: /^@angular\//,
     performance,
     optimization,
+    plugins: angularImportOrder("import '@angular/core/testing';"),
     module: {
       rules: [
         {

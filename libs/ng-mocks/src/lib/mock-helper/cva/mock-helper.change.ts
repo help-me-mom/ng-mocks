@@ -4,12 +4,15 @@ import coreForm from '../../common/core.form';
 import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
 import { DebugNodeSelector, Type } from '../../common/core.types';
 import funcDirectiveIoParse from '../../common/func.directive-io-parse';
+import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import { isMockControlValueAccessor } from '../../common/func.is-mock-control-value-accessor';
+import { isNgDef } from '../../common/func.is-ng-def';
 import helperExtractMethodsFromPrototype from '../../mock-service/helper.extract-methods-from-prototype';
 import funcGetPublicProviderKeys from '../crawl/func.get-public-provider-keys';
 import mockHelperFind from '../find/mock-helper.find';
 import funcGetLastFixture from '../func.get-last-fixture';
 import funcParseFindArgsName from '../func.parse-find-args-name';
+import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
@@ -18,6 +21,22 @@ import funcHasMockNativeAccessor from './func.has-mock-native-accessor';
 import funcHasNativeFormField from './func.has-native-form-field';
 import triggerInput from './func.trigger-input';
 
+const getRadioValue = (el: DebugElement, accessor: { instance?: unknown }): unknown => {
+  // A mocked binding exposes the control directly. Its radio directive still owns the typed option.
+  if (accessor instanceof coreForm.AbstractControl || accessor instanceof coreForm.NgModel) {
+    for (const token of getDirectiveTokens(el)) {
+      if (isNgDef(token, 'd') && getSourceOfMock(token) === coreForm.RadioControlValueAccessor) {
+        return el.injector.get(token).value;
+      }
+    }
+  }
+
+  // A custom accessor's value can be the current model instead of the option.
+  return accessor.instance instanceof coreForm.RadioControlValueAccessor
+    ? accessor.instance.value
+    : el.nativeElement.value;
+};
+
 const handleKnown = (el: DebugElement, valueAccessor: any, value: any): boolean => {
   const element = el.nativeElement;
   if (element.tagName === 'INPUT' && element.type === 'radio' && typeof value === 'boolean') {
@@ -25,7 +44,7 @@ const handleKnown = (el: DebugElement, valueAccessor: any, value: any): boolean 
     if (!value) {
       return true;
     }
-    value = element.value;
+    value = getRadioValue(el, valueAccessor);
   }
 
   if (coreForm && valueAccessor instanceof coreForm.AbstractControl) {

@@ -9,6 +9,7 @@ import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcGetType from '../common/func.get-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
+import collectDeclarations from '../resolve/collect-declarations';
 
 import funcGenerateTemplate from './func.generate-template';
 
@@ -206,14 +207,15 @@ const checkCache = (caches: Array<Type<any> & Record<'cacheKey', any[]>>, cacheK
   return undefined;
 };
 
-const getInputBindings = (inputs: DirectiveIo[]): string[] => {
-  const result: string[] = [];
-  for (const definition of inputs) {
+const getPublicNames = (definitions: DirectiveIo[]): string[] => {
+  // A single public binding can target the declaration and one or more hosts.
+  const result = new Set<string>();
+  for (const definition of definitions) {
     const { name, alias } = funcDirectiveIoParse(definition);
-    result.push(alias || name);
+    result.add(alias || name);
   }
 
-  return result;
+  return [...result];
 };
 
 const getSignalInputBindings = (inputs: DirectiveIo[]): Map<string, string> => {
@@ -275,27 +277,40 @@ export default (
   const outputs = meta.outputs ? [...meta.outputs] : [];
   const signalInputs = getSignalInputBindings(inputs);
   const hostSignals = new Map<string, HostSignal>();
-  if (meta.hostDirectives) {
-    for (const hostDirective of meta.hostDirectives) {
-      if (typeof hostDirective !== 'object' || !hostDirective.directive) {
+  // Nested hosts can expose bindings even when the intermediate directive has none.
+  const hosts = new Set();
+  const addHosts = (directives: Directive['hostDirectives']): void => {
+    for (const host of directives ?? []) {
+      if (hosts.has(host)) {
         continue;
       }
-
-      if (hostDirective.inputs) {
-        inputs.push(...hostDirective.inputs);
+      hosts.add(host);
+      const directive = funcGetType(host);
+      addHosts(collectDeclarations(directive).hostDirectives);
+      if (typeof host !== 'object') {
+        continue;
+      }
+      if (host.inputs) {
+        inputs.push(...host.inputs);
         if (!bindings) {
-          addHostSignals(hostSignals, funcGetType(hostDirective), hostDirective.inputs);
+          addHostSignals(hostSignals, directive, host.inputs);
         }
       }
-      if (hostDirective.outputs) {
-        outputs.push(...hostDirective.outputs);
+      if (host.outputs) {
+        outputs.push(...host.outputs);
       }
     }
-  }
+  };
+  addHosts(meta.hostDirectives);
 
-  const inputBindings = getInputBindings(inputs);
+  const inputBindings = getPublicNames(inputs);
   const wrapperInputs = getWrapperInputs(inputBindings, bindings);
-  const mockTemplate = funcGenerateTemplate(template, { selector: meta.selector, inputs, outputs, bindings });
+  const mockTemplate = funcGenerateTemplate(template, {
+    selector: meta.selector,
+    inputs: wrapperInputs,
+    outputs: getPublicNames(outputs),
+    bindings,
+  });
   const options: Component = {
     // The MockRender wrapper is driven by fixture.detectChanges(), so it must stay
     // checkable even when the rendered declaration itself uses OnPush.

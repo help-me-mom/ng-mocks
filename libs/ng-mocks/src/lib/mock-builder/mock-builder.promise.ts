@@ -9,6 +9,7 @@ import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetName from '../common/func.get-name';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
+import { isStandalone } from '../common/func.is-standalone';
 import orderImports from '../common/func.order-imports';
 import resolveReplacement from '../common/func.resolve-replacement';
 import ngMocksUniverse from '../common/ng-mocks-universe';
@@ -29,7 +30,7 @@ import handleEntryComponents from './promise/handle-entry-components';
 import handleRootProviders from './promise/handle-root-providers';
 import initNgModules from './promise/init-ng-modules';
 import initUniverse from './promise/init-universe';
-import parseMockArguments from './promise/parse-mock-arguments';
+import parseMockArguments, { defaultMock } from './promise/parse-mock-arguments';
 import parseProvider from './promise/parse-provider';
 import { BuilderData } from './promise/types';
 import {
@@ -54,8 +55,6 @@ const normaliseModule = (
 
 const generateProviderValue = (provider: any, existing: any, multi: boolean): any =>
   multi ? [...(Array.isArray(existing) ? existing : /* istanbul ignore next */ []), provider] : provider;
-
-const defaultMock = {}; // simulating Symbol
 
 // Keep the cached request separate from the decisions made during dependency discovery.
 export const cloneBuilderData = (data: BuilderData): BuilderData => ({
@@ -121,10 +120,11 @@ const selectDef = (
   { def, providers }: ReturnType<typeof normaliseModule>,
 ) => {
   // A repeated module contributes a distinct provider list at each import position.
-  const repeated = data[mode].has(def) && isNgDef(def, 'm');
+  const imported = isNgDef(def, 'm') || isStandalone(def);
+  const repeated = imported && data[mode].has(def);
   wipe(data, def, repeated);
   data[mode].add(def);
-  if (providers || (!repeated && isNgDef(def, 'm'))) {
+  if (providers || (imported && !repeated)) {
     data.moduleImports.push({ ngModule: def, providers: providers && [...providers] });
   }
 };
@@ -182,10 +182,14 @@ export abstract class MockBuilderPromise implements IMockBuilder {
       const params = getBuildParams(this.buildConfig.requested);
       const providerDependencies = new Set<unknown>();
       ngMocksUniverse.config.set('ngMocksProviderDependencies', providerDependencies);
+      ngMocksUniverse.config.set('ngMocksRequestedProviders', params.providerDef);
 
       const entriesByModule = initUniverse(params);
       const ngModule = initNgModules(params, entriesByModule);
-      if (params.moduleImports.length > entriesByModule.size) {
+      if (
+        params.moduleImports.length > entriesByModule.size ||
+        (params.moduleImports.length > 1 && params.moduleImports.some(entry => isStandalone(entry.ngModule)))
+      ) {
         // Keep MockBuilder's precedence between mocked and retained modules.
         ngModule.imports = orderImports(ngModule.imports, [
           ...params.moduleImports.filter(entry => params.mockDef.has(entry.ngModule)),
@@ -260,11 +264,11 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     return this;
   }
 
-  public mock(input: any, a1: any = defaultMock, a2?: any): this {
+  public mock(input: any, a1?: any, a2?: any): this {
     const definition = normaliseModule(input);
     const { def } = definition;
 
-    const { config, mock } = parseMockArguments(def, a1, a2, defaultMock);
+    const { config, mock } = parseMockArguments(def, arguments.length > 1 ? a1 : defaultMock, a2);
     if (isNgDef(mock) && isNgDef(def) && !isNgDef(def, 't')) {
       throw new Error(
         [

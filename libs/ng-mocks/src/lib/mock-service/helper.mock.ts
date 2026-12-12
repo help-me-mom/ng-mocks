@@ -31,27 +31,9 @@ const generateMockDef = (def: any, mock: any, accessType?: string): PropertyDesc
   enumerable: true,
 });
 
-const parseArgs = (
-  args: any[],
-): {
-  accessType?: 'get' | 'set';
-  mockName?: string;
-} => {
-  let accessType: 'get' | 'set' | undefined;
-  let mockName: string | undefined;
-
-  if (args.length > 0 && args[0] !== 'get' && args[0] !== 'set') {
-    mockName = args[0];
-  } else if (args.length > 0 && (args[0] === 'get' || args[0] === 'set')) {
-    accessType = args[0];
-    mockName = args[1];
-  }
-
-  return { accessType, mockName };
-};
-
 export default <T = MockedFunction>(instance: any, name: string | symbol, ...args: Array<string | undefined>): T => {
-  const { accessType, mockName } = parseArgs(args);
+  const accessType = args[0] === 'get' || args[0] === 'set' ? args[0] : undefined;
+  const mockName = accessType || args.length > 1 ? args[1] : args[0];
 
   const def = Object.getOwnPropertyDescriptor(instance, name);
   if (def && def[accessType || 'value']) {

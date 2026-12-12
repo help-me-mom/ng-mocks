@@ -1,4 +1,4 @@
-import { TemplateRef } from '@angular/core';
+import { ElementRef, TemplateRef } from '@angular/core';
 
 import { fallbackHide, fallbackRender } from './func.render-fallback';
 
@@ -212,6 +212,19 @@ describe('func.render-fallback', () => {
         {},
       ),
     ).toEqual(false);
+  });
+
+  it('still supports explicit cleanup with an element-only injector', () => {
+    const instance = createInstance();
+    instance.__ngMocksInjector = {
+      get: (token: unknown) =>
+        token === ElementRef ? new ElementRef({}) : undefined,
+    };
+    const { template, state } = createTemplate({});
+
+    expect(fallbackRender(instance, template, {})).toBe(true);
+    expect(fallbackHide(instance)).toBe(true);
+    expect(state.destroy).toBe(1);
   });
 
   it('renders into host and clears previous fallback view', () => {

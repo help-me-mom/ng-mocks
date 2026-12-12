@@ -231,6 +231,9 @@ beforeEach(() => {
 });
 ```
 
+Use `.mock(SOME_TOKEN)` to keep the value registered with `ngMocks.defaultMock`.
+Use `.mock(SOME_TOKEN, undefined)` to override that value with `undefined`.
+
 ### .exclude()
 
 If we want to exclude something, even a part of a kept module we should use `.exclude`.

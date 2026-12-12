@@ -41,6 +41,45 @@ class HostDirective {
 })
 class TargetComponent {}
 
+@Directive({
+  standalone: true,
+  hostDirectives: [
+    {
+      directive: HostDirective,
+      inputs: ['value: exposed'],
+      outputs: ['changed: sent'],
+    },
+  ],
+})
+class RelayDirective {}
+
+@Component({
+  selector: 'metadata-nested-host',
+  standalone: true,
+  template: '',
+  hostDirectives: [RelayDirective],
+})
+class NestedComponent {}
+
+describe('mock-render-metadata:nested-host-directives', () => {
+  beforeEach(() =>
+    MockBuilder([NestedComponent, RelayDirective, HostDirective]),
+  );
+
+  it('binds aliases exposed by a nested host directive', () => {
+    const events: string[] = [];
+    const fixture = MockRender(NestedComponent, {
+      exposed: 'initial',
+      sent: (value: string) => events.push(value),
+    });
+    const host = ngMocks.findInstance(fixture, HostDirective);
+
+    expect(host.value).toBe('initial');
+    ngMocks.trigger(fixture.point, 'click');
+    expect(events).toEqual(['initial']);
+  });
+});
+
 describe('mock-render-metadata:host-directives', () => {
   beforeEach(() => MockBuilder([TargetComponent, HostDirective]));
 

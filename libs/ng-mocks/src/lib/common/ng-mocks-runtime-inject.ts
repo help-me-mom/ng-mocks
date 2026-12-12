@@ -145,7 +145,11 @@ const installInjector = (config: RuntimeInjectConfig, restorers: Array<() => voi
       }
       // Imported services have no TestBed provider to wrap. Let Angular construct
       // the service in its own injector and apply the requested policy to its fields.
-      const service = usePolicy && config.moduleServices.has(provide);
+      // A scoped keep ends at the direct dependency. Its fields follow the test-wide policy.
+      const service =
+        usePolicy &&
+        (config.moduleServices.has(provide) ||
+          (config.mockRoots && owner?.policy === 'keep' && coreReflectProvidedIn(provide) === 'root'));
       if (!construction && !factoryOwner && !service) {
         return original.call(this, provide, ...args);
       }
@@ -221,11 +225,13 @@ export const installRuntimeInject = (
   declarations: Set<any>,
   touches: Set<any>,
   {
+    decisions,
     policies,
     components = [],
     mockRoots = false,
     moduleServices = new Set<unknown>(),
   }: {
+    decisions?: unknown[];
     policies?: RootDependencyPolicies;
     components?: unknown[];
     mockRoots?: boolean;
@@ -240,8 +246,9 @@ export const installRuntimeInject = (
   const { compiler } = getTestBed() as unknown as {
     compiler: { testModuleType: unknown; providerOverridesByToken: Map<unknown, unknown> };
   };
+  const roots = decisions ? new Set(decisions) : touches;
   const config: RuntimeInjectConfig = {
-    aliases: policies || mockRoots ? collectRootProviders(compiler.testModuleType, touches) : new Map(),
+    aliases: decisions ? collectRootProviders(compiler.testModuleType, roots) : new Map(),
     injector,
     mockRoots,
     moduleServices,
@@ -256,7 +263,7 @@ export const installRuntimeInject = (
       }
       installed.delete(injector);
     },
-    touches,
+    touches: roots,
   };
 
   installed.set(injector, config);

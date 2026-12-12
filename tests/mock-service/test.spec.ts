@@ -1,6 +1,26 @@
-import { MockService } from 'ng-mocks';
+import { MockService, ngMocks } from 'ng-mocks';
 
 describe('mock-service', () => {
+  it('does not execute a static parameters getter during class detection', () => {
+    let calls = 0;
+    class TargetService {
+      public static get parameters(): undefined {
+        calls += 1;
+
+        return undefined;
+      }
+
+      public run(): string {
+        return 'real';
+      }
+    }
+
+    const instance = MockService(TargetService);
+
+    expect(calls).toBe(0);
+    expect(instance.run()).toBeUndefined();
+  });
+
   it('does not execute a static toString when identifying a class', () => {
     let calls = 0;
     class TargetService {
@@ -54,6 +74,26 @@ describe('mock-service', () => {
     classify.toString = () => 'function classify() {}';
 
     expect(typeof MockService(classify)).toEqual('function');
+  });
+
+  it('uses the supplied prefix for methods on a class and its instances', () => {
+    class TargetService {
+      public read(): string {
+        return 'real';
+      }
+    }
+
+    const names: string[] = [];
+    ngMocks.autoSpy(name => () => names.push(name));
+    try {
+      MockService(TargetService, 'custom').read();
+      // A prefix can have the same name as an accessor mode.
+      MockService<TargetService>(new TargetService(), 'get').read();
+
+      expect(names).toEqual(['custom.read', 'get.read']);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
   });
 
   it('mocks downleveled classes with regexp characters as classes', () => {

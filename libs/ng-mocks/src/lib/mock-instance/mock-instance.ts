@@ -1,6 +1,7 @@
 import { InjectionToken, Injector } from '@angular/core';
 
 import { AnyDeclaration, AnyType } from '../common/core.types';
+import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcImportExists from '../common/func.import-exists';
 import ngMocksStack, { NgMocksStack } from '../common/ng-mocks-stack';
 import ngMocksUniverse from '../common/ng-mocks-universe';
@@ -226,7 +227,8 @@ export function MockInstance<T>(declaration: AnyType<T>, init?: MockInstanceClas
  */
 export function MockInstance<T>(declaration: AnyType<T>, config?: MockInstanceClassConfig<T>): void;
 
-export function MockInstance<T>(declaration: AnyDeclaration<T>, ...args: any[]) {
+export function MockInstance<T>(input: AnyDeclaration<T>, ...args: any[]) {
+  const declaration = funcExtractForwardRef(input);
   funcImportExists(declaration, 'MockInstance');
 
   if (args.length > 0) {

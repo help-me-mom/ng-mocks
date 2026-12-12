@@ -1,5 +1,7 @@
+import { flatten } from '../../common/core.helpers';
 import coreReflectMeta from '../../common/core.reflect.meta';
 import { Type } from '../../common/core.types';
+import funcGetType from '../../common/func.get-type';
 import { isNgDef } from '../../common/func.is-ng-def';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { MockModule } from '../../mock-module/mock-module';
@@ -29,13 +31,6 @@ export default (
   replaceDef: Set<any>,
   moduleImports: BuilderData['moduleImports'],
 ): Map<Type<any>, BuilderData['moduleImports']> => {
-  const entriesByModule = new Map<Type<any>, BuilderData['moduleImports']>();
-  for (const { ngModule, providers } of moduleImports) {
-    const entries = entriesByModule.get(ngModule) ?? [];
-    entries.push({ ngModule, providers });
-    entriesByModule.set(ngModule, entries);
-  }
-
   for (const def of [...keepDef, ...mockDef, ...replaceDef]) {
     const meta = collectDeclarations(def);
     const providers = [...(meta.Component?.providers ?? []), ...(meta.Directive?.providers ?? [])];
@@ -48,12 +43,6 @@ export default (
     if (isNgDef(def, 'm')) {
       ngMocksUniverse.builtDeclarations.set(def, MockModule(def));
       resolveMockMetadata(def);
-      for (const entry of entriesByModule.get(def) ?? []) {
-        if (entry.providers) {
-          const [, resolved] = mockNgDef({ providers: entry.providers, skipExports: true });
-          entry.providers = resolved.providers ?? [];
-        }
-      }
     }
     if (providers.length > 0) {
       mockNgDef({ providers, skipMarkProviders: true, skipExports: true });
@@ -71,5 +60,26 @@ export default (
     }
   }
 
+  // A kept value (for example a route) can reference a mock selected outside its module.
+  const entriesByModule = new Map<Type<any>, BuilderData['moduleImports']>();
+  const dependencies: Set<unknown> = ngMocksUniverse.config.get('ngMocksProviderDependencies');
+  for (const { ngModule, providers } of moduleImports) {
+    const entries = entriesByModule.get(ngModule) ?? [];
+    entriesByModule.set(ngModule, entries);
+    if (!providers) {
+      entries.push({ ngModule });
+      continue;
+    }
+
+    for (const provider of flatten(providers)) {
+      dependencies.add(funcGetType(provider));
+    }
+    if (keepDef.has(ngModule)) {
+      ngMocksUniverse.flags.add('skipMock');
+    }
+    const [, resolved] = mockNgDef({ providers, skipExports: true });
+    ngMocksUniverse.flags.delete('skipMock');
+    entries.push({ ngModule, providers: resolved.providers ?? [] });
+  }
   return entriesByModule;
 };

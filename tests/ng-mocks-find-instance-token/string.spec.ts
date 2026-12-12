@@ -30,6 +30,17 @@ describe('ng-mocks-find-instance-token:string', () => {
     ]);
   });
 
+  it('keeps equal string token values from separate sibling providers', () => {
+    const fixture = MockRender(`
+      <target-ng-mocks-string-token></target-ng-mocks-string-token>
+      <target-ng-mocks-string-token></target-ng-mocks-string-token>
+    `);
+    expect(ngMocks.findInstances<string>(fixture, 'theme')).toEqual([
+      'dark',
+      'dark',
+    ]);
+  });
+
   it('still accepts a string fallback for a missing token', () => {
     MockRender(TargetComponent);
     expect(ngMocks.findInstance(MISSING, 'fallback')).toBe(

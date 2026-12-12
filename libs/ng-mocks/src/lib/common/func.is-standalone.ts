@@ -1,4 +1,4 @@
-import { Component, VERSION, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
+import { Component, ɵReflectionCapabilities as ReflectionCapabilities, ɵɵdefineDirective } from '@angular/core';
 
 import collectDeclarations from '../resolve/collect-declarations';
 
@@ -18,7 +18,9 @@ export function isStandalone(declaration: any): boolean {
   if (Object.getOwnPropertyDescriptor(declaration, 'ɵcmp')?.get) {
     for (const annotation of reflection.annotations(declaration).reverse()) {
       if (annotation instanceof Component) {
-        return annotation.standalone ?? Number(VERSION.major) >= 19;
+        // Angular applies the same default to directives and components. The
+        // directive definition needs no template and never reads the component getter.
+        return annotation.standalone ?? ɵɵdefineDirective({ type: declaration }).standalone === true;
       }
     }
   }

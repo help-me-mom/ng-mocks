@@ -40,9 +40,8 @@ export default <T>(result: T[], node: DebugNode & Node, proto: AnyDeclaration<T>
     return;
   }
 
-  if (isNgDef(proto, 't') && instance !== undefined) {
-    result.push(instance);
-  } else if (instance !== undefined && result.indexOf(instance) === -1) {
+  // Distinct node providers can supply the same token value.
+  if (instance !== undefined && (typeof proto === 'string' || isNgDef(proto, 't') || result.indexOf(instance) === -1)) {
     result.push(instance);
   }
 };

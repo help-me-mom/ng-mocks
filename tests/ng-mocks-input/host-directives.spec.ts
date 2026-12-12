@@ -5,6 +5,7 @@ import {
   Output,
   VERSION,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
@@ -66,6 +67,39 @@ describe('ng-mocks-input:host-directives', () => {
     const fixture = MockRender('<div owner></div>');
     const el = ngMocks.find(fixture, 'div');
     expect(ngMocks.input(el, 'missing', null)).toBeNull();
+  });
+});
+
+describe('ng-mocks-input:removed-host-directives', () => {
+  it('ignores a provider for a host directive removed by an override', () => {
+    let calls = 0;
+    TestBed.configureTestingModule({
+      imports: [OwnerDirective],
+    }).overrideDirective(OwnerDirective, {
+      set: {
+        hostDirectives: [],
+        providers: [
+          {
+            provide: HostDirective,
+            useFactory: () => {
+              calls += 1;
+              return new HostDirective();
+            },
+          },
+        ],
+      },
+    });
+
+    const fixture = MockRender('<div owner></div>');
+    const el = ngMocks.find(fixture, 'div');
+    expect(calls).toBe(0);
+    expect(ngMocks.input(el, 'exposed', null)).toBeNull();
+    expect(ngMocks.output(el, 'exposedChange', null)).toBeNull();
+    expect(calls).toBe(0);
+
+    // The provider is available through DI, even though its bindings are absent.
+    expect(ngMocks.get(el, HostDirective).value).toBe('default');
+    expect(calls).toBe(1);
   });
 });
 

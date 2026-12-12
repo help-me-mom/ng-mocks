@@ -32,6 +32,7 @@ describe('mock-helper.flush-test-bed', () => {
       '_instantiated',
       '_moduleFactory',
       '_testModuleRef',
+      'destroyActiveFixtures',
       'shouldTearDownTestingModule',
       'tearDownTestingModule',
     ]) {
@@ -87,6 +88,15 @@ describe('mock-helper.flush-test-bed', () => {
         delete target[key];
       }
     }
+  });
+
+  it('tears down the module when View Engine lacks destroyActiveFixtures', () => {
+    testBed.destroyActiveFixtures = undefined;
+
+    flushTestBed();
+
+    expect(testBed.tearDownTestingModule).toHaveBeenCalledTimes(1);
+    expect(testBed._testModuleRef).toBeNull();
   });
 
   it('clears initialization and seeds when teardown throws the original error', () => {

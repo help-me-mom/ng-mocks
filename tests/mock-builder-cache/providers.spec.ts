@@ -23,6 +23,37 @@ class TargetService {
 describe('MockBuilder:cache providers', () => {
   afterEach(ngMocks.reset);
 
+  describe('token defaults', () => {
+    beforeEach(() => ngMocks.defaultMock(TARGET, () => true));
+    afterEach(() => ngMocks.defaultMock(TARGET));
+
+    it('keeps the registered default when the value is omitted', async () => {
+      await MockBuilder().mock(TARGET);
+      expect(ngMocks.get(TARGET)).toBe(true);
+    });
+
+    it('keeps the registered default when the token is its own mock', async () => {
+      await MockBuilder().mock(TARGET, TARGET);
+      expect(ngMocks.get(TARGET)).toBe(true);
+    });
+
+    it('keeps automatic defaults in the mock list', async () => {
+      await MockBuilder(null, TARGET);
+      expect(ngMocks.get(TARGET)).toBe(true);
+    });
+
+    it('discards a cached default for an explicit undefined', async () => {
+      MockBuilder().mock(TARGET).build();
+      await MockBuilder().mock(TARGET, undefined);
+      expect(ngMocks.get(TARGET)).toBeUndefined();
+    });
+
+    it('allows explicit undefined with configuration', async () => {
+      await MockBuilder().mock(TARGET, undefined, { export: true });
+      expect(ngMocks.get(TARGET)).toBeUndefined();
+    });
+  });
+
   it('removes a provided token excluded through the same forward reference', async () => {
     const ref = forwardRef(() => TARGET);
     await MockBuilder()
@@ -121,6 +152,7 @@ describe('MockBuilder:cache providers', () => {
     expect(second.providers![0]).toBe(first.providers![0]);
     expect(ngMocks.get(TARGET)).toBe(false);
   });
+
   it('updates dependency when reusing an options object', async () => {
     const options = { dependency: true };
     const builder = MockBuilder().keep(TargetService, options);

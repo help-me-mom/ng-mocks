@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 
-import { Directive, VERSION, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
+import { Directive, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
 
 import coreDefineProperty from '../common/core.define-property';
 import { AnyDeclaration, DirectiveIo } from '../common/core.types';
@@ -349,8 +349,21 @@ const parseNgDef = (
     ɵpipe?: any;
   },
   declaration: Declaration,
+  inheritedHosts: Directive['hostDirectives'],
 ): void => {
   const ngDef = def.ɵcmp ?? def.ɵdir;
+
+  // Angular prepends inherited hosts to the compiled definition. A lazy
+  // factory represents the entire local list when it contains a forward reference.
+  const hosts = declaration.Component?.hostDirectives ?? declaration.Directive?.hostDirectives;
+  const compiled = ngDef?.hostDirectives;
+  declaration.hostDirectives = hosts;
+  if (inheritedHosts?.length && compiled?.length) {
+    const localCount = hosts?.length && typeof compiled[compiled.length - 1] === 'function' ? 1 : (hosts?.length ?? 0);
+    if (compiled.length > localCount) {
+      declaration.hostDirectives = [...inheritedHosts, ...(hosts ?? [])];
+    }
+  }
 
   if (declaration.standalone === undefined && ngDef?.standalone !== undefined) {
     declaration.standalone = ngDef.standalone;
@@ -633,21 +646,12 @@ const parse = (def: any): any => {
   parseParameters(def, declaration);
   parseAnnotations(def, declaration);
   parseDecorators(def, declaration);
-  // A mock has a different base class. Preserve the effective directives without
-  // modifying Angular's annotation, which would apply inherited directives twice.
-  const hosts = declaration.Component?.hostDirectives ?? declaration.Directive?.hostDirectives;
-  // istanbul ignore if -- Angular 15 and 16 do not inherit host directives.
-  if (Number(VERSION.major) < 17) {
-    declaration.hostDirectives = hosts;
-  } else if (hosts) {
-    declaration.hostDirectives = [...(parentDeclarations.hostDirectives ?? []), ...hosts];
-  }
   parsePropDecorators(def, declaration);
   parsePropMetadata(def, declaration);
   const ownInputs = (
     [...declaration.inputs, ...(declaration.Component?.inputs ?? declaration.Directive?.inputs ?? [])] as DirectiveIo[]
   ).map(funcDirectiveIoParse);
-  parseNgDef(def, declaration);
+  parseNgDef(def, declaration, parentDeclarations.hostDirectives);
   parseReflectComponentType(def, declaration);
   // Collect child metadata before inheritance, preserving the original binding
   // order so multiple aliases on one property keep their decorator precedence.

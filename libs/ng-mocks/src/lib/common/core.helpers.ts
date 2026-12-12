@@ -3,6 +3,7 @@ import { getTestBed } from '@angular/core/testing';
 import coreDefineProperty from './core.define-property';
 import coreReflectParametersResolve from './core.reflect.parameters-resolve';
 import { AnyDeclaration, AnyType, Type } from './core.types';
+import funcExtractForwardRef from './func.extract-forward-ref';
 import funcGetName from './func.get-name';
 import ngMocksUniverse from './ng-mocks-universe';
 
@@ -58,7 +59,7 @@ const extractDependencyArray = (deps: any[], set: Set<any>): void => {
     if (name === 'Optional' || name === 'SkipSelf' || name === 'Self') {
       continue;
     }
-    set.add(flag);
+    set.add(funcExtractForwardRef(flag));
   }
 };
 
@@ -69,7 +70,8 @@ export const extractDependency = (deps: any[], set?: Set<any>): void => {
     return;
   }
 
-  for (const dep of deps) {
+  for (const input of deps) {
+    const dep = funcExtractForwardRef(input);
     if (!Array.isArray(dep)) {
       set.add(dep);
       continue;

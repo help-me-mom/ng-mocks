@@ -34,6 +34,21 @@ class TreeOwner {
   public constructor(public readonly branch: Branch) {}
 }
 
+@Injectable({ providedIn: 'root' })
+class FieldBranch {
+  public readonly leaf = inject(Leaf);
+}
+
+@Component({ standalone: true, template: '' })
+class FieldTreeOwner {
+  public readonly branch = inject(FieldBranch);
+}
+
+@Component({ standalone: true, template: '' })
+class FieldLeafConsumer {
+  public readonly leaf = inject(Leaf);
+}
+
 const FACTORY = new InjectionToken<Leaf>('root declaration factory');
 
 @Component({
@@ -101,6 +116,47 @@ describe('root-providers:declaration-constructor-graph', () => {
     expect(leafConstructions).toBe(0);
   });
 
+  it('mocks a nested field even when no constructor mentions it', async () => {
+    await MockBuilder()
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(FieldTreeOwner, { rootDependencies: 'keep' });
+
+    const owner =
+      TestBed.createComponent(FieldTreeOwner).componentInstance;
+    expect(isMockOf(owner.branch, FieldBranch)).toBe(false);
+    expect(isMockOf(owner.branch.leaf, Leaf)).toBe(true);
+    expect(owner.branch.leaf).toBe(TestBed.inject(Leaf));
+    expect(leafConstructions).toBe(0);
+  });
+
+  it('shares the nested field mock with a subsequent consumer', async () => {
+    await MockBuilder(FieldLeafConsumer)
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(FieldTreeOwner, { rootDependencies: 'keep' });
+
+    const owner =
+      TestBed.createComponent(FieldTreeOwner).componentInstance;
+    const consumer =
+      TestBed.createComponent(FieldLeafConsumer).componentInstance;
+    expect(isMockOf(consumer.leaf, Leaf)).toBe(true);
+    expect(owner.branch.leaf).toBe(consumer.leaf);
+    expect(leafConstructions).toBe(0);
+  });
+
+  it('reuses an existing root mock inside a kept branch', async () => {
+    await MockBuilder(FieldLeafConsumer)
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(FieldTreeOwner, { rootDependencies: 'keep' });
+
+    const consumer =
+      TestBed.createComponent(FieldLeafConsumer).componentInstance;
+    const owner =
+      TestBed.createComponent(FieldTreeOwner).componentInstance;
+    expect(isMockOf(consumer.leaf, Leaf)).toBe(true);
+    expect(owner.branch.leaf).toBe(consumer.leaf);
+    expect(leafConstructions).toBe(0);
+  });
+
   it('does not turn an optional node-only constructor parameter into a shared root parameter', async () => {
     await MockBuilder(LeafConsumer)
       .keep(SelfOwner, { rootDependencies: 'keep' })
@@ -134,6 +190,7 @@ describe('root-providers:declaration-constructor-graph', () => {
     expect(isMockOf(TestBed.inject(Leaf), Leaf)).toBe(true);
     expect(leafConstructions).toBe(1);
   });
+
   it('resolves a factory before a later field through its own injector', async () => {
     await MockBuilder(LeafConsumer)
       .keep(FactoryFirstOwner, { rootDependencies: 'keep' })

@@ -4,6 +4,7 @@ import {
   Injectable,
   NgModule,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 import {
   isMockOf,
@@ -15,6 +16,14 @@ import {
 
 @Injectable({ providedIn: 'root' })
 class RootService {}
+
+@Injectable()
+class ModuleService {
+  public readonly root = inject(RootService);
+}
+
+@NgModule({ providers: [ModuleService] })
+class ServiceModule {}
 
 @Component({
   selector: 'root-policy-classic-target',
@@ -35,6 +44,23 @@ class TargetModule {}
 describe('root-providers:declaration-kept-module', () => {
   afterEach(() => {
     ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS);
+  });
+
+  it('preserves the root of a module service by default', async () => {
+    await MockBuilder(ServiceModule);
+
+    const service = TestBed.inject(ModuleService);
+    expect(isMockOf(service.root, RootService)).toBe(false);
+    expect(service.root).toBe(TestBed.inject(RootService));
+  });
+
+  it('mocks a root field on a service provided only by a kept module', async () => {
+    await MockBuilder(ServiceModule).mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    const service = TestBed.inject(ModuleService);
+    expect(isMockOf(service, ModuleService)).toBe(false);
+    expect(isMockOf(service.root, RootService)).toBe(true);
+    expect(service.root).toBe(TestBed.inject(RootService));
   });
 
   it('mocks inject() in declarations of a kept module with the global sentinel', async () => {

@@ -7,6 +7,7 @@ import { findBinding } from '../../common/func.directive-io-parse';
 import funcIsMock from '../../common/func.is-mock';
 import { isNgDef } from '../../common/func.is-ng-def';
 import funcGetFromNode from '../func.get-from-node';
+import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 
 interface ModelControl {
   change: (value: any) => void;
@@ -46,7 +47,7 @@ export default (el: DebugNode): ModelControl | undefined => {
     return undefined;
   }
 
-  for (const token of el.providerTokens) {
+  for (const token of getDirectiveTokens(el)) {
     if (!isNgDef(token, 'c') && !isNgDef(token, 'd')) {
       continue;
     }

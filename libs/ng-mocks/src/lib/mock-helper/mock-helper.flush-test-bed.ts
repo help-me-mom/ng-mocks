@@ -12,7 +12,12 @@ export default (reuseModule = false): void => {
   }
   try {
     if (testBed.shouldTearDownTestingModule !== undefined && testBed.shouldTearDownTestingModule()) {
-      testBed.tearDownTestingModule();
+      // Match Angular's reset order while preserving the configured testing module.
+      try {
+        testBed.destroyActiveFixtures?.();
+      } finally {
+        testBed.tearDownTestingModule();
+      }
     }
   } finally {
     testBed._instantiated = false;

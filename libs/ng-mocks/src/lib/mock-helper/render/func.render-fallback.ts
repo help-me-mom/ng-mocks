@@ -1,4 +1,4 @@
-import { ElementRef, EmbeddedViewRef, TemplateRef } from '@angular/core';
+import { ElementRef, EmbeddedViewRef, TemplateRef, ViewContainerRef } from '@angular/core';
 
 import coreInjector from '../../common/core.injector';
 
@@ -99,7 +99,12 @@ export const fallbackRender = (
   // we render directly into the component host as a best-effort fallback.
   clearFallbackViews(instance);
 
-  const view = template.createEmbeddedView(context);
+  // Let Angular own the view's lifetime even when its nodes move into the host.
+  // Element-only injectors still support explicit hide and replacement.
+  const container: ViewContainerRef | undefined = coreInjector(ViewContainerRef, instance.__ngMocksInjector);
+  const view = container?.createEmbeddedView
+    ? container.createEmbeddedView(template, context)
+    : template.createEmbeddedView(context);
   view.detectChanges();
 
   for (const node of view.rootNodes || []) {

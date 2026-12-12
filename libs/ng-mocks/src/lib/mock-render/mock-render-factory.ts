@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, DebugElement, Directive, InjectionToken, VERSION } from '@angular/core';
+import { ChangeDetectorRef, DebugElement, Directive, InjectionToken } from '@angular/core';
 import { getTestBed, TestBed, TestModuleMetadata } from '@angular/core/testing';
 
 import coreDefineProperty from '../common/core.define-property';
@@ -12,11 +12,11 @@ import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { ngMocks } from '../mock-helper/mock-helper';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
-import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 import { MockService } from '../mock-service/mock-service';
 
 import funcCreateWrapper from './func.create-wrapper';
 import funcInstallPropReader from './func.install-prop-reader';
+import installZonelessInputScheduler from './func.install-zoneless-input-scheduler';
 import funcReflectTemplate from './func.reflect-template';
 import { IMockRenderFactoryOptions, MockedComponentFixture } from './types';
 
@@ -103,77 +103,27 @@ const handleFixtureError = (e: any) => {
   throw error;
 };
 
-const installZonelessInputScheduler = (
-  fixture: any,
-  params: Record<string, unknown> | undefined,
-  inputs: string[],
-  implicit: boolean,
-): void => {
-  for (const input of inputs) {
-    // Implicit bindings keep the wrapper's defaults for omitted params.
-    const source = params && (!implicit || input in params) ? params : fixture.componentInstance;
-    const ownDescriptor = Object.getOwnPropertyDescriptor(source, input);
-    const descriptor = ownDescriptor ?? helperExtractPropertyDescriptor(source, input);
-    if (
-      (!ownDescriptor && !Object.isExtensible(source)) ||
-      descriptor?.configurable === false ||
-      (descriptor && 'value' in descriptor && descriptor.writable === false) ||
-      (descriptor && !('value' in descriptor) && !descriptor.set)
-    ) {
-      continue;
-    }
-
-    let value = descriptor && 'value' in descriptor ? descriptor.value : source[input];
-    const write = descriptor?.set ? descriptor.set.bind(source) : (newValue: any) => (value = newValue);
-    helperDefinePropertyDescriptor(source, input, {
-      enumerable: descriptor?.enumerable ?? true,
-      get: descriptor?.get ? descriptor.get.bind(source) : () => value,
-      set: (newValue: any) => {
-        write(newValue);
-        // setInput caches values and can skip scheduling after a direct proxy write.
-        // The wrapper already reads from source, so marking it preserves the proxy behavior.
-        // Shared params can outlive one of the fixtures using them.
-        if (!fixture.componentRef.hostView.destroyed) {
-          fixture.changeDetectorRef.markForCheck();
-        }
-      },
-    });
-  }
-};
-
-// Angular 22 changed how wrapper fixture checks reach the rendered point, so only
-// patch new versions and leave older Angular behavior untouched.
-const shouldPatchPointDetectChanges = (major = VERSION.major): boolean => Number.parseInt(major, 10) >= 22;
-
-// Angular 22 reports both implicit OnPush and explicit Eager as Eager in
-// decorator annotations. The compiled definition contains the effective
-// strategy that MockRender must preserve.
-/* istanbul ignore next */
-const isOnPush = (fixture: any): boolean => fixture.point?.componentInstance?.constructor?.ɵcmp?.onPush === true;
-
 // Token and plain-text renders do not have a child component CDR. The lookup is
 // intentionally best-effort so MockRender keeps supporting every render shape.
-// Covered by the Angular 22 e2e suite; root coverage runs on Angular 21.
-/* istanbul ignore next */
 const getFixturePointChangeDetectorRef = (fixture: any): undefined | ChangeDetectorRef => {
-  if (!shouldPatchPointDetectChanges() || !fixture.point || fixture.point === fixture.debugElement) {
-    return undefined;
-  }
-  if (isOnPush(fixture)) {
+  const point = fixture.point;
+  // Only the compiled definition distinguishes implicit OnPush from explicit Eager.
+  if (!point || point === fixture.debugElement || point.componentInstance?.constructor?.ɵcmp?.onPush === true) {
     return undefined;
   }
   try {
-    return fixture.point.injector.get(ChangeDetectorRef);
+    return point.injector.get(ChangeDetectorRef);
   } catch {
     return undefined;
   }
 };
 
-// After the wrapper has checked its bound params, Angular 22 needs the rendered
-// point checked as well so the new values reach nested CVA and component views.
-// Covered by the Angular 22 e2e suite; root coverage runs on Angular 21.
-/* istanbul ignore next */
-const patchFixtureDetectChanges = (fixture: any): void => {
+// Fixtures with a separate host view check the wrapper first. Check the eager
+// point afterwards so bound values reach nested controls and component views.
+export const patchPointDetectChanges = (fixture: any): void => {
+  if (!fixture.hostView) {
+    return;
+  }
   const detectChanges = fixture.detectChanges.bind(fixture);
   fixture.detectChanges = (checkNoChanges = true) => {
     detectChanges(checkNoChanges);
@@ -186,15 +136,6 @@ const patchFixtureDetectChanges = (fixture: any): void => {
       }
     }
   };
-};
-
-export const patchPointDetectChanges = (fixture: any, major = VERSION.major): void => {
-  if (!shouldPatchPointDetectChanges(major)) {
-    return;
-  }
-  // Covered by the Angular 22 e2e suite; root coverage runs on Angular 21.
-  /* istanbul ignore next */
-  patchFixtureDetectChanges(fixture);
 };
 
 const flushTestBed = (flags: Record<string, any>): void => {
@@ -251,6 +192,7 @@ const generateFactory = (
   template: any,
   options: IMockRenderFactoryOptions,
 ) => {
+  const renderPipe = componentCtor.tpl && isNgDef(template, 'p');
   const result = (params: any, detectChanges?: boolean) => {
     result.configureTestBed();
     const fixture: any = TestBed.createComponent(componentCtor);
@@ -274,6 +216,8 @@ const generateFactory = (
     if (typeof template === 'string') {
       // Custom templates have no declaration metadata; their params are the binding context.
       inputBindings = bindings ?? Object.keys(source);
+    } else if (renderPipe) {
+      inputBindings = ['$implicit'];
     } else if (bindings) {
       inputBindings = inputBindings.filter(input => bindings.indexOf(input) !== -1);
     }
@@ -293,12 +237,7 @@ const generateFactory = (
       fixture.detectChanges();
     }
 
-    if (
-      typeof template === 'string' ||
-      isNgDef(template, 'c') ||
-      isNgDef(template, 'd') ||
-      (componentCtor.tpl && isNgDef(template, 'p'))
-    ) {
+    if (typeof template === 'string' || isNgDef(template, 'c') || isNgDef(template, 'd') || renderPipe) {
       renderDeclaration(fixture, template, params);
     } else {
       renderInjection(fixture, template, params, options.valueKeys ?? []);
