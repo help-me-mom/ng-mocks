@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 
-import { Directive, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
+import { Directive, VERSION, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
 
 import coreDefineProperty from '../common/core.define-property';
 import { AnyDeclaration, DirectiveIo } from '../common/core.types';
@@ -633,10 +633,13 @@ const parse = (def: any): any => {
   parseParameters(def, declaration);
   parseAnnotations(def, declaration);
   parseDecorators(def, declaration);
-  // Angular adds inherited host directives to real subclasses. A mock has a
-  // different base class, so keep the full list separate from the annotation.
+  // A mock has a different base class. Preserve the effective directives without
+  // modifying Angular's annotation, which would apply inherited directives twice.
   const hosts = declaration.Component?.hostDirectives ?? declaration.Directive?.hostDirectives;
-  if (hosts) {
+  // istanbul ignore if -- Angular 15 and 16 do not inherit host directives.
+  if (Number(VERSION.major) < 17) {
+    declaration.hostDirectives = hosts;
+  } else if (hosts) {
     declaration.hostDirectives = [...(parentDeclarations.hostDirectives ?? []), ...hosts];
   }
   parsePropDecorators(def, declaration);

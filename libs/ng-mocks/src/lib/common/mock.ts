@@ -29,7 +29,7 @@ const normalizeProxies = (value: any): any[] => (Array.isArray(value) ? value : 
 
 // Older Ivy versions require InjectFlags.Self. Newer versions only export InjectOptions.
 const { InjectFlags, ɵɵdirectiveInject } = { ...angularCore } as any;
-const self = InjectFlags?.Self ?? { self: true };
+const self = InjectFlags ? /* istanbul ignore next: legacy Ivy suites */ InjectFlags.Self : { self: true };
 
 // View Engine ignores injection flags on Injector.get. Its provider maps can include ancestors.
 const hasLocalProvider = (injector: Injector, token: unknown): boolean => {
@@ -39,7 +39,6 @@ const hasLocalProvider = (injector: Injector, token: unknown): boolean => {
     return true;
   }
 
-  // istanbul ignore next: View Engine only.
   return [node.element.publicProviders, node.element.allProviders].some(providers =>
     Object.keys(providers).some(key => providers[key].parent === node && providers[key].provider.token === token),
   );

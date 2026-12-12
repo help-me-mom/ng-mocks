@@ -10,6 +10,7 @@ import funcGetName from '../common/func.get-name';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import orderImports from '../common/func.order-imports';
+import resolveReplacement from '../common/func.resolve-replacement';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import { MockBuilder } from './mock-builder';
@@ -47,7 +48,7 @@ const normaliseModule = (
 } => {
   const module = funcExtractForwardRef(input);
   return isNgModuleDefWithProviders(module)
-    ? { def: module.ngModule, providers: module.providers }
+    ? { def: funcExtractForwardRef(module.ngModule), providers: module.providers }
     : { def: module, providers: undefined };
 };
 
@@ -235,7 +236,8 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     return this.then().catch(reject);
   }
 
-  public exclude(def: any): this {
+  public exclude(input: unknown): this {
+    const def = funcExtractForwardRef(input);
     const data = this.buildConfig.requested;
     wipe(data, def);
     data.excludeDef.add(def);
@@ -263,10 +265,10 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     const { def } = definition;
 
     const { config, mock } = parseMockArguments(def, a1, a2, defaultMock);
-    if (isNgDef(mock) && isNgDef(input) && !isNgDef(input, 't')) {
+    if (isNgDef(mock) && isNgDef(def) && !isNgDef(def, 't')) {
       throw new Error(
         [
-          `MockBuilder.mock(${funcGetName(input)}) received a class when its shape is expected.`,
+          `MockBuilder.mock(${funcGetName(def)}) received a class when its shape is expected.`,
           'Please try ngMocks.defaultMock instead.',
         ].join(' '),
       );
@@ -285,7 +287,8 @@ export abstract class MockBuilderPromise implements IMockBuilder {
 
   public provide(def: IMockBuilderProvider): this {
     const { providerDef } = this.buildConfig.requested;
-    for (const provider of flatten(def)) {
+    for (const input of flatten(def)) {
+      const provider = funcExtractForwardRef(input);
       const { provide, multi } = parseProvider(provider);
       const existing = providerDef.has(provide) ? providerDef.get(provide) : [];
       providerDef.set(provide, generateProviderValue(provider, existing, multi));
@@ -294,23 +297,8 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     return this;
   }
 
-  public replace(source: Type<any>, destination: Type<any>, config?: IMockBuilderConfig): this {
-    let fail = true;
-    if (isNgDef(source, 'm') && isNgDef(destination, 'm')) {
-      fail = false;
-    } else if (isNgDef(source, 'c') && isNgDef(destination, 'c')) {
-      fail = false;
-    } else if (isNgDef(source, 'd') && isNgDef(destination, 'd')) {
-      fail = false;
-    } else if (isNgDef(source, 'p') && isNgDef(destination, 'p')) {
-      fail = false;
-    }
-
-    if (fail) {
-      throw new Error(
-        'Cannot replace the declaration, both have to be a Module, a Component, a Directive or a Pipe, for Providers use `.mock` or `.provide`',
-      );
-    }
+  public replace(from: Type<any>, to: Type<any>, config?: IMockBuilderConfig): this {
+    const { source, destination } = resolveReplacement(from, to, ', for Providers use `.mock` or `.provide`');
 
     const data = this.buildConfig.requested;
     wipe(data, source);

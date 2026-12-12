@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, forwardRef } from '@angular/core';
 
 import { isMockOf, MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
@@ -38,7 +38,10 @@ describe('MockBuilder:cache shallow imports', () => {
   });
 
   it('uses the default shallow option on a fresh build', async () => {
-    ngMocks.defaultConfig(TargetComponent, { shallow: true });
+    ngMocks.defaultConfig(
+      forwardRef(() => TargetComponent),
+      { shallow: true },
+    );
     await MockBuilder().keep(TargetComponent);
     const fixture = MockRender(TargetComponent);
     expect(

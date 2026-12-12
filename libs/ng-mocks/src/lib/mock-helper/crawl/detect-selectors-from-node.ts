@@ -1,6 +1,6 @@
 import funcDirectiveIoParse from '../../common/func.directive-io-parse';
 import { MockedDebugNode } from '../../mock-render/types';
-import funcParseProviderTokensDirectives from '../func.parse-provider-tokens-directives';
+import funcParseProviderTokensDirectives, { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 
 import funcGetPublicProviderKeys from './func.get-public-provider-keys';
 import funcParseInputsAndRequiresAttributes from './func.parse-inputs-and-requires-attributes';
@@ -8,7 +8,7 @@ import funcParseInputsAndRequiresAttributes from './func.parse-inputs-and-requir
 const collectSelectors = (node: MockedDebugNode): string[] => {
   const selectors: string[] = [];
 
-  for (const token of node.providerTokens) {
+  for (const token of getDirectiveTokens(node)) {
     const meta = funcParseProviderTokensDirectives(token);
     if (meta?.selector && selectors.indexOf(meta.selector) === -1) {
       selectors.push(meta.selector);

@@ -208,6 +208,33 @@ describe('Mock', () => {
     expect(spy).toHaveBeenCalledWith('test');
   });
 
+  it('only reads proxies declared on the current View Engine node', () => {
+    const mockDef = MockComponent(ChildComponent);
+    const proxy = new MockControlValueAccessorProxy(mockDef);
+    const elDef = {
+      element: { publicProviders: {}, allProviders: {} },
+    };
+    elDef.element.publicProviders = {
+      ancestor: { parent: {}, provider: { token: NG_VALIDATORS } },
+    };
+    elDef.element.allProviders = {
+      accessor: {
+        parent: elDef,
+        provider: { token: NG_VALUE_ACCESSOR },
+      },
+    };
+    const get = jasmine.createSpy('get').and.returnValue([proxy]);
+    const instance = new mockDef(
+      { elDef, get } as never,
+      { valueAccessor: null } as never,
+      changeDetectorRef as never,
+    );
+    expect(proxy.instance).toBe(instance);
+    expect(get.calls.allArgs().map(args => args[0])).toEqual([
+      NG_VALUE_ACCESSOR,
+    ]);
+  });
+
   it('attaches a lazy value accessor from NG_VALUE_ACCESSOR', () => {
     const mockDef = MockComponent(ChildComponent);
     const proxy = new MockControlValueAccessorProxy(mockDef);

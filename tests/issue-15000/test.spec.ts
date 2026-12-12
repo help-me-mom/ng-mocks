@@ -87,7 +87,11 @@ describe('issue-15000', () => {
   });
 
   it('keeps interleaved providers in the requested order in MockBuilder', async () => {
-    await MockBuilder([firstWrapper, middleWrapper, lastWrapper]);
+    await MockBuilder([
+      firstWrapper,
+      middleWrapper,
+      lastWrapper,
+    ]).keep(PlainModule, { dependency: true });
     expectProviderOrder();
   });
 
@@ -107,6 +111,26 @@ describe('issue-15000', () => {
       ],
     });
     expectProviderOrder();
+  });
+
+  it('uses the position of a real module that supersedes a mock', () => {
+    TestBed.configureTestingModule({
+      imports: [MockModule(PlainModule), TargetModule, PlainModule],
+    });
+    expect(ngMocks.get(CONFIG)).toBe('plain');
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'plain']);
+  });
+
+  it('drops earlier wrappers after the module changes mode twice', () => {
+    TestBed.configureTestingModule({
+      imports: [
+        firstWrapper,
+        MockModule(TargetModule),
+        PlainModule,
+        lastWrapper,
+      ],
+    });
+    expect(ngMocks.get(MULTI)).toEqual(['plain', 'base', 'last']);
   });
 
   it('resolves bare modules in place before processing wrapper providers', async () => {

@@ -1,4 +1,9 @@
-import { Injectable, InjectionToken, NgModule } from '@angular/core';
+import {
+  forwardRef,
+  Injectable,
+  InjectionToken,
+  NgModule,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { isMockOf, MockBuilder, MockModule, ngMocks } from 'ng-mocks';
@@ -59,6 +64,31 @@ describe('ng-mocks-global-keep:providers', () => {
     expect(ngMocks.get(TargetService).name()).toEqual('target');
     expect(ngMocks.get(VALUE)).toBe(true);
     expect(constructed).toEqual(1);
+  });
+
+  it('keeps and clears a provider through different forward references', async () => {
+    ngMocks.globalKeep(forwardRef(() => VALUE));
+    await MockBuilder(null, TargetModule);
+    expect(ngMocks.get(VALUE)).toBe(true);
+
+    TestBed.resetTestingModule();
+    ngMocks.globalWipe(forwardRef(() => VALUE));
+    await MockBuilder(null, TargetModule);
+    expect(ngMocks.get(VALUE)).toBe(false);
+  });
+
+  it('wipes a default mock registered through a forward reference', async () => {
+    ngMocks.defaultMock(
+      forwardRef(() => TargetService),
+      () => ({ name: () => 'configured' }),
+    );
+    await MockBuilder(null, TargetModule);
+    expect(ngMocks.get(TargetService).name()).toBe('configured');
+
+    TestBed.resetTestingModule();
+    ngMocks.globalWipe(TargetService);
+    await MockBuilder(null, TargetModule);
+    expect(ngMocks.get(TargetService).name()).toBeUndefined();
   });
 
   it('allows explicit mocks to override global keeps', async () => {

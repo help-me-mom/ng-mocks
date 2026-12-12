@@ -1,7 +1,7 @@
 import { InjectionToken } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockProvider, ngMocks } from 'ng-mocks';
+import { MockProvider, MockProviders, ngMocks } from 'ng-mocks';
 
 const FLAG = new InjectionToken<boolean>('flag');
 const LABEL = new InjectionToken<string>('label');
@@ -30,6 +30,33 @@ describe('MockProvider:token', () => {
     });
 
     expect(ngMocks.get(FLAG)).toBe(true);
+  });
+
+  it('overrides a registered default with an explicit undefined', () => {
+    ngMocks.defaultMock(FLAG, () => true);
+    TestBed.configureTestingModule({
+      providers: [MockProvider(FLAG, undefined)],
+    });
+
+    expect(ngMocks.get(FLAG)).toBeUndefined();
+  });
+
+  it('uses the registered default when MockProviders omits overrides', () => {
+    ngMocks.defaultMock(FLAG, () => true);
+    TestBed.configureTestingModule({
+      providers: MockProviders(FLAG),
+    });
+
+    expect(ngMocks.get(FLAG)).toBe(true);
+  });
+
+  it('distinguishes explicit undefined from a generated service mock', () => {
+    class Service {}
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Service, undefined)],
+    });
+
+    expect(ngMocks.get(Service)).toBeUndefined();
   });
 
   it('replaces a true default with false', () => {

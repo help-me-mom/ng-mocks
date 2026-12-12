@@ -3,6 +3,7 @@ import {
   EventEmitter,
   Input,
   Output,
+  VERSION,
 } from '@angular/core';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
@@ -17,8 +18,12 @@ class HostDirective {
     new EventEmitter<string>();
 }
 
+@Directive({ standalone: true })
+class DecorationDirective {}
+
 @Directive({
   hostDirectives: [
+    DecorationDirective,
     {
       directive: HostDirective,
       inputs: ['original: exposed'],
@@ -56,20 +61,43 @@ describe('ng-mocks-input:host-directives', () => {
       ngMocks.get(el, HostDirective).changed,
     );
   });
+
+  it('returns the fallback for a missing host binding', () => {
+    const fixture = MockRender('<div owner></div>');
+    const el = ngMocks.find(fixture, 'div');
+    expect(ngMocks.input(el, 'missing', null)).toBeNull();
+  });
 });
 
 describe('ng-mocks-input:inherited-host-directives', () => {
-  beforeEach(() => MockBuilder([DerivedDirective, HostDirective]));
+  // Angular 15 and 16 support host directives only on their declaring class.
+  const inherits = Number(VERSION.major) >= 17;
 
-  it('resolves inherited public input and output names on the host', () => {
+  it('matches the bindings Angular attaches to the derived owner', async () => {
+    await MockBuilder([DerivedDirective, HostDirective]);
     const fixture = MockRender(
-      '<div derivedOwner [exposed]="value"></div>',
-      { value: 'inherited' },
+      '<div derivedOwner exposed="inherited"></div>',
     );
     const el = ngMocks.find(fixture, 'div');
-    const host = ngMocks.get(el, HostDirective);
-    expect(host.value).toBe('inherited');
-    expect(ngMocks.input(el, 'exposed')).toBe('inherited');
-    expect(ngMocks.output(el, 'exposedChange')).toBe(host.changed);
+    const host = ngMocks.get(el, HostDirective, null);
+    expect(!!host).toBe(inherits);
+    expect(ngMocks.input(el, 'exposed', null)).toBe(
+      inherits ? 'inherited' : null,
+    );
+    expect(ngMocks.output(el, 'exposedChange', null)).toBe(
+      host ? host.changed : null,
+    );
+  });
+
+  it('matches the same host directive scope on a mock', async () => {
+    await MockBuilder().mock(DerivedDirective);
+    const fixture = MockRender(
+      '<div derivedOwner exposed="mock"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+    expect(!!ngMocks.get(el, HostDirective, null)).toBe(inherits);
+    expect(ngMocks.input(el, 'exposed', null)).toBe(
+      inherits ? 'mock' : null,
+    );
   });
 });

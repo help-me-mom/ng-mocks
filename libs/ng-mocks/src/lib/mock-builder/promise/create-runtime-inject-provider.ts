@@ -51,7 +51,7 @@ export default (
     const isDeclaration = isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p');
     if (
       !keepRoots &&
-      ((!configDef.get(def)?.__internal && isStandalone(def)) || autoMockDeclarations) &&
+      ((!configDef.get(def).__internal && isStandalone(def)) || autoMockDeclarations) &&
       isDeclaration
     ) {
       declarations.add(def);

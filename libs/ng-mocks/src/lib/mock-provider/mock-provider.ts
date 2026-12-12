@@ -14,6 +14,8 @@ import mockHelperStub from '../mock-helper/mock-helper.stub';
 import helperUseFactory from '../mock-service/helper.use-factory';
 import { MockService } from '../mock-service/mock-service';
 
+const defaultValue = {}; // simulating Symbol
+
 /**
  * MockProviders creates an array of mock providers out of passed as parameters.
  *
@@ -196,7 +198,7 @@ export function MockProvider<I>(
 
 export function MockProvider(
   provide: any,
-  overrides?: any,
+  override?: any,
   style?: 'useValue' | 'useExisting' | 'useClass' | 'useFactory',
   flags:
     | boolean
@@ -221,21 +223,23 @@ export function MockProvider(
   if (style) {
     return {
       provide,
-      [style]: overrides,
+      [style]: override,
       deps,
       multi,
     };
   }
 
+  // A default parameter would also replace an explicitly supplied undefined.
+  const overrides = arguments.length === 1 ? defaultValue : override;
   return helperUseFactory(
     provide,
     () => MockService(provide),
     value => {
-      if (overrides === undefined) {
+      if (overrides === defaultValue) {
         return value;
       }
       // Token overrides replace the value. Only class mocks receive partial stubs.
-      if (typeof provide !== 'function' || !value) {
+      if (overrides === undefined || typeof provide !== 'function' || !value) {
         return overrides;
       }
 

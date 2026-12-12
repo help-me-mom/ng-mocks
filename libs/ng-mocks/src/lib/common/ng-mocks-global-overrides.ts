@@ -160,41 +160,36 @@ const configureTestingModule =
         return original.call(instance, moduleDef);
       }
 
-      const mockBuilder: Array<[any, any, boolean]> = [];
-      for (const declaration of declarations) {
-        mockBuilder.push([
-          isNgModuleDefWithProviders(declaration)
-            ? {
-                ngModule: getSourceOfMock(declaration.ngModule),
-                providers: declaration.providers,
-              }
-            : getSourceOfMock(declaration),
-          isNgModuleDefWithProviders(declaration) ? declaration.ngModule : declaration,
-          isMockNgDef(funcGetType(declaration)),
-        ]);
-      }
+      // A switch between mock and keep supersedes earlier entries for the same
+      // source. Repeated wrappers in the final selection retain their positions.
+      const explicitDefinitions = new Map<AnyDeclaration<any>, { isMock: boolean; start: number }>();
+      const entries = declarations.map((declaration, index) => {
+        const def = funcGetType(declaration);
+        const source = getSourceOfMock(def);
+        const isMock = isMockNgDef(def);
+        if (explicitDefinitions.get(source)?.isMock !== isMock) {
+          explicitDefinitions.set(source, { isMock, start: index });
+        }
+        const target = isNgModuleDefWithProviders(declaration)
+          ? { ngModule: source, providers: declaration.providers }
+          : source;
+
+        return { source, def, isMock, target };
+      });
       let builder = MockBuilder(NG_MOCKS_ROOT_PROVIDERS);
 
       const realDependencies = new Set<AnyType<any>>();
-      const explicitDefinitions = new Set<AnyDeclaration<any>>();
-      const explicitMockDefinitions = new Set<AnyDeclaration<any>>();
       const visitedDependencies = new Set<AnyType<any>>();
-      for (const [source, , isMock] of mockBuilder) {
-        explicitDefinitions.add(funcGetType(source));
-        if (isMock) {
-          explicitMockDefinitions.add(funcGetType(source));
-        }
-      }
       const shouldTraverse = (dependency: AnyDeclaration<any>): boolean => {
         const resolution = ngMocksUniverse.getResolution(dependency);
 
         // Explicit mocks and non-keep resolutions stop inferred keeps, but shared
         // dependencies can still be kept when another real path reaches them.
-        return !explicitMockDefinitions.has(dependency) && (!resolution || resolution === 'keep');
+        return !explicitDefinitions.get(dependency)?.isMock && (!resolution || resolution === 'keep');
       };
-      for (const [source, , isMock] of mockBuilder) {
+      for (const [source, { isMock }] of explicitDefinitions) {
         if (!isMock) {
-          funcExtractDeps(funcGetType(source), realDependencies, true, visitedDependencies, shouldTraverse);
+          funcExtractDeps(source, realDependencies, true, visitedDependencies, shouldTraverse);
         }
       }
       for (const dependency of realDependencies) {
@@ -205,7 +200,15 @@ const configureTestingModule =
         }
       }
 
-      for (const [source, def, isMock] of mockBuilder) {
+      const selectedImports: unknown[] = [];
+      for (let index = 0; index < entries.length; index += 1) {
+        const { source, def, isMock, target } = entries[index];
+        if (index < explicitDefinitions.get(source)!.start) {
+          continue;
+        }
+        if (index < imports.length) {
+          selectedImports.push(target);
+        }
         const transform = def.prototype.__ngMocksConfig?.transform;
         const options = {
           export: !isNgDef(source, 'm'),
@@ -214,12 +217,12 @@ const configureTestingModule =
           ...(isMock ? { __ngMocksMock: def } : {}),
         };
         // Injectable declarations interpret a second argument as a provider override.
-        builder = isMock ? builder.mock(source, transform, options) : builder.keep(source, options);
+        builder = isMock ? builder.mock(target as never, transform, options) : builder.keep(target, options);
       }
 
       finalModuleDef = builder.build();
       // Ivy's module override traversal depends on the explicit import order.
-      finalModuleDef.imports = orderImports(finalModuleDef.imports!, imports);
+      finalModuleDef.imports = orderImports(finalModuleDef.imports!, selectedImports);
       finalModuleDef = {
         ...moduleDef,
         ...finalModuleDef,

@@ -1,4 +1,9 @@
-import { Injectable, InjectionToken, NgModule } from '@angular/core';
+import {
+  forwardRef,
+  Injectable,
+  InjectionToken,
+  NgModule,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
@@ -17,6 +22,37 @@ class TargetService {
 
 describe('MockBuilder:cache providers', () => {
   afterEach(ngMocks.reset);
+
+  it('removes a provided token excluded through the same forward reference', async () => {
+    const ref = forwardRef(() => TARGET);
+    await MockBuilder()
+      .provide({ provide: ref, useValue: 'removed' })
+      .exclude(ref);
+    expect(() => ngMocks.get(TARGET)).toThrow();
+  });
+
+  it('preserves multi providers wrapped in forward references', async () => {
+    const token = new InjectionToken<string[]>('multi');
+    await MockBuilder().provide([
+      forwardRef(() => ({
+        provide: token,
+        multi: true,
+        useValue: 'first',
+      })),
+      forwardRef(() => ({
+        provide: token,
+        multi: true,
+        useValue: 'last',
+      })),
+    ]);
+    expect(ngMocks.get(token)).toEqual(['first', 'last']);
+  });
+
+  it('mocks a forward-referenced token like a direct token', async () => {
+    await MockBuilder(null, [FIRST, forwardRef(() => SECOND)]);
+    expect(ngMocks.get(FIRST)).toBeUndefined();
+    expect(ngMocks.get(SECOND)).toBeUndefined();
+  });
 
   it('uses changed dependencies with the same factory', () => {
     const useFactory = (value: string) => value;

@@ -505,8 +505,12 @@ describe('mock-helper.change', () => {
       const elDef: any = { element: { publicProviders: {} } };
       elDef.element.publicProviders.binding = {
         parent: elDef,
+        flags: 16_384, // View Engine TypeDirective
         bindings: [binding],
-        provider: { value: FormBindingDirective },
+        provider: {
+          token: FormBindingDirective,
+          value: FormBindingDirective,
+        },
       };
       Object.defineProperty(input, 'injector', {
         configurable: true,

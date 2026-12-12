@@ -6,7 +6,7 @@ import { MockedDebugElement } from '../mock-render/types';
 
 import mockHelperFind from './find/mock-helper.find';
 import funcGetLastFixture from './func.get-last-fixture';
-import funcParseProviderTokensDirectives from './func.parse-provider-tokens-directives';
+import funcParseProviderTokensDirectives, { getDirectiveTokens } from './func.parse-provider-tokens-directives';
 import mockHelperGet from './mock-helper.get';
 
 const defaultNotFoundValue = {}; // simulating Symbol
@@ -42,7 +42,7 @@ const resolveAttribute = (
 };
 
 const detectAttribute = (el: MockedDebugElement | null | undefined, attr: 'inputs' | 'outputs', sel: string) => {
-  for (const token of el?.providerTokens || []) {
+  for (const token of getDirectiveTokens(el)) {
     const binding = resolveAttribute(token, attr, sel);
     if (!binding) {
       continue;

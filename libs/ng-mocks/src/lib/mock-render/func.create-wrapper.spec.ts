@@ -424,6 +424,35 @@ describe('funcCreateWrapper', () => {
     expect(instance.required).toBeNull();
   });
 
+  it('waits for the host directive query before reading its signal default', () => {
+    @Directive({ standalone: true })
+    class HostDirective {
+      @Input({ isSignal: true } as never)
+      public readonly count = input(7);
+    }
+
+    class TargetComponent {}
+
+    const Wrapper = funcCreateWrapper(
+      TargetComponent,
+      {
+        selector: 'target-wrapper-host-query',
+        hostDirectives: [
+          { directive: HostDirective, inputs: ['count: total'] },
+        ],
+      },
+      undefined,
+      {},
+    );
+    // Angular assigns the static view query after constructing the wrapper.
+    const instance = new Wrapper();
+    expect(instance.total).toBeNull();
+    instance.__ngMocksHost0 = TestBed.runInInjectionContext(
+      () => new HostDirective(),
+    );
+    expect(instance.total).toBe(7);
+  });
+
   it('waits until the rendered signal input is available', () => {
     class TargetComponent {}
 
