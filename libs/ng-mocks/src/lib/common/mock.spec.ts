@@ -223,16 +223,19 @@ describe('Mock', () => {
         provider: { token: NG_VALUE_ACCESSOR },
       },
     };
-    const get = jasmine.createSpy('get').and.returnValue([proxy]);
+    const tokens: unknown[] = [];
+    const get = (token: unknown) => {
+      tokens.push(token);
+
+      return [proxy];
+    };
     const instance = new mockDef(
       { elDef, get } as never,
       { valueAccessor: null } as never,
       changeDetectorRef as never,
     );
     expect(proxy.instance).toBe(instance);
-    expect(get.calls.allArgs().map(args => args[0])).toEqual([
-      NG_VALUE_ACCESSOR,
-    ]);
+    expect(tokens).toEqual([NG_VALUE_ACCESSOR]);
   });
 
   it('attaches a lazy value accessor from NG_VALUE_ACCESSOR', () => {

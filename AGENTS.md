@@ -248,8 +248,9 @@
   non-obvious coverage when helpful. Keep the executable assertions.
 - Never add test helper functions. Write setup, actions, and assertions inline. Repeat short blocks when needed
   to make the regression clear across spread targets.
-- Keep spread specs compatible with Jasmine, Jest, and Vitest. Use assertions that all three support. Prefer inline counters or ng-mocks helpers
-  to runner-specific spies. Root-only unit specs may use Jasmine APIs. For exact errors, use
+- Keep spread specs compatible with Jasmine, Jest, and Vitest. Use assertions that all three support.
+  Prefer inline counters, captured arguments, or ng-mocks helpers over runner-specific spies in all specs,
+  including root unit tests. For exact errors, use
   `toThrow(new Error(message))`. Jest 30 removed `toThrowError`.
 - Prefer static ES imports. For APIs missing in older Angular targets, gate the file in `test-spread.conf` with
   `versions=` or `features=`. Never bypass TypeScript compatibility with dynamic imports or runtime skips.

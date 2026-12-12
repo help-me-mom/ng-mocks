@@ -35,15 +35,19 @@ describe('check.is-func', () => {
 
   it('detects downleveled classes with only a symbol prototype method', () => {
     const member = Symbol('method');
-    const method = jasmine.createSpy('original method');
-    const prototype = { [member]: method };
+    let calls = 0;
+    const prototype = {
+      [member]: () => {
+        calls += 1;
+      },
+    };
 
     expect(Object.keys(prototype)).toEqual([]);
     expect(Object.getOwnPropertySymbols(prototype)).toEqual([member]);
     expect(
       guessClass('Target', 'function Target() {}', { prototype }),
     ).toBe(true);
-    expect(method).not.toHaveBeenCalled();
+    expect(calls).toBe(0);
   });
 
   it('detects functions with a class prefix', () => {
@@ -75,12 +79,13 @@ describe('check.is-func', () => {
 
   it('detects downleveled classes with regexp characters', () => {
     // Use the downlevel constructor body instead of overriding its toString.
-    const classCallCheck = jasmine.createSpy('classCallCheck');
+    const calls: unknown[][] = [];
+    const classCallCheck = (...args: unknown[]) => calls.push(args);
     function target$(this: object): void {
       classCallCheck(this, target$);
     }
 
     expect(checkIsFunc(target$)).toEqual(false);
-    expect(classCallCheck).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
   });
 });
