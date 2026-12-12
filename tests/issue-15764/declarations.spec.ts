@@ -311,10 +311,10 @@ describe('issue-15764:declarations', () => {
       declarations: [LocalView, LocalDirective],
       exports: [LocalView],
     })
-    class LocalModule {}
+    class HostFirstModule {}
 
     TestBed.configureTestingModule({
-      imports: [MockModule(LocalModule)],
+      imports: [MockModule(HostFirstModule)],
     });
     const fixture = MockRender('<local-view></local-view>');
     const directive = ngMocks
@@ -331,10 +331,10 @@ describe('issue-15764:declarations', () => {
       declarations: [LocalDirective, LocalView],
       exports: [LocalView],
     })
-    class LocalModule {}
+    class DirectiveFirstModule {}
 
     TestBed.configureTestingModule({
-      imports: [MockModule(LocalModule)],
+      imports: [MockModule(DirectiveFirstModule)],
     });
     const fixture = MockRender('<local-view></local-view>');
     const directive = ngMocks
