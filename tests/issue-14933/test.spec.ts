@@ -114,6 +114,13 @@ const outerDescriptor =
 @NgModule({})
 class TargetModule {}
 
+@Injectable({ providedIn: 'root' })
+class RootDependency {
+  public read() {
+    return 'real';
+  }
+}
+
 // @see https://github.com/help-me-mom/ng-mocks/issues/14933
 // Environment wrappers must preserve ordinary module-provider policy and order.
 describe('issue-14933', () => {
@@ -158,6 +165,27 @@ describe('issue-14933', () => {
     );
     expect(configProvider.useValue).toBe(originalValue);
     expect(originalValue.label).toBe('original');
+  });
+
+  it('updates dependencies in a reused environment provider', async () => {
+    const token = new InjectionToken<string>('dependency value');
+    const recipe = {
+      provide: token,
+      useFactory: (dependency: RootDependency) => dependency.read(),
+      deps: [TargetService],
+    };
+    const source = {
+      ngModule: TargetModule,
+      providers: [makeEnvironmentProviders([recipe])],
+    };
+    MockBuilder(source).build();
+    recipe.deps[0] = RootDependency;
+    await MockBuilder(source);
+
+    expect(
+      isMockOf(ngMocks.get(RootDependency), RootDependency),
+    ).toBe(true);
+    expect(ngMocks.get(token)).toBeUndefined();
   });
 
   for (const wrapped of [false, true]) {

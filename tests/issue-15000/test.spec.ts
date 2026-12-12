@@ -86,6 +86,23 @@ describe('issue-15000', () => {
     factoryCalls = [];
   });
 
+  it('replays the same wrapper after an intervening import in guts', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(
+        [TargetModule, InterleavedModule],
+        [firstWrapper, middleWrapper, firstWrapper],
+      ),
+    );
+
+    expect(ngMocks.get(CONFIG)).toBe('first');
+    expect(ngMocks.get(MULTI)).toEqual([
+      'base',
+      'first',
+      'middle',
+      'first',
+    ]);
+  });
+
   it('keeps interleaved providers in the requested order in MockBuilder', async () => {
     await MockBuilder([
       firstWrapper,

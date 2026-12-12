@@ -124,6 +124,8 @@
 - Check standalone, signals, and defer support against the tables in `README.md` and `docs/articles/index.md`.
   Extend a support claim only when the implementation and both tables change together.
 - Follow the library runtime restrictions in `eslint.config.mjs`. An API's ES version alone does not establish compatibility.
+- In the library, use the data and APIs available on the declaration, injector, or fixture.
+  Avoid Angular version checks and substitute version flags. Keep test compatibility gates in `test-spread.conf`.
 - When enabling recommended lint rules, keep fixes compatible with all supported Angular, Node.js, and ES targets.
   Disable rules that require newer framework APIs or runtime features. In `eslint.config.mjs`, explain groups
   of settings in block comments. Avoid comments on individual settings.
@@ -165,6 +167,11 @@
 - For cache fixes, test invalidation and safe reuse. Include current keep/exclude choices after an earlier mock was
   cached. Check behavior flags, provider tokens, recipes, dependencies, multi flags, and falsy values when they
   contribute to the cached result.
+- For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
+  [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
+  [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
+- For `useValue` identity assertions across View Engine and Ivy, use a class instance.
+  View Engine can copy plain objects when it compiles [value providers](tests/ng-mocks-global-exclude/providers.spec.ts).
 - When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
   Test the active fixture and reuse after reset. Inject component and directive mocks before rendering.
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).

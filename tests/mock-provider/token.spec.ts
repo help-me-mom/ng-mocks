@@ -1,7 +1,12 @@
 import { InjectionToken } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockProvider, MockProviders, ngMocks } from 'ng-mocks';
+import {
+  MockInstance,
+  MockProvider,
+  MockProviders,
+  ngMocks,
+} from 'ng-mocks';
 
 const FLAG = new InjectionToken<boolean>('flag');
 const LABEL = new InjectionToken<string>('label');
@@ -96,5 +101,46 @@ describe('MockProvider:token', () => {
 
     expect(ngMocks.get(OPTIONS)).toBe(supplied);
     expect(original.name).toBe('original');
+  });
+});
+
+describe('MockProvider:instance customizations', () => {
+  class Service {
+    public read(): string {
+      return 'real';
+    }
+  }
+
+  MockInstance.scope();
+
+  it('applies member stubs to a generated class mock', () => {
+    MockInstance(Service, 'read', () => 'custom');
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Service)],
+    });
+
+    expect(ngMocks.get(Service).read()).toBe('custom');
+  });
+
+  it('skips member stubs when the class is explicitly undefined', () => {
+    MockInstance(Service, 'read', () => 'custom');
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Service, undefined)],
+    });
+
+    expect(ngMocks.get(Service)).toBeUndefined();
+  });
+
+  it('still passes an undefined token value to its callback', () => {
+    MockInstance(LABEL, value => {
+      expect(value).toBeUndefined();
+
+      return 'custom';
+    });
+    TestBed.configureTestingModule({
+      providers: [MockProvider(LABEL, undefined)],
+    });
+
+    expect(ngMocks.get(LABEL)).toBe('custom');
   });
 });

@@ -1,7 +1,8 @@
-import { Injector } from '@angular/core';
+import { Injector, Provider } from '@angular/core';
 import * as angularCore from '@angular/core';
 
 import helperMockService from '../mock-service/helper.mock-service';
+import collectDeclarations from '../resolve/collect-declarations';
 
 import coreForm from './core.form';
 import { MockControlValueAccessorProxy } from './mock-control-value-accessor-proxy';
@@ -18,7 +19,7 @@ const setValueAccessor = (instance: any, ngControl?: any) => {
 
 const normalizeProxies = (value: any): any[] => (Array.isArray(value) ? value : value ? [value] : []);
 
-// Older Ivy versions require InjectFlags.Self. Newer versions only export InjectOptions.
+// Angular exposes either numeric injection flags or an options object.
 const { InjectFlags, ɵɵdirectiveInject } = { ...angularCore } as any;
 const self = InjectFlags ? /* istanbul ignore next: legacy Ivy suites */ InjectFlags.Self : { self: true };
 
@@ -41,10 +42,10 @@ const extractInjectableProxies = (injector: Injector | null | undefined, token: 
   }
 
   try {
-    // Early Ivy ignores flags on NodeInjector.get. The constructor's injection
-    // context still honors Self and Optional on these versions.
-    // istanbul ignore next: Angular 9–13.
-    if (Number(angularCore.VERSION.major) < 14 && '_tNode' in injector) {
+    // Some node injectors ignore numeric flags on get(). The constructor's
+    // injection context honors them and keeps the lookup on the current node.
+    // istanbul ignore next: legacy Ivy suites exercise numeric flags.
+    if ('_tNode' in injector && InjectFlags) {
       return normalizeProxies(ɵɵdirectiveInject(token, InjectFlags.Self | InjectFlags.Optional));
     }
     return normalizeProxies(injector.get(token, [], self));
@@ -68,26 +69,9 @@ const extractUniqueProxies = (proxies: any[]): any[] => {
   return result;
 };
 
-// Angular forms expose lazy CVA and validator proxies in different places across
-// versions, so collect both NgControl internals and injectable multi-token values.
-const extractValueAccessors = (ngControl: any, injector: Injector | null | undefined): any[] =>
-  extractUniqueProxies([
-    ...normalizeProxies(ngControl?.valueAccessor),
-    ...normalizeProxies(ngControl?.rawValueAccessors),
-    ...extractInjectableProxies(injector, coreForm.NG_VALUE_ACCESSOR),
-  ]);
-
-const extractValidators = (
-  ngControl: any,
-  injector: Injector | null | undefined,
-  property: string,
-  token: any,
-): any[] =>
-  extractUniqueProxies([...normalizeProxies(ngControl?.[property]), ...extractInjectableProxies(injector, token)]);
-
 // connecting to NG_VALUE_ACCESSOR
-const installValueAccessor = (ngControl: any, instance: any, injector?: Injector | null) => {
-  for (const valueAccessor of extractValueAccessors(ngControl, injector)) {
+const installValueAccessor = (accessors: any[], instance: any) => {
+  for (const valueAccessor of accessors) {
     if (valueAccessor.instance || valueAccessor.target !== instance.__ngMocksCtor) {
       continue;
     }
@@ -113,17 +97,39 @@ const installValidator = (validators: any[], instance: any) => {
   }
 };
 
+const getProviders = (mock: unknown): Provider[] => {
+  const declaration = collectDeclarations(mock);
+  const meta = declaration.Component || declaration.Directive;
+
+  return [...(meta?.providers || []), ...(meta?.viewProviders || [])];
+};
+
 export default (instance: any, ngControl: any, injector?: Injector | null): void => {
   setValueAccessor(instance, ngControl);
 
   try {
     if (ngControl || injector) {
-      installValueAccessor(ngControl, instance, injector);
-      installValidator(extractValidators(ngControl, injector, '_rawValidators', coreForm.NG_VALIDATORS), instance);
-      installValidator(
-        extractValidators(ngControl, injector, '_rawAsyncValidators', coreForm.NG_ASYNC_VALIDATORS),
+      // Without a control, only resolve proxies owned by this mock. A sibling on
+      // the same element can provide other form tokens that should stay lazy.
+      const providers = ngControl ? undefined : getProviders(instance.__ngMocksCtor);
+      // Angular versions expose proxies through NgControl internals or injectable multi-token values.
+      const extract = (token: unknown, ...values: unknown[]) => {
+        const proxies: unknown[] = [];
+        for (const value of values) {
+          proxies.push(...normalizeProxies(value));
+        }
+        if (!providers || providers.some(provider => 'provide' in provider && provider.provide === token)) {
+          proxies.push(...extractInjectableProxies(injector, token));
+        }
+
+        return extractUniqueProxies(proxies);
+      };
+      installValueAccessor(
+        extract(coreForm.NG_VALUE_ACCESSOR, ngControl?.valueAccessor, ngControl?.rawValueAccessors),
         instance,
       );
+      installValidator(extract(coreForm.NG_VALIDATORS, ngControl?._rawValidators), instance);
+      installValidator(extract(coreForm.NG_ASYNC_VALIDATORS, ngControl?._rawAsyncValidators), instance);
     }
   } catch {
     // nothing to do.

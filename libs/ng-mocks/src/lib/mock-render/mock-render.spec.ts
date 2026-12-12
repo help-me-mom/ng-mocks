@@ -54,13 +54,62 @@ describe('MockRender', () => {
     });
   });
 
-  it('keeps the original fixture change detection before Angular 22', () => {
-    const detectChanges = jasmine.createSpy('detectChanges');
+  it('keeps the original change detection on fixtures without a separate host view', () => {
+    const detectChanges = () => undefined;
     const fixture = { detectChanges };
 
-    patchPointDetectChanges(fixture, '21');
+    patchPointDetectChanges(fixture);
 
     expect(fixture.detectChanges).toBe(detectChanges);
+  });
+
+  it('checks an eager point without forcing checkNoChanges when disabled', () => {
+    const calls: string[] = [];
+    const checks: Array<boolean | undefined> = [];
+    const point = { detectChanges: () => calls.push('point') };
+    const fixture = {
+      hostView: {},
+      point: { injector: { get: () => point } },
+      detectChanges: (check?: boolean) => {
+        checks.push(check);
+        calls.push('wrapper');
+      },
+      checkNoChanges: () => calls.push('check'),
+    };
+
+    patchPointDetectChanges(fixture);
+    fixture.detectChanges(false);
+    expect(calls).toEqual(['wrapper', 'point']);
+    fixture.detectChanges();
+    expect(calls).toEqual([
+      'wrapper',
+      'point',
+      'wrapper',
+      'point',
+      'check',
+    ]);
+    expect(checks).toEqual([false, true]);
+  });
+
+  it('keeps wrapper checks when the point injector has no change detector', () => {
+    let checks = 0;
+    const fixture = {
+      hostView: {},
+      point: {
+        injector: {
+          get: () => {
+            throw new Error('No change detector');
+          },
+        },
+      },
+      detectChanges: () => {
+        checks += 1;
+      },
+    };
+
+    patchPointDetectChanges(fixture);
+    fixture.detectChanges();
+    expect(checks).toBe(1);
   });
 
   it('respects no inputs and outputs', () => {

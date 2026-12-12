@@ -7,6 +7,7 @@ import funcGetType from '../common/func.get-type';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
+import { isStandalone } from '../common/func.is-standalone';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockDirective } from '../mock-directive/mock-directive';
@@ -20,7 +21,7 @@ type Data = {
   exclude: Set<any>;
   imports: any[];
   keep: Set<any>;
-  mock: Set<any>;
+  mock: any[];
   optional: Map<any, any>;
   providers: any[];
   skip: Set<any>;
@@ -46,11 +47,11 @@ const createMetaHandler = (
 
   if (isNgDef(def, 'm')) {
     imports.push(def);
-  } else if (isNgDef(def, 'c') || isNgDef(def, 'd')) {
-    declarations.push(def);
-  } else if (isNgDef(def, 'p')) {
-    declarations.push(def);
-    providers.push(def);
+  } else if (isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p')) {
+    (isStandalone(def) ? imports : declarations).push(def);
+    if (isNgDef(def, 'p')) {
+      providers.push(def);
+    }
   } else if (!isNgInjectionToken(def)) {
     providers.push(def);
   }
@@ -158,7 +159,7 @@ const resolveHandler = (data: Data, type: string, def: any, skipDestruction: boo
   } else if (type === 'module') {
     handleDestructuring(data, def, resolve);
   } else if (resolveMap[type]) {
-    handleDeclaration(data, def, resolveMap[type], data.declarations);
+    handleDeclaration(data, def, resolveMap[type], isStandalone(def) ? data.imports : data.declarations);
   } else {
     resolveProvider(data, def);
   }
@@ -187,10 +188,10 @@ const resolve = (data: Data, proto: any, skipDestruction = true): void => {
   resolveHandler(data, type, def, skipDestruction);
 };
 
-const generateDataWithUniverse = (keep: Set<any>, mock: Set<any>, exclude: Set<any>, optional: Map<any, any>): void => {
+const generateDataWithUniverse = (keep: Set<any>, mock: any[], exclude: Set<any>, optional: Map<any, any>): void => {
   for (const k of ngMocksUniverse.getDefaults().keys()) {
     const v = ngMocksUniverse.getBuildDeclaration(k);
-    if (keep.has(k) || mock.has(k) || exclude.has(k)) {
+    if (keep.has(k) || mock.indexOf(k) !== -1 || exclude.has(k)) {
       continue;
     }
     optional.set(k, v);
@@ -198,7 +199,7 @@ const generateDataWithUniverse = (keep: Set<any>, mock: Set<any>, exclude: Set<a
     if (v === null) {
       exclude.add(k);
     } else if (v === undefined) {
-      mock.add(k);
+      mock.push(k);
     } else if (k === v) {
       keep.add(k);
     }
@@ -207,7 +208,17 @@ const generateDataWithUniverse = (keep: Set<any>, mock: Set<any>, exclude: Set<a
 
 const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data => {
   const keep = new Set(flatten(protoKeep || []));
-  const mock = new Set(flatten(protoMock || []));
+  const mock = [];
+  const seen = new Set();
+  for (const def of flatten(protoMock || [])) {
+    if (!seen.has(def)) {
+      seen.add(def);
+      mock.push(def);
+    } else if (isNgModuleDefWithProviders(def)) {
+      // View Engine deduplicates imports by identity. Each wrapper contributes providers.
+      mock.push({ ...def });
+    }
+  }
   const exclude = new Set(flatten(protoExclude || []));
   const optional = new Map();
   generateDataWithUniverse(keep, mock, exclude, optional);

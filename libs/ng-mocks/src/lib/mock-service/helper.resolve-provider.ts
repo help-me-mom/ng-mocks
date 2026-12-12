@@ -62,6 +62,9 @@ const excludeInterceptors = (provider: any, provide: any): boolean => {
       return true;
     }
     const interceptor = funcExtractForwardRef(provider.useExisting || provider.useClass);
+    if (provider.useExisting && ngMocksUniverse.config.get('ngMocksRequestedProviders')?.has(interceptor)) {
+      return false;
+    }
     return !ngMocksUniverse.builtProviders.get(interceptor) && !ngMocksUniverse.isProvidedDef(interceptor);
   }
 

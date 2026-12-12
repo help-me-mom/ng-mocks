@@ -12,8 +12,8 @@ type MockServiceHandler = (cache: Map<any, any>, service: any, prefix?: string, 
 const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
   [
     checkIsClass,
-    (cache, service) => {
-      const value = helperMockService.createMockFromPrototype(service.prototype);
+    (cache, service, prefix) => {
+      const value = helperMockService.createMockFromPrototype(service.prototype, prefix);
       cache.set(service, value);
 
       return value;
@@ -32,7 +32,7 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
   [
     checkIsInst,
     (cache, service, prefix, callback) => {
-      const value = helperMockService.createMockFromPrototype(Object.getPrototypeOf(service));
+      const value = helperMockService.createMockFromPrototype(Object.getPrototypeOf(service), prefix);
       cache.set(service, value);
       for (const property of [...Object.keys(service), ...Object.getOwnPropertySymbols(service)]) {
         const { get, set } = helperMockService.extractPropertyDescriptor(service, property) as PropertyDescriptor;

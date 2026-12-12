@@ -8,6 +8,7 @@ import ngMocksUniverse from '../common/ng-mocks-universe';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { MockBuilderPerformance } from './mock-builder.performance';
+import { defaultMock } from './promise/parse-mock-arguments';
 import { IMockBuilder, IMockBuilderExtended } from './types';
 
 export type MockBuilderParam = string | AnyDeclaration<any> | NgModuleWithProviders;
@@ -49,7 +50,7 @@ export function MockBuilder(...args: Array<MockBuilderParam | MockBuilderParam[]
   }
   if (mock) {
     for (const declaration of flatten(mock)) {
-      instance.mock(declaration, undefined, {
+      instance.mock(declaration, defaultMock, {
         export: true,
         exportAll: true,
       });

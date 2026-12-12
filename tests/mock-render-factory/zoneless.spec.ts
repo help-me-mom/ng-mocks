@@ -2,11 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   Input,
+  Pipe,
   provideZonelessChangeDetection,
+  PipeTransform,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockRenderFactory, ngMocks } from 'ng-mocks';
+import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -18,6 +20,13 @@ class TargetComponent {
   @Input() public value?: string;
 }
 
+@Pipe({ name: 'echo', standalone: false })
+class EchoPipe implements PipeTransform {
+  public transform(value: string): string {
+    return value;
+  }
+}
+
 describe('mock-render-factory:zoneless', () => {
   // Some included runners load Zone.js, so explicit zoneless setup emits NG0914.
   ngMocks.ignoreOnConsole('warn');
@@ -27,6 +36,48 @@ describe('mock-render-factory:zoneless', () => {
       declarations: [TargetComponent],
       providers: [provideZonelessChangeDetection()],
     });
+  });
+
+  it('schedules changes to the implicit input of a rendered pipe', async () => {
+    TestBed.configureTestingModule({ declarations: [EchoPipe] });
+    const params = { $implicit: 'initial' };
+    const fixture = MockRender(EchoPipe, params);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+
+    params.$implicit = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('reuses one setter without consulting destroyed fixtures', async () => {
+    const params = { value: 'initial' };
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const first = factory(params);
+    const setter = Object.getOwnPropertyDescriptor(
+      params,
+      'value',
+    )?.set;
+    const second = factory(params);
+    expect(
+      Object.getOwnPropertyDescriptor(params, 'value')?.set,
+    ).toBe(setter);
+    first.destroy();
+
+    const view = first.componentRef.hostView;
+    let reads = 0;
+    Object.defineProperty(first.componentRef, 'hostView', {
+      configurable: true,
+      get: () => {
+        reads += 1;
+        return view;
+      },
+    });
+
+    params.value = 'updated';
+    await second.whenStable();
+    expect(reads).toBe(0);
+    expect(ngMocks.formatText(second)).toBe('updated');
   });
 
   it('schedules declaration inputs with and without a supplied param', async () => {

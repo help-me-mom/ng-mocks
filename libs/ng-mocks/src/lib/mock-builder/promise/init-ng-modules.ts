@@ -88,21 +88,6 @@ const isExportedOnRoot = (
   return undefined;
 };
 
-const moveModulesUp = <T>(a: T, b: T) => {
-  const isA = isNgDef(a, 'm');
-  const isB = isNgDef(b, 'm');
-  if (isA && isB) {
-    return 0;
-  }
-  if (isA) {
-    return -1;
-  }
-  if (isB) {
-    return 1;
-  }
-  return 0;
-};
-
 export default (
   { configDefault, keepDef, mockDef, replaceDef }: BuilderData,
   entriesByModule: Map<any, BuilderData['moduleImports']>,
@@ -113,7 +98,8 @@ export default (
   const forgotten: AnyDeclaration<any>[] = [];
 
   const defs = [...mockDef, ...keepDef, ...replaceDef];
-  defs.sort(moveModulesUp);
+  // Resolve replacement modules before the declarations that use them.
+  defs.sort((a, b) => Number(isNgDef(b, 'm')) - Number(isNgDef(a, 'm')));
 
   // Adding suitable leftovers.
   for (const originalDef of defs) {

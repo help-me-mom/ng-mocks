@@ -14,9 +14,15 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+let rootCalls = 0;
+
 @Injectable({ providedIn: 'root' })
 class RootService {
   public readonly label = 'real';
+
+  public constructor() {
+    rootCalls += 1;
+  }
 }
 
 @Component({
@@ -41,6 +47,10 @@ class ChildModule {}
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/15719
 describe('root-providers:declaration-imports', () => {
+  beforeEach(() => {
+    rootCalls = 0;
+  });
+
   it('keeps the root of a standalone child inside a kept module', async () => {
     await MockBuilder(ChildModule);
     const child = MockRender(ChildComponent).point.componentInstance;
@@ -55,6 +65,31 @@ describe('root-providers:declaration-imports', () => {
   });
 
   afterEach(() => ngMocks.globalWipe(ChildComponent));
+
+  it('mocks the root of a globally kept child inside a mocked module', async () => {
+    ngMocks.globalKeep(ChildComponent);
+    await MockBuilder(null, ChildModule);
+
+    const child = ngMocks.findInstance(
+      MockRender('<root-policy-child></root-policy-child>'),
+      ChildComponent,
+    );
+    expect(isMockOf(child, ChildComponent)).toBe(false);
+    expect(isMockOf(child.service, RootService)).toBe(true);
+    expect(rootCalls).toBe(0);
+  });
+
+  it('mocks the same root when the child is kept locally', async () => {
+    await MockBuilder(null, ChildModule).keep(ChildComponent);
+
+    const child = ngMocks.findInstance(
+      MockRender('<root-policy-child></root-policy-child>'),
+      ChildComponent,
+    );
+    expect(isMockOf(child, ChildComponent)).toBe(false);
+    expect(isMockOf(child.service, RootService)).toBe(true);
+    expect(rootCalls).toBe(0);
+  });
 
   it('applies defaultConfig to a real child imported by a non-shallow standalone parent', async () => {
     ngMocks.defaultConfig(ChildComponent, {

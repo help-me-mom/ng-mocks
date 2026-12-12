@@ -1,6 +1,7 @@
 import { DirectiveIoParsed } from '../common/core.types';
 import { findBinding } from '../common/func.directive-io-parse';
-import funcExtractForwardRef from '../common/func.extract-forward-ref';
+import { getSourceOfMock } from '../common/func.get-source-of-mock';
+import funcGetType from '../common/func.get-type';
 import funcIsMock from '../common/func.is-mock';
 import { MockedDebugElement } from '../mock-render/types';
 
@@ -18,6 +19,7 @@ const parseArgs = (args: any[]): [MockedDebugElement | null | undefined, string,
 ];
 
 const resolveAttribute = (
+  directives: unknown[],
   token: unknown,
   attr: 'inputs' | 'outputs',
   selector: string,
@@ -32,8 +34,11 @@ const resolveAttribute = (
     if (typeof host === 'object') {
       const exposed = findBinding(host[attr], selector);
       if (exposed) {
-        // A host directive exposes a public binding name, which can itself be an alias.
-        return resolveAttribute(funcExtractForwardRef(host.directive), attr, exposed.name);
+        // An override can remove the host while keeping a provider for its token.
+        const source = getSourceOfMock(funcGetType(host));
+        if (directives.some(candidate => getSourceOfMock(funcGetType(candidate)) === source)) {
+          return resolveAttribute(directives, source, attr, exposed.name);
+        }
       }
     }
   }
@@ -42,8 +47,9 @@ const resolveAttribute = (
 };
 
 const detectAttribute = (el: MockedDebugElement | null | undefined, attr: 'inputs' | 'outputs', sel: string) => {
-  for (const token of getDirectiveTokens(el)) {
-    const binding = resolveAttribute(token, attr, sel);
+  const directives = getDirectiveTokens(el);
+  for (const token of directives) {
+    const binding = resolveAttribute(directives, token, attr, sel);
     if (!binding) {
       continue;
     }

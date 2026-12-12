@@ -51,13 +51,13 @@ export default (factory: () => any, resolve: (token: unknown, get: () => any) =>
   };
 
   // Angular consults a supplied embedded-view injector before the environment injector.
-  // Angular 16 changed the LView header and its embedded-injector flag.
+  // In both LView layouts the embedded injector follows the numeric view ID.
   const layout =
-    Number(angularCore.VERSION.major) < 16
-      ? /* istanbul ignore next: Angular 14 and 15 compatibility suites */ { declaration: 15, embedded: 21, flag: 1024 }
-      : { declaration: 14, embedded: 20, flag: 2048 };
+    typeof view[20] === 'number'
+      ? /* istanbul ignore next: Angular 14 and 15 compatibility suites */ { declaration: 15, embedded: 21 }
+      : { declaration: 14, embedded: 20 };
   wrap(view, 9);
-  for (let cursor = view; cursor[2] & layout.flag; cursor = cursor[layout.declaration]) {
+  for (let cursor = view; cursor; cursor = cursor[layout.declaration]) {
     if (cursor[layout.embedded]) {
       wrap(cursor, layout.embedded);
     }

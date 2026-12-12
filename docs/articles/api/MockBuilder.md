@@ -231,6 +231,11 @@ beforeEach(() => {
 });
 ```
 
+In 14.18.7, `.mock(SOME_TOKEN, undefined)` could use the value registered with `ngMocks.defaultMock`.
+To keep that default after upgrading, use `.mock(SOME_TOKEN)`.
+Passing `undefined` now overrides the default, just as passing `false` does.
+The automatic mocks in `MockBuilder(null, SOME_TOKEN)` still use the registered default.
+
 ### .exclude()
 
 If we want to exclude something, even a part of a kept module we should use `.exclude`.

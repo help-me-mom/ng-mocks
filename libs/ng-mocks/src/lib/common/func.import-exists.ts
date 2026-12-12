@@ -21,6 +21,11 @@ export default (value: any, funcName: string) => {
     throw new Error(`null / undefined has been passed into ${funcName}. Please check that its import is correct.`);
   }
 
+  // Providers accept any token. Reflection calls forwardRef.toString() before its target may exist.
+  if (funcName === 'MockProvider') {
+    return;
+  }
+
   if (funcName === 'MockPipe' && isNgDef(value, 'p')) {
     return;
   }

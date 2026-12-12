@@ -60,6 +60,31 @@ describe('issue-14912', () => {
     expect(original.destroyCalls).toBe(1);
   });
 
+  it('destroys the first fixture while its service is still alive', () => {
+    const first = MockRender(TargetComponent);
+    const service = first.point.componentInstance.service;
+    const calls: number[] = [];
+    first.componentRef.onDestroy(() =>
+      calls.push(service.destroyCalls),
+    );
+
+    const next = MockRender(TargetComponent, null, { reset: true });
+
+    expect(calls).toEqual([0]);
+    expect(first.componentRef.hostView.destroyed).toBe(true);
+    expect(service.destroyCalls).toBe(1);
+    expect(next.componentRef.hostView.destroyed).toBe(false);
+  });
+
+  it('keeps the first fixture alive when teardown is disabled', () => {
+    TestBed.configureTestingModule({
+      teardown: { destroyAfterEach: false },
+    });
+    const first = MockRender(TargetComponent);
+    MockRender(TargetComponent, null, { reset: true });
+    expect(first.componentRef.hostView.destroyed).toBe(false);
+  });
+
   it('recovers after explicit flush rethrows a provider destruction error', () => {
     const first = MockRender(TargetComponent);
     const original = first.point.componentInstance.service;

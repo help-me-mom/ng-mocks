@@ -6,6 +6,7 @@ import {
   Output,
   signal,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { form, FormField } from '@angular/forms/signals';
 
 import {
@@ -86,6 +87,39 @@ class TargetComponent {
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/15034
 describe('ng-mocks-change:classic-model-controls', () => {
+  it('only uses the attached control when another provider has the same bindings', () => {
+    let calls = 0;
+    TestBed.configureTestingModule({ imports: [TargetComponent] });
+    TestBed.overrideComponent(ValueControl, {
+      add: {
+        providers: [
+          {
+            provide: ValueControlBase,
+            useFactory: () => {
+              calls++;
+
+              return new ValueControlBase();
+            },
+          },
+        ],
+      },
+    });
+    const fixture = MockRender(TargetComponent);
+    const inputValue = { label: 'updated' };
+    expect(calls).toBe(0);
+
+    ngMocks.change('.value', inputValue);
+    fixture.detectChanges();
+
+    expect(calls).toBe(0);
+    expect(
+      fixture.point.componentInstance.inputModel().inputValue,
+    ).toBe(inputValue);
+    expect(ngMocks.get('.value', ValueControl).inputValue).toBe(
+      inputValue,
+    );
+  });
+
   for (const mode of ['kept', 'mocked']) {
     describe(`${mode} controls`, () => {
       beforeEach(() => {

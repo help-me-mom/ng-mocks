@@ -168,6 +168,21 @@ describe('MockBuilderPerformance:providers', () => {
       ngModule2.providers?.[0],
     );
   });
+  it('reuses a constructor provider with unchanged dependencies', () => {
+    const def = { provide: Target1Service, deps: [Target2Service] };
+    const first = MockBuilder().provide(def).build();
+    const second = MockBuilder().provide(def).build();
+
+    expect(second.providers?.[0]).toBe(first.providers?.[0]);
+  });
+  it('invalidates the cache when constructor dependencies change in place', () => {
+    const def = { provide: Target1Service, deps: [Target2Service] };
+    const first = MockBuilder().provide(def).build();
+    def.deps.length = 0;
+    const second = MockBuilder().provide(def).build();
+
+    expect(second.providers?.[0]).not.toBe(first.providers?.[0]);
+  });
   it('invalidates the cache when the multi provider flag changes', () => {
     const ngModule1 = MockBuilder()
       .provide({ provide: Target1Service, useValue: 1 })

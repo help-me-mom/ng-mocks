@@ -1,6 +1,7 @@
 import { Provider } from '@angular/core';
 
 import { Type } from '../common/core.types';
+import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetType from '../common/func.get-type';
 import { isNeverMockProvider } from '../common/func.is-never-mock-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
@@ -29,7 +30,7 @@ const createFactoryProvider = (provider: any, provide: any) =>
     // Magic below adds missed properties to the instance to
     // fulfill missed abstract methods.
     if (provide !== provider && Object.keys(provider).indexOf('useClass') !== -1) {
-      applyMissingClassProperties(instance, provider.useClass);
+      applyMissingClassProperties(instance, funcExtractForwardRef(provider.useClass));
     }
 
     return instance;
@@ -59,11 +60,12 @@ const createValueProvider = (provider: any, provide: any) =>
       : normalizePrimitives(provider.useValue),
   );
 
-const createClassProvider = (provider: any, provide: any) =>
-  ngMocksUniverse.builtProviders.has(provider.useClass) &&
-  ngMocksUniverse.builtProviders.get(provider.useClass) === provider.useClass
+const createClassProvider = (provider: any, provide: any) => {
+  const useClass = funcExtractForwardRef(provider.useClass);
+  return ngMocksUniverse.builtProviders.has(useClass) && ngMocksUniverse.builtProviders.get(useClass) === useClass
     ? provider
-    : helperUseFactory(provide, () => MockService(provider.useClass));
+    : helperUseFactory(provide, () => MockService(useClass));
+};
 
 const createMockProvider = (provider: any, provide: any, cacheProviders?: Map<any, any>): Provider | undefined => {
   let mockProvider: Provider | undefined;

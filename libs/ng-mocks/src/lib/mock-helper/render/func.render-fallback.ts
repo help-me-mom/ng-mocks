@@ -1,4 +1,4 @@
-import { ElementRef, EmbeddedViewRef, TemplateRef } from '@angular/core';
+import { ChangeDetectorRef, ElementRef, EmbeddedViewRef, TemplateRef } from '@angular/core';
 
 import coreInjector from '../../common/core.injector';
 
@@ -23,6 +23,9 @@ export type FallbackInstance = {
 const getFallbackViews = (instance: FallbackInstance): FallbackView[] => {
   if (!instance.__ngMocksRenderFallbackViews) {
     instance.__ngMocksRenderFallbackViews = [];
+    // Detached views have no ViewContainerRef to destroy them with the host.
+    const hostView = coreInjector(ChangeDetectorRef, instance.__ngMocksInjector);
+    hostView?.onDestroy?.(() => clearFallbackViews(instance));
   }
 
   return instance.__ngMocksRenderFallbackViews;

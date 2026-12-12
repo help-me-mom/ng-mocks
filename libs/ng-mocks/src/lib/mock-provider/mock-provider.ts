@@ -4,7 +4,6 @@ import {
   FactoryProvider,
   InjectionToken,
   Provider,
-  StaticClassProvider,
   ValueProvider,
 } from '@angular/core';
 
@@ -148,14 +147,14 @@ export function MockProvider<I>(
  */
 export function MockProvider<I>(
   provider: AnyDeclaration<I>,
-  value: StaticClassProvider['useClass'],
+  value: ClassProvider['useClass'],
   style: 'useClass',
   multiDeps?:
-    | StaticClassProvider['multi']
-    | StaticClassProvider['deps']
+    | ClassProvider['multi']
+    | FactoryProvider['deps']
     | {
-        multi?: StaticClassProvider['multi'];
-        deps?: StaticClassProvider['deps'];
+        multi?: ClassProvider['multi'];
+        deps?: FactoryProvider['deps'];
       },
 ): ClassProvider;
 
@@ -231,9 +230,9 @@ export function MockProvider(
     };
   }
 
-  return helperUseFactory(provide, undefined, value => {
+  return helperUseFactory(provide, undefined, (value, _injector, def) => {
     // Token overrides replace the value. Only class mocks receive partial stubs.
-    if (override === undefined || typeof provide !== 'function' || !value) {
+    if (override === undefined || typeof def !== 'function' || !value) {
       return override;
     }
 

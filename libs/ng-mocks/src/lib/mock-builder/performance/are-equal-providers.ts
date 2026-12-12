@@ -1,5 +1,31 @@
 import { flatten } from '../../common/core.helpers';
 
+const recipeKeys = ['useValue', 'useClass', 'useFactory', 'useExisting'];
+const constructorSources = new WeakMap<object, object>();
+
+// Snapshot the recipe and injection flags only. Values and factories retain their identity.
+const copyDependencies = (deps: unknown[]): unknown[] => deps.map(dep => (Array.isArray(dep) ? [...dep] : dep));
+
+export const snapshotProvider = <T>(provider: T): T => {
+  if (Array.isArray(provider)) {
+    return provider.map(snapshotProvider) as T;
+  }
+  if (!provider || typeof provider !== 'object' || !('provide' in provider)) {
+    return provider;
+  }
+  const snapshot = { ...provider };
+  if ('deps' in snapshot && Array.isArray(snapshot.deps)) {
+    snapshot.deps = copyDependencies(snapshot.deps);
+  }
+  // Two constructor providers with the same token are distinct registrations.
+  const hasRecipe = recipeKeys.some(key => key in provider);
+  if (!hasRecipe) {
+    constructorSources.set(snapshot, provider);
+  }
+
+  return snapshot;
+};
+
 const areEqualDependencies = (source: unknown, destination: unknown): boolean => {
   if (source === destination) {
     return true;
@@ -9,7 +35,7 @@ const areEqualDependencies = (source: unknown, destination: unknown): boolean =>
   }
 
   for (let index = 0; index < source.length; index += 1) {
-    if (source[index] !== destination[index]) {
+    if (!areEqualDependencies(source[index], destination[index])) {
       return false;
     }
   }
@@ -34,13 +60,13 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
   ) {
     return false;
   }
-  for (const key of ['useValue', 'useClass', 'useFactory', 'useExisting']) {
+  for (const key of recipeKeys) {
     if (key in sourceDef || key in destinationDef) {
       return key in sourceDef && key in destinationDef && sourceDef[key] === destinationDef[key];
     }
   }
 
-  return false;
+  return constructorSources.get(source) === destination || constructorSources.get(destination) === source;
 };
 
 export default (prototype: unknown, source: unknown): boolean => {

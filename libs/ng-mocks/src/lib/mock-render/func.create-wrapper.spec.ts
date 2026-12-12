@@ -424,6 +424,36 @@ describe('funcCreateWrapper', () => {
     expect(instance.required).toBeNull();
   });
 
+  it('keeps the first signal query when host metadata repeats an exposure', () => {
+    @Directive({ standalone: true })
+    class HostDirective {
+      @Input({ isSignal: true } as never)
+      public readonly count = input(7);
+    }
+
+    class TargetComponent {}
+
+    const exposure = {
+      directive: HostDirective,
+      inputs: ['count: total'],
+    };
+    const Wrapper = funcCreateWrapper(
+      TargetComponent,
+      {
+        selector: 'target-repeated-host',
+        hostDirectives: [exposure, exposure],
+      },
+      undefined,
+      {},
+    );
+    const instance = new Wrapper();
+    instance.__ngMocksHost0 = TestBed.runInInjectionContext(
+      () => new HostDirective(),
+    );
+
+    expect(instance.total).toBe(7);
+  });
+
   it('waits for the host directive query before reading its signal default', () => {
     @Directive({ standalone: true })
     class HostDirective {

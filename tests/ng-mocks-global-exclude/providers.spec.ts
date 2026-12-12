@@ -1,4 +1,9 @@
-import { Injectable, InjectionToken, NgModule } from '@angular/core';
+import {
+  Directive,
+  Injectable,
+  InjectionToken,
+  NgModule,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockModule, ngMocks } from 'ng-mocks';
@@ -14,6 +19,21 @@ class TargetService {
 class TargetModule {}
 
 const TOKEN = new InjectionToken<string>('token');
+
+@Directive({
+  selector: '[wrapperOnly]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class WrapperOnlyDirective {
+  public readonly label = 'supplied';
+}
+
+// View Engine copies plain objects when it compiles value providers.
+const supplied = new WrapperOnlyDirective();
+const withDeclaration = {
+  ngModule: TargetModule,
+  providers: [{ provide: WrapperOnlyDirective, useValue: supplied }],
+};
 const wrapped = {
   ngModule: TargetModule,
   providers: [{ provide: TOKEN, useValue: 'supplied' }],
@@ -23,6 +43,7 @@ describe('ng-mocks-global-exclude:providers', () => {
   afterEach(() => {
     ngMocks.globalWipe(TargetService);
     ngMocks.globalWipe(TOKEN);
+    ngMocks.globalWipe(WrapperOnlyDirective);
   });
 
   it('excludes a service in a direct module mock', () => {
@@ -78,6 +99,29 @@ describe('ng-mocks-global-exclude:providers', () => {
 
     expect(() => ngMocks.get(TOKEN)).toThrow();
     expect(ngMocks.get(TargetService).read()).toBeUndefined();
+  });
+
+  it('excludes a declaration used only in a cached wrapper recipe', async () => {
+    const builder = MockBuilder(withDeclaration);
+    builder.build();
+    ngMocks.globalExclude(WrapperOnlyDirective);
+    await builder;
+    expect(() => ngMocks.get(WrapperOnlyDirective)).toThrow();
+  });
+
+  it('excludes a declaration on the first wrapper build', async () => {
+    ngMocks.globalExclude(WrapperOnlyDirective);
+    await MockBuilder(withDeclaration);
+    expect(() => ngMocks.get(WrapperOnlyDirective)).toThrow();
+  });
+
+  it('restores a wrapper-only declaration provider after a wipe', async () => {
+    const builder = MockBuilder(withDeclaration);
+    ngMocks.globalExclude(WrapperOnlyDirective);
+    builder.build();
+    ngMocks.globalWipe(WrapperOnlyDirective);
+    await builder;
+    expect(ngMocks.get(WrapperOnlyDirective)).toBe(supplied);
   });
 
   it('applies a new exclusion to a reused builder', async () => {

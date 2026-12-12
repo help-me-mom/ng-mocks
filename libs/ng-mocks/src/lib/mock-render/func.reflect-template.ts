@@ -75,7 +75,8 @@ export default (template: AnyType<any>): Directive => {
     override[key as never] = meta[key as never];
   }
 
-  if (override.selector && /[\s,[\]]/.test(override.selector)) {
+  // Only an element selector can be used as the wrapper's tag name.
+  if (override.selector && /[\s,.:[\]]/.test(override.selector)) {
     override.selector = '';
   }
 

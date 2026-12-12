@@ -1,7 +1,17 @@
 import { Component, NgModule } from '@angular/core';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import {
+  FormControl,
+  FormsModule,
+  RadioControlValueAccessor,
+  ReactiveFormsModule,
+} from '@angular/forms';
 
-import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import {
+  isMockControlValueAccessor,
+  MockBuilder,
+  MockRender,
+  ngMocks,
+} from 'ng-mocks';
 
 @Component({
   selector: 'target-ng-mocks-change-radio',
@@ -201,5 +211,111 @@ describe('ng-mocks-change:radio', () => {
     expect(radio.nativeElement.checked).toBe(false);
     expect(radio.nativeElement.value).toBe(nativeValue);
     expect(values).toEqual([false]);
+  });
+});
+
+describe('ng-mocks-change:radio:mock', () => {
+  beforeEach(() => MockBuilder(TargetComponent, TargetModule));
+
+  it('uses the bound number when the form binding is mocked', () => {
+    const fixture = MockRender(TargetComponent);
+    const radio = ngMocks.find('[name="numberRadio"]');
+    const control = fixture.point.componentInstance.numberValue;
+    const values: Array<number | null> = [];
+    const subscription = control.valueChanges.subscribe(value =>
+      values.push(value),
+    );
+
+    // The native value is a string. Angular keeps the number on the accessor.
+    expect(ngMocks.get(radio, RadioControlValueAccessor).value).toBe(
+      42,
+    );
+    ngMocks.change(radio, true);
+    fixture.detectChanges();
+
+    expect(control.value).toBe(42);
+    expect(radio.nativeElement.checked).toBe(true);
+
+    ngMocks.change(radio, false);
+    fixture.detectChanges();
+    subscription.unsubscribe();
+
+    expect(control.value).toBe(42);
+    expect(values).toEqual([42]);
+    expect(radio.nativeElement.checked).toBe(false);
+  });
+
+  it('preserves the identity of a bound object', () => {
+    const fixture = MockRender(TargetComponent);
+    const component = fixture.point.componentInstance;
+    const radio = ngMocks.find('[name="objectRadio"]');
+
+    ngMocks.change(radio, true);
+    fixture.detectChanges();
+
+    expect(component.objectValue.value === component.option).toBe(
+      true,
+    );
+    expect(radio.nativeElement.checked).toBe(true);
+  });
+});
+
+describe('ng-mocks-change:radio:mock-accessor', () => {
+  beforeEach(() =>
+    MockBuilder(TargetComponent, TargetModule)
+      .keep(ReactiveFormsModule)
+      .mock(RadioControlValueAccessor),
+  );
+
+  it('passes a false option through the registered accessor', () => {
+    const fixture = MockRender(TargetComponent);
+    const radio = ngMocks.find('[name="booleanRadio"]');
+    const accessor = ngMocks.get(radio, RadioControlValueAccessor);
+
+    expect(isMockControlValueAccessor(accessor)).toBe(true);
+    ngMocks.change(radio, true);
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.booleanValue.value).toBe(
+      false,
+    );
+    expect(radio.nativeElement.checked).toBe(true);
+  });
+});
+
+@Component({
+  selector: 'target-ng-mocks-change-model-radio',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  template: `
+    <input
+      type="radio"
+      name="modelRadio"
+      [value]="42"
+      [(ngModel)]="selected"
+    />
+  `,
+})
+class ModelComponent {
+  public selected = 0;
+}
+
+@NgModule({
+  declarations: [ModelComponent],
+  imports: [FormsModule],
+})
+class ModelModule {}
+
+describe('ng-mocks-change:radio:ng-model', () => {
+  beforeEach(() => MockBuilder(ModelComponent, ModelModule));
+
+  it('emits the typed option through the mocked ngModel binding', () => {
+    const fixture = MockRender(ModelComponent);
+    const radio = ngMocks.find('input');
+
+    ngMocks.change(radio, true);
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.selected).toBe(42);
+    expect(radio.nativeElement.checked).toBe(true);
   });
 });

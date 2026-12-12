@@ -1,19 +1,6 @@
-const isAngularClass = (value: Record<keyof any, unknown>): boolean => {
-  if (value.ɵprov) {
-    return true;
-  }
-  if (value.__annotations__) {
-    return true;
-  }
-  if (value.__parameters__) {
-    return true;
-  }
-  if (value.parameters) {
-    return true;
-  }
-
-  return false;
-};
+// Check for Angular metadata without running static getters.
+const isAngularClass = (value: object): boolean =>
+  'ɵprov' in value || '__annotations__' in value || '__parameters__' in value || 'parameters' in value;
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

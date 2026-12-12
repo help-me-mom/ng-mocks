@@ -26,12 +26,26 @@ export default (
   const candidates = [...keptDeclarations];
   const declarations = new Set<any>(mockRoots ? candidates : policies?.declarations.keys());
   const components = candidates.filter(def => isNgDef(def, 'c'));
+  const keptDependencies = ngMocksUniverse.config.get('ngMocksDepsSkip');
   const moduleServices = new Set<unknown>();
+  if (mockRoots) {
+    // A module can register a service without a separate .keep(Service).
+    for (const def of keptDependencies) {
+      if (typeof def === 'function' && def.ɵprov?.factory) {
+        moduleServices.add(def);
+      }
+    }
+  }
+
   // Node providers in the general touches set cannot override another declaration's roots.
   // Keep explicit decisions even when Angular supplies the root without a provider entry.
-  const decisions = policies || mockRoots ? [...keepDef, ...excludeDef] : undefined;
+  const decisions =
+    policies || mockRoots || ngMocksUniverse.config.get('ngMocksProviderDependencies')?.size
+      ? [...keepDef, ...excludeDef]
+      : undefined;
   const install = (injector: Injector, touches: Set<any>) =>
-    installRuntimeInject(injector, declarations, decisions ? new Set(decisions) : touches, {
+    installRuntimeInject(injector, declarations, touches, {
+      decisions,
       policies,
       components,
       mockRoots,
@@ -49,11 +63,9 @@ export default (
   }
   for (const def of keepDef) {
     const isDeclaration = isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p');
-    if (
-      !keepRoots &&
-      ((!configDef.get(def).__internal && isStandalone(def)) || autoMockDeclarations) &&
-      isDeclaration
-    ) {
+    // A global keep inherits the root policy of the module that imports the declaration.
+    const keepModuleRoots = configDef.get(def).__internal && keptDependencies.has(def);
+    if (!keepRoots && isDeclaration && !keepModuleRoots && (isStandalone(def) || autoMockDeclarations)) {
       declarations.add(def);
     }
     if (

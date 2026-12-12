@@ -65,6 +65,15 @@ class ChildComponent {
 class HostComponent {}
 
 @Component({
+  selector: 'root-policy-consumer',
+  standalone: true,
+  template: '',
+})
+class ConsumerComponent {
+  public readonly direct = inject(RootService);
+}
+
+@Component({
   selector: 'root-policy-sibling',
   standalone: true,
   template: '',
@@ -76,6 +85,36 @@ class SiblingComponent {
 
 describe('root-providers:declaration-node-providers', () => {
   afterEach(() => ngMocks.globalWipe(LocalService));
+
+  it('ignores a sibling node provider when automatically mocking roots', async () => {
+    await MockBuilder(ConsumerComponent).keep(SiblingComponent, {
+      shallow: false,
+    });
+
+    const consumer =
+      TestBed.createComponent(ConsumerComponent).componentInstance;
+    expect(isMockOf(consumer.direct, RootService)).toBe(true);
+    expect(consumer.direct).toBe(TestBed.inject(RootService));
+    expect(
+      TestBed.createComponent(SiblingComponent).componentInstance
+        .direct.value,
+    ).toBe('local');
+  });
+
+  it('keeps the supplied root separate from a sibling node provider', async () => {
+    const supplied = { value: 'supplied' };
+    await MockBuilder(ConsumerComponent)
+      .keep(SiblingComponent, { shallow: false })
+      .provide({ provide: RootService, useValue: supplied });
+
+    const consumer =
+      TestBed.createComponent(ConsumerComponent).componentInstance;
+    expect(supplied).toBe(consumer.direct);
+    expect(
+      TestBed.createComponent(SiblingComponent).componentInstance
+        .direct.value,
+    ).toBe('local');
+  });
 
   it('mocks the local provider independently of the supplied root value', async () => {
     const supplied = { root: new RootService() };
