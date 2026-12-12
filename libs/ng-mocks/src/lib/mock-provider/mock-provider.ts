@@ -12,9 +12,6 @@ import { AnyDeclaration, AnyType } from '../common/core.types';
 import funcImportExists from '../common/func.import-exists';
 import mockHelperStub from '../mock-helper/mock-helper.stub';
 import helperUseFactory from '../mock-service/helper.use-factory';
-import { MockService } from '../mock-service/mock-service';
-
-const defaultValue = {}; // simulating Symbol
 
 /**
  * MockProviders creates an array of mock providers out of passed as parameters.
@@ -210,6 +207,11 @@ export function MockProvider(
 ): Provider {
   funcImportExists(provide, 'MockProvider');
 
+  // An explicitly supplied undefined overrides a registered default.
+  if (arguments.length === 1) {
+    return helperUseFactory(provide);
+  }
+
   const { deps, multi } =
     typeof flags === 'boolean'
       ? { deps: undefined, multi: flags }
@@ -229,21 +231,12 @@ export function MockProvider(
     };
   }
 
-  // A default parameter would also replace an explicitly supplied undefined.
-  const overrides = arguments.length === 1 ? defaultValue : override;
-  return helperUseFactory(
-    provide,
-    () => MockService(provide),
-    value => {
-      if (overrides === defaultValue) {
-        return value;
-      }
-      // Token overrides replace the value. Only class mocks receive partial stubs.
-      if (overrides === undefined || typeof provide !== 'function' || !value) {
-        return overrides;
-      }
+  return helperUseFactory(provide, undefined, value => {
+    // Token overrides replace the value. Only class mocks receive partial stubs.
+    if (override === undefined || typeof provide !== 'function' || !value) {
+      return override;
+    }
 
-      return mockHelperStub(value, overrides);
-    },
-  );
+    return mockHelperStub(value, override);
+  });
 }
