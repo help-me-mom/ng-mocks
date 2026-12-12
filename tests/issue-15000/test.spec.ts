@@ -1,12 +1,13 @@
 import {
   Component,
+  forwardRef,
   Inject,
   InjectionToken,
   NgModule,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { isMockOf, ngMocks } from 'ng-mocks';
+import { isMockOf, MockBuilder, MockModule, ngMocks } from 'ng-mocks';
 
 const FIRST = new InjectionToken<string>('issue-15000-first');
 const SECOND = new InjectionToken<string>('issue-15000-second');
@@ -36,10 +37,139 @@ class TargetModule {}
 @NgModule({})
 class InterleavedModule {}
 
+@NgModule({})
+class BoundaryModule {}
+
+@NgModule({
+  providers: [
+    { provide: CONFIG, useValue: 'plain' },
+    { provide: MULTI, useValue: 'plain', multi: true },
+  ],
+})
+class PlainModule {}
+
+@NgModule({ imports: [TargetModule] })
+class HostModule {}
+
+const firstWrapper = {
+  ngModule: TargetModule,
+  providers: [
+    { provide: CONFIG, useValue: 'first' },
+    { provide: MULTI, useValue: 'first', multi: true },
+  ],
+};
+const middleWrapper = {
+  ngModule: InterleavedModule,
+  providers: [
+    { provide: CONFIG, useValue: 'middle' },
+    { provide: MULTI, useValue: 'middle', multi: true },
+  ],
+};
+const lastWrapper = {
+  ngModule: TargetModule,
+  providers: [{ provide: MULTI, useValue: 'last', multi: true }],
+};
+
+const expectProviderOrder = () => {
+  expect(ngMocks.get(CONFIG)).toBe('middle');
+  expect(ngMocks.get(MULTI)).toEqual([
+    'base',
+    'first',
+    'middle',
+    'last',
+  ]);
+};
+
 // @see https://github.com/help-me-mom/ng-mocks/issues/15000
 describe('issue-15000', () => {
   beforeEach(() => {
     factoryCalls = [];
+  });
+
+  it('keeps interleaved providers in the requested order in MockBuilder', async () => {
+    await MockBuilder([firstWrapper, middleWrapper, lastWrapper]);
+    expectProviderOrder();
+  });
+
+  it('distinguishes wrapper order when the same modules are cached', async () => {
+    MockBuilder([middleWrapper, firstWrapper, lastWrapper]).build();
+    await MockBuilder([firstWrapper, middleWrapper, lastWrapper]);
+    expectProviderOrder();
+  });
+
+  it('keeps interleaved providers in order next to an unrelated mock', () => {
+    TestBed.configureTestingModule({
+      imports: [
+        firstWrapper,
+        middleWrapper,
+        lastWrapper,
+        MockModule(BoundaryModule),
+      ],
+    });
+    expectProviderOrder();
+  });
+
+  it('resolves bare modules in place before processing wrapper providers', async () => {
+    await MockBuilder([
+      PlainModule,
+      firstWrapper,
+      middleWrapper,
+      lastWrapper,
+    ]);
+    expect(ngMocks.get(MULTI)).toEqual([
+      'plain',
+      'base',
+      'first',
+      'middle',
+      'last',
+    ]);
+    expect(ngMocks.get(CONFIG)).toBe('middle');
+  });
+
+  it('keeps the first bare occurrence of a later configured module', async () => {
+    await MockBuilder([
+      TargetModule,
+      PlainModule,
+      middleWrapper,
+      lastWrapper,
+    ]);
+    expect(ngMocks.get(MULTI)).toEqual([
+      'base',
+      'plain',
+      'middle',
+      'last',
+    ]);
+  });
+
+  it('does not move the first wrapper when the bare module is repeated last', async () => {
+    await MockBuilder([firstWrapper, middleWrapper, TargetModule]);
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first', 'middle']);
+    expect(ngMocks.get(CONFIG)).toBe('middle');
+  });
+
+  it('preserves wrapper positions across forward references in mixed TestBed', () => {
+    TestBed.configureTestingModule({
+      imports: [
+        forwardRef(() => firstWrapper),
+        middleWrapper,
+        lastWrapper,
+        MockModule(BoundaryModule),
+      ],
+    });
+    expectProviderOrder();
+  });
+
+  it('does not insert an inferred bare import before an explicit wrapper', () => {
+    TestBed.configureTestingModule({
+      imports: [
+        HostModule,
+        firstWrapper,
+        middleWrapper,
+        MockModule(BoundaryModule),
+      ],
+    });
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first', 'middle']);
+    expect(ngMocks.get(CONFIG)).toBe('middle');
   });
 
   for (const useGuts of [false, true]) {

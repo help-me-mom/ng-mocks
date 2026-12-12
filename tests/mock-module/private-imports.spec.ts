@@ -46,6 +46,42 @@ class OuterModule {}
 class HostComponent {}
 
 describe('MockModule:private imports', () => {
+  afterEach(() => ngMocks.globalWipe(PrivateModule));
+
+  it('does not export a private import when globally mocked', async () => {
+    ngMocks.globalMock(PrivateModule);
+    const outerModule = MockModule(OuterModule);
+    await TestBed.configureTestingModule({
+      declarations: [HostComponent],
+      imports: [outerModule],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    expect(
+      ngMocks.findInstance(fixture, PrivateDirective, null),
+    ).toBeNull();
+    expect(
+      ngMocks.findInstance(fixture, PublicDirective),
+    ).toBeDefined();
+  });
+
+  it('does not export a private import when globally kept', async () => {
+    ngMocks.globalKeep(PrivateModule);
+    const outerModule = MockModule(OuterModule);
+    await TestBed.configureTestingModule({
+      declarations: [HostComponent],
+      imports: [outerModule],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    expect(
+      ngMocks.findInstance(fixture, PrivateDirective, null),
+    ).toBeNull();
+    expect(
+      ngMocks.findInstance(fixture, PublicDirective),
+    ).toBeDefined();
+  });
+
   it('exposes only the re-exported module to a host declared in TestBed', async () => {
     const outerModule = MockModule(OuterModule);
     const publicDirective = MockDirective(PublicDirective);

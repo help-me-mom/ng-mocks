@@ -172,6 +172,9 @@
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
   declaration-reference remapping inside kept value recipes. See the [provider recipes](tests/ng-mocks-global-keep/provider-recipes.spec.ts)
   and [injectable declaration cases](tests/ng-mocks-global-keep/injectable-declaration.spec.ts).
+- Compare references inside kept values with the selected class from `getMockedNgDefOf`. For an injected mock,
+  use `isMockOf`. Mock instances use the original prototype, so `instanceof` the generated class can fail.
+  See [retained imports](tests/issue-15764/test.spec.ts).
 
 ## Spec and Documentation Examples
 

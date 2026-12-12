@@ -128,6 +128,11 @@ const replaceWithMocks = (value: any, cache: Map<unknown, CacheEntry>): any => {
   if (ngMocksUniverse.getResolution(value) === 'replace') {
     return ngMocksUniverse.getBuildDeclaration(value);
   }
+  // Retained imports can select a different class from the current cache.
+  const selected = typeof value === 'function' && ngMocksUniverse.config.get('mockNgDefResolver')?.get(value);
+  if (selected) {
+    return selected;
+  }
   if (ngMocksUniverse.cacheDeclarations.has(value)) {
     return ngMocksUniverse.cacheDeclarations.get(value);
   }

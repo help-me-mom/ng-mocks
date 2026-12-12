@@ -1,5 +1,6 @@
-import { DirectiveIo, DirectiveIoParsed } from '../common/core.types';
-import funcDirectiveIoParse from '../common/func.directive-io-parse';
+import { DirectiveIoParsed } from '../common/core.types';
+import { findBinding } from '../common/func.directive-io-parse';
+import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcIsMock from '../common/func.is-mock';
 import { MockedDebugElement } from '../mock-render/types';
 
@@ -16,12 +17,25 @@ const parseArgs = (args: any[]): [MockedDebugElement | null | undefined, string,
   args.length === 3 ? args[2] : defaultNotFoundValue,
 ];
 
-const attrMatches = (attribute: DirectiveIo, selector: string): DirectiveIoParsed | undefined => {
-  const parsed = funcDirectiveIoParse(attribute);
-  const { name, alias = '' } = parsed;
+const resolveAttribute = (
+  token: unknown,
+  attr: 'inputs' | 'outputs',
+  selector: string,
+): { token: unknown; parsed: DirectiveIoParsed } | undefined => {
+  const meta = funcParseProviderTokensDirectives(token);
+  const parsed = findBinding(meta?.[attr], selector);
+  if (parsed) {
+    return { token, parsed };
+  }
 
-  if ((!alias && name === selector) || (!!alias && alias === selector)) {
-    return parsed;
+  for (const host of meta?.hostDirectives || []) {
+    if (typeof host === 'object') {
+      const exposed = findBinding(host[attr], selector);
+      if (exposed) {
+        // A host directive exposes a public binding name, which can itself be an alias.
+        return resolveAttribute(funcExtractForwardRef(host.directive), attr, exposed.name);
+      }
+    }
   }
 
   return undefined;
@@ -29,31 +43,21 @@ const attrMatches = (attribute: DirectiveIo, selector: string): DirectiveIoParse
 
 const detectAttribute = (el: MockedDebugElement | null | undefined, attr: 'inputs' | 'outputs', sel: string) => {
   for (const token of el?.providerTokens || []) {
-    const meta = funcParseProviderTokensDirectives(el, token);
-    if (!meta) {
+    const binding = resolveAttribute(token, attr, sel);
+    if (!binding) {
       continue;
     }
 
-    for (const attrDef of meta[attr] || /* istanbul ignore next */ []) {
-      const parsed = attrMatches(attrDef, sel);
-      if (parsed) {
-        const instance = mockHelperGet(el, token);
-        // Mock models keep their emitters separate from the original signal property.
-        let mockOutput: DirectiveIo | undefined;
-        if (attr === 'outputs' && funcIsMock(instance)) {
-          for (const output of instance.__ngMocksConfig.outputs || []) {
-            if (attrMatches(output, sel)) {
-              mockOutput = output;
-              break;
-            }
-          }
-        }
-        const name = mockOutput ? funcDirectiveIoParse(mockOutput).name : parsed.name;
-        const value = instance[name];
+    const instance = mockHelperGet(el, binding.token);
+    const { parsed } = binding;
+    // Mock models keep their emitters separate from the original signal property.
+    const output =
+      attr === 'outputs' && funcIsMock(instance)
+        ? findBinding(instance.__ngMocksConfig.outputs, parsed.alias || parsed.name)
+        : undefined;
+    const value = instance[output?.name ?? parsed.name];
 
-        return attr === 'inputs' && parsed.isSignal && typeof value === 'function' ? value() : value;
-      }
-    }
+    return attr === 'inputs' && parsed.isSignal && typeof value === 'function' ? value() : value;
   }
 
   throw new Error('Not found');

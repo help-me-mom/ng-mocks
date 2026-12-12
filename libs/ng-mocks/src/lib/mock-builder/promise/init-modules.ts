@@ -8,6 +8,7 @@ import collectDeclarations from '../../resolve/collect-declarations';
 
 import { getMockOverrideDef } from './get-override-def';
 import tryMockDeclaration from './try-mock-declaration';
+import { BuilderData } from './types';
 
 const resolveMockMetadata = (def: Type<unknown>): void => {
   const mock = ngMocksUniverse.config.get(def).__ngMocksMock;
@@ -26,31 +27,36 @@ export default (
   keepDef: Set<any>,
   mockDef: Set<any>,
   replaceDef: Set<any>,
-  defProviders: Map<any, any>,
-): Map<any, any> => {
-  const loProviders = new Map();
+  moduleImports: BuilderData['moduleImports'],
+): Map<Type<any>, BuilderData['moduleImports']> => {
+  const entriesByModule = new Map<Type<any>, BuilderData['moduleImports']>();
+  for (const { ngModule, providers } of moduleImports) {
+    const entries = entriesByModule.get(ngModule) ?? [];
+    entries.push({ ngModule, providers });
+    entriesByModule.set(ngModule, entries);
+  }
 
   for (const def of [...keepDef, ...mockDef, ...replaceDef]) {
     const meta = collectDeclarations(def);
-    const providers = [
-      ...(defProviders.get(def) ?? []),
-      ...(meta.Component?.providers ?? []),
-      ...(meta.Directive?.providers ?? []),
-    ];
+    const providers = [...(meta.Component?.providers ?? []), ...(meta.Directive?.providers ?? [])];
 
     const deleteTouch = !ngMocksUniverse.touches.has(def);
     if (!mockDef.has(def)) {
       ngMocksUniverse.flags.add('skipMock');
     }
 
-    const isModule = isNgDef(def, 'm');
-    if (isModule) {
+    if (isNgDef(def, 'm')) {
       ngMocksUniverse.builtDeclarations.set(def, MockModule(def));
       resolveMockMetadata(def);
+      for (const entry of entriesByModule.get(def) ?? []) {
+        if (entry.providers) {
+          const [, resolved] = mockNgDef({ providers: entry.providers, skipExports: true });
+          entry.providers = resolved.providers ?? [];
+        }
+      }
     }
     if (providers.length > 0) {
-      const [, loDef] = mockNgDef({ providers, skipMarkProviders: !isModule, skipExports: true });
-      loProviders.set(def, loDef.providers);
+      mockNgDef({ providers, skipMarkProviders: true, skipExports: true });
     }
 
     ngMocksUniverse.flags.delete('skipMock');
@@ -65,5 +71,5 @@ export default (
     }
   }
 
-  return loProviders;
+  return entriesByModule;
 };

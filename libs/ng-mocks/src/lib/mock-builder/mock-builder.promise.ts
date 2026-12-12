@@ -5,9 +5,11 @@ import CoreDefStack from '../common/core.def-stack';
 import { flatten } from '../common/core.helpers';
 import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { Type } from '../common/core.types';
+import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetName from '../common/func.get-name';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
+import orderImports from '../common/func.order-imports';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import { MockBuilder } from './mock-builder';
@@ -38,14 +40,16 @@ import {
 } from './types';
 
 const normaliseModule = (
-  module: any,
+  input: any,
 ): {
   def: Type<any>;
   providers?: NgModule['providers'];
-} =>
-  isNgModuleDefWithProviders(module)
+} => {
+  const module = funcExtractForwardRef(input);
+  return isNgModuleDefWithProviders(module)
     ? { def: module.ngModule, providers: module.providers }
     : { def: module, providers: undefined };
+};
 
 const generateProviderValue = (provider: any, existing: any, multi: boolean): any =>
   multi ? [...(Array.isArray(existing) ? existing : /* istanbul ignore next */ []), provider] : provider;
@@ -55,8 +59,8 @@ const defaultMock = {}; // simulating Symbol
 // Keep the cached request separate from the decisions made during dependency discovery.
 export const cloneBuilderData = (data: BuilderData): BuilderData => ({
   ...data,
-  configDef: new Map(data.configDef),
-  defProviders: new Map(data.defProviders),
+  configDef: new Map([...data.configDef].map(([def, options]) => [def, { ...options }] as const)),
+  moduleImports: [...data.moduleImports],
   defValue: new Map(data.defValue),
   excludeDef: new Set(data.excludeDef),
   keepDef: new Set(data.keepDef),
@@ -92,12 +96,20 @@ const setConfigDef = (
   }
 };
 
-const wipe = (data: BuilderData, def: Type<unknown> | InjectionToken<unknown> | string): void => {
-  data.defProviders.delete(def);
+const wipe = (
+  data: BuilderData,
+  def: Type<unknown> | InjectionToken<unknown> | string,
+  preserveWrappers = false,
+): void => {
+  if (!preserveWrappers) {
+    if (data.moduleImports.length > 0 && (data.keepDef.has(def) || data.mockDef.has(def))) {
+      data.moduleImports = data.moduleImports.filter(entry => entry.ngModule !== def);
+    }
+    data.keepDef.delete(def);
+    data.mockDef.delete(def);
+  }
   data.defValue.delete(def);
   data.excludeDef.delete(def);
-  data.keepDef.delete(def);
-  data.mockDef.delete(def);
   data.providerDef.delete(def);
   data.replaceDef.delete(def);
 };
@@ -107,12 +119,12 @@ const selectDef = (
   mode: 'keepDef' | 'mockDef',
   { def, providers }: ReturnType<typeof normaliseModule>,
 ) => {
-  // Repeated ModuleWithProviders entries append recipes only while the selection stays the same.
-  const existing = data[mode].has(def) ? data.defProviders.get(def) : undefined;
-  wipe(data, def);
+  // A repeated module contributes a distinct provider list at each import position.
+  const repeated = data[mode].has(def) && isNgDef(def, 'm');
+  wipe(data, def, repeated);
   data[mode].add(def);
-  if (providers || existing) {
-    data.defProviders.set(def, [...(existing ?? []), ...(providers ?? [])]);
+  if (providers || (!repeated && isNgDef(def, 'm'))) {
+    data.moduleImports.push({ ngModule: def, providers: providers && [...providers] });
   }
 };
 
@@ -134,7 +146,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
       requested: {
         configDefault,
         configDef: new Map(),
-        defProviders: new Map(),
+        moduleImports: [],
         defValue: new Map(),
         excludeDef: new Set(),
         keepDef: new Set(),
@@ -170,7 +182,15 @@ export abstract class MockBuilderPromise implements IMockBuilder {
       const providerDependencies = new Set<unknown>();
       ngMocksUniverse.config.set('ngMocksProviderDependencies', providerDependencies);
 
-      const ngModule = initNgModules(params, initUniverse(params));
+      const entriesByModule = initUniverse(params);
+      const ngModule = initNgModules(params, entriesByModule);
+      if (params.moduleImports.length > entriesByModule.size) {
+        // Keep MockBuilder's precedence between mocked and retained modules.
+        ngModule.imports = orderImports(ngModule.imports, [
+          ...params.moduleImports.filter(entry => params.mockDef.has(entry.ngModule)),
+          ...params.moduleImports.filter(entry => params.keepDef.has(entry.ngModule)),
+        ]);
+      }
       addRequestedProviders(ngModule, params, defStack);
       const rootDependencySettings = collectRootDependencySettings(params.configDef);
       const rootDependencies = getRootDependencyPolicies(rootDependencySettings);
@@ -186,6 +206,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
         rootDependencies,
         rootDependencySettings.keys(),
         params.mockDef.has(NG_MOCKS_ROOT_PROVIDERS),
+        params.excludeDef,
       );
       if (runtimeInjectProvider) {
         ngModule.providers.push(runtimeInjectProvider);

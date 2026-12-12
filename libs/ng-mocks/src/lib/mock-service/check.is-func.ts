@@ -55,15 +55,15 @@ export default (value: any): boolean => {
     return true;
   }
 
-  const proto = value.toString();
+  const proto = Function.prototype.toString.call(value);
 
   // es2015 class
   // istanbul ignore if
-  if (proto.match(/^class\b/) !== null) {
+  if (/^class\b/.exec(proto) !== null) {
     return false;
   }
 
-  const cls = proto.match(/^function\s+([^\s(]+)\(/);
+  const cls = /^function\s+([^\s(]+)\(/.exec(proto);
   if (cls === null) {
     return true;
   }

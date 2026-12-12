@@ -85,8 +85,12 @@ export const rememberMockDeclarations = (mocks?: Map<any, any>): void => {
   coreDefineProperty(TestBed, 'ngMocksMockDeclarations', next);
 };
 
-export const resetInjectedDeclarations = (): void => {
+export const resetInjectedInstances = (): void => {
   coreDefineProperty(TestBed, 'ngMocksInjectedDeclarations', undefined);
+};
+
+export const resetInjectedDeclarations = (): void => {
+  resetInjectedInstances();
   coreDefineProperty(TestBed, 'ngMocksMockDeclarations', undefined);
 };
 

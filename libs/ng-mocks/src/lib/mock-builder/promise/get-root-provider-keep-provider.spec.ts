@@ -5,6 +5,12 @@ import coreDefineProperty from '../../common/core.define-property';
 import getRootProviderKeepProvider from './get-root-provider-keep-provider';
 
 describe('get-root-provider-keep-provider', () => {
+  it('leaves token providers to the module', () => {
+    const token = new InjectionToken<string>('token');
+
+    expect(getRootProviderKeepProvider(token)).toBeUndefined();
+  });
+
   it('keeps factory provider dependencies', () => {
     const dependency = new InjectionToken('dependency');
     const useFactory = () => 'value';

@@ -3,7 +3,6 @@ import { getTestBed } from '@angular/core/testing';
 
 import { Type } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
-import { isNgDef } from '../../common/func.is-ng-def';
 import mockHelperCrawl from '../crawl/mock-helper.crawl';
 import mockHelperFindAll from '../find/mock-helper.find-all';
 import funcGetFromNode from '../func.get-from-node';
@@ -14,7 +13,7 @@ import funcIsValidFindInstanceSelector from './func.is-valid-find-instance-selec
 
 export default <T>(...args: any[]): T[] => {
   const [el, sel] = funcParseFindArgs(args, funcIsValidFindInstanceSelector);
-  if (typeof sel !== 'function' && !isNgDef(sel, 't') && typeof sel !== 'string') {
+  if (!funcIsValidFindInstanceSelector(sel)) {
     throw new Error('Only classes or tokens are accepted');
   }
 

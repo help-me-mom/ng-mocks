@@ -17,7 +17,35 @@ describe('helper.resolve-provider', () => {
   beforeEach(() => stash.backup());
   afterEach(() => stash.restore());
 
-  it('retains multi when a declaration already has a cached mock class', () => {
+  it('keeps the selected class when it revisits a generated provider', () => {
+    class Target {}
+    class MockTarget {}
+    const resolutions = new CoreDefStack<unknown, unknown>();
+    resolutions.set(Target, Target);
+    const provider: ClassProvider = resolveProvider(
+      Target,
+      resolutions,
+    );
+    provider.multi = true;
+    Object.freeze(provider);
+    resolutions.set(Target, MockTarget);
+
+    const actual: ClassProvider = resolveProvider(
+      provider,
+      resolutions,
+    );
+
+    expect(actual).toEqual({
+      provide: Target,
+      useClass: MockTarget,
+      multi: true,
+    });
+    expect(actual.useClass).toBe(MockTarget);
+    expect(resolutions.get(Target)).toBe(MockTarget);
+    expect(provider.useClass).toBe(Target);
+  });
+
+  it('retains multi for a separate class recipe without constructing the cached class', () => {
     const calls: string[] = [];
     class Target {
       public constructor() {
@@ -37,17 +65,14 @@ describe('helper.resolve-provider', () => {
     const resolutions = new CoreDefStack<unknown, unknown>();
     resolutions.set(Target, MockTarget);
 
-    const actual: ClassProvider = resolveProvider(
+    const actual: FactoryProvider = resolveProvider(
       provider,
       resolutions,
     );
 
-    expect(actual).toEqual({
-      provide: Target,
-      useClass: MockTarget,
-      multi: true,
-    });
-    expect(actual.useClass).toBe(MockTarget);
+    expect(actual.provide).toBe(Target);
+    expect(actual.multi).toBe(true);
+    expect(actual.useFactory() instanceof Target).toBe(true);
     expect(resolutions.get(Target)).toBe(MockTarget);
     expect(provider.useClass).toBe(Target);
     expect(calls).toEqual([]);

@@ -17,7 +17,7 @@ describe('init-ng-modules', () => {
     data = {
       configDef: ngMocksUniverse.config,
       configDefault: {},
-      defProviders: new Map(),
+      moduleImports: [],
       defValue: new Map(),
       excludeDef: new Set(),
       keepDef: new Set(),

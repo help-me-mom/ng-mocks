@@ -55,7 +55,7 @@ export default (
   reader: Record<keyof any, any>,
   source: Record<keyof any, any> | undefined,
   extra: string[],
-  force = false,
+  force: boolean | string[] = false,
   valueKeys: string[] = [],
 ): void => {
   if (!source) {
@@ -63,9 +63,15 @@ export default (
   }
   coreDefineProperty(reader, '__ngMocks__source', source);
   const exists = extractOwnKeys(reader);
+  if (Array.isArray(force)) {
+    // Supplied params replace the wrapper's input defaults, but not its internal fields.
+    for (const key of force) {
+      exists.delete(key);
+    }
+  }
   const fields = [...extractAllKeys(source), ...extra];
   for (const key of fields) {
-    if (!force && exists.has(key)) {
+    if (force !== true && exists.has(key)) {
       continue;
     }
     helperDefinePropertyDescriptor(reader, key, {

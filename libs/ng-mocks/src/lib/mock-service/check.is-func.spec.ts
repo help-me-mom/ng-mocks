@@ -74,11 +74,12 @@ describe('check.is-func', () => {
   });
 
   it('detects downleveled classes with regexp characters', () => {
-    const target$ = () => undefined;
-    (target$ as any).prototype = {};
-    target$.toString = () =>
-      'function target$() { classCallCheck(this, target$); }';
-
-    expect(checkIsFunc(target$)).toEqual(false);
+    expect(
+      guessClass(
+        'target$',
+        'function target$() { classCallCheck(this, target$); }',
+        { prototype: {} },
+      ),
+    ).toBe(true);
   });
 });

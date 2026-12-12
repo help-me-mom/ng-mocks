@@ -29,6 +29,23 @@ describe('mock-render-factory:zoneless', () => {
     });
   });
 
+  it('schedules declaration inputs with and without a supplied param', async () => {
+    const factory = MockRenderFactory(TargetComponent);
+    const params = { value: 'initial' };
+    const fixture = factory(params);
+    const other = factory({});
+    await fixture.whenStable();
+
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+    expect(ngMocks.formatText(other)).toBe('');
+    params.value = 'first';
+    other.componentInstance.value = 'second';
+    await other.whenStable();
+
+    expect(ngMocks.formatText(fixture)).toBe('first');
+    expect(ngMocks.formatText(other)).toBe('second');
+  });
+
   it('schedules the initial params keys when no binding list is provided', async () => {
     const factory = MockRenderFactory<TargetComponent>(
       '<target-mock-render-factory-zoneless [value]="value"></target-mock-render-factory-zoneless>',

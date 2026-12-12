@@ -64,6 +64,16 @@ class ChildComponent {
 })
 class HostComponent {}
 
+@Component({
+  selector: 'root-policy-sibling',
+  standalone: true,
+  template: '',
+  providers: [{ provide: RootService, useValue: { value: 'local' } }],
+})
+class SiblingComponent {
+  public readonly direct = inject(RootService);
+}
+
 describe('root-providers:declaration-node-providers', () => {
   afterEach(() => ngMocks.globalWipe(LocalService));
 
@@ -122,5 +132,24 @@ describe('root-providers:declaration-node-providers', () => {
     expect(child.ancestor).toBe(root);
     expect(child.view).toBe(root);
     expect(isMockOf(child.direct, RootService)).toBe(true);
+  });
+  it('ignores a sibling node provider for a direct root mock', async () => {
+    await MockBuilder()
+      .keep(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(SiblingComponent, { shallow: false })
+      .keep(OwnerComponent, {
+        shallow: false,
+        rootDependencies: 'mock',
+      });
+    expect(
+      TestBed.createComponent(SiblingComponent).componentInstance
+        .direct.value,
+    ).toBe('local');
+    expect(TestBed.inject(RootService).value).toBe('real');
+    const owner =
+      TestBed.createComponent(OwnerComponent).componentInstance;
+    expect(owner.direct).not.toBe(TestBed.inject(RootService));
+    expect(isMockOf(owner.direct, RootService)).toBe(true);
+    expect(owner.local.root).toBe(TestBed.inject(RootService));
   });
 });

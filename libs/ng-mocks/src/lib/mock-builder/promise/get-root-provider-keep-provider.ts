@@ -1,5 +1,11 @@
 import collectDeclarations from '../../resolve/collect-declarations';
 
+interface InjectableDefinition {
+  factory?: () => unknown;
+  providedIn?: unknown;
+  token?: unknown;
+}
+
 export default (parameter: unknown) => {
   if (typeof parameter !== 'function') {
     return undefined;
@@ -38,5 +44,32 @@ export default (parameter: unknown) => {
     };
   }
 
-  return undefined;
+  // JIT annotations omit recipe options, but Angular's own root factory retains them.
+  const native = parameter as typeof parameter & {
+    ɵprov?: InjectableDefinition;
+    ngInjectableDef?: InjectableDefinition;
+  };
+  const definition = Object.prototype.hasOwnProperty.call(parameter, 'ɵprov')
+    ? native.ɵprov
+    : Object.prototype.hasOwnProperty.call(parameter, 'ngInjectableDef')
+      ? native.ngInjectableDef
+      : undefined;
+  if (
+    definition?.providedIn !== 'root' ||
+    typeof definition.factory !== 'function' ||
+    (definition.token !== undefined && definition.token !== parameter)
+  ) {
+    return undefined;
+  }
+
+  // Legacy static inheritance can copy a token-less definition onto the child.
+  const parent: { constructor: { ngInjectableDef?: InjectableDefinition } } | null = Object.getPrototypeOf(
+    parameter.prototype,
+  );
+  if (definition.token === undefined && definition === parent?.constructor.ngInjectableDef) {
+    return undefined;
+  }
+
+  const factory = definition.factory;
+  return { provide: parameter, useFactory: () => factory() };
 };
