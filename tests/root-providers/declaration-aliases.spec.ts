@@ -99,6 +99,36 @@ describe('root-providers:declaration-aliases', () => {
     unusedFactoryCalls = 0;
   });
 
+  it('uses the root mock for an alias read before the component is created', async () => {
+    await MockBuilder()
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(Consumer)
+      .provide({ provide: ALIAS, useExisting: RootService });
+    expect(TestBed.inject(ALIAS)).toBe(TestBed.inject(RootService));
+
+    const consumer =
+      TestBed.createComponent(Consumer).componentInstance;
+    expect(isMockOf(consumer.direct, RootService)).toBe(true);
+    expect(consumer.alias).toBe(consumer.direct);
+    expect(TestBed.inject(RootService)).toBe(consumer.direct);
+    expect(TestBed.inject(ALIAS)).toBe(consumer.direct);
+  });
+
+  it('shares a previously read alias when the component also requests a mock', async () => {
+    await MockBuilder()
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(Consumer, { rootDependencies: 'mock' })
+      .provide({ provide: ALIAS, useExisting: RootService });
+    expect(TestBed.inject(ALIAS)).toBe(TestBed.inject(RootService));
+
+    const consumer =
+      TestBed.createComponent(Consumer).componentInstance;
+    expect(isMockOf(consumer.direct, RootService)).toBe(true);
+    expect(consumer.alias).toBe(consumer.direct);
+    expect(TestBed.inject(RootService)).toBe(consumer.direct);
+    expect(TestBed.inject(ALIAS)).toBe(consumer.direct);
+  });
+
   for (const testFirst of [true, false]) {
     it(
       'resolves a builder alias for its current consumer, test first ' +

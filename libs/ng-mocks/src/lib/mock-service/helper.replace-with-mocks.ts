@@ -1,5 +1,6 @@
 import { NG_MOCKS_GUARDS, NG_MOCKS_RESOLVERS } from '../common/core.tokens';
 import { isNgDef } from '../common/func.is-ng-def';
+import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 interface CacheEntry {
@@ -8,6 +9,15 @@ interface CacheEntry {
   parents: Set<CacheEntry>;
   updated: boolean;
 }
+
+// Record references before filtering so a later build can restore an excluded declaration.
+const trackReference = (value: unknown) => {
+  if (typeof value === 'function' || typeof value === 'string' || isNgInjectionToken(value)) {
+    ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(value);
+  }
+
+  return value;
+};
 
 const handleSection = (section: any[]) => {
   const guards: any[] = [];
@@ -33,7 +43,7 @@ const handleArray = (cache: Map<unknown, CacheEntry>, value: any[], callback: an
   cache.set(value, entry);
 
   for (const valueItem of value) {
-    if (ngMocksUniverse.isExcludedDef(valueItem)) {
+    if (ngMocksUniverse.isExcludedDef(trackReference(valueItem))) {
       updated = updated || true;
       continue;
     }
@@ -65,7 +75,7 @@ const handleItem = (
   cache.set(value, entry);
 
   for (const key of Object.keys(value)) {
-    if (ngMocksUniverse.isExcludedDef(value[key])) {
+    if (ngMocksUniverse.isExcludedDef(trackReference(value[key]))) {
       updated = updated || true;
       continue;
     }
@@ -138,7 +148,7 @@ const replaceWithMocks = (value: any, cache: Map<unknown, CacheEntry>): any => {
 
 const replaceWithMocksWrapper = (value: any) => {
   const cache = new Map<unknown, CacheEntry>();
-  const result = replaceWithMocks(value, cache);
+  const result = replaceWithMocks(trackReference(value), cache);
   const updated: CacheEntry[] = [];
   for (const entry of cache.values()) {
     if (entry.updated) {

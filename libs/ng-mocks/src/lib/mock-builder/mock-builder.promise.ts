@@ -1,5 +1,5 @@
 import { InjectionToken, NgModule } from '@angular/core';
-import { TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
+import { TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
 import CoreDefStack from '../common/core.def-stack';
 import { flatten } from '../common/core.helpers';
@@ -52,17 +52,21 @@ const generateProviderValue = (provider: any, existing: any, multi: boolean): an
 
 const defaultMock = {}; // simulating Symbol
 
-// Dependency discovery adds implicit decisions. Each build starts with the caller's explicit decisions.
+// Keep the cached request separate from the decisions made during dependency discovery.
+export const cloneBuilderData = (data: BuilderData): BuilderData => ({
+  ...data,
+  configDef: new Map(data.configDef),
+  defProviders: new Map(data.defProviders),
+  defValue: new Map(data.defValue),
+  excludeDef: new Set(data.excludeDef),
+  keepDef: new Set(data.keepDef),
+  mockDef: new Set(data.mockDef),
+  providerDef: new Map(data.providerDef),
+  replaceDef: new Set(data.replaceDef),
+});
+
 const getBuildParams = (data: BuilderData): BuilderData => {
-  const params = {
-    ...data,
-    configDef: new Map(data.configDef),
-    defValue: new Map(data.defValue),
-    excludeDef: new Set(data.excludeDef),
-    keepDef: new Set(data.keepDef),
-    mockDef: new Set(data.mockDef),
-    replaceDef: new Set(data.replaceDef),
-  };
+  const params = cloneBuilderData(data);
   const rootProviderDefault = data.configDef.has(NG_MOCKS_ROOT_PROVIDERS)
     ? undefined
     : ngMocksUniverse.getDefaults().get(NG_MOCKS_ROOT_PROVIDERS)?.[0];
@@ -98,15 +102,30 @@ const wipe = (data: BuilderData, def: Type<unknown> | InjectionToken<unknown> | 
   data.replaceDef.delete(def);
 };
 
+const selectDef = (
+  data: BuilderData,
+  mode: 'keepDef' | 'mockDef',
+  { def, providers }: ReturnType<typeof normaliseModule>,
+) => {
+  // Repeated ModuleWithProviders entries append recipes only while the selection stays the same.
+  const existing = data[mode].has(def) ? data.defProviders.get(def) : undefined;
+  wipe(data, def);
+  data[mode].add(def);
+  if (providers || existing) {
+    data.defProviders.set(def, [...(existing ?? []), ...(providers ?? [])]);
+  }
+};
+
 export interface MockBuilderPromise {
   [Symbol.toStringTag]: 'Promise';
 }
 
-export class MockBuilderPromise implements IMockBuilder {
+export abstract class MockBuilderPromise implements IMockBuilder {
   protected readonly beforeCC: Set<(testBed: TestBedStatic) => void> = new Set();
   protected readonly buildConfig: {
     requested: BuilderData;
     resolved: BuilderData['configDef'];
+    providerDependencies: Set<unknown>;
     rootDependencies: RootDependencySettings;
   };
 
@@ -124,6 +143,7 @@ export class MockBuilderPromise implements IMockBuilder {
         replaceDef: new Set(),
       },
       resolved: new Map(),
+      providerDependencies: new Set(),
       rootDependencies: new Map(),
     };
     // istanbul ignore else
@@ -147,6 +167,8 @@ export class MockBuilderPromise implements IMockBuilder {
 
     try {
       const params = getBuildParams(this.buildConfig.requested);
+      const providerDependencies = new Set<unknown>();
+      ngMocksUniverse.config.set('ngMocksProviderDependencies', providerDependencies);
 
       const ngModule = initNgModules(params, initUniverse(params));
       addRequestedProviders(ngModule, params, defStack);
@@ -161,7 +183,6 @@ export class MockBuilderPromise implements IMockBuilder {
         params.configDef,
         ngModule.providers,
         params.configDefault.dependency !== true,
-        params.excludeDef,
         rootDependencies,
         rootDependencySettings.keys(),
         params.mockDef.has(NG_MOCKS_ROOT_PROVIDERS),
@@ -172,12 +193,13 @@ export class MockBuilderPromise implements IMockBuilder {
 
       ngModule.providers.push(
         createNgMocksToken(),
-        createNgMocksTouchesToken(),
+        createNgMocksTouchesToken(ngMocksUniverse.touches, params),
         createNgMocksOverridesToken(params.replaceDef, params.defValue),
         MockBuilder as never,
       );
 
       this.buildConfig.resolved = params.configDef;
+      this.buildConfig.providerDependencies = providerDependencies;
       this.buildConfig.rootDependencies = rootDependencySettings;
       return ngModule;
     } finally {
@@ -207,25 +229,17 @@ export class MockBuilderPromise implements IMockBuilder {
   }
 
   public keep(input: any, config?: IMockBuilderConfig): this {
-    const { def, providers } = normaliseModule(input);
-
+    const definition = normaliseModule(input);
     const data = this.buildConfig.requested;
-    const existing = data.keepDef.has(def) ? data.defProviders.get(def) : undefined;
-    wipe(data, def);
-    data.keepDef.add(def);
-
-    // a magic to support modules with providers.
-    if (providers || existing) {
-      data.defProviders.set(def, [...(existing ?? []), ...(providers ?? [])]);
-    }
-
-    setConfigDef(data, def, config);
+    selectDef(data, 'keepDef', definition);
+    setConfigDef(data, definition.def, config);
 
     return this;
   }
 
   public mock(input: any, a1: any = defaultMock, a2?: any): this {
-    const { def, providers } = normaliseModule(input);
+    const definition = normaliseModule(input);
+    const { def } = definition;
 
     const { config, mock } = parseMockArguments(def, a1, a2, defaultMock);
     if (isNgDef(mock) && isNgDef(input) && !isNgDef(input, 't')) {
@@ -238,14 +252,7 @@ export class MockBuilderPromise implements IMockBuilder {
     }
 
     const data = this.buildConfig.requested;
-    const existing = data.mockDef.has(def) ? data.defProviders.get(def) : undefined;
-    wipe(data, def);
-    data.mockDef.add(def);
-
-    // a magic to support modules with providers.
-    if (providers || existing) {
-      data.defProviders.set(def, [...(existing ?? []), ...(providers ?? [])]);
-    }
+    selectDef(data, 'mockDef', definition);
 
     if (mock !== defaultMock) {
       data.defValue.set(def, mock);
@@ -293,23 +300,14 @@ export class MockBuilderPromise implements IMockBuilder {
     return this;
   }
 
+  protected abstract compileTestBed(): Promise<IMockBuilderResult>;
+
   // eslint-disable-next-line unicorn/no-thenable
   public async then<TResult1 = IMockBuilderResult>(
     fulfill?: ((value: IMockBuilderResult) => PromiseLike<TResult1>) | undefined | null,
     reject?: ((reason: any) => PromiseLike<any>) | undefined | null,
   ): Promise<TResult1> {
-    const promise = new Promise<IMockBuilderResult>((resolve, rejectCompilation): void => {
-      const testBed: TestBedStatic = TestBed.configureTestingModule(this.build()) as never;
-      // eslint-disable-next-line unicorn/no-useless-spread -- Callbacks added during compilation belong to the next run.
-      for (const callback of [...this.beforeCC]) {
-        callback(testBed);
-      }
-      const testBedPromise = testBed.compileComponents();
-      testBedPromise.then(() => {
-        resolve({ testBed });
-      }, rejectCompilation);
-    });
-
-    return promise.then(fulfill, reject);
+    // Each caller can transform the compilation result independently.
+    return this.compileTestBed().then(fulfill, reject);
   }
 }

@@ -7,6 +7,7 @@ import {
   Pipe,
   PipeTransform,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 import {
   isMockOf,
@@ -81,6 +82,7 @@ describe('root-providers:declaration-tokens', () => {
     ngMocks.defaultMock(PREFIX, () => 'mock token');
   });
   afterEach(() => {
+    ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS);
     ngMocks.defaultMock(PREFIX);
     ngMocks.defaultMock(LABEL);
     ngMocks.defaultConfig(TargetPipe);
@@ -128,6 +130,63 @@ describe('root-providers:declaration-tokens', () => {
     expect(ngMocks.formatText(fixture)).toBe(
       'mock token: real service: value',
     );
+    expect(factoryCalls).toBe(0);
+  });
+
+  it('leaves a field-only token to Angular without a root policy', async () => {
+    await MockBuilder(TokenComponent);
+    const target = MockRender(TokenComponent).point.componentInstance;
+    expect(target.prefix).toBe('root token');
+    expect(factoryCalls).toBe(1);
+  });
+
+  it('uses the global root mock for field injection', async () => {
+    ngMocks.globalMock(NG_MOCKS_ROOT_PROVIDERS);
+    await MockBuilder(TokenComponent);
+    const target = MockRender(TokenComponent).point.componentInstance;
+    expect(target.prefix).toBe('mock token');
+    expect(factoryCalls).toBe(0);
+  });
+
+  it('uses the builder root mock for field injection', async () => {
+    await MockBuilder(TokenComponent).mock(NG_MOCKS_ROOT_PROVIDERS);
+    const target = MockRender(TokenComponent).point.componentInstance;
+    expect(target.prefix).toBe('mock token');
+    expect(ngMocks.get(PREFIX)).toBe(target.prefix);
+    expect(factoryCalls).toBe(0);
+  });
+
+  it('keeps a field token when the pipe and TestBed use its automatic mock', async () => {
+    await MockBuilder(HostComponent)
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(TargetPipe, { rootDependencies: 'mock' })
+      .keep(TokenComponent, { rootDependencies: 'keep' });
+
+    const pipe = ngMocks.findInstance(
+      MockRender(HostComponent),
+      TargetPipe,
+    );
+    const target =
+      TestBed.createComponent(TokenComponent).componentInstance;
+    expect(pipe.prefix).toBe('mock token');
+    expect(target.prefix).toBe('root token');
+    expect(ngMocks.get(PREFIX)).toBe(pipe.prefix);
+    expect(factoryCalls).toBe(1);
+  });
+
+  it('shares an automatic root token mock with the pipe constructor', async () => {
+    let calls = 0;
+    ngMocks.defaultMock(PREFIX);
+    ngMocks.defaultMock(PREFIX, () => String(++calls));
+    await MockBuilder(HostComponent).keep(TargetPipe, {
+      rootDependencies: 'mock',
+    });
+    const pipe = ngMocks.findInstance(
+      MockRender(HostComponent),
+      TargetPipe,
+    );
+    expect(pipe.prefix).toBe(ngMocks.get(PREFIX));
+    expect(calls).toBe(1);
     expect(factoryCalls).toBe(0);
   });
 

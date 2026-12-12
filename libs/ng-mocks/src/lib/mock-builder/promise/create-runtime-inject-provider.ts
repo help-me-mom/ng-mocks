@@ -13,7 +13,6 @@ export default (
   configDef: Map<any, any>,
   providers: any[],
   autoMockRootProviders: boolean,
-  excludeDef: Set<any>,
   policies?: RootDependencyPolicies,
   keptDeclarations: Iterable<unknown> = [],
   mockRoots = false,
@@ -23,13 +22,12 @@ export default (
     return undefined;
   }
 
-  // Builder resolutions are restored before runtime injection. Kept root
-  // fallbacks and exclusions may have no provider or shared touches entry.
-  // eslint-disable-next-line unicorn/prefer-set-methods -- Set.union is unavailable on supported legacy runtimes.
-  const preserved = new Set([...keepDef, ...excludeDef]);
   const candidates = [...keptDeclarations];
   const declarations = new Set<any>(mockRoots ? candidates : policies?.declarations.keys());
   const components = candidates.filter(def => isNgDef(def, 'c'));
+  const install = (injector: Injector, touches: Set<any>) =>
+    installRuntimeInject(injector, declarations, touches, { policies, components, mockRoots });
+
   // Kept modules preserve their root providers, but one-argument MockBuilder
   // calls auto-mock root dependencies for classic declarations too.
   let autoMockDeclarations = autoMockRootProviders;
@@ -69,8 +67,7 @@ export default (
         deps: [Injector, NG_MOCKS_TOUCHES, ...dependencies],
         provide: def,
         useFactory: (injector: Injector, touches: Set<any>, ...args: any[]) => {
-          // eslint-disable-next-line unicorn/prefer-set-methods -- Set.union is unavailable on supported legacy runtimes.
-          installRuntimeInject(injector, declarations, new Set([...touches, ...preserved]), policies, components);
+          install(injector, touches);
 
           // Inherited constructor factories need the kept child type.
           return runRuntimeInject(injector, () => (provider === def ? useFactory(def) : useFactory(...args)));
@@ -86,8 +83,6 @@ export default (
     deps: [Injector, NG_MOCKS_TOUCHES],
     multi: true,
     provide: environmentInitializer,
-    useFactory: (injector: Injector, touches: Set<any>) => () =>
-      // eslint-disable-next-line unicorn/prefer-set-methods -- Set.union is unavailable on supported legacy runtimes.
-      installRuntimeInject(injector, declarations, new Set([...touches, ...preserved]), policies, components),
+    useFactory: (injector: Injector, touches: Set<any>) => () => install(injector, touches),
   };
 };

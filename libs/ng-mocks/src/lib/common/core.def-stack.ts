@@ -10,7 +10,7 @@ type Step<K, V> = Selection<K, V> | DefResolutions<K, V>;
 export class DefResolutions<K, V> {
   public readonly steps: Array<Step<K, V>> = [];
 
-  public replay(selections = new Map<K, Selection<K, V>>()): Map<K, Selection<K, V>> {
+  public replay(selections: Map<K, Selection<K, V>>): void {
     const pending: Array<Step<K, V> | { commit: Selection<K, V> }> = [this];
     while (pending.length > 0) {
       const step = pending.pop()!;
@@ -33,16 +33,6 @@ export class DefResolutions<K, V> {
         }
       }
     }
-
-    return selections;
-  }
-
-  public has(key: K): boolean {
-    return this.replay().has(key);
-  }
-
-  public get(key: K): V | undefined {
-    return this.replay().get(key)?.value;
   }
 }
 
@@ -60,16 +50,6 @@ export default class<K, V> {
     } finally {
       this.current = parent;
     }
-  }
-
-  public pop(): Map<K, V> {
-    const result = new Map<K, V>();
-    for (const [key, selection] of this.live) {
-      result.set(key, selection.value);
-    }
-    this.live.clear();
-
-    return result;
   }
 
   public has(key: K): boolean {

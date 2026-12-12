@@ -24,10 +24,7 @@ describe('issue-15719:rootDependencies', () => {
     ngMocks.globalMock(RouterLink);
     ngMocks.defaultConfig(RouterLink, { rootDependencies: 'keep' });
   });
-  afterEach(() => {
-    ngMocks.globalWipe(RouterLink);
-    ngMocks.defaultConfig(RouterLink);
-  });
+  afterEach(() => ngMocks.globalWipe(RouterLink));
 
   it('renders a kept RouterLink while mocking application root services', async () => {
     await MockBuilder(TargetComponent)

@@ -1,4 +1,5 @@
 import CoreDefStack from '../common/core.def-stack';
+import coreDefineProperty from '../common/core.define-property';
 import { extractDependency } from '../common/core.helpers';
 import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
@@ -21,17 +22,23 @@ const anyDiffers = (a: any, b: any, ...keys: string[]): boolean => {
 
 const createFromResolution = (provider: any, provide: any, resolutions: CoreDefStack<any, any>, change: () => void) => {
   const configured = ngMocksUniverse.builtProviders.get(provide);
-  // MockBuilder can revisit a bare class as its generated useClass provider.
-  // Its default service mock must not replace the declaration in either pass.
-  const defaultMock =
-    configured === ngMocksUniverse.cacheProviders.get(provide) &&
-    (provider === provide || (provider.useClass && !provider.deps && provider.useClass === resolutions.get(provide)));
+  // MockBuilder revisits generated providers. An explicit useClass recipe can have the same fields.
+  const bare = provider === provide || provider.__ngMocksBare;
+  const defaultMock = bare && configured === ngMocksUniverse.cacheProviders.get(provide);
   const mockDef = configured && configured !== provide && !defaultMock ? configured : resolutions.get(provide);
   if (mockDef !== provide) {
     change();
   }
 
-  return typeof mockDef === 'function' ? { provide, useClass: mockDef } : mockDef;
+  if (typeof mockDef !== 'function') {
+    return mockDef;
+  }
+  const result = { provide, useClass: mockDef };
+  if (bare) {
+    coreDefineProperty(result, '__ngMocksBare', true);
+  }
+
+  return result;
 };
 
 const isSuitableProvider = (provider: any, provide: any): boolean =>
@@ -176,14 +183,11 @@ const isPreconfiguredUseExisting = (provider: any, provide: any): boolean => {
     return false;
   }
 
-  if (ngMocksUniverse.getResolution(funcExtractForwardRef(provider.useExisting)) === 'keep') {
-    return true;
-  }
+  const target = funcExtractForwardRef(provider.useExisting);
+  ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(target);
+  const resolution = ngMocksUniverse.getResolution(target);
 
-  return (
-    ngMocksUniverse.flags.has('skipMock') &&
-    ngMocksUniverse.getResolution(funcExtractForwardRef(provider.useExisting)) !== 'mock'
-  );
+  return resolution === 'keep' || (ngMocksUniverse.flags.has('skipMock') && resolution !== 'mock');
 };
 
 // tries to resolve a provider based on current universe state.

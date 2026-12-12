@@ -13,7 +13,7 @@ export type RootDependencySettings = Map<unknown, IMockBuilderConfigKeep['rootDe
 export interface RootDependencyPolicies {
   declarations: Map<unknown, 'keep' | 'mock'>;
   constructorParameters: Map<unknown, Set<unknown>>;
-  realTokens: Map<unknown, InjectionToken<unknown>>;
+  realTokens?: Map<unknown, InjectionToken<unknown>>;
 }
 
 export const environmentInitializer = (angularCore as any).ENVIRONMENT_INITIALIZER;
@@ -40,11 +40,15 @@ export const collectRootDependencySettings = (config: Map<any, IMockBuilderConfi
 export default (settings: RootDependencySettings): RootDependencyPolicies | undefined => {
   const declarations = new Map<unknown, 'keep' | 'mock'>();
   const constructorParameters = new Map<unknown, Set<unknown>>();
+  let realTokens: RootDependencyPolicies['realTokens'];
   for (const [def, policy] of settings) {
     if (!policy) {
       continue;
     }
     declarations.set(def, policy);
+    if (policy === 'keep') {
+      realTokens ??= new Map();
+    }
     // Self and Host constrain this request to a node injector. A provider factory must keep its own root lookup.
     const parameters = coreReflectParametersResolve(def)
       .filter(Array.isArray)
@@ -55,5 +59,5 @@ export default (settings: RootDependencySettings): RootDependencyPolicies | unde
     constructorParameters.set(def, new Set(parameters.map(extractDep)));
   }
 
-  return declarations.size > 0 ? { declarations, constructorParameters, realTokens: new Map() } : undefined;
+  return declarations.size > 0 ? { declarations, constructorParameters, realTokens } : undefined;
 };

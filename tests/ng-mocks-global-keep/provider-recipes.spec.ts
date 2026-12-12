@@ -76,6 +76,31 @@ describe('ng-mocks-global-keep:provider recipes', () => {
     expect(created).toEqual(1);
   });
 
+  it('appends a supplied value to the kept multi provider', async () => {
+    ngMocks.globalKeep(MULTI);
+    await MockBuilder(null, TargetModule).provide({
+      provide: MULTI,
+      multi: true,
+      useValue: 'added',
+    });
+
+    expect(ngMocks.get(MULTI)).toEqual([false, 0, '', 'added']);
+  });
+
+  it('restores module contributions when a multi provider is kept after a build', async () => {
+    const builder = MockBuilder(null, TargetModule).provide({
+      provide: MULTI,
+      multi: true,
+      useValue: 'added',
+    });
+    builder.build();
+
+    ngMocks.globalKeep(MULTI);
+    await builder;
+
+    expect(ngMocks.get(MULTI)).toEqual([false, 0, '', 'added']);
+  });
+
   it('resolves dependencies of kept recipes using the current explicit override', async () => {
     ngMocks.globalKeep(TargetModule, true);
     await MockBuilder(null, TargetModule).mock(

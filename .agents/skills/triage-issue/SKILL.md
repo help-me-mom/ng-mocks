@@ -108,6 +108,7 @@ Create a plain Markdown checklist. Keep it up to date.
      from [node providers](../../../tests/root-providers/declaration-node-providers.spec.ts) and
      [child environment injectors](../../../tests/root-providers/declaration-environment.spec.ts).
      Check [alias identity](../../../tests/root-providers/declaration-aliases.spec.ts) with the declaration and TestBed as the first reader.
+     Verify that matching mock policies share a root instance. Check opposing policies separately.
    - For declarations that also have `@Injectable`, check declaration lookup and DI recipes separately.
      Preserve class selection and provider behavior. Compare mock classes with builder metadata.
      Mock instances expose the source prototype. Their `.constructor` does not identify the generated mock class.
@@ -123,9 +124,12 @@ Create a plain Markdown checklist. Keep it up to date.
      See the [module replacement regressions](../../../tests/issue-15749).
    - When changing global builder policies, test repeated builds on one builder and on equivalent fresh builders.
      Verify whether the same token controls a declaration, a provider, or both. Preserve the injector when an explicit provider masks a global decision.
+     Check local providers, multi providers, alias targets, and references inside kept values before treating a global decision as masked.
+     A nested `build()` in `beforeCompileComponents` must not reuse the outer compilation result.
      See the [effective policy cases](../../../tests/issue-15719/global-cache.spec.ts), the [builder reuse regression](../../../tests/issue-15719/builder-reuse.spec.ts) and the [root provider cases](../../../tests/root-providers/test.spec.ts).
    - For cached re-exports, warm a shared import through an earlier sibling. Verify that a repeated
      `ModuleWithProviders` import retains its provider choices and that the bare module excludes those choices.
+     Compare [bare providers and explicit `useClass` recipes](../../../tests/issue-15764/declarations.spec.ts) with and without `deps`.
      Compare cold and warm imports with native Angular provider order. See the [wrapper regression](../../../tests/mock-module/cached-wrapper-resolutions.spec.ts)
      and the [import order cases](../../../tests/mock-module/cache-order.spec.ts).
    - When the package entries share a cached declaration, exercise both entries in one process.

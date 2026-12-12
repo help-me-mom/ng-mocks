@@ -21,24 +21,24 @@ export default (
 ): void => {
   // Adding missed providers.
   const parameters = keepDef.has(NG_MOCKS_ROOT_PROVIDERS) ? new Set() : getRootProviderParameters(mockDef, policies);
-  if (parameters.size > 0) {
-    for (const parameter of parameters) {
-      const definition = policies && getInjectableDefinition(parameter);
-      if (policies && definition?.providedIn === 'root' && !ngMocksUniverse.getResolution(parameter)) {
-        // Another declaration can require an automatic mock of this same token.
-        // Angular owns the alternate real instance, including its factory and teardown.
-        const token = new InjectionToken<unknown>('ng-mocks real root dependency');
-        policies.realTokens.set(parameter, token);
-        ngModule.providers.push({ provide: token, useFactory: definition.factory });
-      }
-      const mock = helperResolveProvider(parameter, resolutions);
-      if (mock) {
-        ngModule.providers.push(mock);
-      } else if (isNgInjectionToken(parameter)) {
-        const multi =
-          ngMocksUniverse.config.has('ngMocksMulti') && ngMocksUniverse.config.get('ngMocksMulti').has(parameter);
-        ngModule.providers.push(helperUseFactory(parameter, () => (multi ? [] : undefined)));
-      }
+  const realTokens = policies?.realTokens;
+  for (const parameter of parameters) {
+    const definition = realTokens && getInjectableDefinition(parameter);
+    if (realTokens && definition?.providedIn === 'root' && !ngMocksUniverse.getResolution(parameter)) {
+      // Another declaration can require an automatic mock of this same token.
+      // Angular owns the alternate real instance, including its factory and teardown.
+      const token = new InjectionToken<unknown>('ng-mocks real root dependency');
+      realTokens.set(parameter, token);
+      ngModule.providers.push({ provide: token, useFactory: definition.factory });
+    }
+    const mock = helperResolveProvider(parameter, resolutions);
+    if (mock) {
+      ngModule.providers.push(mock);
+    } else if (isNgInjectionToken(parameter)) {
+      const multi = ngMocksUniverse.config.get('ngMocksMulti').has(parameter);
+      ngModule.providers.push(helperUseFactory(parameter, () => (multi ? [] : undefined)));
+      // Runtime injection must reuse this provider, including its defaultMock customizations.
+      ngMocksUniverse.touches.add(parameter);
     }
   }
 };
