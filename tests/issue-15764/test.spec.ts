@@ -48,36 +48,40 @@ class HostModule {}
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/15764
 describe('issue-15764', () => {
-  const TOKEN = new InjectionToken<{ pipe: typeof LeafPipe }>('pipe');
+  afterEach(() => ngMocks.globalWipe(LeafPipe));
 
-  afterEach(() => {
-    ngMocks.globalWipe(LeafPipe);
-    ngMocks.globalWipe(TOKEN);
-  });
+  describe('kept provider values', () => {
+    const TOKEN = new InjectionToken<{ pipe: typeof LeafPipe }>(
+      'pipe',
+    );
+    afterEach(() => ngMocks.globalWipe(TOKEN));
 
-  it('uses the imported pipe class inside a kept provider value', () => {
-    const retained = MockModule(LeafModule);
-    TestBed.configureTestingModule({ imports: [retained] });
-    const selected = getMockedNgDefOf(LeafPipe, 'p');
-    TestBed.resetTestingModule();
+    it('uses the imported pipe class inside a kept provider value', () => {
+      const retained = MockModule(LeafModule);
+      TestBed.configureTestingModule({ imports: [retained] });
+      const selected = getMockedNgDefOf(LeafPipe, 'p');
+      TestBed.resetTestingModule();
 
-    const value = { pipe: LeafPipe };
-    ngMocks.globalKeep(TOKEN);
-    @NgModule({
-      imports: [retained],
-      exports: [LeafPipe],
-      providers: [LeafPipe, { provide: TOKEN, useValue: value }],
-    })
-    class ParentModule {}
+      const value = { pipe: LeafPipe };
+      ngMocks.globalKeep(TOKEN);
+      @NgModule({
+        imports: [retained],
+        exports: [LeafPipe],
+        providers: [LeafPipe, { provide: TOKEN, useValue: value }],
+      })
+      class ParentModule {}
 
-    TestBed.configureTestingModule({
-      imports: [MockModule(ParentModule)],
+      TestBed.configureTestingModule({
+        imports: [MockModule(ParentModule)],
+      });
+
+      expect(ngMocks.get(TOKEN).pipe).toBe(selected);
+      expect(isMockOf(ngMocks.get(LeafPipe), LeafPipe)).toBe(true);
+      expect(
+        ngMocks.get(LeafPipe).transform('value'),
+      ).toBeUndefined();
+      expect(value.pipe).toBe(LeafPipe);
     });
-
-    expect(ngMocks.get(TOKEN).pipe).toBe(selected);
-    expect(isMockOf(ngMocks.get(LeafPipe), LeafPipe)).toBe(true);
-    expect(ngMocks.get(LeafPipe).transform('value')).toBeUndefined();
-    expect(value.pipe).toBe(LeafPipe);
   });
 
   it('mocks a separate pipe value when the import keeps the real pipe', async () => {

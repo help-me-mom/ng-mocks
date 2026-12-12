@@ -415,13 +415,33 @@ describe('Mock prototype', () => {
 });
 
 describe('definitions', () => {
+  it('preserves signal inputs when host metadata uses their property names', () => {
+    class TargetComponent {}
+    const testComponent = extendClass(Mock);
+    decorateMock(testComponent, TargetComponent, {
+      hostBindings: ['value'],
+      hostListeners: ['required'],
+      inputs: [
+        { isSignal: true, name: 'value' },
+        { isSignal: true, name: 'required', required: true },
+      ],
+    });
+
+    const instance = TestBed.runInInjectionContext(
+      () => new testComponent(),
+    ) as Mock & {
+      value: unknown;
+      required: unknown;
+    };
+    expect(isSignal(instance.value)).toBe(true);
+    expect(isSignal(instance.required)).toBe(true);
+  });
+
   it('initializes signal inputs on mock instances', () => {
     class TargetComponent {}
 
     const testComponent = extendClass(Mock);
     decorateMock(testComponent, TargetComponent, {
-      hostBindings: ['value'],
-      hostListeners: ['required'],
       inputs: [
         'regular',
         {

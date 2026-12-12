@@ -36,7 +36,6 @@ export const guessClass = (name: string, proto: string, value: any): boolean => 
 
   // webpack es5 class
   const regEx = new RegExp(`\\(this,\\s*${escapeRegExp(name)}\\)`);
-  // istanbul ignore if
   if (regEx.test(proto)) {
     return true;
   }

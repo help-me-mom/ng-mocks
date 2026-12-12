@@ -26,8 +26,13 @@ const createFromResolution = (provider: any, provide: any, resolutions: CoreDefS
   const bare = provider === provide || provider.__ngMocksBare;
   const defaultMock = bare && configured === ngMocksUniverse.cacheProviders.get(provide);
   const mockDef = configured && configured !== provide && !defaultMock ? configured : resolutions.get(provide);
-  // A separate provider recipe must not instantiate the class selected by an import.
-  if (!bare && typeof mockDef === 'function') {
+  // A self useClass can reuse the selected mock. Retaining the real declaration
+  // alone must never turn a separate provider recipe into a real constructor.
+  if (
+    !bare &&
+    typeof mockDef === 'function' &&
+    (mockDef === provide || provider.deps || funcExtractForwardRef(provider.useClass) !== provide)
+  ) {
     return createMockProvider(provider, provide, change);
   }
   if (mockDef !== provide) {
@@ -38,7 +43,9 @@ const createFromResolution = (provider: any, provide: any, resolutions: CoreDefS
     return mockDef;
   }
   const result = { provide, useClass: mockDef };
-  coreDefineProperty(result, '__ngMocksBare', true);
+  if (bare) {
+    coreDefineProperty(result, '__ngMocksBare', true);
+  }
 
   return result;
 };

@@ -316,6 +316,9 @@ describe('ng-mocks-global-overrides:imports', () => {
     expect(last.providers).toEqual([lastProvider]);
     expect(last.providers[0]).toBe(lastProvider);
     expect(nativeConfigure).toHaveBeenCalledTimes(1);
+
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(token)).toBe(3);
   });
 
   it('preserves configured providers when a replacement also adds a bare module import', () => {

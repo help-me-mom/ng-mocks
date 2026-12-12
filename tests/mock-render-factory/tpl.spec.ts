@@ -21,6 +21,15 @@ class TargetComponent {
 class TargetModule {}
 
 describe('mock-render-factory:tpl', () => {
+  it('distinguishes implicit bindings from an explicit empty list', () => {
+    expect(
+      MockRenderFactory(TargetComponent).bindings,
+    ).toBeUndefined();
+    expect(MockRenderFactory(TargetComponent, []).bindings).toEqual(
+      [],
+    );
+  });
+
   describe('w/o bindings', () => {
     const factory = MockRenderFactory(TargetComponent);
 
@@ -31,7 +40,6 @@ describe('mock-render-factory:tpl', () => {
 
     it('binds all inputs', () => {
       const fixture = factory();
-      expect(factory.bindings).toBeUndefined();
       expect(ngMocks.formatText(fixture)).toEqual('::');
     });
 
@@ -59,7 +67,6 @@ describe('mock-render-factory:tpl', () => {
 
     it('renders default values', () => {
       const fixture = factory();
-      expect(factory.bindings).toEqual([]);
       expect(ngMocks.formatText(fixture)).toEqual('1:2:3');
     });
   });

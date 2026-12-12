@@ -17,6 +17,42 @@ describe('helper.resolve-provider', () => {
   beforeEach(() => stash.backup());
   afterEach(() => stash.restore());
 
+  it('retains multi when a declaration already has a cached mock class', () => {
+    const calls: string[] = [];
+    class Target {
+      public constructor() {
+        calls.push('target');
+      }
+    }
+    class MockTarget {
+      public constructor() {
+        calls.push('mock');
+      }
+    }
+    const provider = Object.freeze({
+      provide: Target,
+      useClass: Target,
+      multi: true,
+    });
+    const resolutions = new CoreDefStack<unknown, unknown>();
+    resolutions.set(Target, MockTarget);
+
+    const actual: ClassProvider = resolveProvider(
+      provider,
+      resolutions,
+    );
+
+    expect(actual).toEqual({
+      provide: Target,
+      useClass: MockTarget,
+      multi: true,
+    });
+    expect(actual.useClass).toBe(MockTarget);
+    expect(resolutions.get(Target)).toBe(MockTarget);
+    expect(provider.useClass).toBe(Target);
+    expect(calls).toEqual([]);
+  });
+
   it('keeps the selected class when it revisits a generated provider', () => {
     class Target {}
     class MockTarget {}
@@ -45,25 +81,27 @@ describe('helper.resolve-provider', () => {
     expect(provider.useClass).toBe(Target);
   });
 
-  it('retains multi for a separate class recipe without constructing the cached class', () => {
-    const calls: string[] = [];
+  it('mocks an explicit dependency recipe separately from the cached declaration', () => {
     class Target {
       public constructor() {
-        calls.push('target');
+        throw new Error('should not instantiate the real provider');
       }
     }
     class MockTarget {
       public constructor() {
-        calls.push('mock');
+        throw new Error(
+          'should not instantiate the cached declaration',
+        );
       }
     }
+    const resolutions = new CoreDefStack<unknown, unknown>();
+    resolutions.set(Target, MockTarget);
     const provider = Object.freeze({
       provide: Target,
       useClass: Target,
+      deps: [],
       multi: true,
     });
-    const resolutions = new CoreDefStack<unknown, unknown>();
-    resolutions.set(Target, MockTarget);
 
     const actual: FactoryProvider = resolveProvider(
       provider,
@@ -75,7 +113,6 @@ describe('helper.resolve-provider', () => {
     expect(actual.useFactory() instanceof Target).toBe(true);
     expect(resolutions.get(Target)).toBe(MockTarget);
     expect(provider.useClass).toBe(Target);
-    expect(calls).toEqual([]);
   });
 
   // Only the resolver exposes whether a kept parent must apply new metadata.

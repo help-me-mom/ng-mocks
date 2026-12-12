@@ -74,12 +74,13 @@ describe('check.is-func', () => {
   });
 
   it('detects downleveled classes with regexp characters', () => {
-    expect(
-      guessClass(
-        'target$',
-        'function target$() { classCallCheck(this, target$); }',
-        { prototype: {} },
-      ),
-    ).toBe(true);
+    // Use the downlevel constructor body instead of overriding its toString.
+    const classCallCheck = jasmine.createSpy('classCallCheck');
+    function target$(this: object): void {
+      classCallCheck(this, target$);
+    }
+
+    expect(checkIsFunc(target$)).toEqual(false);
+    expect(classCallCheck).not.toHaveBeenCalled();
   });
 });
