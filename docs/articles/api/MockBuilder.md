@@ -623,9 +623,6 @@ A builder can override this default with `.keep(NG_MOCKS_ROOT_PROVIDERS)` or `.m
 Individual services can still be kept or mocked explicitly.
 
 By default, `MockBuilder` keeps root providers for kept modules and mocks root providers for declarations of mocked modules.
-With `MockBuilder(Component, Module)`, a non-standalone component can also request a root dependency through
-`inject()` that does not appear in the module or constructor metadata.
-That dependency stays real unless you explicitly mock it or select a root provider policy.
 On Angular 14 and later, a kept declaration can choose a different setting for its direct root dependencies
 with the [`rootDependencies` option](#rootdependencies-flag).
 

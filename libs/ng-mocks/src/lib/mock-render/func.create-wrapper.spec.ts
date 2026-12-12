@@ -54,6 +54,38 @@ describe('funcCreateWrapper', () => {
     expect(host.classic).toBeNull();
   });
 
+  it('keeps separate signal defaults when the wrapper and host share an input', () => {
+    @Directive({ standalone: true })
+    class HostDirective {
+      @Input({ isSignal: true } as never)
+      public readonly size = input(3, { transform: Number });
+    }
+
+    @Component({
+      selector: 'target-wrapper-shared',
+      standalone: true,
+      template: '',
+      hostDirectives: [
+        { directive: HostDirective, inputs: ['size'] },
+      ],
+    })
+    class TargetComponent {
+      @Input({ isSignal: true } as never)
+      public readonly size = input('owner');
+    }
+
+    TestBed.configureTestingModule({ imports: [TargetComponent] });
+    const fixture = MockRender(TargetComponent);
+    const host = ngMocks.findInstance(fixture, HostDirective);
+    expect(fixture.point.componentInstance.size()).toBe('owner');
+    expect(host.size()).toBe(3);
+
+    fixture.componentRef.setInput('size', '9');
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.size()).toBe('9');
+    expect(host.size()).toBe(9);
+  });
+
   it('separates providers from view providers in the wrapper cache', () => {
     class TargetComponent {}
 

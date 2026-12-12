@@ -149,6 +149,14 @@ describe('MockBuilder:cache providers', () => {
       expect(ngMocks.get(TARGET)).toBe(true);
     });
 
+    it('keeps the default when the second argument is the resolved token', async () => {
+      await MockBuilder().mock(
+        forwardRef(() => TARGET),
+        TARGET,
+      );
+      expect(ngMocks.get(TARGET)).toBe(true);
+    });
+
     it('accepts explicit undefined for a forwarded token', async () => {
       const ref = forwardRef(() => TARGET);
       await MockBuilder().mock(ref, undefined);

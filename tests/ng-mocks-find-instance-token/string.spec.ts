@@ -25,8 +25,12 @@ describe('ng-mocks-find-instance-token:local values', () => {
     );
     const child = ngMocks.find(fixture, 'span');
     expect(child.providerTokens).toContain('theme');
-    expect(ngMocks.get(child, 'theme', null)).toBe('dark');
-    expect(ngMocks.findInstance(child, 'theme', null)).toBe('dark');
+    expect(ngMocks.get<string, null>(child, 'theme', null)).toBe(
+      'dark',
+    );
+    expect(
+      ngMocks.findInstance<string, null>(child, 'theme', null),
+    ).toBe('dark');
     expect(ngMocks.findInstances<string>(fixture, 'theme')).toEqual([
       'dark',
       'dark',
