@@ -231,6 +231,7 @@
 
 - Keep spec files focused and readable for humans and agents. Split distinct behaviors or fixtures into named spec
   files when a suite becomes hard to follow. Prefer explicit cases to conditional setup.
+  Write separate tests for the first build and cache reuse. Avoid boolean loops that switch the setup.
 - Similar component, directive, service, or module definitions in separate specs provide isolation. Do not combine
   files or share fixtures solely to remove these definitions.
 - Before adding or removing a case, compare its setup, action, assertions, and relevant state with existing tests.

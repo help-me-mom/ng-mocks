@@ -90,21 +90,29 @@ describe('root-providers:declaration-policy', () => {
     expect(constructions).toBe(1);
   });
 
-  for (const local of [false, true]) {
-    it(`shares the test-wide root mock for field injection with matching local mock: ${local}`, async () => {
-      await MockBuilder()
-        .mock(NG_MOCKS_ROOT_PROVIDERS)
-        .keep(
-          InjectComponent,
-          local ? { rootDependencies: 'mock' } : {},
-        );
-      const target =
-        TestBed.createComponent(InjectComponent).componentInstance;
-      expect(isMockOf(target.service, SharedService)).toBe(true);
-      expect(TestBed.inject(SharedService)).toBe(target.service);
-      expect(constructions).toBe(0);
-    });
-  }
+  it('shares the test-wide root mock with a field injection', async () => {
+    await MockBuilder()
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(InjectComponent);
+
+    const target =
+      TestBed.createComponent(InjectComponent).componentInstance;
+    expect(isMockOf(target.service, SharedService)).toBe(true);
+    expect(TestBed.inject(SharedService)).toBe(target.service);
+    expect(constructions).toBe(0);
+  });
+
+  it('reuses the test-wide root mock when the component also requests a mock', async () => {
+    await MockBuilder()
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(InjectComponent, { rootDependencies: 'mock' });
+
+    const target =
+      TestBed.createComponent(InjectComponent).componentInstance;
+    expect(isMockOf(target.service, SharedService)).toBe(true);
+    expect(TestBed.inject(SharedService)).toBe(target.service);
+    expect(constructions).toBe(0);
+  });
 
   it('keeps a field dependency also mocked for an unconfigured constructor', async () => {
     await MockBuilder(ConstructorComponent).keep(InjectComponent, {

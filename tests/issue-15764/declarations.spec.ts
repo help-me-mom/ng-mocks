@@ -3,6 +3,7 @@ import {
   Directive,
   Injectable,
   NgModule,
+  Type,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -70,6 +71,20 @@ class ViewService {
   template: '',
 })
 class ViewComponent {}
+
+@Directive({
+  selector: '[localResolution]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class LocalDirective {}
+
+@Component({
+  selector: 'local-view',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  template: '',
+  viewProviders: [LocalDirective],
+})
+class LocalView {}
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/15764
 describe('issue-15764:declarations', () => {
@@ -291,46 +306,52 @@ describe('issue-15764:declarations', () => {
     });
   }
 
-  for (const hostFirst of [true, false]) {
-    it(`provides a local directive mock with the host first: ${hostFirst}`, () => {
-      @Directive({
-        selector: '[localResolution]',
-        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-      })
-      class LocalDirective {}
+  it('resolves a view provider declared after its host', () => {
+    @NgModule({
+      declarations: [LocalView, LocalDirective],
+      exports: [LocalView],
+    })
+    class LocalModule {}
 
-      @Component({
-        selector: 'local-view',
-        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-        template: '',
-        viewProviders: [LocalDirective],
-      })
-      class LocalView {}
-
-      @NgModule({
-        declarations: hostFirst
-          ? [LocalView, LocalDirective]
-          : [LocalDirective, LocalView],
-        exports: [LocalView],
-      })
-      class LocalModule {}
-
-      TestBed.configureTestingModule({
-        imports: [MockModule(LocalModule)],
-      });
-      const fixture = MockRender('<local-view></local-view>');
-      const directive = ngMocks
-        .find(fixture, 'local-view')
-        .injector.get(LocalDirective);
-      if (!isMockOf(directive, LocalDirective, 'd')) {
-        throw new Error('Expected the local directive mock');
-      }
-      expect(typeof directive.__render).toBe('function');
+    TestBed.configureTestingModule({
+      imports: [MockModule(LocalModule)],
     });
-  }
+    const fixture = MockRender('<local-view></local-view>');
+    const directive = ngMocks
+      .find(fixture, 'local-view')
+      .injector.get(LocalDirective);
+    if (!isMockOf(directive, LocalDirective, 'd')) {
+      throw new Error('Expected the local directive mock');
+    }
+    expect(typeof directive.__render).toBe('function');
+  });
 
-  for (const warm of [false, true]) {
-    it(`restores a view provider after a sibling exclusion with a warm cache: ${warm}`, () => {
+  it('resolves a view provider declared before its host', () => {
+    @NgModule({
+      declarations: [LocalDirective, LocalView],
+      exports: [LocalView],
+    })
+    class LocalModule {}
+
+    TestBed.configureTestingModule({
+      imports: [MockModule(LocalModule)],
+    });
+    const fixture = MockRender('<local-view></local-view>');
+    const directive = ngMocks
+      .find(fixture, 'local-view')
+      .injector.get(LocalDirective);
+    if (!isMockOf(directive, LocalDirective, 'd')) {
+      throw new Error('Expected the local directive mock');
+    }
+    expect(typeof directive.__render).toBe('function');
+  });
+
+  describe('view providers after a sibling exclusion', () => {
+    let viewModule: Type<object>;
+    let outerModule: Type<object>;
+
+    beforeEach(() => {
+      // The siblings import different versions of the same child module.
       ngMocks.globalExclude(ChildDirective);
       const excluded = MockModule(ChildModule);
       ngMocks.globalKeep(ChildDirective);
@@ -350,11 +371,13 @@ describe('issue-15764:declarations', () => {
       })
       class OuterModule {}
 
-      if (warm) {
-        MockModule(ViewModule);
-      }
+      viewModule = ViewModule;
+      outerModule = OuterModule;
+    });
+
+    it('uses the directive kept by the view module on the first build', () => {
       TestBed.configureTestingModule({
-        imports: [MockModule(OuterModule)],
+        imports: [MockModule(outerModule)],
       });
       const fixture = MockRender(
         '<resolution-view></resolution-view>',
@@ -365,7 +388,23 @@ describe('issue-15764:declarations', () => {
       );
       expect(view.injector.get(ViewService).read()).toBeUndefined();
     });
-  }
+
+    it('preserves the kept directive when the view module is cached', () => {
+      MockModule(viewModule);
+      TestBed.configureTestingModule({
+        imports: [MockModule(outerModule)],
+      });
+
+      const fixture = MockRender(
+        '<resolution-view></resolution-view>',
+      );
+      const view = ngMocks.find(fixture, 'resolution-view');
+      expect(view.injector.get(ChildDirective).read()).toBe(
+        'real directive',
+      );
+      expect(view.injector.get(ViewService).read()).toBeUndefined();
+    });
+  });
 
   for (const recipe of [
     { provide: ChildDirective, useValue: { read: () => 'custom' } },
