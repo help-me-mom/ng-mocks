@@ -28,7 +28,8 @@ const setValueAccessor = (instance: any, ngControl?: any) => {
 const normalizeProxies = (value: any): any[] => (Array.isArray(value) ? value : value ? [value] : []);
 
 // Older Ivy versions require InjectFlags.Self. Newer versions only export InjectOptions.
-const self = ({ ...angularCore } as any).InjectFlags?.Self ?? { self: true };
+const { InjectFlags, ɵɵdirectiveInject } = { ...angularCore } as any;
+const self = InjectFlags?.Self ?? { self: true };
 
 // View Engine ignores injection flags on Injector.get. Its provider maps can include ancestors.
 const hasLocalProvider = (injector: Injector, token: unknown): boolean => {
@@ -50,6 +51,12 @@ const extractInjectableProxies = (injector: Injector | null | undefined, token: 
   }
 
   try {
+    // Early Ivy ignores flags on NodeInjector.get. The constructor's injection
+    // context still honors Self and Optional on these versions.
+    // istanbul ignore next: Angular 9–13.
+    if (Number(angularCore.VERSION.major) < 14 && '_tNode' in injector) {
+      return normalizeProxies(ɵɵdirectiveInject(token, InjectFlags.Self | InjectFlags.Optional));
+    }
     return normalizeProxies(injector.get(token, [], self));
   } catch {
     return [];
