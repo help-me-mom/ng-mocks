@@ -58,6 +58,7 @@ describe('issue-15710', () => {
 
   afterEach(() => {
     ngMocks.stubMember(console, 'warn', originalWarn);
+    ngMocks.globalWipe(TrModule);
   });
 
   it('keeps the real imported child pipe private', () => {
@@ -97,5 +98,16 @@ describe('issue-15710', () => {
     expect(
       isMockOf(ngMocks.findInstance(fixture, TrPipe), TrPipe),
     ).toBe(true);
+  });
+  it('keeps a globally mocked child module out of the host pipe scope', () => {
+    ngMocks.globalMock(TrModule);
+    TestBed.configureTestingModule({
+      imports: [TrTestingModule, MockComponent(ChildComponent)],
+      declarations: [HostComponent],
+    });
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    expect(warnings).toEqual([]);
+    expect(ngMocks.formatText(fixture)).toBe('test:host');
   });
 });

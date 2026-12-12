@@ -11,6 +11,7 @@ import {
   isMockOf,
   MockBuilder,
   MockComponent,
+  MockDirective,
   MockModule,
   MockRender,
   ngMocks,
@@ -91,6 +92,27 @@ describe('issue-15764:declarations', () => {
   afterEach(() => {
     ngMocks.globalWipe(ChildComponent);
     ngMocks.globalWipe(ChildDirective);
+  });
+
+  it('uses the supplied directive mock when its source is also injectable', () => {
+    @Component({
+      selector: 'resolution-directive-host',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '<div resolutionChild></div>',
+    })
+    class DirectiveHost {}
+    const mock = MockDirective(ChildDirective);
+    TestBed.configureTestingModule({
+      declarations: [DirectiveHost, mock],
+    });
+
+    const fixture = TestBed.createComponent(DirectiveHost);
+    fixture.detectChanges();
+    const element = ngMocks.find(fixture, '[resolutionChild]');
+    expect(element.providerTokens).toContain(mock);
+    expect(ngMocks.get(element, ChildDirective)).toBe(
+      element.injector.get(mock),
+    );
   });
 
   // The module injector has no host element or view.

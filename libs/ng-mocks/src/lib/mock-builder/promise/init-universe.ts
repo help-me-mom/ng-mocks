@@ -87,26 +87,27 @@ const applyResolution = (
     mockDef.add(dependency);
   }
 
+  // A global policy on a nested module must preserve its visibility to the host.
+  const nestedModule = (resolution === 'keep' || resolution === 'mock') && getNgType(dependency) === 'NgModule';
   configDef.set(
     dependency,
-    ngMocksUniverse.touches.has(dependency)
-      ? {
-          dependency: true,
-          __internal: true,
-        }
-      : {},
+    ngMocksUniverse.touches.has(dependency) || nestedModule
+      ? { dependency: true, __internal: true }
+      : resolution === 'keep'
+        ? { __internal: true }
+        : {},
   );
 };
 
 export default ({
   configDef,
-  defProviders,
+  moduleImports,
   defValue,
   excludeDef,
   keepDef,
   mockDef,
   replaceDef,
-}: BuilderData): Map<any, any> => {
+}: BuilderData): ReturnType<typeof initModules> => {
   ngMocksUniverse.flags.add('cachePipe');
 
   // collecting multi flags of providers.
@@ -196,5 +197,5 @@ export default ({
   const mocksToInitialize = new Set(mockDef);
   initMockDeclarations(mocksToInitialize, defValue);
 
-  return initModules(keepDef, mocksToInitialize, replaceDef, defProviders);
+  return initModules(keepDef, mocksToInitialize, replaceDef, moduleImports);
 };

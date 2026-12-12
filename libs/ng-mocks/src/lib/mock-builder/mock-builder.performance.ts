@@ -94,7 +94,11 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
   return (
     areEqualMaps(data.defValue, cached.defValue) &&
     areEqualMaps(data.providerDef, cached.providerDef, areEqualProviders) &&
-    areEqualMaps(data.defProviders, cached.defProviders, areEqualProviders) &&
+    data.moduleImports.length === cached.moduleImports.length &&
+    !data.moduleImports.some(({ ngModule, providers }, index) => {
+      const entry = cached.moduleImports[index];
+      return entry.ngModule !== ngModule || !areEqualProviders(providers, entry.providers);
+    }) &&
     areEqualMaps(
       getGlobalDefaults(data, cached.buildConfig, cached.providerDependencies),
       cached.defaults,
@@ -162,7 +166,10 @@ export class MockBuilderPerformance extends MockBuilderPromise {
     // A compilation callback can build another module. Only the current build owns this promise.
     const ngModule = this.build();
     const current: CachedConfig = global.get('builder:config');
-    current.promise = compile(ngModule, this.beforeCC);
+    current.promise = compile(ngModule, this.beforeCC).catch(error => {
+      current.promise = undefined;
+      throw error;
+    });
 
     return current.promise;
   }

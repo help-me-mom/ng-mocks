@@ -1,4 +1,4 @@
-import { Component, NgModule } from '@angular/core';
+import { Component, InjectionToken, NgModule } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import {
@@ -6,6 +6,7 @@ import {
   isMockOf,
   MockComponent,
   MockModule,
+  MockRenderFactory,
   ngMocks,
 } from 'ng-mocks';
 
@@ -45,9 +46,49 @@ class HostComponent {}
 class HostModule {}
 
 describe('MockModule:explicit declarations', () => {
+  const ROUTE = new InjectionToken<{
+    component: typeof ChildComponent;
+  }>('route');
+
   afterEach(() => {
     ngMocks.globalWipe(ChildComponent);
     ngMocks.globalWipe(EntryComponent);
+    ngMocks.globalWipe(ROUTE);
+  });
+
+  it('uses the retained component in a kept route after the cache changes', () => {
+    const retained = MockModule(DependencyModule);
+    const child = MockComponent(ChildComponent);
+    ngMocks.globalKeep(ROUTE);
+    // The parent imports the earlier class, even with a newer cached mock.
+    expect(MockComponent(ChildComponent)).not.toBe(child);
+    const route = { component: ChildComponent };
+    @NgModule({
+      imports: [retained],
+      exports: [ChildComponent],
+      providers: [
+        ChildComponent,
+        { provide: ROUTE, useValue: route },
+      ],
+    })
+    class ParentModule {}
+
+    TestBed.configureTestingModule({
+      imports: [MockModule(ParentModule)],
+    });
+    const render = MockRenderFactory(
+      '<explicit-module-child></explicit-module-child>',
+    );
+    render.configureTestBed();
+
+    expect(ngMocks.get(ROUTE).component).toBe(child);
+    expect(route.component).toBe(ChildComponent);
+    expect(
+      isMockOf(ngMocks.get(ChildComponent), ChildComponent),
+    ).toBe(true);
+    const fixture = render();
+    const element = ngMocks.find(fixture, ChildComponent);
+    expect(element.providerTokens).toContain(child);
   });
 
   it('uses current keep and exclude choices after caching the module graph', async () => {

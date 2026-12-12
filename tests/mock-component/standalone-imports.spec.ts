@@ -1,7 +1,12 @@
-import { Component, Input } from '@angular/core';
+import { Component, forwardRef, Input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { isMockOf, MockComponent, ngMocks } from 'ng-mocks';
+import {
+  isMockOf,
+  MockBuilder,
+  MockComponent,
+  ngMocks,
+} from 'ng-mocks';
 
 @Component({
   selector: 'mock-component-import-child',
@@ -39,9 +44,61 @@ class ReplacementComponent {
   @Input() public value = '';
 }
 
+@Component({
+  selector: 'forward-import-host',
+  standalone: true,
+  imports: [forwardRef(() => ChildComponent)],
+  template:
+    '<mock-component-import-child value="test"></mock-component-import-child>',
+})
+class ForwardHost {}
+
 describe('MockComponent:standalone imports', () => {
   beforeEach(() => {
     ChildComponent.constructed = 0;
+  });
+
+  it('uses the supplied class for a forward-referenced import', async () => {
+    const mock = MockComponent(ChildComponent);
+    await TestBed.configureTestingModule({
+      imports: [ForwardHost, mock],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ForwardHost);
+    fixture.detectChanges();
+    const child = ngMocks.find(fixture, ChildComponent);
+    expect(child.providerTokens).toContain(mock);
+    expect(child.componentInstance.value).toBe('test');
+    expect(ngMocks.formatText(fixture)).toBe('');
+  });
+
+  it('accepts a forward reference next to a mock', () => {
+    TestBed.configureTestingModule({
+      imports: [
+        forwardRef(() => HostComponent),
+        MockComponent(ChildComponent),
+      ],
+    });
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    expect(
+      isMockOf(
+        ngMocks.findInstance(fixture, ChildComponent),
+        ChildComponent,
+      ),
+    ).toBe(true);
+  });
+
+  it('mocks forward references in shallow imports', async () => {
+    await MockBuilder(ForwardHost);
+    const fixture = TestBed.createComponent(ForwardHost);
+    fixture.detectChanges();
+    expect(
+      isMockOf(
+        ngMocks.findInstance(fixture, ChildComponent),
+        ChildComponent,
+      ),
+    ).toBe(true);
+    expect(ngMocks.formatText(fixture)).toBe('');
   });
 
   it('retains the explicit mock class and restores the real import on reset', async () => {
@@ -143,6 +200,26 @@ describe('MockComponent:standalone imports', () => {
     );
     expect(child.componentInstance.value).toBe('bound');
     expect(ngMocks.findAll(fixture, ChildComponent).length).toBe(1);
+    expect(ChildComponent.constructed).toBe(0);
+  });
+  it('retains the latest supplied mock across two configurations', async () => {
+    const first = MockComponent(ChildComponent);
+    TestBed.configureTestingModule({
+      imports: [HostComponent, first],
+    });
+    ngMocks.globalWipe(ChildComponent);
+    const second = MockComponent(ChildComponent);
+    expect(second).not.toBe(first);
+    await TestBed.configureTestingModule({
+      imports: [HostComponent, second],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    const child = ngMocks.find(fixture, ChildComponent);
+    expect(child.providerTokens).toContain(second);
+    expect(child.injector.get(second, null)).toBe(
+      child.componentInstance,
+    );
     expect(ChildComponent.constructed).toBe(0);
   });
 });

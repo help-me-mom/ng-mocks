@@ -16,7 +16,8 @@ const createTestBedInjection = (original: (token: any, ...args: any[]) => any, i
   helperCreateClone(original, undefined, undefined, (token: any, ...args: any[]) => {
     // Tests often mutate the object returned by TestBed.inject before Angular constructs the
     // declaration instance used inside the render tree, so remember that seed for later replay.
-    return rememberInjectedDeclaration(token, original.call(instance, token, ...args));
+    const result = original.call(instance, token, ...args);
+    return result === args[0] ? result : rememberInjectedDeclaration(token, result);
   });
 
 export const installTestBedInjection = (instance: NgMocksTestBed): void => {

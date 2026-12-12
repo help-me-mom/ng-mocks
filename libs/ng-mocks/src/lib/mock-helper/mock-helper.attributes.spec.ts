@@ -1,21 +1,25 @@
 import {
   Component,
+  DebugElement,
   Directive,
   EventEmitter,
   forwardRef,
   Input,
   input,
   InjectionToken,
+  Injector,
   isSignal,
   Output,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import coreDefineProperty from '../common/core.define-property';
 import decorateMock from '../common/decorate.mock';
 import { Mock } from '../common/mock';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockRender } from '../mock-render/mock-render';
 
+import detectSelectorsFromNode from './crawl/detect-selectors-from-node';
 import { ngMocks } from './mock-helper';
 
 @Component({
@@ -37,6 +41,63 @@ describe('mock-helper:attributes', () => {
       declarations: [MockComponent(TargetComponent)],
     }).compileComponents(),
   );
+
+  it('skips unreadable directive metadata in the View Engine provider map', () => {
+    // The root suite runs on Ivy. Simulate a View Engine node with a
+    // provider-only token followed by two local directive definitions.
+    @Directive({ selector: '[other]' })
+    class OtherDirective {
+      @Input() public value = 'provider';
+    }
+
+    class BrokenDirective {
+      public static get ɵdir(): never {
+        throw new Error('unreadable metadata');
+      }
+    }
+
+    @Directive({ selector: '[attached]' })
+    class AttachedDirective {
+      @Input() public value = 'attached';
+    }
+
+    const node = new DebugElement(document.createElement('div'));
+    const injector = Injector.create({
+      providers: [
+        { provide: OtherDirective, useValue: new OtherDirective() },
+        {
+          provide: AttachedDirective,
+          useValue: new AttachedDirective(),
+        },
+      ],
+    });
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      other: {
+        parent: elDef,
+        flags: 256,
+        provider: { token: OtherDirective },
+      },
+      broken: {
+        parent: elDef,
+        flags: 16_384,
+        provider: { token: BrokenDirective },
+      },
+      attached: {
+        parent: elDef,
+        flags: 16_384,
+        provider: { token: AttachedDirective },
+      },
+    };
+    coreDefineProperty(injector, 'elDef', elDef);
+    coreDefineProperty(node, 'injector', injector);
+
+    expect(ngMocks.input(node, 'value')).toBe('attached');
+    expect(detectSelectorsFromNode(node)).toEqual([
+      ['[attached]'],
+      [],
+    ]);
+  });
 
   it('finds each aliased mock output without selecting another emitter', () => {
     @Component({

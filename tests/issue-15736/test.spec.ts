@@ -1,4 +1,9 @@
-import { Component, Directive, InjectionToken } from '@angular/core';
+import {
+  Component,
+  Directive,
+  InjectionToken,
+  Injector,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockComponent, MockDirective, ngMocks } from 'ng-mocks';
@@ -90,5 +95,22 @@ describe('issue-15736', () => {
     expect(message).toContain(PendingComponent.name);
     expect(message).toContain('standalone');
     expect(message).toContain('"imports"');
+  });
+  it('retains the native rejection of a non-standalone import with a mock', () => {
+    let message = '';
+    try {
+      TestBed.configureTestingModule({ imports: [HostComponent] });
+      TestBed.inject(Injector);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain(HostComponent.name);
+    TestBed.resetTestingModule();
+    expect(() => {
+      TestBed.configureTestingModule({
+        imports: [HostComponent, MockComponent(ChildComponent)],
+      });
+      TestBed.inject(Injector);
+    }).toThrow(new Error(message));
   });
 });

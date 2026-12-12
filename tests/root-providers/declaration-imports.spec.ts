@@ -41,6 +41,19 @@ class ChildModule {}
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/15719
 describe('root-providers:declaration-imports', () => {
+  it('keeps the root of a standalone child inside a kept module', async () => {
+    await MockBuilder(ChildModule);
+    const child = MockRender(ChildComponent).point.componentInstance;
+    expect(child.service.label).toBe('real');
+  });
+
+  it('keeps the same root after a redundant global keep', async () => {
+    ngMocks.globalKeep(ChildComponent);
+    await MockBuilder(ChildModule);
+    const child = MockRender(ChildComponent).point.componentInstance;
+    expect(child.service.label).toBe('real');
+  });
+
   afterEach(() => ngMocks.globalWipe(ChildComponent));
 
   it('applies defaultConfig to a real child imported by a non-shallow standalone parent', async () => {

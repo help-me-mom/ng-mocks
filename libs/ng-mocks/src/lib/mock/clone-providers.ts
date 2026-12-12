@@ -17,7 +17,8 @@ import helperMockService from '../mock-service/helper.mock-service';
 import toExistingProvider from './to-existing-provider';
 import toFactoryProvider from './to-factory-provider';
 
-export const isDeclarationProvider = (source: AnyType<unknown>, provider: unknown): boolean => {
+export const isDeclarationProvider = (source: AnyType<unknown>, input: unknown): boolean => {
+  const provider = funcExtractForwardRef(input);
   const type = typeof provider === 'function' && provider !== source && getNgType(provider);
   return !!type && type !== 'Injectable';
 };

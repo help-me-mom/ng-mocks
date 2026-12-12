@@ -2,8 +2,8 @@ import { DebugNode } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
-import { DirectiveIo, DirectiveIoParsed } from '../../common/core.types';
-import funcDirectiveIoParse from '../../common/func.directive-io-parse';
+import { DirectiveIo } from '../../common/core.types';
+import { findBinding } from '../../common/func.directive-io-parse';
 import funcIsMock from '../../common/func.is-mock';
 import { isNgDef } from '../../common/func.is-ng-def';
 import funcGetFromNode from '../func.get-from-node';
@@ -12,17 +12,6 @@ interface ModelControl {
   change: (value: any) => void;
   touch?: () => void;
 }
-
-const findBinding = (definitions: DirectiveIo[], publicName: string): DirectiveIoParsed | undefined => {
-  for (const definition of definitions) {
-    const binding = funcDirectiveIoParse(definition);
-    if ((binding.alias || binding.name) === publicName) {
-      return binding;
-    }
-  }
-
-  return undefined;
-};
 
 const resolveOutput = (
   instance: any,
@@ -36,7 +25,7 @@ const resolveOutput = (
 
   // Mock model inputs remain signals, with their emitters stored separately.
   const mockOutputs: DirectiveIo[] | undefined = funcIsMock(instance) ? instance.__ngMocksConfig.outputs : undefined;
-  const configured = findBinding(mockOutputs || [], publicName);
+  const configured = findBinding(mockOutputs, publicName);
   const output = instance[configured ? configured.name : declared.name];
   if (typeof output?.emit === 'function') {
     return value => output.emit(value);

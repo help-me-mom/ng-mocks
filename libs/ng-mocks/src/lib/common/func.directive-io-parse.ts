@@ -14,7 +14,7 @@ const normalize = ({ name, alias, required, isSignal, transform }: DirectiveIoPa
   return { name, alias, ...metadata };
 };
 
-export default function (param: DirectiveIo): DirectiveIoParsed {
+export default function funcDirectiveIoParse(param: DirectiveIo): DirectiveIoParsed {
   if (typeof param === 'string') {
     const [name, alias] = param.split(':').map(v => v.trim());
     return normalize({ name, alias });
@@ -22,3 +22,14 @@ export default function (param: DirectiveIo): DirectiveIoParsed {
 
   return normalize(param);
 }
+
+export const findBinding = (definitions: DirectiveIo[] = [], publicName: string): DirectiveIoParsed | undefined => {
+  for (const definition of definitions) {
+    const binding = funcDirectiveIoParse(definition);
+    if ((binding.alias || binding.name) === publicName) {
+      return binding;
+    }
+  }
+
+  return undefined;
+};

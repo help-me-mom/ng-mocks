@@ -26,7 +26,7 @@ const resetFixtures = (id: never) => {
   }
   if (active === 0) {
     try {
-      mockHelperFlushTestBed();
+      mockHelperFlushTestBed(true);
     } catch (error) {
       errors.push(error);
     }

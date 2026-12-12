@@ -1,8 +1,7 @@
 import { funcExtractDeps } from '../../common/func.extract-deps';
+import { isNgDef } from '../../common/func.is-ng-def';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import checkIsClass from '../../mock-service/check.is-class';
-
-import getRootProviderKeepProvider from './get-root-provider-keep-provider';
 
 export default (keepDef: Set<any>, configDef: Map<any, any>): Set<any> => {
   const dependencies = new Set<any>();
@@ -11,17 +10,17 @@ export default (keepDef: Set<any>, configDef: Map<any, any>): Set<any> => {
   const resolutions = ngMocksUniverse.config.get('ngMocksDepsResolution');
   // eslint-disable-next-line unicorn/no-useless-spread -- A user config's shallow getter can change kept definitions.
   for (const def of [...keepDef]) {
-    const provider = getRootProviderKeepProvider(def);
     builtDeclarations.set(def, def);
     // Functional router callbacks are definitions, but they are not class
     // providers. Keeping one must not make Angular construct it through DI.
-    if (provider || typeof def !== 'function' || checkIsClass(def)) {
-      builtProviders.set(def, provider ?? def);
+    if (typeof def !== 'function' || isNgDef(def, 'i') || checkIsClass(def)) {
+      builtProviders.set(def, def);
     }
     resolutions.set(def, 'keep');
 
     const config = configDef.get(def);
-    if (config.shallow) {
+    const defaults = ngMocksUniverse.getConfigMock().get(def);
+    if (config.shallow ?? (defaults && 'shallow' in defaults && defaults.shallow)) {
       funcExtractDeps(def, dependencies);
     }
   }

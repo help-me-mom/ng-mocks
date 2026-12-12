@@ -11,6 +11,24 @@ class InjectableParent {
   public origin = 'parent class';
 }
 
+const parentProvider = {
+  providedIn: 'root' as const,
+  useFactory: () => ({ origin: 'parent Injectable factory' }),
+};
+
+@Injectable(parentProvider)
+class LibraryParent {
+  public origin = 'parent class';
+}
+
+// Model library metadata without adding a required static member to the child Service type.
+Object.assign(LibraryParent, {
+  decorators: [{ type: Injectable, args: [parentProvider] }],
+});
+
+@Service({ factory: () => ({ origin: 'child Service factory' }) })
+class LibraryChild extends LibraryParent {}
+
 @Service({ factory: () => ({ origin: 'child Service factory' }) })
 class ServiceChild extends InjectableParent {}
 
@@ -57,6 +75,17 @@ describe('root-providers:Service inheritance', () => {
 
     expect(TestBed.inject(InjectableChild).origin).toEqual(
       'child Injectable factory',
+    );
+  });
+  it('prefers the child factory over static Injectable metadata on a parent', async () => {
+    TestBed.configureTestingModule({});
+    expect(TestBed.inject(LibraryChild).origin).toBe(
+      'child Service factory',
+    );
+    TestBed.resetTestingModule();
+    await MockBuilder(LibraryChild);
+    expect(TestBed.inject(LibraryChild).origin).toBe(
+      'child Service factory',
     );
   });
 });

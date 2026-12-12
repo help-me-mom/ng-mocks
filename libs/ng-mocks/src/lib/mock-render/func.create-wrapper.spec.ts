@@ -1,9 +1,59 @@
-import { InjectionToken } from '@angular/core';
+import {
+  Component,
+  Directive,
+  InjectionToken,
+  Input,
+  input,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { ngMocks } from '../mock-helper/mock-helper';
 
 import funcCreateWrapper from './func.create-wrapper';
 import funcInstallPropReader from './func.install-prop-reader';
+import { MockRender } from './mock-render';
 
 describe('funcCreateWrapper', () => {
+  // Root tests need explicit signal metadata. The spread suite checks the
+  // compiler-generated metadata in mock-render-metadata/host-signals.
+  it('uses the exposed host signal without masking the component field', () => {
+    @Directive({ standalone: true })
+    class HostDirective {
+      @Input({ alias: 'original', isSignal: true } as never)
+      public readonly count = input(7, { transform: Number });
+
+      @Input({ isSignal: true } as never)
+      public readonly size = input(3);
+
+      @Input() public classic = 'classic';
+    }
+
+    @Component({
+      selector: 'target-wrapper-host',
+      standalone: true,
+      template: '',
+      hostDirectives: [
+        {
+          directive: HostDirective,
+          inputs: ['original: total', 'size', 'classic'],
+        },
+      ],
+    })
+    class TargetComponent {
+      public readonly count = 'own';
+    }
+    TestBed.configureTestingModule({ imports: [TargetComponent] });
+    const fixture = MockRender(TargetComponent, undefined, false);
+    const host = ngMocks.findInstance(fixture, HostDirective);
+    expect(fixture.componentInstance.count).toBe('own');
+    expect(Reflect.get(fixture.componentInstance, 'total')).toBe(7);
+    fixture.componentRef.setInput('total', '9');
+    fixture.detectChanges();
+    expect(host.count()).toBe(9);
+    expect(host.size()).toBe(3);
+    expect(host.classic).toBeNull();
+  });
+
   it('separates providers from view providers in the wrapper cache', () => {
     class TargetComponent {}
 
@@ -372,6 +422,35 @@ describe('funcCreateWrapper', () => {
 
     expect(instance.required).toBeNull();
     expect(instance.required).toBeNull();
+  });
+
+  it('waits for the host directive query before reading its signal default', () => {
+    @Directive({ standalone: true })
+    class HostDirective {
+      @Input({ isSignal: true } as never)
+      public readonly count = input(7);
+    }
+
+    class TargetComponent {}
+
+    const Wrapper = funcCreateWrapper(
+      TargetComponent,
+      {
+        selector: 'target-wrapper-host-query',
+        hostDirectives: [
+          { directive: HostDirective, inputs: ['count: total'] },
+        ],
+      },
+      undefined,
+      {},
+    );
+    // Angular assigns the static view query after constructing the wrapper.
+    const instance = new Wrapper();
+    expect(instance.total).toBeNull();
+    instance.__ngMocksHost0 = TestBed.runInInjectionContext(
+      () => new HostDirective(),
+    );
+    expect(instance.total).toBe(7);
   });
 
   it('waits until the rendered signal input is available', () => {

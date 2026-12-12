@@ -2,8 +2,10 @@ import { Component, Injectable } from '@angular/core';
 
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
-import mockHelperGlobalExclude from './mock-helper.global-exclude';
-import mockHelperGlobalWipe from './mock-helper.global-wipe';
+import {
+  mockHelperGlobalExclude,
+  mockHelperGlobalWipe,
+} from './mock-helper.global';
 
 @Injectable()
 class TargetService {}

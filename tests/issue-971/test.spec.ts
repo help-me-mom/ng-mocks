@@ -98,6 +98,43 @@ describe('issue-971:MockBuilder', () => {
 describe('issue-971:globalWipe', () => {
   afterEach(() => ngMocks.defaultConfig(HideDirective));
 
+  it('uses a render default registered after caching the directive', () => {
+    const retained = MockDirective(HideDirective);
+    ngMocks.defaultConfig(HideDirective, { render: true });
+    TestBed.configureTestingModule({
+      declarations: [
+        TargetComponent,
+        MockDirective(ShowDirective),
+        retained,
+      ],
+    });
+
+    const fixture = MockRender(TargetComponent, {
+      content: 'target',
+    });
+    expect(ngMocks.formatText(fixture)).toMatch(
+      /^:show:target:\s*:hide:target:$/,
+    );
+  });
+
+  it('clears the render default for a retained directive', () => {
+    ngMocks.defaultConfig(HideDirective, { render: true });
+    const retained = MockDirective(HideDirective);
+    ngMocks.globalWipe(HideDirective);
+    TestBed.configureTestingModule({
+      declarations: [
+        TargetComponent,
+        MockDirective(ShowDirective),
+        retained,
+      ],
+    });
+
+    const fixture = MockRender(TargetComponent, {
+      content: 'target',
+    });
+    expect(ngMocks.formatText(fixture)).toBe(':show:target:');
+  });
+
   it('clears a render default before the first build', async () => {
     TestBed.resetTestingModule();
     ngMocks.defaultConfig(HideDirective, { render: true });

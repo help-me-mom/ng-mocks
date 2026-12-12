@@ -7,11 +7,20 @@ import ngMocksUniverse from '../../common/ng-mocks-universe';
 import cloneProviders from '../../mock/clone-providers';
 import toExistingProvider from '../../mock/to-existing-provider';
 import mockNgDef from '../../mock-module/mock-ng-def';
+import collectDeclarations from '../../resolve/collect-declarations';
 
 export const getMockOverrideDef = (source: Type<unknown>, mock: Type<unknown>, meta: Component & NgModule) => {
   const declaration = isNgDef(source, 'c') || isNgDef(source, 'd');
   const [, result, resolutions] = mockNgDef(
-    declaration ? { ...meta, providers: [], viewProviders: [], skipExports: true } : meta,
+    declaration
+      ? {
+          ...meta,
+          hostDirectives: collectDeclarations(source).hostDirectives,
+          providers: [],
+          viewProviders: [],
+          skipExports: true,
+        }
+      : meta,
     declaration ? undefined : source,
   );
   if (declaration) {

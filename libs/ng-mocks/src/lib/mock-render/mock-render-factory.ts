@@ -21,7 +21,7 @@ import funcReflectTemplate from './func.reflect-template';
 import { IMockRenderFactoryOptions, MockedComponentFixture } from './types';
 
 export interface MockRenderFactory<C = any, F extends keyof any = keyof C> {
-  bindings: keyof F;
+  bindings: F[] | null | undefined;
   configureTestBed: () => void;
   declaration: AnyType<never>;
   <T extends Record<F, any>>(params?: Partial<T>, detectChanges?: boolean): MockedComponentFixture<C, T>;
@@ -103,8 +103,15 @@ const handleFixtureError = (e: any) => {
   throw error;
 };
 
-const installZonelessInputScheduler = (fixture: any, source: Record<string, any>, inputs: string[]): void => {
+const installZonelessInputScheduler = (
+  fixture: any,
+  params: Record<string, unknown> | undefined,
+  inputs: string[],
+  implicit: boolean,
+): void => {
   for (const input of inputs) {
+    // Implicit bindings keep the wrapper's defaults for omitted params.
+    const source = params && (!implicit || input in params) ? params : fixture.componentInstance;
     const ownDescriptor = Object.getOwnPropertyDescriptor(source, input);
     const descriptor = ownDescriptor ?? helperExtractPropertyDescriptor(source, input);
     if (
@@ -216,8 +223,11 @@ const generateFactoryInstall =
     } = getTestBed();
     // istanbul ignore next
     const existing = testBed._compiler?.declarations || testBed.declarations || testBed._declarations;
-    if (!existing || existing.indexOf(ctor) === -1) {
+    const installed = existing && existing.indexOf(ctor) !== -1;
+    if (!installed || options.reset) {
       flushTestBed(options);
+    }
+    if (!installed) {
       try {
         const declarations: Array<AnyType<any>> = [];
         if (ctor.providers) {
@@ -268,15 +278,18 @@ const generateFactory = (
       inputBindings = inputBindings.filter(input => bindings.indexOf(input) !== -1);
     }
     if (fixture.zonelessEnabled) {
-      installZonelessInputScheduler(fixture, params ?? fixture.componentInstance, inputBindings);
+      installZonelessInputScheduler(fixture, params, inputBindings, !bindings);
     }
-    funcInstallPropReader(fixture.componentInstance, source, bindings ?? [], false, [
-      ...componentCtor.inputBindings,
-      ...(options.valueKeys ?? []),
-    ]);
+    funcInstallPropReader(
+      fixture.componentInstance,
+      source,
+      bindings ?? [],
+      bindings ? false : componentCtor.inputBindings,
+      [...componentCtor.inputBindings, ...(options.valueKeys ?? [])],
+    );
     coreDefineProperty(fixture, 'ngMocksStackId', ngMocksUniverse.global.get('bullet:stack:id'));
 
-    if (detectChanges === undefined || detectChanges) {
+    if (detectChanges ?? options.detectChanges ?? true) {
       fixture.detectChanges();
     }
 

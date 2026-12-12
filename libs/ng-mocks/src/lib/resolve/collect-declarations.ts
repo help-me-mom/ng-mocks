@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 
-import { ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
+import { Directive, VERSION, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
 
 import coreDefineProperty from '../common/core.define-property';
 import { AnyDeclaration, DirectiveIo } from '../common/core.types';
@@ -12,6 +12,7 @@ interface Declaration {
   host: Record<string, string | undefined>;
   hostBindings: Array<[string, string?, ...any[]]>;
   hostListeners: Array<[string, string?, ...any[]]>;
+  hostDirectives?: Directive['hostDirectives'];
   attributes: string[];
   inputs: Array<DirectiveIo>;
   outputs: Array<DirectiveIo>;
@@ -632,6 +633,15 @@ const parse = (def: any): any => {
   parseParameters(def, declaration);
   parseAnnotations(def, declaration);
   parseDecorators(def, declaration);
+  // A mock has a different base class. Preserve the effective directives without
+  // modifying Angular's annotation, which would apply inherited directives twice.
+  const hosts = declaration.Component?.hostDirectives ?? declaration.Directive?.hostDirectives;
+  // istanbul ignore if -- Angular 15 and 16 do not inherit host directives.
+  if (Number(VERSION.major) < 17) {
+    declaration.hostDirectives = hosts;
+  } else if (hosts) {
+    declaration.hostDirectives = [...(parentDeclarations.hostDirectives ?? []), ...hosts];
+  }
   parsePropDecorators(def, declaration);
   parsePropMetadata(def, declaration);
   const ownInputs = (
@@ -660,6 +670,12 @@ const parse = (def: any): any => {
         transform: parsed.transform,
       });
     }
+  }
+  // A child can switch between Service and Injectable. Only its own provider metadata applies.
+  if (declaration.Service) {
+    declaration.Injectable = undefined;
+  } else if (declaration.Injectable) {
+    declaration.Service = undefined;
   }
   declaration.queries = { ...parentDeclarations.queries, ...declaration.queries };
   buildDeclaration(declaration.Directive, declaration);

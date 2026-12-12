@@ -26,6 +26,15 @@ const createFromResolution = (provider: any, provide: any, resolutions: CoreDefS
   const bare = provider === provide || provider.__ngMocksBare;
   const defaultMock = bare && configured === ngMocksUniverse.cacheProviders.get(provide);
   const mockDef = configured && configured !== provide && !defaultMock ? configured : resolutions.get(provide);
+  // A self useClass can reuse the selected mock. Retaining the real declaration
+  // alone must never turn a separate provider recipe into a real constructor.
+  if (
+    !bare &&
+    typeof mockDef === 'function' &&
+    (mockDef === provide || provider.deps || funcExtractForwardRef(provider.useClass) !== provide)
+  ) {
+    return createMockProvider(provider, provide, change);
+  }
   if (mockDef !== provide) {
     change();
   }
@@ -42,21 +51,18 @@ const createFromResolution = (provider: any, provide: any, resolutions: CoreDefS
 };
 
 const isSuitableProvider = (provider: any, provide: any): boolean =>
-  ngMocksUniverse.builtProviders.has(NG_MOCKS_INTERCEPTORS) &&
-  ngMocksUniverse.builtProviders.get(NG_MOCKS_INTERCEPTORS) === null &&
   isNgInjectionToken(provide) &&
+  ngMocksUniverse.isExcludedDef(NG_MOCKS_INTERCEPTORS) &&
   provide.toString() === 'InjectionToken HTTP_INTERCEPTORS' &&
   provide !== provider;
 
 const excludeInterceptors = (provider: any, provide: any): boolean => {
   if (isSuitableProvider(provider, provide)) {
-    if (provider.useFactory || provider.useValue) {
+    if (provider.useFactory || 'useValue' in provider) {
       return true;
     }
-    const interceptor = funcExtractForwardRef(provider.useExisting) || provider.useClass;
-    if (!ngMocksUniverse.builtProviders.has(interceptor) || ngMocksUniverse.builtProviders.get(interceptor) === null) {
-      return true;
-    }
+    const interceptor = funcExtractForwardRef(provider.useExisting || provider.useClass);
+    return !ngMocksUniverse.builtProviders.get(interceptor) && !ngMocksUniverse.isProvidedDef(interceptor);
   }
 
   return false;
@@ -158,7 +164,7 @@ const areEqualDefs = (mockDef: any, provider: any, provide: any): boolean => {
 
 const isPreconfiguredDependency = (provider: any, provide: any): boolean => {
   //  we should not touch excluded providers.
-  if (ngMocksUniverse.builtProviders.get(provide) === null) {
+  if (ngMocksUniverse.builtProviders.get(provide) === null || ngMocksUniverse.isExcludedDef(provide)) {
     return true;
   }
 
@@ -191,7 +197,8 @@ const isPreconfiguredUseExisting = (provider: any, provide: any): boolean => {
 };
 
 // tries to resolve a provider based on current universe state.
-export default (provider: any, resolutions: CoreDefStack<any, any>, changed?: () => void) => {
+export default (input: unknown, resolutions: CoreDefStack<any, any>, changed?: () => void) => {
+  const provider = funcExtractForwardRef(input);
   const { provide, multi, change } = parseProvider(provider, changed);
   if (isPreconfiguredDependency(provider, provide)) {
     return change();

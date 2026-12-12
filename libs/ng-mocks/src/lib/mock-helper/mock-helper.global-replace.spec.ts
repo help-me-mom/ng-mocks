@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
-import mockHelperGlobalReplace from './mock-helper.global-replace';
+import { mockHelperGlobalReplace } from './mock-helper.global';
 
 @Component({
   selector: 'target',

@@ -12,9 +12,6 @@ import { AnyDeclaration, AnyType } from '../common/core.types';
 import funcImportExists from '../common/func.import-exists';
 import mockHelperStub from '../mock-helper/mock-helper.stub';
 import helperUseFactory from '../mock-service/helper.use-factory';
-import { MockService } from '../mock-service/mock-service';
-
-const defaultValue = {};
 
 /**
  * MockProviders creates an array of mock providers out of passed as parameters.
@@ -31,7 +28,7 @@ const defaultValue = {};
  * ```
  */
 export function MockProviders(...providers: Array<AnyDeclaration<any>>): FactoryProvider[] {
-  return providers.map((provider: any) => MockProvider(provider, defaultValue));
+  return providers.map((provider: any) => MockProvider(provider));
 }
 
 /**
@@ -198,7 +195,7 @@ export function MockProvider<I>(
 
 export function MockProvider(
   provide: any,
-  overrides: any = defaultValue,
+  override?: any,
   style?: 'useValue' | 'useExisting' | 'useClass' | 'useFactory',
   flags:
     | boolean
@@ -209,6 +206,11 @@ export function MockProvider(
       } = {},
 ): Provider {
   funcImportExists(provide, 'MockProvider');
+
+  // An explicitly supplied undefined overrides a registered default.
+  if (arguments.length === 1) {
+    return helperUseFactory(provide);
+  }
 
   const { deps, multi } =
     typeof flags === 'boolean'
@@ -223,24 +225,18 @@ export function MockProvider(
   if (style) {
     return {
       provide,
-      [style]: overrides,
+      [style]: override,
       deps,
       multi,
     };
   }
 
-  return helperUseFactory(
-    provide,
-    () => MockService(provide),
-    value => {
-      if (overrides === defaultValue) {
-        return value;
-      }
-      if (!value) {
-        return overrides;
-      }
+  return helperUseFactory(provide, undefined, value => {
+    // Token overrides replace the value. Only class mocks receive partial stubs.
+    if (override === undefined || typeof provide !== 'function' || !value) {
+      return override;
+    }
 
-      return mockHelperStub(value, overrides);
-    },
-  );
+    return mockHelperStub(value, override);
+  });
 }

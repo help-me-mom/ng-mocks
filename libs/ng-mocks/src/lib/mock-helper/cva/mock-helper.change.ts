@@ -18,7 +18,16 @@ import funcHasMockNativeAccessor from './func.has-mock-native-accessor';
 import funcHasNativeFormField from './func.has-native-form-field';
 import triggerInput from './func.trigger-input';
 
-const handleKnown = (valueAccessor: any, value: any): boolean => {
+const handleKnown = (el: DebugElement, valueAccessor: any, value: any): boolean => {
+  const element = el.nativeElement;
+  if (element.tagName === 'INPUT' && element.type === 'radio' && typeof value === 'boolean') {
+    // A boolean controls the checked state. Only selection writes the option to the model.
+    if (!value) {
+      return true;
+    }
+    value = element.value;
+  }
+
   if (coreForm && valueAccessor instanceof coreForm.AbstractControl) {
     valueAccessor.setValue(value);
 
@@ -149,7 +158,7 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
       !hasListener(el) && (isUnboundNativeControl(el) || funcHasMockNativeAccessor(el) || funcHasNativeFormField(el));
     valueAccessor = funcGetVca(el, hasListener(el) || nativeControl, '__simulateChange') || {};
   }
-  if (handleKnown(valueAccessor, value) || hasListener(el) || nativeControl) {
+  if (handleKnown(el, valueAccessor, value) || hasListener(el) || nativeControl) {
     triggerInput(el, value, valueAccessor);
     markForNextCheck(el);
 

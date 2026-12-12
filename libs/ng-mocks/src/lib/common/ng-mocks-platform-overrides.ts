@@ -21,7 +21,7 @@ const generateTouches = (moduleDef: Partial<Record<dependencyKeys, any>>, touche
   for (const key of coreConfig.dependencies) {
     for (const entry of moduleDef[key] ? flatten(moduleDef[key]) : []) {
       const item = funcExtractForwardRef(entry);
-      const def = funcExtractForwardRef(funcGetType(item));
+      const def = funcGetType(item);
       if (isNgModuleDefWithProviders(item)) {
         generateTouches(item, touches);
       }

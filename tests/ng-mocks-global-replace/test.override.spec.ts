@@ -1,7 +1,12 @@
-import { Component, NgModule } from '@angular/core';
+import { Component, forwardRef, NgModule } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockModule, MockRender, ngMocks } from 'ng-mocks';
+import {
+  MockBuilder,
+  MockModule,
+  MockRender,
+  ngMocks,
+} from 'ng-mocks';
 
 @Component({
   selector: 'target1-ng-mocks-global-replace-override',
@@ -52,6 +57,33 @@ class Fake2Component {
   exports: [Target1Component, Target2Component],
 })
 class TargetModule {}
+
+describe('ng-mocks-global-replace:forwardRef', () => {
+  afterEach(() => ngMocks.globalWipe(Target1Component));
+
+  it('replaces a component through global forward references', async () => {
+    ngMocks.globalReplace(
+      forwardRef(() => Target1Component),
+      forwardRef(() => Fake1Component),
+    );
+    await MockBuilder(null, TargetModule);
+    const fixture = MockRender(
+      '<target1-ng-mocks-global-replace-override></target1-ng-mocks-global-replace-override>',
+    );
+    expect(ngMocks.formatText(fixture)).toBe('fake1');
+  });
+
+  it('replaces a component through builder forward references', async () => {
+    await MockBuilder(null, TargetModule).replace(
+      forwardRef(() => Target1Component),
+      forwardRef(() => Fake1Component),
+    );
+    const fixture = MockRender(
+      '<target1-ng-mocks-global-replace-override></target1-ng-mocks-global-replace-override>',
+    );
+    expect(ngMocks.formatText(fixture)).toBe('fake1');
+  });
+});
 
 describe('ng-mocks-global-replace:override', () => {
   afterAll(() => {

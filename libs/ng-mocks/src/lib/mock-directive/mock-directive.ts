@@ -17,6 +17,7 @@ import { Type } from '../common/core.types';
 import { LegacyControlValueAccessor } from '../common/mock-control-value-accessor';
 import decorateDeclaration from '../mock/decorate-declaration';
 import getMock from '../mock/get-mock';
+import { IMockBuilderConfigDirective } from '../mock-builder/types';
 
 import { MockedDirective } from './types';
 
@@ -59,15 +60,15 @@ class DirectiveMockBase extends LegacyControlValueAccessor implements OnInit {
   }
 
   public ngOnInit(): void {
-    const config = (this.__ngMocksConfig as any).config;
-    if (config?.render) {
+    const { render } = this.__ngMocksConfig.config as IMockBuilderConfigDirective;
+    if (render) {
       const { $implicit, variables } =
-        config.render === true
+        render === true
           ? {
               $implicit: undefined,
               variables: {},
             }
-          : config.render;
+          : render;
       (this as any).__render($implicit, variables);
     }
   }

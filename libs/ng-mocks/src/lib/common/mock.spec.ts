@@ -208,6 +208,36 @@ describe('Mock', () => {
     expect(spy).toHaveBeenCalledWith('test');
   });
 
+  it('only reads proxies declared on the current View Engine node', () => {
+    const mockDef = MockComponent(ChildComponent);
+    const proxy = new MockControlValueAccessorProxy(mockDef);
+    const elDef = {
+      element: { publicProviders: {}, allProviders: {} },
+    };
+    elDef.element.publicProviders = {
+      ancestor: { parent: {}, provider: { token: NG_VALIDATORS } },
+    };
+    elDef.element.allProviders = {
+      accessor: {
+        parent: elDef,
+        provider: { token: NG_VALUE_ACCESSOR },
+      },
+    };
+    const tokens: unknown[] = [];
+    const get = (token: unknown) => {
+      tokens.push(token);
+
+      return [proxy];
+    };
+    const instance = new mockDef(
+      { elDef, get } as never,
+      { valueAccessor: null } as never,
+      changeDetectorRef as never,
+    );
+    expect(proxy.instance).toBe(instance);
+    expect(tokens).toEqual([NG_VALUE_ACCESSOR]);
+  });
+
   it('attaches a lazy value accessor from NG_VALUE_ACCESSOR', () => {
     const mockDef = MockComponent(ChildComponent);
     const proxy = new MockControlValueAccessorProxy(mockDef);
@@ -388,6 +418,28 @@ describe('Mock prototype', () => {
 });
 
 describe('definitions', () => {
+  it('preserves signal inputs when host metadata uses their property names', () => {
+    class TargetComponent {}
+    const testComponent = extendClass(Mock);
+    decorateMock(testComponent, TargetComponent, {
+      hostBindings: ['value'],
+      hostListeners: ['required'],
+      inputs: [
+        { isSignal: true, name: 'value' },
+        { isSignal: true, name: 'required', required: true },
+      ],
+    });
+
+    const instance = TestBed.runInInjectionContext(
+      () => new testComponent(),
+    ) as Mock & {
+      value: unknown;
+      required: unknown;
+    };
+    expect(isSignal(instance.value)).toBe(true);
+    expect(isSignal(instance.required)).toBe(true);
+  });
+
   it('initializes signal inputs on mock instances', () => {
     class TargetComponent {}
 

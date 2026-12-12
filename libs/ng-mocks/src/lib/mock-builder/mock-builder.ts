@@ -1,6 +1,7 @@
 import coreDefineProperty from '../common/core.define-property';
 import { flatten } from '../common/core.helpers';
 import { AnyDeclaration } from '../common/core.types';
+import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
 import ngMocksUniverse from '../common/ng-mocks-universe';
@@ -38,7 +39,8 @@ export function MockBuilder(...args: Array<MockBuilderParam | MockBuilderParam[]
   }
 
   if (keep) {
-    for (const declaration of flatten(keep)) {
+    for (const input of flatten(keep)) {
+      const declaration = funcExtractForwardRef(input);
       instance.keep(declaration, {
         export: true,
         shallow: isStandalone(declaration),
@@ -47,7 +49,7 @@ export function MockBuilder(...args: Array<MockBuilderParam | MockBuilderParam[]
   }
   if (mock) {
     for (const declaration of flatten(mock)) {
-      instance.mock(declaration, declaration, {
+      instance.mock(declaration, undefined, {
         export: true,
         exportAll: true,
       });

@@ -236,7 +236,7 @@
     "lib:e2e": "npm run lib:a6 && npm run lib:a7 && npm run lib:a8 && npm run lib:a9 && npm run lib:a10 && npm run lib:a11 && npm run lib:a12 && npm run lib:a13 && npm run lib:a14 && npm run lib:a15 && npm run lib:a16 && npm run lib:a17 && npm run lib:a18 && npm run lib:a19 && npm run lib:a20 && npm run lib:a21 && npm run lib:a22 && npm run lib:jasmine && npm run lib:jest && npm run lib:vitest && npm run lib:min && npm run lib:nx",
     "lib:a5": "npm run lib:a5es5 && npm run lib:a5es2015",
     "lib:a5es5": "cd e2e/a5es5 && npm run build:lib",
-    "lib:a5es2015": "cd e2e/a5es5 && npm run build:lib",
+    "lib:a5es2015": "cd e2e/a5es2015 && npm run build:lib",
     "lib:a6": "cd e2e/a6 && npm run build:lib",
     "lib:a7": "cd e2e/a7 && npm run build:lib",
     "lib:a8": "cd e2e/a8 && npm run build:lib",

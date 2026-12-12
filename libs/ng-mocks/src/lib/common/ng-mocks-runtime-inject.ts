@@ -20,6 +20,7 @@ interface RuntimeInjectConfig {
   aliases: Map<unknown, unknown>;
   injector: any;
   mockRoots: boolean;
+  moduleServices: Set<unknown>;
   mocks: Map<any, any>;
   scopedMocks: Map<any, any>;
   policies?: RootDependencyPolicies;
@@ -85,11 +86,12 @@ const getMock = (provide: any, config: RuntimeInjectConfig, owner: Construction,
   return cache.get(provide);
 };
 
-const getRootAliases = (testModuleType: unknown): Map<unknown, unknown> => {
+const collectRootProviders = (testModuleType: unknown, roots: Set<unknown>): Map<unknown, unknown> => {
   const aliases = new Map<unknown, unknown>();
   // Angular returns recipes in registration order, including imported modules and TestBed overrides.
   for (const provider of flatten<Provider>((angularCore as any).importProvidersFrom(testModuleType))) {
-    const token = funcExtractForwardRef(funcGetType(provider));
+    const token = funcGetType(provider);
+    roots.add(token);
     if (provider && typeof provider === 'object' && 'useExisting' in provider && !provider.multi) {
       aliases.set(token, provider.useExisting);
     } else {
@@ -141,11 +143,14 @@ const installInjector = (config: RuntimeInjectConfig, restorers: Array<() => voi
       if (usePolicy && owner?.policy !== 'keep' && config.mocks.has(provide)) {
         return config.mocks.get(provide);
       }
-      if (!construction && !factoryOwner) {
+      // Imported services have no TestBed provider to wrap. Let Angular construct
+      // the service in its own injector and apply the requested policy to its fields.
+      const service = usePolicy && config.moduleServices.has(provide);
+      if (!construction && !factoryOwner && !service) {
         return original.call(this, provide, ...args);
       }
 
-      config.construction = undefined;
+      config.construction = service ? {} : undefined;
       config.factoryOwner = usePolicy ? direct : undefined;
       try {
         if (usePolicy && owner?.parameters) {
@@ -219,7 +224,13 @@ export const installRuntimeInject = (
     policies,
     components = [],
     mockRoots = false,
-  }: { policies?: RootDependencyPolicies; components?: unknown[]; mockRoots?: boolean } = {},
+    moduleServices = new Set<unknown>(),
+  }: {
+    policies?: RootDependencyPolicies;
+    components?: unknown[];
+    mockRoots?: boolean;
+    moduleServices?: Set<unknown>;
+  } = {},
 ): void => {
   if (installed.has(injector)) {
     return;
@@ -230,9 +241,10 @@ export const installRuntimeInject = (
     compiler: { testModuleType: unknown; providerOverridesByToken: Map<unknown, unknown> };
   };
   const config: RuntimeInjectConfig = {
-    aliases: policies || mockRoots ? getRootAliases(compiler.testModuleType) : new Map(),
+    aliases: policies || mockRoots ? collectRootProviders(compiler.testModuleType, touches) : new Map(),
     injector,
     mockRoots,
+    moduleServices,
     mocks: new Map(),
     scopedMocks: new Map(),
     policies,

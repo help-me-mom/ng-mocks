@@ -1,5 +1,6 @@
 import {
   Component,
+  forwardRef,
   Inject,
   inject,
   Injectable,
@@ -216,6 +217,34 @@ describe('root-providers:declaration-tokens', () => {
         FormatService,
       ),
     ).toBe(true);
+    expect(factoryCalls).toBe(0);
+  });
+  it('uses the supplied token directly', async () => {
+    await MockBuilder(TokenComponent)
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .provide({ provide: PREFIX, useValue: 'supplied' });
+    expect(TestBed.inject(PREFIX)).toBe('supplied');
+    expect(
+      TestBed.createComponent(TokenComponent).componentInstance
+        .prefix,
+    ).toBe('supplied');
+    expect(TestBed.inject(PREFIX)).toBe('supplied');
+    expect(factoryCalls).toBe(0);
+  });
+
+  it('uses a supplied token behind forwardRef', async () => {
+    await MockBuilder(TokenComponent)
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .provide({
+        provide: forwardRef(() => PREFIX),
+        useValue: 'supplied',
+      });
+    expect(TestBed.inject(PREFIX)).toBe('supplied');
+    expect(
+      TestBed.createComponent(TokenComponent).componentInstance
+        .prefix,
+    ).toBe('supplied');
+    expect(TestBed.inject(PREFIX)).toBe('supplied');
     expect(factoryCalls).toBe(0);
   });
 });

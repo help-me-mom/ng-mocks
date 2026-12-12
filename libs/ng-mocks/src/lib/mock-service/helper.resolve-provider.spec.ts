@@ -53,6 +53,68 @@ describe('helper.resolve-provider', () => {
     expect(calls).toEqual([]);
   });
 
+  it('keeps the selected class when it revisits a generated provider', () => {
+    class Target {}
+    class MockTarget {}
+    const resolutions = new CoreDefStack<unknown, unknown>();
+    resolutions.set(Target, Target);
+    const provider: ClassProvider = resolveProvider(
+      Target,
+      resolutions,
+    );
+    provider.multi = true;
+    Object.freeze(provider);
+    resolutions.set(Target, MockTarget);
+
+    const actual: ClassProvider = resolveProvider(
+      provider,
+      resolutions,
+    );
+
+    expect(actual).toEqual({
+      provide: Target,
+      useClass: MockTarget,
+      multi: true,
+    });
+    expect(actual.useClass).toBe(MockTarget);
+    expect(resolutions.get(Target)).toBe(MockTarget);
+    expect(provider.useClass).toBe(Target);
+  });
+
+  it('mocks an explicit dependency recipe separately from the cached declaration', () => {
+    class Target {
+      public constructor() {
+        throw new Error('should not instantiate the real provider');
+      }
+    }
+    class MockTarget {
+      public constructor() {
+        throw new Error(
+          'should not instantiate the cached declaration',
+        );
+      }
+    }
+    const resolutions = new CoreDefStack<unknown, unknown>();
+    resolutions.set(Target, MockTarget);
+    const provider = Object.freeze({
+      provide: Target,
+      useClass: Target,
+      deps: [],
+      multi: true,
+    });
+
+    const actual: FactoryProvider = resolveProvider(
+      provider,
+      resolutions,
+    );
+
+    expect(actual.provide).toBe(Target);
+    expect(actual.multi).toBe(true);
+    expect(actual.useFactory() instanceof Target).toBe(true);
+    expect(resolutions.get(Target)).toBe(MockTarget);
+    expect(provider.useClass).toBe(Target);
+  });
+
   // Only the resolver exposes whether a kept parent must apply new metadata.
   it('reports a concrete provider override for a bare kept declaration', () => {
     class Target {}

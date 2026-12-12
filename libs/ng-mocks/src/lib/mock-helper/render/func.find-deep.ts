@@ -75,8 +75,8 @@ const findDeep = (
     if (funcIsMock(localValue) && findDeep(localValue, isExpectedTemplate, callback)) {
       return true;
     }
-    if (isRightTemplate(localVcr, localValue, isExpectedTemplate)) {
-      return callback(localVcr, localValue);
+    if (isRightTemplate(localVcr, localValue, isExpectedTemplate) && callback(localVcr, localValue)) {
+      return true;
     }
   }
 

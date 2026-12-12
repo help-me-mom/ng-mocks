@@ -9,6 +9,7 @@ import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isStandalone } from '../common/func.is-standalone';
 import { rememberTemplateOverrides } from '../common/ng-mocks-template-overrides';
+import collectDeclarations from '../resolve/collect-declarations';
 
 import funcInheritDefinition from './func.inherit-definition';
 
@@ -91,5 +92,7 @@ export default (template: AnyType<any>): Directive => {
     }
   }
 
+  // The wrapper binds all exposures. The cloned class above already inherits its base.
+  override.hostDirectives = collectDeclarations(template).hostDirectives;
   return override;
 };

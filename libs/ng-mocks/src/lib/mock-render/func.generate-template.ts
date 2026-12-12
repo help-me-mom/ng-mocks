@@ -7,7 +7,8 @@ const generateTemplateAttrWrap = (prop: string, type: 'i' | 'o') => (type === 'i
 
 const generateTemplateAttrWithParams = (prop: string, type: 'i' | 'o'): string => {
   let tpl = ` ${generateTemplateAttrWrap(prop, type)}="`;
-  tpl += type === 'i' ? prop : `__ngMocksOutput('${prop}', $event)`;
+  // A dashed input name would be parsed as a subtraction.
+  tpl += type === 'i' ? `this['${prop}']` : `__ngMocksOutput('${prop}', $event)`;
   tpl += '"';
 
   return tpl;

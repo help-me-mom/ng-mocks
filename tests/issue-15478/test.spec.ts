@@ -1,5 +1,6 @@
 import {
   Component,
+  forwardRef,
   inject,
   Injectable,
   NgModule,
@@ -8,7 +9,12 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 
-import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import {
+  MockBuilder,
+  MockRender,
+  NG_MOCKS_ROOT_PROVIDERS,
+  ngMocks,
+} from 'ng-mocks';
 
 @Service()
 class TargetService {
@@ -21,6 +27,30 @@ class TargetService {
   providers: [TargetService],
 })
 class TargetModule {}
+
+@NgModule({ providers: [forwardRef(() => TargetService)] })
+class ForwardModule {}
+
+@NgModule({})
+class ChildModule {}
+
+@NgModule({
+  imports: [{ ngModule: ChildModule, providers: [TargetService] }],
+})
+class WrappedModule {}
+
+@NgModule({
+  providers: [{ provide: 'api-url', useValue: 'url' }, TargetService],
+})
+class StringModule {}
+
+@Service({ autoProvided: false })
+class Local {
+  public readonly dep = inject(TargetService);
+}
+
+@NgModule({ providers: [Local] })
+class LocalModule {}
 
 @Component({
   selector: 'target-15478',
@@ -171,6 +201,66 @@ describe('issue-15478', () => {
     it('excludes the Service from a mocked module', () => {
       // The Service is provided in root, so the original is used instead of the excluded mock.
       expect(TestBed.inject(TargetService).name()).toEqual('target');
+    });
+  });
+  it('honors explicit root mocking inside a kept service', async () => {
+    await MockBuilder(null, LocalModule)
+      .keep(Local)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+    expect(TestBed.inject(Local).dep.name()).toBeUndefined();
+  });
+
+  describe('recursive provider discovery', () => {
+    afterEach(() => {
+      ngMocks.globalWipe(ForwardModule, true);
+      ngMocks.globalWipe(StringModule);
+      ngMocks.globalWipe('api-url');
+      ngMocks.globalWipe(WrappedModule, true);
+      ngMocks.globalWipe(TargetService);
+    });
+
+    it('keeps the Service behind a forward reference', async () => {
+      ngMocks.globalKeep(ForwardModule, true);
+      await MockBuilder(TargetComponent);
+      expect(
+        MockRender(
+          TargetComponent,
+        ).point.componentInstance.service.name(),
+      ).toBe('target');
+    });
+
+    it('does not abort recursive keep on string providers', async () => {
+      ngMocks.globalKeep(StringModule, true);
+      await MockBuilder(TargetComponent);
+      expect(
+        MockRender(
+          TargetComponent,
+        ).point.componentInstance.service.name(),
+      ).toBe('target');
+    });
+
+    it('keeps the Service provided by ModuleWithProviders', async () => {
+      ngMocks.globalKeep(WrappedModule, true);
+      await MockBuilder(TargetComponent);
+      expect(
+        MockRender(
+          TargetComponent,
+        ).point.componentInstance.service.name(),
+      ).toBe('target');
+    });
+
+    it('clears a mock behind a forward reference', () => {
+      ngMocks.globalMock(TargetService);
+      ngMocks.globalWipe(ForwardModule, true);
+      TestBed.configureTestingModule({});
+      expect(TestBed.inject(TargetService).name()).toBe('target');
+    });
+
+    it('clears a mock provided by ModuleWithProviders', () => {
+      ngMocks.globalMock(TargetService);
+      ngMocks.globalWipe(WrappedModule, true);
+      TestBed.configureTestingModule({});
+      expect(TestBed.inject(TargetService).name()).toBe('target');
     });
   });
 });

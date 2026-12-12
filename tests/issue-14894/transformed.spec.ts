@@ -47,6 +47,20 @@ describe('issue-14894:transformed', () => {
 
   beforeEach(() => MockBuilder(TargetComponent, TargetModule));
 
+  it('transforms a binding written after an early read', () => {
+    transformations = 0;
+    const fixture = MockRender(TargetComponent, undefined, false);
+    expect(fixture.componentInstance.value).toBe('initial');
+
+    fixture.componentRef.setInput('publicValue', 1);
+    expect(transformations).toBe(0);
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.value()).toBe(
+      'transformed:1',
+    );
+    expect(transformations).toBe(1);
+  });
+
   it('keeps raw wrapper values and transforms each aliased input update once', () => {
     transformations = 0;
     const fixture = MockRender(TargetComponent);

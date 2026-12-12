@@ -1,18 +1,10 @@
-import { ModuleWithProviders } from '@angular/core';
-
 import { Type } from '../../common/core.types';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 import { BuilderData } from './types';
 
-export default (def: Type<any>, defProviders: BuilderData['defProviders']): Type<any> | ModuleWithProviders<any> => {
-  const loModule = ngMocksUniverse.config.get('mockNgDefResolver').get(def) ?? ngMocksUniverse.getBuildDeclaration(def);
-  const loProviders = defProviders.has(def) ? defProviders.get(def) : undefined;
-
-  return loProviders
-    ? {
-        ngModule: loModule,
-        providers: loProviders,
-      }
-    : loModule;
+export default (def: Type<any>, moduleImports: Map<Type<any>, BuilderData['moduleImports']>) => {
+  const ngModule = ngMocksUniverse.config.get('mockNgDefResolver').get(def) ?? ngMocksUniverse.getBuildDeclaration(def);
+  const wrappers = moduleImports.get(def);
+  return wrappers ? wrappers.map(({ providers }) => (providers ? { ngModule, providers } : ngModule)) : [ngModule];
 };
