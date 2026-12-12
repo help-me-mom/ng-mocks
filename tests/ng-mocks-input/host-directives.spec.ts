@@ -42,6 +42,44 @@ class OwnerDirective {}
 })
 class DerivedDirective extends OwnerDirective {}
 
+describe('ng-mocks-input:host-override', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [OwnerDirective],
+    }).overrideDirective(OwnerDirective, {
+      set: {
+        hostDirectives: [
+          {
+            directive: HostDirective,
+            inputs: ['original: renamed'],
+            outputs: ['originalChange: renamedChange'],
+          },
+        ],
+      },
+    });
+  });
+
+  it('reads the current host input alias', () => {
+    const fixture = MockRender(
+      '<div owner [renamed]="value"></div>',
+      { value: 'initial' },
+    );
+    const el = ngMocks.find(fixture, 'div');
+
+    expect(ngMocks.get(el, HostDirective).value).toBe('initial');
+    expect(ngMocks.input(el, 'renamed', null)).toBe('initial');
+    expect(ngMocks.input(el, 'exposed', null)).toBeNull();
+  });
+
+  it('reads the current host output alias', () => {
+    const el = ngMocks.find(MockRender('<div owner></div>'), 'div');
+    const changed = ngMocks.get(el, HostDirective).changed;
+
+    expect(ngMocks.output(el, 'renamedChange', null)).toBe(changed);
+    expect(ngMocks.output(el, 'exposedChange', null)).toBeNull();
+  });
+});
+
 describe('ng-mocks-input:host-directives', () => {
   beforeEach(() => MockBuilder([OwnerDirective, HostDirective]));
 

@@ -2,8 +2,11 @@ import {
   Component,
   forwardRef,
   Inject,
+  Injectable,
   InjectionToken,
   NgModule,
+  Pipe,
+  PipeTransform,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -51,6 +54,35 @@ class PlainModule {}
 @NgModule({ imports: [TargetModule] })
 class HostModule {}
 
+@NgModule({
+  imports: [TargetModule],
+  exports: [TargetModule],
+  providers: [
+    { provide: CONFIG, useValue: 'shell' },
+    { provide: MULTI, useValue: 'shell', multi: true },
+  ],
+})
+class ShellModule {}
+
+@Injectable()
+class WrappedService {}
+
+@Pipe({
+  name: 'wrapped',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class WrappedPipe implements PipeTransform {
+  public transform(value: string): string {
+    return value;
+  }
+}
+
+const wrapped = new WrappedService();
+const serviceWrapper = {
+  ngModule: BoundaryModule,
+  providers: [{ provide: WrappedService, useValue: wrapped }],
+};
+
 const firstWrapper = {
   ngModule: TargetModule,
   providers: [
@@ -84,6 +116,76 @@ const expectProviderOrder = () => {
 describe('issue-15000', () => {
   beforeEach(() => {
     factoryCalls = [];
+  });
+
+  it('preserves bare import order with a re-export in TestBed', () => {
+    TestBed.configureTestingModule({
+      imports: [TargetModule, PlainModule, ShellModule],
+    });
+    expect(ngMocks.get(CONFIG)).toBe('shell');
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'plain', 'shell']);
+  });
+
+  it('preserves bare import order with a re-export in MockBuilder', async () => {
+    await MockBuilder([TargetModule, PlainModule, ShellModule]);
+    expect(ngMocks.get(CONFIG)).toBe('shell');
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'plain', 'shell']);
+  });
+
+  it('keeps a wrapper value when the bare module comes first', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(WrappedService, [BoundaryModule, serviceWrapper]),
+    );
+    expect(ngMocks.get(WrappedService)).toBe(wrapped);
+  });
+
+  it('keeps a declaration when the wrapper also provides its class', () => {
+    const supplied = new TargetComponent('supplied');
+    const module = ngMocks.guts(TargetComponent, {
+      ngModule: BoundaryModule,
+      providers: [{ provide: TargetComponent, useValue: supplied }],
+    });
+
+    expect(module.declarations).toContain(TargetComponent);
+    TestBed.configureTestingModule(module);
+    expect(ngMocks.get(TargetComponent)).toBe(supplied);
+  });
+
+  it('declares a kept pipe without overriding its wrapper provider', () => {
+    const supplied = new WrappedPipe();
+    const module = ngMocks.guts(WrappedPipe, {
+      ngModule: BoundaryModule,
+      providers: [{ provide: WrappedPipe, useValue: supplied }],
+    });
+
+    expect(module.declarations).toContain(WrappedPipe);
+    TestBed.configureTestingModule(module);
+    expect(ngMocks.get(WrappedPipe)).toBe(supplied);
+  });
+
+  it('keeps a wrapper value without the bare module', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(WrappedService, serviceWrapper),
+    );
+    expect(ngMocks.get(WrappedService)).toBe(wrapped);
+  });
+
+  it('excludes a wrapper provider when the bare module comes first', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(
+        null,
+        [BoundaryModule, serviceWrapper],
+        WrappedService,
+      ),
+    );
+    expect(() => ngMocks.get(WrappedService)).toThrow();
+  });
+
+  it('excludes a wrapper provider without the bare module', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(null, serviceWrapper, WrappedService),
+    );
+    expect(() => ngMocks.get(WrappedService)).toThrow();
   });
 
   it('replays the same wrapper after an intervening import in guts', () => {

@@ -166,7 +166,8 @@
   exception, passing tests, or coverage alone cannot establish completeness.
 - For cache fixes, test invalidation and safe reuse. Include current keep/exclude choices after an earlier mock was
   cached. Check behavior flags, provider tokens, recipes, dependencies, multi flags, and falsy values when they
-  contribute to the cached result.
+  contribute to the cached result. After mutating a provider, also request its original value with a
+  [new builder and a fresh recipe](tests/mock-builder-cache/providers.spec.ts).
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.

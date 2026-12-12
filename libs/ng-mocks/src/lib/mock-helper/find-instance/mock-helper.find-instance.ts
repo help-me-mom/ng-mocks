@@ -2,6 +2,7 @@ import { getTestBed } from '@angular/core/testing';
 
 import { Type } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
+import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
 import mockHelperCrawl from '../crawl/mock-helper.crawl';
 import mockHelperFind from '../find/mock-helper.find';
 import funcGetFromNode from '../func.get-from-node';
@@ -16,9 +17,11 @@ const defaultNotFoundValue = {}; // simulating Symbol
 export default <T>(...args: any[]): T => {
   const [el, sel, notFoundValue] = funcParseFindArgs(
     args,
-    // A string after a class or token (including a string token) is its fallback.
+    // An injection token cannot select a node. Its fallback can itself be callable.
     value =>
-      typeof value === 'string' ? !funcIsValidFindInstanceSelector(args[0]) : funcIsValidFindInstanceSelector(value),
+      typeof value === 'string'
+        ? !funcIsValidFindInstanceSelector(args[0])
+        : !isNgInjectionToken(args[0]) && funcIsValidFindInstanceSelector(value),
     defaultNotFoundValue,
   );
   if (!funcIsValidFindInstanceSelector(sel)) {

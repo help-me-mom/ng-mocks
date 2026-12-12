@@ -91,6 +91,28 @@ describe('MockRender', () => {
     expect(checks).toEqual([false, true]);
   });
 
+  it('leaves an OnPush point in a separate view to the wrapper', () => {
+    let checks = 0;
+    const fixture = {
+      hostView: {},
+      point: {
+        componentInstance: new OnPushWithoutSelectorComponent(),
+        injector: {
+          get: () => ({
+            detectChanges: () => {
+              checks += 1;
+            },
+          }),
+        },
+      },
+      detectChanges: () => undefined,
+    };
+
+    patchPointDetectChanges(fixture);
+    fixture.detectChanges();
+    expect(checks).toBe(0);
+  });
+
   it('keeps wrapper checks when the point injector has no change detector', () => {
     let checks = 0;
     const fixture = {

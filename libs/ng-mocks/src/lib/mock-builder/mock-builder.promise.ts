@@ -139,6 +139,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     requested: BuilderData;
     resolved: BuilderData['configDef'];
     providerDependencies: Set<unknown>;
+    remappedValues: Map<object, object>;
     rootDependencies: RootDependencySettings;
   };
 
@@ -157,6 +158,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
       },
       resolved: new Map(),
       providerDependencies: new Set(),
+      remappedValues: new Map(),
       rootDependencies: new Map(),
     };
     // istanbul ignore else
@@ -181,7 +183,9 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     try {
       const params = getBuildParams(this.buildConfig.requested);
       const providerDependencies = new Set<unknown>();
+      const remappedValues = new Map<object, object>();
       ngMocksUniverse.config.set('ngMocksProviderDependencies', providerDependencies);
+      ngMocksUniverse.config.set('ngMocksRemappedValues', remappedValues);
       ngMocksUniverse.config.set('ngMocksRequestedProviders', params.providerDef);
 
       const entriesByModule = initUniverse(params);
@@ -226,6 +230,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
 
       this.buildConfig.resolved = params.configDef;
       this.buildConfig.providerDependencies = providerDependencies;
+      this.buildConfig.remappedValues = remappedValues;
       this.buildConfig.rootDependencies = rootDependencySettings;
       return ngModule;
     } finally {
@@ -268,7 +273,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     const definition = normaliseModule(input);
     const { def } = definition;
 
-    const { config, mock } = parseMockArguments(def, arguments.length > 1 ? a1 : defaultMock, a2);
+    const { config, mock } = parseMockArguments(def, arguments.length > 1 && a1 !== input ? a1 : defaultMock, a2);
     if (isNgDef(mock) && isNgDef(def) && !isNgDef(def, 't')) {
       throw new Error(
         [

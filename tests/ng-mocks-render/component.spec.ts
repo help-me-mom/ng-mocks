@@ -164,6 +164,19 @@ describe('ng-mocks-render:component:real', () => {
 describe('ng-mocks-render:component:mock', () => {
   beforeEach(() => MockBuilder(TargetComponent, TargetModule));
 
+  it('matches a template container after a non-template marker', () => {
+    const fixture = MockRender(
+      '<mock-ng-mocks-render-component><span tpl1></span>BEFORE<ng-template tpl1 #body>BODY</ng-template>AFTER</mock-ng-mocks-render-component>',
+    );
+    const component = ngMocks.findInstance(fixture, MockComponent);
+    ngMocks.render(
+      component,
+      ngMocks.findTemplateRef(fixture, 'body'),
+    );
+    fixture.detectChanges();
+    expect(ngMocks.formatText(fixture)).toBe('BEFOREBODYAFTER');
+  });
+
   it('hides every rendered template in a content query', () => {
     const fixture = MockRender(TargetComponent);
     const component = ngMocks.findInstance(MockComponent);

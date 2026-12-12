@@ -16,7 +16,12 @@ import {
   ReactiveFormsModule,
 } from '@angular/forms';
 
-import { MockBuilder, MockRender } from 'ng-mocks';
+import {
+  isMockControlValueAccessor,
+  MockBuilder,
+  MockRender,
+  ngMocks,
+} from 'ng-mocks';
 
 @Component({
   selector: 'actual-empty',
@@ -256,6 +261,31 @@ describe('issue-157:mock', () => {
       .mock(ActualTokenComponent)
       .mock(ActualTokenDirective),
   );
+
+  it('leaves an unbound instance without a value accessor', () => {
+    const fixture = MockRender(
+      '<actual-injection></actual-injection>',
+    );
+    const unbound = ngMocks.findInstance(
+      fixture,
+      ActualInjectionComponent,
+    );
+    expect(isMockControlValueAccessor(unbound)).toBe(false);
+  });
+
+  it('identifies an injected value accessor per instance', () => {
+    const fixture = MockRender(
+      '<actual-injection></actual-injection><actual-injection [formControl]="control"></actual-injection>',
+      { control: new FormControl() },
+    );
+    const instances = ngMocks.findInstances(
+      fixture,
+      ActualInjectionComponent,
+    );
+    expect(instances.length).toBe(2);
+    expect(isMockControlValueAccessor(instances[1])).toBe(true);
+    expect(isMockControlValueAccessor(instances[0])).toBe(false);
+  });
 
   it('does not throw on both declarations of valueAccessor', () => {
     expect(() =>

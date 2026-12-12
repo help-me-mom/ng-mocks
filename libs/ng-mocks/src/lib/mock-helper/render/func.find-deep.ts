@@ -15,6 +15,17 @@ const unwrapQueryValue = (value: any): any => {
   }
 };
 
+// A query that reads TemplateRef skips plain elements. Match its containers
+// by anchor so an earlier match on a plain element cannot shift the result.
+export const getTemplateContainers = (query: QueryList<ViewContainerRef>): Map<unknown, ViewContainerRef> => {
+  const containers = new Map<unknown, ViewContainerRef>();
+  for (const container of query) {
+    containers.set(container.element.nativeElement, container);
+  }
+
+  return containers;
+};
+
 const getValVcr = (entryPoint: MockConfig): Array<[any, ViewContainerRef]> => {
   const result: Array<[any, ViewContainerRef]> = [];
 
@@ -23,10 +34,12 @@ const getValVcr = (entryPoint: MockConfig): Array<[any, ViewContainerRef]> => {
     const vcr = unwrapQueryValue((entryPoint as any)[`__ngMocksVcr_${key}`]);
 
     const scanValue = value instanceof QueryList ? value.toArray() : [value];
-    const scanVcr = vcr instanceof QueryList ? vcr.toArray() : [vcr];
-
-    for (let index = 0; index < scanValue.length; index += 1) {
-      result.push([scanValue[index], scanVcr[index]]);
+    const containers = vcr instanceof QueryList ? getTemplateContainers(vcr) : undefined;
+    for (const item of scanValue) {
+      result.push([
+        item,
+        item instanceof TemplateRef && containers ? containers.get(item.elementRef.nativeElement) : vcr,
+      ]);
     }
   }
 

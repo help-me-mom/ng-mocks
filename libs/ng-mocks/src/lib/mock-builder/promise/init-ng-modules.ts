@@ -69,7 +69,8 @@ const isExportedOnRoot = (
   const cnfInstance = configInstance.get(def);
   const cnfDef = configDef.get(def);
 
-  if (isNgDef(def, 'm') && cnfDef.onRoot) {
+  // An explicit root import keeps its position even if a later module re-exports it.
+  if (isNgDef(def, 'm') && (cnfDef.onRoot || !cnfDef.dependency)) {
     return def;
   }
 

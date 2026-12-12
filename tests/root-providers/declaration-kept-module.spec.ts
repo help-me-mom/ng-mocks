@@ -2,6 +2,7 @@ import {
   Component,
   inject,
   Injectable,
+  InjectionToken,
   NgModule,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -25,6 +26,23 @@ class ModuleService {
 @NgModule({ providers: [ModuleService] })
 class ServiceModule {}
 
+const OWNER = new InjectionToken<ModuleService>('owner');
+
+@NgModule({
+  providers: [{ provide: OWNER, useClass: ModuleService }],
+})
+class TokenModule {}
+
+@NgModule({
+  providers: [
+    {
+      provide: OWNER,
+      useFactory: () => ({ root: inject(RootService) }),
+    },
+  ],
+})
+class FactoryModule {}
+
 @Component({
   selector: 'root-policy-classic-target',
   standalone: false,
@@ -44,6 +62,25 @@ class TargetModule {}
 describe('root-providers:declaration-kept-module', () => {
   afterEach(() => {
     ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS);
+  });
+
+  it('mocks the root field of a service behind a token', async () => {
+    await MockBuilder(TokenModule).mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    const service = TestBed.inject(OWNER);
+    expect(service instanceof ModuleService).toBe(true);
+    expect(isMockOf(service.root, RootService)).toBe(true);
+    expect(service.root).toBe(TestBed.inject(RootService));
+  });
+
+  it('mocks the root requested by a kept module factory', async () => {
+    await MockBuilder(FactoryModule).mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    const service = TestBed.inject(OWNER);
+    expect(service).toBe(TestBed.inject(OWNER));
+    expect(service instanceof ModuleService).toBe(false);
+    expect(isMockOf(service.root, RootService)).toBe(true);
+    expect(service.root).toBe(TestBed.inject(RootService));
   });
 
   it('preserves the root of a module service by default', async () => {

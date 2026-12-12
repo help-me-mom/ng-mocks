@@ -6,8 +6,14 @@ sidebar_label: MockProvider
 
 **A mock provider in Angular tests** can be created by `MockProvider` function.
 The function supports services and tokens.
-Also, it accepts a shape of its service, in order to provide own properties,
-and values for tokens, otherwise the token's value will be `undefined`.
+For a service, the supplied properties extend the generated mock.
+For a token, a supplied value replaces the entire default value.
+Omit the second argument to use the registered default.
+Passing `undefined` explicitly provides `undefined` for both services and tokens.
+
+If a helper accepts optional overrides, call `MockProvider(Service)` when the overrides are absent.
+Use `MockProvider(Service, overrides)` when the caller supplies them.
+
 The real service constructor is never called.
 Because own properties only exist after construction, include their shape explicitly when they are needed.
 

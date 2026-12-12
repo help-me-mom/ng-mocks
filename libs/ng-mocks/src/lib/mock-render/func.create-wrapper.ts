@@ -9,7 +9,7 @@ import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcGetType from '../common/func.get-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
-import collectDeclarations from '../resolve/collect-declarations';
+import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import funcGenerateTemplate from './func.generate-template';
 
@@ -47,6 +47,7 @@ const getInputSignalNode = (value: any): any => {
 
 interface HostSignal {
   directive: Type<unknown>;
+  input: string;
   name: string;
   query: `__ngMocksHost${number}`;
 }
@@ -60,7 +61,7 @@ const generateWrapperComponent = ({
   template,
 }: {
   bindings: undefined | null | unknown[];
-  hostSignals: Map<string, HostSignal>;
+  hostSignals: HostSignal[];
   inputs: string[];
   options: Component;
   signalInputs: Map<string, string>;
@@ -73,7 +74,7 @@ const generateWrapperComponent = ({
     public constructor() {
       // Angular assigns the query result later; keep it out of fixture snapshots.
       coreDefineProperty(this, '__ngMocksPoint', undefined);
-      for (const { query } of hostSignals.values()) {
+      for (const { query } of hostSignals) {
         coreDefineProperty(this, query, undefined);
       }
       coreDefineProperty(this, '__ngMocksOutput', generateWrapperOutput(this));
@@ -90,48 +91,58 @@ const generateWrapperComponent = ({
 
       if (!bindings) {
         for (const input of inputs) {
-          const host = hostSignals.get(input);
+          const hosts = hostSignals.filter(host => host.input === input);
           const field = signalInputs.get(input);
-          let initialized = !field && !host;
-          let restoreTransform: (() => void) | undefined;
-          let value: any = null;
+          let initialized = !field && hosts.length === 0;
+          const restores = new Set<() => void>();
+          let value: unknown = null;
           helperDefinePropertyDescriptor(this, input, {
             get: () => {
-              if (!initialized) {
-                const targetInput = host ? this[host.query]?.[host.name] : this.__ngMocksPoint?.[field!];
+              if (initialized) {
+                return value;
+              }
+              const targets = hosts.map(host => this[host.query]?.[host.name]);
+              if (field) {
+                targets.unshift(this.__ngMocksPoint?.[field]);
+              }
+              for (const targetInput of targets) {
                 const signalNode = typeof targetInput === 'function' ? getInputSignalNode(targetInput) : undefined;
-
                 if (!signalNode) {
-                  return value;
+                  continue;
                 }
 
                 try {
-                  value = (angularCore as any).untracked(targetInput);
+                  const initial = (angularCore as any).untracked(targetInput);
+                  if (!initialized) {
+                    value = initial;
+                  }
+                  // Angular writes one binding to every recipient of a shared alias.
+                  // On the first write each signal must keep its own initializer.
                   const transform = signalNode.transformFn;
-                  // Angular applies input transforms to bound values, but not
-                  // to the signal's own initializer. Bypass only the initial
-                  // wrapper write, then restore the original transform.
-                  restoreTransform = () => {
+                  const restore = () => {
                     signalNode.transformFn = transform;
-                    restoreTransform = undefined;
+                    restores.delete(restore);
                   };
-                  signalNode.transformFn = (newValue: any) => {
-                    restoreTransform!();
+                  restores.add(restore);
+                  signalNode.transformFn = () => {
+                    restore();
 
-                    return newValue;
+                    return initial;
                   };
-                  initialized = true;
                 } catch {
                   // Required signal inputs do not have an initial value.
-                  initialized = true;
+                  value = null;
                 }
+                initialized = true;
               }
 
               return value;
             },
-            set: (newValue: any) => {
+            set: (newValue: unknown) => {
               // An explicit write can replace an initializer read before the first check.
-              restoreTransform?.();
+              for (const restore of restores) {
+                restore();
+              }
               initialized = true;
               value = newValue;
             },
@@ -156,7 +167,7 @@ const generateWrapperComponent = ({
   if (signalInputs.size > 0) {
     ViewChild(template, { static: true })(MockRenderComponent.prototype, '__ngMocksPoint');
   }
-  for (const { directive, query } of hostSignals.values()) {
+  for (const { directive, query } of hostSignals) {
     ViewChild(directive, { static: true })(MockRenderComponent.prototype, query);
   }
 
@@ -230,14 +241,14 @@ const getSignalInputBindings = (inputs: DirectiveIo[]): Map<string, string> => {
   return result;
 };
 
-const addHostSignals = (hosts: Map<string, HostSignal>, directive: Type<unknown>, inputs: string[]): void => {
+const addHostSignals = (hosts: HostSignal[], directive: Type<unknown>, inputs: string[]): void => {
   // Exposures refer to public input names on the host directive.
   const signals = getSignalInputBindings(coreReflectDirectiveResolve(directive).inputs!);
   for (const exposed of inputs) {
     const { name, alias } = funcDirectiveIoParse(exposed);
     const field = signals.get(name);
     if (field) {
-      hosts.set(alias || name, { directive, name: field, query: `__ngMocksHost${hosts.size}` });
+      hosts.push({ directive, input: alias || name, name: field, query: `__ngMocksHost${hosts.length}` });
     }
   }
 };
@@ -268,15 +279,10 @@ export default (
     ...(flags.providers ?? [null]),
     ...(flags.viewProviders ?? [null]),
   ];
-  let ctor = checkCache(caches, cacheKey);
-  if (ctor) {
-    return ctor;
-  }
-
   const inputs = meta.inputs ? [...meta.inputs] : [];
   const outputs = meta.outputs ? [...meta.outputs] : [];
   const signalInputs = getSignalInputBindings(inputs);
-  const hostSignals = new Map<string, HostSignal>();
+  const hostSignals: HostSignal[] = [];
   // Nested hosts can expose bindings even when the intermediate directive has none.
   const hosts = new Set();
   const addHosts = (directives: Directive['hostDirectives']): void => {
@@ -286,7 +292,7 @@ export default (
       }
       hosts.add(host);
       const directive = funcGetType(host);
-      addHosts(collectDeclarations(directive).hostDirectives);
+      addHosts(resolveHostDirectives(directive));
       if (typeof host !== 'object') {
         continue;
       }
@@ -302,6 +308,13 @@ export default (
     }
   };
   addHosts(meta.hostDirectives);
+
+  // Overrides can change the exposed bindings without changing the owner class.
+  cacheKey.push(...hosts);
+  let ctor = checkCache(caches, cacheKey);
+  if (ctor) {
+    return ctor;
+  }
 
   const inputBindings = getPublicNames(inputs);
   const wrapperInputs = getWrapperInputs(inputBindings, bindings);

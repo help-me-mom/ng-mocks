@@ -3,6 +3,7 @@ import {
   inject,
   Injectable,
   InjectionToken,
+  NgModule,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -83,8 +84,93 @@ class SiblingComponent {
   public readonly direct = inject(RootService);
 }
 
+@NgModule({
+  providers: [
+    { provide: RootService, useValue: { value: 'module' } },
+  ],
+})
+class ServiceModule {}
+
 describe('root-providers:declaration-node-providers', () => {
   afterEach(() => ngMocks.globalWipe(LocalService));
+
+  it('honors a precise root mock without a sibling provider', async () => {
+    const supplied = new RootService();
+    await MockBuilder(ConsumerComponent).mock(RootService, supplied, {
+      precise: true,
+    });
+
+    expect(TestBed.inject(RootService)).toBe(supplied);
+    const consumer =
+      TestBed.createComponent(ConsumerComponent).componentInstance;
+    expect(consumer.direct).toBe(supplied);
+  });
+
+  it('honors a precise root mock with a sibling provider', async () => {
+    const supplied = new RootService();
+    await MockBuilder(ConsumerComponent)
+      .keep(SiblingComponent, { shallow: false })
+      .mock(RootService, supplied, { precise: true });
+
+    expect(TestBed.inject(RootService)).toBe(supplied);
+    const consumer =
+      TestBed.createComponent(ConsumerComponent).componentInstance;
+    expect(consumer.direct).toBe(supplied);
+    // The explicit mock also replaces the sibling's own provider.
+    const sibling =
+      TestBed.createComponent(SiblingComponent).componentInstance;
+    expect(sibling.direct).toBe(supplied);
+  });
+
+  it('mocks a requested factory dependency with a sibling provider', async () => {
+    await MockBuilder()
+      .keep(SiblingComponent, { shallow: false })
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .provide({
+        provide: PARENT_VALUE,
+        useFactory: (service: RootService) => service,
+        deps: [RootService],
+      });
+
+    const service = TestBed.inject(PARENT_VALUE);
+    expect(isMockOf(service, RootService)).toBe(true);
+    expect(service).toBe(TestBed.inject(RootService));
+    const sibling =
+      TestBed.createComponent(SiblingComponent).componentInstance;
+    expect(sibling.direct.value).toBe('local');
+  });
+
+  it('mocks a requested factory dependency without a sibling provider', async () => {
+    await MockBuilder()
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .provide({
+        provide: PARENT_VALUE,
+        useFactory: (service: RootService) => service,
+        deps: [RootService],
+      });
+
+    const service = TestBed.inject(PARENT_VALUE);
+    expect(isMockOf(service, RootService)).toBe(true);
+    expect(service).toBe(TestBed.inject(RootService));
+  });
+
+  it('keeps the module provider when a sibling provides the same root token', async () => {
+    await MockBuilder(ServiceModule)
+      .keep(SiblingComponent, { shallow: false })
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .provide({
+        provide: PARENT_VALUE,
+        useFactory: (service: RootService) => service,
+        deps: [RootService],
+      });
+
+    const service = TestBed.inject(PARENT_VALUE);
+    expect(service.value).toBe('module');
+    expect(service).toBe(TestBed.inject(RootService));
+    const sibling =
+      TestBed.createComponent(SiblingComponent).componentInstance;
+    expect(sibling.direct.value).toBe('local');
+  });
 
   it('ignores a sibling node provider when automatically mocking roots', async () => {
     await MockBuilder(ConsumerComponent).keep(SiblingComponent, {

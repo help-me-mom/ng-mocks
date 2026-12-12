@@ -55,6 +55,9 @@ const applyPrototype = (instance: Mock, prototype: AnyType<any>) => {
   const properties: Array<string | symbol> = [];
   const methods = helperMockService.extractMethodsFromPrototype(prototype, properties);
   for (const prop of [...methods, ...properties]) {
+    if (prop === '__ngMocksConfig') {
+      continue;
+    }
     const descriptor = helperMockService.extractPropertyDescriptor(prototype, prop);
     helperMockService.definePropertyDescriptor(instance, prop, descriptor);
   }
@@ -129,6 +132,8 @@ export class Mock {
     coreDefineProperty(this, '__ngMocks', true);
     coreDefineProperty(this, '__ngMocksInjector', injector);
     coreDefineProperty(this, '__ngMocksCtor', this.constructor);
+    // Form proxies set flags for this instance only.
+    coreDefineProperty(this, '__ngMocksConfig', Object.create(this.__ngMocksConfig));
     for (const key of this.__ngMocksConfig.queryScanKeys || /* istanbul ignore next */ []) {
       coreDefineProperty(this, `__ngMocksVcr_${key}`, undefined);
     }

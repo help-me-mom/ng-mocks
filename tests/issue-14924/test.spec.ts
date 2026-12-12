@@ -7,7 +7,12 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { isMockOf, MockBuilder, ngMocks } from 'ng-mocks';
+import {
+  isMockOf,
+  MockBuilder,
+  MockRenderFactory,
+  ngMocks,
+} from 'ng-mocks';
 
 @Injectable()
 class TargetService {
@@ -73,6 +78,28 @@ class HostComponent {
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/14924
 describe('issue-14924', () => {
+  it('carries an injected stub through MockRenderFactory', async () => {
+    await MockBuilder(HostComponent)
+      .mock(ServiceToComponent)
+      .mock(ServiceToDirective);
+    const factory = MockRenderFactory(HostComponent);
+    factory.configureTestBed();
+    const seed = ngMocks.findInstance(ServiceToDirective);
+    const echo = () => 'configured';
+    ngMocks.stub(seed, { echo });
+
+    const fixture = factory();
+    const instances = ngMocks
+      .findAll(fixture, ServiceToDirective)
+      .map(node => ngMocks.get(node, ServiceToDirective));
+    expect(instances.length).toBe(2);
+    expect(instances[0]).not.toBe(seed);
+    expect(instances[0].echo).toBe(echo);
+    expect(instances[1].echo).toBe(echo);
+    expect(instances[0].accessor).toBe('A');
+    expect(instances[1].accessor).toBe('B');
+  });
+
   for (const declaration of [
     ServiceToComponent,
     ServiceToDirective,

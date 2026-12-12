@@ -23,6 +23,7 @@ type Data = {
   keep: Set<any>;
   mock: any[];
   optional: Map<any, any>;
+  provided: Set<unknown>;
   providers: any[];
   skip: Set<any>;
 };
@@ -36,33 +37,26 @@ const skipDef = (def: any, skip: Set<any>, exclude: Set<any>): boolean => {
   return exclude.has(def);
 };
 
-const createMetaHandler = (
-  optional: Map<any, any>,
-  proto: any,
-  imports: any[],
-  declarations: any[],
-  providers: any[],
-): void => {
-  const def = optional.get(proto) || proto;
-
+const createMetaHandler = ({ imports, declarations, provided, providers }: Data, def: any): void => {
   if (isNgDef(def, 'm')) {
     imports.push(def);
   } else if (isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p')) {
     (isStandalone(def) ? imports : declarations).push(def);
-    if (isNgDef(def, 'p')) {
+    if (isNgDef(def, 'p') && !provided.has(def)) {
       providers.push(def);
     }
-  } else if (!isNgInjectionToken(def)) {
+  } else if (!isNgInjectionToken(def) && !provided.has(def)) {
     providers.push(def);
   }
 };
 
-const createMeta = ({ keep, skip, optional, exclude, imports, declarations, providers }: Data): TestModuleMetadata => {
+const createMeta = (data: Data): TestModuleMetadata => {
+  const { keep, skip, optional, exclude, imports, declarations, providers } = data;
   for (const proto of keep) {
     if (skip.has(proto) || exclude.has(proto) || optional.has(proto)) {
       continue;
     }
-    createMetaHandler(optional, proto, imports, declarations, providers);
+    createMetaHandler(data, proto);
   }
 
   return { declarations, imports, providers };
@@ -88,6 +82,13 @@ const getType = (def: any, keep: Set<any>): string => {
   return '';
 };
 
+const includeProvider = ({ provided, exclude }: Data, token: unknown): boolean => {
+  // A wrapper can provide a class that still needs a declaration.
+  provided.add(token);
+
+  return !exclude.has(token);
+};
+
 const handleModuleWithProviders = (data: Data, def: any): void => {
   if (data.skip.has(def.ngModule) && !def.providers?.length) {
     return;
@@ -103,7 +104,11 @@ const handleModuleWithProviders = (data: Data, def: any): void => {
       resolveProvider(data, provider);
     }
   } else {
-    data.imports.push(data.keep.has(def.ngModule) ? def : MockModule(def));
+    // A wrapper owns its providers even when its bare module was never listed.
+    const providers = flatten(def.providers || []);
+    const included = providers.filter(provider => includeProvider(data, funcGetType(provider)));
+    const wrapper = providers.length === included.length ? def : { ...def, providers: included };
+    data.imports.push(data.keep.has(def.ngModule) ? wrapper : MockModule(wrapper));
   }
 };
 
@@ -130,16 +135,15 @@ const handleDestructuring = (data: Data, def: any, callback: any): void => {
   }
 };
 
-const resolveProvider = ({ skip, keep, providers, exclude }: Data, def: any): void => {
-  const provider = funcGetType(def);
-  skip.add(provider);
-  if (exclude.has(provider)) {
+const resolveProvider = (data: Data, def: any): void => {
+  const token = funcGetType(def);
+  if (!includeProvider(data, token)) {
     return;
   }
 
-  const providerDef = keep.has(provider) ? def : mockProvider(def);
+  const providerDef = data.keep.has(token) ? def : mockProvider(def);
   if (providerDef) {
-    providers.push(providerDef);
+    data.providers.push(providerDef);
   }
 };
 
@@ -231,6 +235,7 @@ const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data =
     keep,
     mock,
     optional,
+    provided: new Set(),
     providers: [],
     skip: new Set(),
   };
