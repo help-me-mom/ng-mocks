@@ -1,30 +1,23 @@
 import { getTestBed, MetadataOverride, TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
 import funcExtractTokens from '../mock-builder/func.extract-tokens';
-import { MockBuilder } from '../mock-builder/mock-builder';
 import { ngMocks } from '../mock-helper/mock-helper';
 import mockHelperFasterInstall from '../mock-helper/mock-helper.faster-install';
 
 import coreDefineProperty from './core.define-property';
 import { flatten } from './core.helpers';
-import { NG_MOCKS_ROOT_PROVIDERS } from './core.tokens';
-import { AnyDeclaration, AnyType } from './core.types';
+import { AnyType } from './core.types';
 import funcApplyTestBedOverride from './func.apply-test-bed-override';
-import { funcExtractDeps } from './func.extract-deps';
-import funcExtractForwardRef from './func.extract-forward-ref';
 import { getSourceOfMock } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
 import { isMockNgDef } from './func.is-mock-ng-def';
-import { isNgDef } from './func.is-ng-def';
-import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
-import { isStandalone } from './func.is-standalone';
-import orderImports from './func.order-imports';
 import { resetDeclarationFactories } from './ng-mocks-declaration-factories';
 import { rememberMockDeclarations, resetInjectedDeclarations } from './ng-mocks-injected-declarations';
 import { applyPlatformOverrides, defineTouches } from './ng-mocks-platform-overrides';
 import { resetRuntimeInject } from './ng-mocks-runtime-inject';
 import { installTemplateOverrides, resetTemplateOverrides } from './ng-mocks-template-overrides';
 import { installTestBedInjection } from './ng-mocks-test-bed-injection';
+import resolveTestBedModule from './ng-mocks-test-bed-module';
 import { rememberTestModuleOptions, resetTestModuleOptions } from './ng-mocks-test-module-metadata';
 import ngMocksUniverse from './ng-mocks-universe';
 import { installViewContainer } from './ng-mocks-view-container';
@@ -128,106 +121,9 @@ const configureTestingModule =
   (moduleDef: TestModuleMetadata) => {
     initTestBed();
 
-    const useMockBuilder =
-      !!moduleDef && typeof moduleDef === 'object' && (moduleDef.providers ?? []).indexOf(MockBuilder) === -1;
-    // Track mock (0b10) and real (0b01) entries so only mixed configurations go through MockBuilder.
-    let hasMocks = 0;
-    const declarations: any[] = [];
-    const imports: unknown[] = [];
-    for (const key of useMockBuilder ? ['imports', 'declarations'] : []) {
-      for (const entry of flatten(moduleDef[key as never]) as any[]) {
-        const declaration = funcExtractForwardRef(entry);
-        if (!declaration) {
-          continue;
-        }
-        declarations.push(declaration);
-        if (key === 'imports') {
-          imports.push(declaration);
-        }
-        hasMocks |= isMockNgDef(funcGetType(declaration)) ? 0b10 : 0b01;
-      }
-    }
-    let finalModuleDef = moduleDef;
-    if (hasMocks === 0b11) {
-      // Let Angular validate the original declarations before MockBuilder infers their placement.
-      if (
-        flatten(moduleDef.declarations ?? []).some(isStandalone) ||
-        imports.some(entry => {
-          const def = funcGetType(entry);
-          return !isStandalone(def) && (isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p'));
-        })
-      ) {
-        return original.call(instance, moduleDef);
-      }
-
-      // A switch between mock and keep supersedes earlier entries for the same
-      // source. Repeated wrappers in the final selection retain their positions.
-      const explicitDefinitions = new Map<AnyDeclaration<any>, { isMock: boolean; start: number }>();
-      const entries = declarations.map((declaration, index) => {
-        const def = funcGetType(declaration);
-        const source = getSourceOfMock(def);
-        const isMock = isMockNgDef(def);
-        if (explicitDefinitions.get(source)?.isMock !== isMock) {
-          explicitDefinitions.set(source, { isMock, start: index });
-        }
-        const target = isNgModuleDefWithProviders(declaration)
-          ? { ngModule: source, providers: declaration.providers }
-          : source;
-
-        return { source, def, isMock, target };
-      });
-      let builder = MockBuilder(NG_MOCKS_ROOT_PROVIDERS);
-
-      const realDependencies = new Set<AnyType<any>>();
-      const visitedDependencies = new Set<AnyType<any>>();
-      const shouldTraverse = (dependency: AnyDeclaration<any>): boolean => {
-        const resolution = ngMocksUniverse.getResolution(dependency);
-
-        // Explicit mocks and non-keep resolutions stop inferred keeps, but shared
-        // dependencies can still be kept when another real path reaches them.
-        return !explicitDefinitions.get(dependency)?.isMock && (!resolution || resolution === 'keep');
-      };
-      for (const [source, { isMock }] of explicitDefinitions) {
-        if (!isMock) {
-          funcExtractDeps(source, realDependencies, true, visitedDependencies, shouldTraverse);
-        }
-      }
-      for (const dependency of realDependencies) {
-        // Explicit TestBed entries are applied below and take precedence.
-        // Global resolutions keep their existing MockBuilder semantics.
-        if (!explicitDefinitions.has(dependency) && !ngMocksUniverse.getResolution(dependency)) {
-          builder = builder.keep(dependency, { dependency: true });
-        }
-      }
-
-      const selectedImports: unknown[] = [];
-      for (let index = 0; index < entries.length; index += 1) {
-        const { source, def, isMock, target } = entries[index];
-        if (index < explicitDefinitions.get(source)!.start) {
-          continue;
-        }
-        if (index < imports.length) {
-          selectedImports.push(target);
-        }
-        const transform = def.prototype.__ngMocksConfig?.transform;
-        const options = {
-          export: !isNgDef(source, 'm'),
-          exportAll: false,
-          onRoot: true,
-          ...(isMock ? { __ngMocksMock: def } : {}),
-        };
-        // Injectable declarations interpret a second argument as a provider override.
-        builder = isMock ? builder.mock(target as never, transform, options) : builder.keep(target, options);
-      }
-
-      finalModuleDef = builder.build();
-      // Ivy's module override traversal depends on the explicit import order.
-      finalModuleDef.imports = orderImports(finalModuleDef.imports!, selectedImports);
-      finalModuleDef = {
-        ...moduleDef,
-        ...finalModuleDef,
-        providers: [...(moduleDef.providers ?? []), ...(finalModuleDef.providers as never)],
-      };
+    const finalModuleDef = resolveTestBedModule(moduleDef);
+    if (!finalModuleDef) {
+      return original.call(instance, moduleDef);
     }
 
     const testBed = getTestBed();

@@ -23,11 +23,13 @@ import mockHelperDefaultMock from './mock-helper.default-mock';
 import mockHelperFaster from './mock-helper.faster';
 import mockHelperFlushTestBed from './mock-helper.flush-test-bed';
 import mockHelperGet from './mock-helper.get';
-import mockHelperGlobalExclude from './mock-helper.global-exclude';
-import mockHelperGlobalKeep from './mock-helper.global-keep';
-import mockHelperGlobalMock from './mock-helper.global-mock';
-import mockHelperGlobalReplace from './mock-helper.global-replace';
-import mockHelperGlobalWipe from './mock-helper.global-wipe';
+import {
+  mockHelperGlobalExclude,
+  mockHelperGlobalKeep,
+  mockHelperGlobalMock,
+  mockHelperGlobalReplace,
+  mockHelperGlobalWipe,
+} from './mock-helper.global';
 import mockHelperGuts from './mock-helper.guts';
 import mockHelperInput from './mock-helper.input';
 import mockHelperOutput from './mock-helper.output';
