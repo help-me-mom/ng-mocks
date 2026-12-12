@@ -157,6 +157,7 @@ describe('root-providers:declaration-node-providers', () => {
     expect(isMockOf(owner.direct, RootService)).toBe(true);
     expect(owner.local.root).toBe(root);
   });
+
   it('resolves ancestor providers and view providers in their own factories', async () => {
     await MockBuilder()
       .keep(HostComponent, { shallow: false })
@@ -172,6 +173,7 @@ describe('root-providers:declaration-node-providers', () => {
     expect(child.view).toBe(root);
     expect(isMockOf(child.direct, RootService)).toBe(true);
   });
+
   it('ignores a sibling node provider for a direct root mock', async () => {
     await MockBuilder()
       .keep(NG_MOCKS_ROOT_PROVIDERS)

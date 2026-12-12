@@ -190,6 +190,7 @@ describe('root-providers:declaration-constructor-graph', () => {
     expect(isMockOf(TestBed.inject(Leaf), Leaf)).toBe(true);
     expect(leafConstructions).toBe(1);
   });
+
   it('resolves a factory before a later field through its own injector', async () => {
     await MockBuilder(LeafConsumer)
       .keep(FactoryFirstOwner, { rootDependencies: 'keep' })

@@ -15,7 +15,7 @@ const events: string[] = [];
 @Component({
   selector: 'fallback-child',
   ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-  template: '',
+  template: 'projected',
 })
 class ChildComponent implements OnDestroy {
   public constructor() {
@@ -55,6 +55,10 @@ describe('ng-mocks-render:fallback', () => {
     const shell = ngMocks.findInstance(fixture, ShellComponent);
     ngMocks.render(shell, ngMocks.findTemplateRef(fixture, 'body'));
     expect(events).toEqual(['created']);
+    fixture.detectChanges();
+    expect(ngMocks.formatText(ngMocks.find('fallback-shell'))).toBe(
+      'projected',
+    );
 
     fixture.destroy();
     expect(events).toEqual(['created', 'destroyed']);
@@ -69,6 +73,9 @@ describe('ng-mocks-render:fallback', () => {
     ngMocks.render(shell, body);
     ngMocks.hide(shell);
     expect(events).toEqual(['created', 'destroyed']);
+    expect(ngMocks.formatText(ngMocks.find('fallback-shell'))).toBe(
+      '',
+    );
 
     ngMocks.render(shell, body);
     fixture.destroy();
