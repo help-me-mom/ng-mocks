@@ -3,25 +3,27 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import CoreDefStack from './core.def-stack';
 
 describe('CoreDefStack', () => {
-  it('returns empty map on empty pop', () => {
-    const stack = new CoreDefStack();
+  it('resumes the caller capture after a nested failure', () => {
+    const stack = new CoreDefStack<string, string>();
+    const [, parent] = stack.capture(() => {
+      stack.set('before', 'first');
+      expect(() =>
+        stack.capture(() => {
+          stack.set('nested', 'partial');
+          throw new Error('incomplete module');
+        }),
+      ).toThrow(new Error('incomplete module'));
+      stack.set('after', 'last');
+    });
 
-    const result1 = stack.pop();
-    const result2 = stack.pop();
-
-    expect(result1).toBeDefined();
-    expect(result2).toBeDefined();
-    expect(result1).not.toBe(result2);
-  });
-
-  it('returns undefined on empty get', () => {
-    const stack = new CoreDefStack();
-    expect(stack.get(CoreDefStack)).toBeUndefined();
-
-    stack.set(CoreDefStack, 'resolved');
-    stack.pop();
-    expect(stack.has(CoreDefStack)).toBe(false);
-    expect(stack.get(CoreDefStack)).toBeUndefined();
+    // The failed import stays out of the replay unless the parent reads it.
+    expect(stack.get('nested')).toBe('partial');
+    const replay = new CoreDefStack<string, string>();
+    replay.merge(parent);
+    expect(replay.get('before')).toBe('first');
+    expect(replay.has('nested')).toBe(false);
+    expect(replay.get('nested')).toBeUndefined();
+    expect(replay.get('after')).toBe('last');
   });
 
   it('replays an inherited exclusion without unrelated resolutions', () => {
@@ -36,7 +38,6 @@ describe('CoreDefStack', () => {
     expect(replay.has('excluded')).toBe(true);
     expect(replay.get('excluded')).toBeUndefined();
     expect(replay.has('unrelated')).toBe(false);
-    expect(frame.get('unrelated')).toBeUndefined();
   });
 
   it('shares inherited module dependencies across sibling captures', () => {

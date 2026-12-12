@@ -1,10 +1,21 @@
-import { Component, Injectable, NgModule } from '@angular/core';
+import {
+  Component,
+  Injectable,
+  InjectionToken,
+  NgModule,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
 @Injectable()
 class State {}
+
+@Injectable()
+class Alias {}
+
+@NgModule({ providers: [{ provide: Alias, useExisting: State }] })
+class AliasModule {}
 
 @Component({
   selector: 'issue-15719-cache-source',
@@ -30,7 +41,99 @@ class Second {}
 @NgModule({ declarations: [Source], exports: [Source] })
 class SourceModule {}
 
+const TOKEN = new InjectionToken<string>('route token');
+
+// View Engine recreates object literals when it compiles providers.
+class Route {
+  public readonly component = Source;
+  public readonly token = TOKEN;
+}
+
+const ROUTE = new InjectionToken<Route>('route');
+const route = new Route();
+
+// The only reference to Source is in the provider value.
+@NgModule({ providers: [{ provide: ROUTE, useValue: route }] })
+class RoutesModule {}
+
+const ORDER = new InjectionToken<string>('import order');
+
+@NgModule({ providers: [{ provide: ORDER, useValue: 'first' }] })
+class FirstModule {}
+
+@NgModule({ providers: [{ provide: ORDER, useValue: 'second' }] })
+class SecondModule {}
+
 // @see https://github.com/help-me-mom/ng-mocks/pull/15809
+describe('issue-15719:cached module inputs', () => {
+  afterEach(() => {
+    ngMocks.globalWipe(Source);
+    ngMocks.globalWipe(State);
+    ngMocks.globalWipe(TOKEN);
+  });
+
+  for (const warm of [false, true]) {
+    it(`uses the current nested value replacement with a warm cache: ${warm}`, async () => {
+      const builder = MockBuilder(RoutesModule);
+      if (warm) {
+        ngMocks.globalReplace(Source, First);
+        builder.build();
+      }
+      ngMocks.globalReplace(Source, Second);
+      await builder;
+      expect(ngMocks.get(ROUTE).component).not.toBe(First);
+      expect(ngMocks.get(ROUTE).component).toBe(Second);
+      expect(route.component).toBe(Source);
+    });
+
+    it(`uses the current import order with a warm cache: ${warm}`, async () => {
+      if (warm) {
+        MockBuilder([FirstModule, SecondModule]).build();
+      }
+      await MockBuilder([SecondModule, FirstModule]);
+      expect(ngMocks.get(ORDER)).toBe('first');
+    });
+
+    it(`keeps an alias to an explicit provider with a warm cache: ${warm}`, async () => {
+      const supplied = new State();
+      const builder = MockBuilder(null, AliasModule).provide({
+        provide: State,
+        useValue: supplied,
+      });
+      if (warm) {
+        builder.build();
+      }
+      ngMocks.globalKeep(State);
+      await builder;
+      expect(ngMocks.get(Alias)).toBe(supplied);
+    });
+  }
+
+  it('restores a nested token even when TestBed supplies the token', async () => {
+    const builder = MockBuilder(RoutesModule).provide({
+      provide: TOKEN,
+      useValue: 'explicit',
+    });
+    ngMocks.globalExclude(TOKEN);
+    builder.build();
+    ngMocks.globalWipe(TOKEN);
+    await builder;
+
+    expect(ngMocks.get(ROUTE).token).toBe(TOKEN);
+    expect(ngMocks.get(TOKEN)).toBe('explicit');
+  });
+
+  it('restores a provider reference when an exclusion is cleared', async () => {
+    ngMocks.globalExclude(Source);
+    MockBuilder(RoutesModule).build();
+    ngMocks.globalWipe(Source);
+    await MockBuilder(RoutesModule);
+
+    expect(ngMocks.get(ROUTE)).toBe(route);
+    expect(route.component).toBe(Source);
+  });
+});
+
 describe('issue-15719:effective global policies', () => {
   ngMocks.faster();
 

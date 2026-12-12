@@ -41,10 +41,7 @@ class ChildModule {}
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/15719
 describe('root-providers:declaration-imports', () => {
-  afterEach(() => {
-    ngMocks.defaultConfig(ChildComponent);
-    ngMocks.globalWipe(ChildComponent);
-  });
+  afterEach(() => ngMocks.globalWipe(ChildComponent));
 
   it('applies defaultConfig to a real child imported by a non-shallow standalone parent', async () => {
     ngMocks.defaultConfig(ChildComponent, {

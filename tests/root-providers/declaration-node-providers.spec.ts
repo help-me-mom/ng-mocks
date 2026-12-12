@@ -65,6 +65,25 @@ class ChildComponent {
 class HostComponent {}
 
 describe('root-providers:declaration-node-providers', () => {
+  afterEach(() => ngMocks.globalWipe(LocalService));
+  for (const warm of [false, true]) {
+    it(`resolves the local provider independently of the supplied root value with a warm cache: ${warm}`, async () => {
+      const supplied = { root: new RootService() };
+      const builder = MockBuilder()
+        .keep(OwnerComponent, { shallow: false })
+        .provide({ provide: LocalService, useValue: supplied });
+      if (warm) {
+        builder.build();
+      }
+      ngMocks.globalMock(LocalService);
+      await builder;
+      const target =
+        TestBed.createComponent(OwnerComponent).componentInstance;
+      expect(isMockOf(target.local, LocalService)).toBe(true);
+      expect(TestBed.inject(LocalService)).toBe(supplied);
+    });
+  }
+
   it('applies the declaration setting to its direct request and preserves the component provider factory scope', async () => {
     await MockBuilder()
       .keep(NG_MOCKS_ROOT_PROVIDERS)

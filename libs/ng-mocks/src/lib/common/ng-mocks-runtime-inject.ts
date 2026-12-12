@@ -6,12 +6,12 @@ import { getTestBed } from '@angular/core/testing';
 import type { RootDependencyPolicies } from '../mock-builder/promise/get-root-dependency-policies';
 import helperUseFactory from '../mock-service/helper.use-factory';
 
-import coreConfig from './core.config';
 import coreDefineProperty from './core.define-property';
 import { flatten } from './core.helpers';
 import coreReflectProvidedIn from './core.reflect.provided-in';
 import funcExtractForwardRef from './func.extract-forward-ref';
 import funcGetType from './func.get-type';
+import { isNeverMockProvider } from './func.is-never-mock-provider';
 import { isNgInjectionToken } from './func.is-ng-injection-token';
 import withDeclarationInjector from './ng-mocks-runtime-inject-declaration';
 import ngMocksUniverse from './ng-mocks-universe';
@@ -19,6 +19,7 @@ import ngMocksUniverse from './ng-mocks-universe';
 interface RuntimeInjectConfig {
   aliases: Map<unknown, unknown>;
   injector: any;
+  mockRoots: boolean;
   mocks: Map<any, any>;
   scopedMocks: Map<any, any>;
   policies?: RootDependencyPolicies;
@@ -41,7 +42,7 @@ const shouldMock = (provide: any, config: RuntimeInjectConfig, policy?: 'keep' |
   if (
     config.touches.has(provide) ||
     provide === DOCUMENT ||
-    (typeof provide !== 'function' && !(policy && isNgInjectionToken(provide)))
+    (typeof provide !== 'function' && !((config.mockRoots || policy) && isNgInjectionToken(provide)))
   ) {
     return false;
   }
@@ -51,11 +52,7 @@ const shouldMock = (provide: any, config: RuntimeInjectConfig, policy?: 'keep' |
     return false;
   }
 
-  if (
-    resolution !== 'mock' &&
-    (coreConfig.neverMockProvidedFunction.indexOf(provide.name) !== -1 ||
-      (isNgInjectionToken(provide) && coreConfig.neverMockToken.indexOf(provide.toString()) !== -1))
-  ) {
+  if (resolution !== 'mock' && isNeverMockProvider(provide)) {
     return false;
   }
 
@@ -63,8 +60,8 @@ const shouldMock = (provide: any, config: RuntimeInjectConfig, policy?: 'keep' |
 };
 
 const getMock = (provide: any, config: RuntimeInjectConfig, owner: Construction, original: Injector['get']): any => {
-  const cache =
-    owner.policy === 'mock' && ngMocksUniverse.getResolution(provide) !== 'mock' ? config.scopedMocks : config.mocks;
+  const scoped = owner.policy === 'mock' && !config.mockRoots && ngMocksUniverse.getResolution(provide) !== 'mock';
+  const cache = scoped ? config.scopedMocks : config.mocks;
   if (!cache.has(provide)) {
     const provider = isNgInjectionToken(provide)
       ? helperUseFactory(provide, () => undefined)
@@ -133,13 +130,15 @@ const installInjector = (config: RuntimeInjectConfig, restorers: Array<() => voi
       const direct = construction?.policy && construction.request !== provide ? undefined : construction;
       // A freshly created provider can share an eligible constructor parameter or a root already requested by a field.
       const owner = direct ?? (factoryOwner?.parameters?.has(provide) ? factoryOwner : undefined);
-      if (!skipSelf && owner?.policy && config.aliases.has(provide) && !config.overrides.has(provide)) {
-        // Loading the shared alias record here would cache one consumer's scoped value for every consumer.
-        provide = resolveRootAlias(provide, config.aliases);
+      if (!skipSelf && config.aliases.has(provide) && !config.overrides.has(provide)) {
+        // A shared alias can already contain the real service when a field discovers the mock.
+        const target = resolveRootAlias(provide, config.aliases);
+        if (owner || config.mocks.has(target)) {
+          provide = target;
+        }
       }
       const usePolicy = !skipSelf && !config.overrides.has(provide);
-      const realToken = usePolicy && owner?.policy === 'keep' && config.policies!.realTokens.get(provide);
-      if (usePolicy && !realToken && owner?.policy !== 'keep' && config.mocks.has(provide)) {
+      if (usePolicy && owner?.policy !== 'keep' && config.mocks.has(provide)) {
         return config.mocks.get(provide);
       }
       if (!construction && !factoryOwner) {
@@ -155,6 +154,7 @@ const installInjector = (config: RuntimeInjectConfig, restorers: Array<() => voi
         if (usePolicy && owner && shouldMock(provide, config, owner.policy)) {
           return getMock(provide, config, owner, original);
         }
+        const realToken = usePolicy && owner?.policy === 'keep' && config.policies!.realTokens!.get(provide);
         return original.call(this, realToken || provide, ...args);
       } finally {
         config.factoryOwner = factoryOwner;
@@ -215,8 +215,11 @@ export const installRuntimeInject = (
   injector: any,
   declarations: Set<any>,
   touches: Set<any>,
-  policies?: RootDependencyPolicies,
-  components: unknown[] = [],
+  {
+    policies,
+    components = [],
+    mockRoots = false,
+  }: { policies?: RootDependencyPolicies; components?: unknown[]; mockRoots?: boolean } = {},
 ): void => {
   if (installed.has(injector)) {
     return;
@@ -227,8 +230,9 @@ export const installRuntimeInject = (
     compiler: { testModuleType: unknown; providerOverridesByToken: Map<unknown, unknown> };
   };
   const config: RuntimeInjectConfig = {
-    aliases: policies ? getRootAliases(compiler.testModuleType) : new Map(),
+    aliases: policies || mockRoots ? getRootAliases(compiler.testModuleType) : new Map(),
     injector,
+    mockRoots,
     mocks: new Map(),
     scopedMocks: new Map(),
     policies,

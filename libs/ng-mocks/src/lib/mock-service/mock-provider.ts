@@ -1,17 +1,14 @@
 import { Provider } from '@angular/core';
 
-import coreConfig from '../common/core.config';
 import { Type } from '../common/core.types';
 import funcGetType from '../common/func.get-type';
-import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
+import { isNeverMockProvider } from '../common/func.is-never-mock-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import helperDefinePropertyDescriptor from './helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import helperUseFactory from './helper.use-factory';
 import { MockService } from './mock-service';
-
-const { neverMockProvidedFunction, neverMockToken } = coreConfig;
 
 const applyMissingClassProperties = (instance: any, useClass: Type<any>) => {
   const existing = [...Object.getOwnPropertyNames(instance), ...Object.getOwnPropertySymbols(instance)];
@@ -109,21 +106,11 @@ const handleProvider = (provider: any, provide: any, useFactory: boolean) => {
   return mockProvider;
 };
 
-const isNeverMockFunction = (provide: any): boolean =>
-  typeof provide === 'function' && neverMockProvidedFunction.indexOf(provide.name) !== -1;
-
-const isNeverMockToken = (provide: any): boolean =>
-  isNgInjectionToken(provide) && neverMockToken.indexOf(provide.toString()) !== -1;
-
 export default (provider: any, useFactory = false): Provider | undefined => {
   const provide = funcGetType(provider);
 
-  if (ngMocksUniverse.getResolution(provide) === 'mock') {
-    // nothing to do
-  } else if (isNeverMockFunction(provide)) {
-    return provider;
-  } else if (isNeverMockToken(provide)) {
-    return undefined;
+  if (ngMocksUniverse.getResolution(provide) !== 'mock' && isNeverMockProvider(provide)) {
+    return typeof provide === 'function' ? provider : undefined;
   }
 
   // Only pure provides should be cached to avoid their influence on

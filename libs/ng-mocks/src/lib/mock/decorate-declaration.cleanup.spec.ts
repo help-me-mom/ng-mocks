@@ -95,7 +95,7 @@ describe('decorate-declaration:cleanup', () => {
       resolver,
     );
     expect(resolver.get(outerToken)).toBe(outerValue);
-    expect([...resolver.pop()]).toEqual([[outerToken, outerValue]]);
+    expect(resolver['live'].size).toBe(1);
   });
 
   it('removes its resolver when cloning providers throws', () => {
@@ -198,7 +198,7 @@ describe('decorate-declaration:cleanup', () => {
       resolver,
     );
     expect(resolver.get(outerToken)).toBe(outerValue);
-    expect([...resolver.pop()]).toEqual([[outerToken, outerValue]]);
+    expect(resolver['live'].size).toBe(1);
   });
 
   it('preserves an existing resolver when cloning viewProviders throws', () => {
@@ -237,6 +237,6 @@ describe('decorate-declaration:cleanup', () => {
       resolver,
     );
     expect(resolver.get(outerToken)).toBe(outerValue);
-    expect([...resolver.pop()]).toEqual([[outerToken, outerValue]]);
+    expect(resolver['live'].size).toBe(1);
   });
 });

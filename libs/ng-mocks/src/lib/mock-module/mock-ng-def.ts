@@ -65,14 +65,14 @@ const processMeta = <
   }
   try {
     for (const [key, callback] of keys) {
+      // Routes need local mock classes before imports. Class providers need both sets of declarations.
+      resolver.afterImports = key === 'declarations' ? afterImports : undefined;
       if (ngModule[key]?.length) {
-        // Routes need local mock classes before imports. Resolve class providers after imports.
-        resolver.afterImports = key === 'declarations' && 'imports' in ngModule ? afterImports : undefined;
         mockModuleDef[key] = flatToExisting(ngModule[key], callback);
-        if (key === 'imports') {
-          for (const update of afterImports) {
-            update();
-          }
+      }
+      if (key === 'imports') {
+        for (const update of afterImports) {
+          update();
         }
       }
     }

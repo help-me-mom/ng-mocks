@@ -275,8 +275,6 @@ const resetTestingModule =
   () => {
     resetRuntimeInject();
     ngMocksUniverse.global.delete('builder:config');
-    ngMocksUniverse.global.delete('builder:module');
-    ngMocksUniverse.global.delete('builder:promise');
     resetTestModuleOptions();
     (TestBed as any).ngMocksSelectors = undefined;
     resetInjectedDeclarations();

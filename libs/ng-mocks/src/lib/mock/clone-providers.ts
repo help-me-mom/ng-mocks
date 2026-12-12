@@ -5,6 +5,7 @@ import coreForm from '../common/core.form';
 import { flatten } from '../common/core.helpers';
 import { AnyType } from '../common/core.types';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
+import { getNgType } from '../common/func.get-ng-type';
 import funcGetType from '../common/func.get-type';
 import {
   MockAsyncValidatorProxy,
@@ -15,6 +16,11 @@ import helperMockService from '../mock-service/helper.mock-service';
 
 import toExistingProvider from './to-existing-provider';
 import toFactoryProvider from './to-factory-provider';
+
+export const isDeclarationProvider = (source: AnyType<unknown>, provider: unknown): boolean => {
+  const type = typeof provider === 'function' && provider !== source && getNgType(provider);
+  return !!type && type !== 'Injectable';
+};
 
 const processTokens = (sourceType: AnyType<unknown>, mockType: AnyType<any>, provider: any) => {
   const provide = funcGetType(provider);
@@ -84,18 +90,18 @@ export default (
     if (provide === coreForm.NG_VALUE_ACCESSOR) {
       setControlValueAccessor = false;
     }
+    if (resolutions.afterImports && isDeclarationProvider(sourceType, provider)) {
+      // An earlier sibling can exclude a class that this module imports. Reserve its position until then.
+      const index = result.length;
+      result.push([]);
+      resolutions.afterImports.push(() => {
+        result[index] = helperMockService.resolveProvider(provider, resolutions) ?? [];
+      });
+      continue;
+    }
     const mock = processProvider(sourceType, mockType, provider, resolutions);
     if (mock) {
-      const index = result.length;
       result.push(mock);
-      if (typeof provider === 'function' && provider !== sourceType) {
-        resolutions.afterImports?.push(() => {
-          if (resolutions.has(provider)) {
-            // An empty provider list omits an excluded class without shifting later slots.
-            result[index] = helperMockService.resolveProvider(provider, resolutions) ?? [];
-          }
-        });
-      }
     }
   }
 

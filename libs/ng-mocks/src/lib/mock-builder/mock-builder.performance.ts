@@ -5,7 +5,7 @@ import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { getNgType } from '../common/func.get-ng-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
-import { MockBuilderPromise } from './mock-builder.promise';
+import { cloneBuilderData, MockBuilderPromise } from './mock-builder.promise';
 import areEqualConfigParams from './performance/are-equal-config-params';
 import areEqualMaps from './performance/are-equal-maps';
 import areEqualProviders from './performance/are-equal-providers';
@@ -18,15 +18,8 @@ import { IMockBuilderResult } from './types';
 type BeforeCompile = Set<(testBed: TestBedStatic) => void>;
 
 const cloneConfig = (data: BuilderData, beforeCC: BeforeCompile) => ({
+  ...cloneBuilderData(data),
   beforeCC: new Set(beforeCC),
-  configDef: new Map(data.configDef),
-  defProviders: new Map(data.defProviders),
-  defValue: new Map(data.defValue),
-  excludeDef: new Set(data.excludeDef),
-  keepDef: new Set(data.keepDef),
-  mockDef: new Set(data.mockDef),
-  providerDef: new Map(data.providerDef),
-  replaceDef: new Set(data.replaceDef),
   defaults: new Map(ngMocksUniverse.getDefaults()),
   defaultConfigs: new Map(ngMocksUniverse.getConfigMock()),
 });
@@ -49,16 +42,25 @@ const getDefaultConfigs = (buildConfig: BuilderData['configDef'], registered = n
 const getGlobalDefaults = (
   data: BuilderData,
   buildConfig: BuilderData['configDef'],
+  providerDependencies: Set<unknown>,
   registered = ngMocksUniverse.getDefaults(),
 ) => {
   const defaults = new Map(registered);
   for (const def of registered.keys()) {
+    if (data.configDef.has(def)) {
+      defaults.delete(def);
+      continue;
+    }
+    // Local providers and references in kept values are independent of TestBed overrides.
+    if (def === NG_MOCKS_ROOT_PROVIDERS || providerDependencies.has(def)) {
+      continue;
+    }
     const type = getNgType(def);
     const declaration = type && type !== 'Injectable';
-    const usedAsDeclaration = declaration && buildConfig.has(def);
-    // An injector can request a provider outside the declaration graph.
-    const usedAsProvider = !data.providerDef.has(def) && (!declaration || coreReflectProvidedIn(def));
-    if (data.configDef.has(def) || (!usedAsDeclaration && !usedAsProvider && def !== NG_MOCKS_ROOT_PROVIDERS)) {
+    // A multi provider appends to imported recipes instead of replacing them.
+    const supplied = data.providerDef.get(def);
+    const usedAsProvider = (!supplied || Array.isArray(supplied)) && (!declaration || coreReflectProvidedIn(def));
+    if (!usedAsProvider && !(declaration && buildConfig.has(def))) {
       defaults.delete(def);
     }
   }
@@ -67,7 +69,10 @@ const getGlobalDefaults = (
 };
 
 type CachedConfig = ReturnType<typeof cloneConfig> & {
+  ngModule: TestModuleMetadata;
+  promise?: Promise<IMockBuilderResult>;
   buildConfig: BuilderData['configDef'];
+  providerDependencies: Set<unknown>;
   rootDependencies: RootDependencySettings;
 };
 
@@ -78,7 +83,7 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
       return false;
     }
   }
-  if (!areEqualSets(beforeCC, cached.beforeCC)) {
+  if (data.configDefault.dependency !== cached.configDefault.dependency || !areEqualSets(beforeCC, cached.beforeCC)) {
     return false;
   }
   for (const key of ['keepDef', 'replaceDef', 'excludeDef', 'mockDef'] as const) {
@@ -91,7 +96,7 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
     areEqualMaps(data.providerDef, cached.providerDef, areEqualProviders) &&
     areEqualMaps(data.defProviders, cached.defProviders, areEqualProviders) &&
     areEqualMaps(
-      getGlobalDefaults(data, cached.buildConfig),
+      getGlobalDefaults(data, cached.buildConfig, cached.providerDependencies),
       cached.defaults,
       (a, b) => a[0] === b[0] && a[1] === b[1],
     ) &&
@@ -100,52 +105,50 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
   );
 };
 
+const compile = async (ngModule: TestModuleMetadata, beforeCC: BeforeCompile): Promise<IMockBuilderResult> => {
+  const testBed: TestBedStatic = TestBed.configureTestingModule(ngModule) as never;
+  // eslint-disable-next-line unicorn/no-useless-spread -- Callbacks added during compilation belong to the next run.
+  for (const callback of [...beforeCC]) {
+    callback(testBed);
+  }
+  await testBed.compileComponents();
+
+  return { testBed };
+};
+
 export class MockBuilderPerformance extends MockBuilderPromise {
   public build(): TestModuleMetadata {
     const global = ngMocksUniverse.global;
     const data = this.buildConfig.requested;
 
     // avoiding influences on cache when users extend the testing module.
-    if (
-      global.has('builder:module') &&
-      global.has('builder:config') &&
-      matchesConfig(data, this.beforeCC, global.get('builder:config'))
-    ) {
-      return requiredMetadata(global.get('builder:module'));
+    const cached: CachedConfig | undefined = global.get('builder:config');
+    if (cached && matchesConfig(data, this.beforeCC, cached)) {
+      return requiredMetadata(cached.ngModule);
     }
-
-    // removal of cached promise in case of mismatch
-    global.delete('builder:promise');
 
     const clone = cloneConfig(data, this.beforeCC);
     const ngModule = super.build();
+    const { resolved, providerDependencies, rootDependencies } = this.buildConfig;
     global.set('builder:config', {
       ...clone,
-      buildConfig: this.buildConfig.resolved,
-      rootDependencies: this.buildConfig.rootDependencies,
-      defaults: getGlobalDefaults(data, this.buildConfig.resolved, clone.defaults),
-      defaultConfigs: getDefaultConfigs(this.buildConfig.resolved, clone.defaultConfigs),
+      ngModule,
+      buildConfig: resolved,
+      providerDependencies,
+      rootDependencies,
+      defaults: getGlobalDefaults(clone, resolved, providerDependencies, clone.defaults),
+      defaultConfigs: getDefaultConfigs(resolved, clone.defaultConfigs),
     });
-    global.set('builder:module', ngModule);
 
     // avoiding influences on cache when users extend the testing module.
     return requiredMetadata(ngModule);
   }
 
-  // eslint-disable-next-line unicorn/no-thenable
-  public async then<TResult1 = IMockBuilderResult>(
-    fulfill?: ((value: IMockBuilderResult) => PromiseLike<TResult1>) | undefined | null,
-    reject?: ((reason: any) => PromiseLike<never>) | undefined | null,
-  ): Promise<TResult1> {
+  protected async compileTestBed(): Promise<IMockBuilderResult> {
     const global = ngMocksUniverse.global;
-
-    const flags =
-      global.has('bullet') &&
-      global.has('builder:promise') &&
-      global.has('builder:module') &&
-      global.has('builder:config');
-    if (flags && matchesConfig(this.buildConfig.requested, this.beforeCC, global.get('builder:config'))) {
-      return global.get('builder:promise').then(fulfill, reject);
+    const cached: CachedConfig | undefined = global.get('builder:config');
+    if (global.has('bullet') && cached?.promise && matchesConfig(this.buildConfig.requested, this.beforeCC, cached)) {
+      return cached.promise;
     }
 
     // we need to reset testing module in case if we are in bullet mode but current module does not match.
@@ -156,9 +159,11 @@ export class MockBuilderPerformance extends MockBuilderPromise {
       global.set('bullet', true);
     }
 
-    const promise = super.then(fulfill, reject);
-    global.set('builder:promise', promise);
+    // A compilation callback can build another module. Only the current build owns this promise.
+    const ngModule = this.build();
+    const current: CachedConfig = global.get('builder:config');
+    current.promise = compile(ngModule, this.beforeCC);
 
-    return promise;
+    return current.promise;
   }
 }

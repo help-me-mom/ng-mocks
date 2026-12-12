@@ -6,6 +6,7 @@ import { resetRuntimeInject } from '../../common/ng-mocks-runtime-inject';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { ngMocks } from '../../mock-helper/mock-helper';
 
+import createNgMocksTouchesToken from './create-ng-mocks-touches-token';
 import createRuntimeInjectProvider from './create-runtime-inject-provider';
 
 class TargetWithDependencies {}
@@ -54,7 +55,6 @@ describe('create-runtime-inject-provider', () => {
       ]),
       providers,
       false,
-      new Set(),
     );
 
     const destroyCallbacks: Array<() => void> = [];
@@ -136,7 +136,6 @@ describe('create-runtime-inject-provider', () => {
         ]),
         providers,
         false,
-        new Set(),
       );
 
       expect(providers[0]).toBe(aliasProvider);
@@ -207,7 +206,6 @@ describe('create-runtime-inject-provider', () => {
         new Map([[ChildService, { shallow: false }]]),
         providers,
         false,
-        new Set(),
       );
 
       const wrapped = providers[0] as FactoryProvider;
@@ -288,16 +286,19 @@ describe('create-runtime-inject-provider', () => {
         ]),
         providers,
         false,
-        new Set(),
       );
 
-      // A root dependency can be kept without a generated provider or touches entry.
+      // A root dependency can be kept without a generated provider.
+      const touches = new Set([TargetWithDependencies]);
+      const snapshot = createNgMocksTouchesToken(touches, {
+        keepDef,
+        excludeDef: new Set(),
+      });
       keepDef.clear();
       keepDef.add(MockedDependency);
-      const touches = new Set([TargetWithDependencies]);
       const service = (providers[0] as any).useFactory(
         injector,
-        touches,
+        snapshot.useValue,
       );
 
       expect(providers.length).toBe(1);
@@ -360,13 +361,16 @@ describe('create-runtime-inject-provider', () => {
         ]),
         providers,
         true,
-        new Set(),
       ) as any;
 
+      const touches = new Set([TargetDirective]);
+      const snapshot = createNgMocksTouchesToken(touches, {
+        keepDef,
+        excludeDef: new Set(),
+      });
       keepDef.clear();
       keepDef.add(MockedDependency);
-      const touches = new Set([TargetDirective]);
-      provider.useFactory(injector, touches)();
+      provider.useFactory(injector, snapshot.useValue)();
       const directive = definition.factory!();
 
       expect(providers).toEqual([]);
@@ -426,16 +430,19 @@ describe('create-runtime-inject-provider', () => {
         new Map([[TargetWithDependencies, { shallow: false }]]),
         providers,
         false,
-        excludeDef,
       );
 
       // Later builder changes must not change the already-created runtime provider.
+      const touches = new Set([TargetWithDependencies]);
+      const snapshot = createNgMocksTouchesToken(touches, {
+        keepDef: new Set(),
+        excludeDef,
+      });
       excludeDef.clear();
       excludeDef.add(MockedDependency);
-      const touches = new Set([TargetWithDependencies]);
       const service = (providers[0] as any).useFactory(
         injector,
-        touches,
+        snapshot.useValue,
       );
 
       expect(service.excluded.echo()).toEqual('real');
@@ -493,13 +500,16 @@ describe('create-runtime-inject-provider', () => {
         new Map([[TargetDirective, { shallow: false }]]),
         [],
         true,
-        excludeDef,
       ) as any;
 
+      const touches = new Set([TargetDirective]);
+      const snapshot = createNgMocksTouchesToken(touches, {
+        keepDef: new Set(),
+        excludeDef,
+      });
       excludeDef.clear();
       excludeDef.add(MockedDependency);
-      const touches = new Set([TargetDirective]);
-      provider.useFactory(injector, touches)();
+      provider.useFactory(injector, snapshot.useValue)();
       const directive = definition.factory!();
 
       expect(directive.excluded.echo()).toEqual('real');

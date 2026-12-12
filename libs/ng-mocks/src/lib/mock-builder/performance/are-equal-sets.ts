@@ -1,9 +1,11 @@
-export default (source: Set<any>, destination: Set<any>): boolean => {
+export default (source: Set<unknown>, destination: Set<unknown>): boolean => {
   if (!destination || destination.size !== source.size) {
     return false;
   }
+  // Angular resolves providers in import order. Compilation callbacks also run in insertion order.
+  const values = destination.values();
   for (const value of source) {
-    if (!destination.has(value)) {
+    if (value !== values.next().value) {
       return false;
     }
   }

@@ -24,12 +24,7 @@ class OtherComponent {}
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/14912
 describe('ng-mocks-global-overrides:cleanup', () => {
-  const globalKeys = [
-    'builder:config',
-    'builder:module',
-    'builder:promise',
-    'test-bed:module-options',
-  ];
+  const globalKeys = ['builder:config', 'test-bed:module-options'];
   let originalGlobal: Map<string, any>;
   let descriptors: Map<string, PropertyDescriptor | undefined>;
   let flush: jasmine.Spy;

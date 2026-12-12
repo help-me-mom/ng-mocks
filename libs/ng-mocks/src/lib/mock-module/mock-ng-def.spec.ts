@@ -40,7 +40,7 @@ describe('mock-ng-def', () => {
       expect(ngMocksUniverse.flags.has('cachePipe')).toBe(cachePipe);
     });
 
-    it(`unwinds a caller's frame after export failure with cachePipe=${cachePipe}`, () => {
+    it(`preserves the caller's resolutions after export failure with cachePipe=${cachePipe}`, () => {
       class Dependency {}
       class MockDependency {}
       const callerToken = {};
@@ -86,16 +86,11 @@ describe('mock-ng-def', () => {
       expect(ngMocksUniverse.flags.has('cachePipe')).toBe(cachePipe);
       expect(resolver.get(callerToken)).toBe(callerValue);
       expect(resolver.get(Dependency)).toBe(MockDependency);
-
-      // Completed resolutions propagate outward; only the temporary frame is removed.
-      const callerFrame = resolver.pop();
-      expect(callerFrame.get(callerToken)).toBe(callerValue);
-      expect(callerFrame.get(Dependency)).toBe(MockDependency);
-      expect(resolver.pop().size).toBe(0);
+      expect(resolver['current']).toBeUndefined();
     });
   }
 
-  it('unwinds every nested frame while restoring the outer cache flag', () => {
+  it('restores the caller and cache flag after a nested failure', () => {
     const callerToken = {};
     const callerValue = {};
     const resolver = new CoreDefStack();
@@ -127,8 +122,8 @@ describe('mock-ng-def', () => {
       resolver,
     );
     expect(ngMocksUniverse.flags.has('cachePipe')).toBe(false);
-    expect(resolver.pop().get(callerToken)).toBe(callerValue);
-    expect(resolver.pop().size).toBe(0);
+    expect(resolver.get(callerToken)).toBe(callerValue);
+    expect(resolver['current']).toBeUndefined();
   });
 
   it('returns completed resolutions after cleaning its own resolver', () => {
@@ -145,7 +140,9 @@ describe('mock-ng-def', () => {
     expect(changed).toBe(true);
     expect(definition.declarations).toEqual([MockDependency]);
     expect(definition.exports).toEqual([MockDependency]);
-    expect(resolutions.get(Dependency)).toBe(MockDependency);
+    const replay = new CoreDefStack();
+    replay.merge(resolutions);
+    expect(replay.get(Dependency)).toBe(MockDependency);
     expect(ngMocksUniverse.config.has('mockNgDefResolver')).toBe(
       false,
     );
@@ -172,17 +169,17 @@ describe('mock-ng-def', () => {
     expect(changed).toBe(true);
     expect(definition.declarations).toEqual([MockDependency]);
     expect(definition.exports).toEqual([MockDependency]);
-    expect(resolutions.get(Dependency)).toBe(MockDependency);
-    expect(resolutions.has(callerToken)).toBe(false);
+    const replay = new CoreDefStack();
+    replay.merge(resolutions);
+    expect(replay.get(Dependency)).toBe(MockDependency);
+    expect(replay.has(callerToken)).toBe(false);
     expect(ngMocksUniverse.config.get('mockNgDefResolver')).toBe(
       resolver,
     );
     expect(ngMocksUniverse.flags.has('cachePipe')).toBe(true);
 
-    const callerFrame = resolver.pop();
-    expect<object>(callerFrame).not.toBe(resolutions);
-    expect(callerFrame.get(callerToken)).toBe(callerValue);
-    expect(callerFrame.get(Dependency)).toBe(MockDependency);
-    expect(resolver.pop().size).toBe(0);
+    expect(resolver.get(callerToken)).toBe(callerValue);
+    expect(resolver.get(Dependency)).toBe(MockDependency);
+    expect(resolver['current']).toBeUndefined();
   });
 });

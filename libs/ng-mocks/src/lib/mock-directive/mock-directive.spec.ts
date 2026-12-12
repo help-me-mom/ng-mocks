@@ -186,6 +186,10 @@ describe('MockDirective', () => {
       ExampleStructuralDirective,
     ) as MockedDirective<ExampleStructuralDirective>;
 
+    expect(mockDirective.__isStructural).toBe(true);
+    expect(mockDirective.__vcr).toBeDefined();
+    expect(mockDirective.__viewContainer).toBe(mockDirective.__vcr);
+    expect(mockDirective.__cdr).toBeDefined();
     // structural directives should be rendered first.
     mockDirective.__render();
     fixture.detectChanges();

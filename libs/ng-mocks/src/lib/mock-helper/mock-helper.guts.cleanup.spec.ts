@@ -96,6 +96,7 @@ describe('mock-helper.guts:cleanup', () => {
     const resolver = new CoreDefStack();
     resolver.set(outerToken, outerValue);
     resolver.set(TargetDirective, TargetDirective);
+    const original = [...resolver['live']];
     const resolutions = new Map<any, any>([
       [TargetDirective, 'keep'],
       [KeptDirective, 'mock'],
@@ -125,10 +126,7 @@ describe('mock-helper.guts:cleanup', () => {
     );
     expect(resolver.get(outerToken)).toBe(outerValue);
     expect(resolver.get(TargetDirective)).toBe(TargetDirective);
-    expect([...resolver.pop()]).toEqual([
-      [outerToken, outerValue],
-      [TargetDirective, TargetDirective],
-    ]);
+    expect([...resolver['live']]).toEqual(original);
     expect([...resolutions]).toEqual([
       [TargetDirective, 'keep'],
       [KeptDirective, 'mock'],
@@ -142,6 +140,7 @@ describe('mock-helper.guts:cleanup', () => {
     const resolver = new CoreDefStack();
     resolver.set(outerToken, outerValue);
     resolver.set(BrokenDirective, BrokenDirective);
+    const original = [...resolver['live']];
     const resolutions = new Map<any, any>([
       [outerToken, 'keep'],
       [BrokenDirective, 'exclude'],
@@ -165,10 +164,7 @@ describe('mock-helper.guts:cleanup', () => {
     );
     expect(resolver.get(outerToken)).toBe(outerValue);
     expect(resolver.get(BrokenDirective)).toBe(BrokenDirective);
-    expect([...resolver.pop()]).toEqual([
-      [outerToken, outerValue],
-      [BrokenDirective, BrokenDirective],
-    ]);
+    expect([...resolver['live']]).toEqual(original);
     expect([...resolutions]).toEqual([
       [outerToken, 'keep'],
       [BrokenDirective, 'exclude'],

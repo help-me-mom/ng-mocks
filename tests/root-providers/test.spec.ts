@@ -272,6 +272,38 @@ describe('root-providers', () => {
     afterEach(() => {
       ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS);
       ngMocks.globalWipe(FakeService);
+      ngMocks.globalWipe(TOKEN);
+    });
+
+    it('keeps the explicit root service over a global service mock in strict mode', async () => {
+      ngMocks.globalMock(FakeService);
+      await MockBuilder(TargetComponent, TargetModule).keep(
+        FakeService,
+      );
+      const injected: { name: string } =
+        MockRender(TargetComponent).point.componentInstance.fake;
+      expect(ngMocks.get(FakeService).name).toBe('fake');
+      expect(injected).toBe(ngMocks.get(FakeService));
+    });
+
+    it('uses the root fallback when the builder excludes a globally mocked service', async () => {
+      ngMocks.globalMock(FakeService);
+      await MockBuilder(TargetComponent, TargetModule).exclude(
+        FakeService,
+      );
+      const injected: { name: string } =
+        MockRender(TargetComponent).point.componentInstance.fake;
+      expect(injected.name).toBe('fake');
+      expect(injected).toBe(ngMocks.get(FakeService));
+    });
+
+    it('keeps a root token over a global token mock in strict mode', async () => {
+      ngMocks.globalMock(TOKEN);
+      await MockBuilder(TargetComponent, TargetModule).keep(TOKEN);
+      const target =
+        MockRender(TargetComponent).point.componentInstance;
+      expect(target.token).toBe('token');
+      expect(target.token2).toBe(target.token);
     });
 
     it('applies a global root policy even if the marker has a provider value', async () => {

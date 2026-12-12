@@ -28,12 +28,12 @@ const installDirective = (
   template: TemplateRef<any> | null,
 ): void => {
   // Angular can supply a template to a directive that does not control rendering.
-  coreDefineProperty(instance, '__element', element);
-  coreDefineProperty(instance, '__template', template);
-  coreDefineProperty(instance, '__viewContainer', vcr);
-  coreDefineProperty(instance, '__vcr', vcr);
-  coreDefineProperty(instance, '__cdr', cdr);
-  coreDefineProperty(instance, '__isStructural', template && vcr);
+  coreDefineProperty(instance, '__element', element ?? undefined);
+  coreDefineProperty(instance, '__template', template ?? undefined);
+  coreDefineProperty(instance, '__viewContainer', vcr ?? undefined);
+  coreDefineProperty(instance, '__vcr', vcr ?? undefined);
+  coreDefineProperty(instance, '__cdr', cdr ?? undefined);
+  coreDefineProperty(instance, '__isStructural', !!template && !!vcr);
 
   coreDefineProperty(instance, '__render', ($implicit?: any, variables?: Record<keyof any, any>) => {
     if (vcr && template && cdr) {

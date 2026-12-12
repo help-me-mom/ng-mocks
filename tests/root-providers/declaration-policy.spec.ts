@@ -74,6 +74,38 @@ describe('root-providers:declaration-policy', () => {
     });
   }
 
+  it('shares one real root for matching constructor and field keeps', async () => {
+    await MockBuilder()
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(ConstructorComponent, { rootDependencies: 'keep' })
+      .keep(InjectComponent, { rootDependencies: 'keep' });
+
+    const real = TestBed.createComponent(ConstructorComponent)
+      .componentInstance.service;
+    expect(real.name).toBe('real');
+    expect(
+      TestBed.createComponent(InjectComponent).componentInstance
+        .service,
+    ).toBe(real);
+    expect(constructions).toBe(1);
+  });
+
+  for (const local of [false, true]) {
+    it(`shares the test-wide root mock for field injection with matching local mock: ${local}`, async () => {
+      await MockBuilder()
+        .mock(NG_MOCKS_ROOT_PROVIDERS)
+        .keep(
+          InjectComponent,
+          local ? { rootDependencies: 'mock' } : {},
+        );
+      const target =
+        TestBed.createComponent(InjectComponent).componentInstance;
+      expect(isMockOf(target.service, SharedService)).toBe(true);
+      expect(TestBed.inject(SharedService)).toBe(target.service);
+      expect(constructions).toBe(0);
+    });
+  }
+
   it('keeps a field dependency also mocked for an unconfigured constructor', async () => {
     await MockBuilder(ConstructorComponent).keep(InjectComponent, {
       rootDependencies: 'keep',

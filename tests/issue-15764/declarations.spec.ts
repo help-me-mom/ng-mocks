@@ -99,6 +99,12 @@ describe('issue-15764:declarations', () => {
     if (!isMockOf(directive, ChildDirective, 'd')) {
       throw new Error('Expected the imported directive mock');
     }
+    expect(directive.__isStructural).toBe(false);
+    expect(directive.__element).toBeUndefined();
+    expect(directive.__template).toBeUndefined();
+    expect(directive.__vcr).toBeUndefined();
+    expect(directive.__viewContainer).toBeUndefined();
+    expect(directive.__cdr).toBeUndefined();
     expect(() => directive.__render()).not.toThrow();
   });
 
@@ -285,11 +291,94 @@ describe('issue-15764:declarations', () => {
     });
   }
 
+  for (const hostFirst of [true, false]) {
+    it(`provides a local directive mock with the host first: ${hostFirst}`, () => {
+      @Directive({
+        selector: '[localResolution]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      })
+      class LocalDirective {}
+
+      @Component({
+        selector: 'local-view',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        template: '',
+        viewProviders: [LocalDirective],
+      })
+      class LocalView {}
+
+      @NgModule({
+        declarations: hostFirst
+          ? [LocalView, LocalDirective]
+          : [LocalDirective, LocalView],
+        exports: [LocalView],
+      })
+      class LocalModule {}
+
+      TestBed.configureTestingModule({
+        imports: [MockModule(LocalModule)],
+      });
+      const fixture = MockRender('<local-view></local-view>');
+      const directive = ngMocks
+        .find(fixture, 'local-view')
+        .injector.get(LocalDirective);
+      if (!isMockOf(directive, LocalDirective, 'd')) {
+        throw new Error('Expected the local directive mock');
+      }
+      expect(typeof directive.__render).toBe('function');
+    });
+  }
+
+  for (const warm of [false, true]) {
+    it(`restores a view provider after a sibling exclusion with a warm cache: ${warm}`, () => {
+      ngMocks.globalExclude(ChildDirective);
+      const excluded = MockModule(ChildModule);
+      ngMocks.globalKeep(ChildDirective);
+      const retained = MockModule(ChildModule);
+      ngMocks.globalWipe(ChildDirective);
+
+      @NgModule({
+        imports: [retained],
+        declarations: [ViewComponent],
+        exports: [ViewComponent],
+      })
+      class ViewModule {}
+
+      @NgModule({
+        imports: [excluded, ViewModule],
+        exports: [ViewModule],
+      })
+      class OuterModule {}
+
+      if (warm) {
+        MockModule(ViewModule);
+      }
+      TestBed.configureTestingModule({
+        imports: [MockModule(OuterModule)],
+      });
+      const fixture = MockRender(
+        '<resolution-view></resolution-view>',
+      );
+      const view = ngMocks.find(fixture, 'resolution-view');
+      expect(view.injector.get(ChildDirective).read()).toBe(
+        'real directive',
+      );
+      expect(view.injector.get(ViewService).read()).toBeUndefined();
+    });
+  }
+
   for (const recipe of [
     { provide: ChildDirective, useValue: { read: () => 'custom' } },
     { provide: ChildDirective, useClass: ChildDirective, deps: [] },
+    { provide: ChildDirective, useClass: ChildDirective },
   ]) {
-    it(`mocks an explicit ${'useValue' in recipe ? 'value' : 'class'} provider independently of the imported class`, async () => {
+    const kind =
+      'useValue' in recipe
+        ? 'value'
+        : 'deps' in recipe
+          ? 'class'
+          : 'class without deps';
+    it(`mocks an explicit ${kind} provider independently of the imported class`, async () => {
       ngMocks.globalKeep(ChildDirective);
       const retained = MockModule(ChildModule);
       ngMocks.globalWipe(ChildDirective);

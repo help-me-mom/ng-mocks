@@ -239,6 +239,15 @@ describe('issue-14899:default', () => {
     });
   });
 
+  it('uses the single-argument root policy after a two-argument build', async () => {
+    MockBuilder(InjectComponent, []).build();
+    await MockBuilder(InjectComponent);
+    const component =
+      MockRender(InjectComponent).point.componentInstance;
+    expect(component.fieldValue).toBeUndefined();
+    expect(TargetDependency.constructed).toBe(0);
+  });
+
   describe('two-argument MockBuilder', () => {
     beforeEach(() => MockBuilder(InjectComponent, TargetModule));
 
