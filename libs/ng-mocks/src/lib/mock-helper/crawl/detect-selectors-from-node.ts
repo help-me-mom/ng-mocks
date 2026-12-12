@@ -9,7 +9,7 @@ const collectSelectors = (node: MockedDebugNode): string[] => {
   const selectors: string[] = [];
 
   for (const token of node.providerTokens) {
-    const meta = funcParseProviderTokensDirectives(node, token);
+    const meta = funcParseProviderTokensDirectives(token);
     if (meta?.selector && selectors.indexOf(meta.selector) === -1) {
       selectors.push(meta.selector);
     }

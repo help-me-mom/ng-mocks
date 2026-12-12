@@ -20,6 +20,36 @@ class TargetComponent {}
 describe('MockBuilder:cache shallow imports', () => {
   afterEach(ngMocks.reset);
 
+  afterEach(() => ngMocks.defaultConfig(TargetComponent));
+
+  it('mocks imports after reusing changed shallow options', async () => {
+    const options = { shallow: false };
+    MockBuilder().keep(TargetComponent, options).build();
+    options.shallow = true;
+    await MockBuilder().keep(TargetComponent, options);
+    const fixture = MockRender(TargetComponent);
+    expect(
+      isMockOf(
+        ngMocks.findInstance(fixture, ChildComponent),
+        ChildComponent,
+      ),
+    ).toBe(true);
+    expect(ngMocks.formatText(fixture)).toBe('');
+  });
+
+  it('uses the default shallow option on a fresh build', async () => {
+    ngMocks.defaultConfig(TargetComponent, { shallow: true });
+    await MockBuilder().keep(TargetComponent);
+    const fixture = MockRender(TargetComponent);
+    expect(
+      isMockOf(
+        ngMocks.findInstance(fixture, ChildComponent),
+        ChildComponent,
+      ),
+    ).toBe(true);
+    expect(ngMocks.formatText(fixture)).toBe('');
+  });
+
   it('mocks imports when shallow changes to true', async () => {
     MockBuilder().keep(TargetComponent, { shallow: false }).build();
     await MockBuilder().keep(TargetComponent, { shallow: true });

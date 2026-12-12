@@ -2,7 +2,6 @@ import { getTestBed } from '@angular/core/testing';
 
 import { Type } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
-import { isNgDef } from '../../common/func.is-ng-def';
 import mockHelperCrawl from '../crawl/mock-helper.crawl';
 import mockHelperFind from '../find/mock-helper.find';
 import funcGetFromNode from '../func.get-from-node';
@@ -15,8 +14,14 @@ import funcIsValidFindInstanceSelector from './func.is-valid-find-instance-selec
 const defaultNotFoundValue = {}; // simulating Symbol
 
 export default <T>(...args: any[]): T => {
-  const [el, sel, notFoundValue] = funcParseFindArgs(args, funcIsValidFindInstanceSelector, defaultNotFoundValue);
-  if (typeof sel !== 'function' && !isNgDef(sel, 't') && typeof sel !== 'string') {
+  const [el, sel, notFoundValue] = funcParseFindArgs(
+    args,
+    // A string after a class or token (including a string token) is its fallback.
+    value =>
+      typeof value === 'string' ? !funcIsValidFindInstanceSelector(args[0]) : funcIsValidFindInstanceSelector(value),
+    defaultNotFoundValue,
+  );
+  if (!funcIsValidFindInstanceSelector(sel)) {
     throw new Error('Only classes or tokens are accepted');
   }
 

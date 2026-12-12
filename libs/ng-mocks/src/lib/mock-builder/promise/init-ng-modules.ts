@@ -6,18 +6,24 @@ import funcGetName from '../../common/func.get-name';
 import funcGetType from '../../common/func.get-type';
 import { isNgDef } from '../../common/func.is-ng-def';
 import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
+import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../../common/func.is-standalone';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import markExported from '../../mock/mark-exported';
 import markProviders from '../../mock-module/mark-providers';
 
+import getRootProviderKeepProvider from './get-root-provider-keep-provider';
 import initModule from './init-module';
 import { BuilderData, NgMeta } from './types';
 
 const skipDef = (def: any): boolean =>
   ngMocksUniverse.touches.has(def) || isNgDef(def) || isNgInjectionToken(def) || typeof def === 'string';
 
-const handleDef = ({ imports, declarations, providers }: NgMeta, def: any, defProviders: Map<any, any>): void => {
+const handleDef = (
+  { imports, declarations, providers }: NgMeta,
+  def: any,
+  entriesByModule: Map<any, BuilderData['moduleImports']>,
+): void => {
   if (!skipDef(def)) {
     errorJestMock(def);
   }
@@ -25,16 +31,15 @@ const handleDef = ({ imports, declarations, providers }: NgMeta, def: any, defPr
   let touched = false;
 
   if (isNgDef(def, 'm')) {
-    const extendedDef = initModule(def, defProviders);
-    imports.push(extendedDef);
-    touched = true;
-
-    // adding providers to touches
-    if (typeof extendedDef === 'object' && extendedDef.providers) {
-      for (const provider of flatten(extendedDef.providers)) {
-        ngMocksUniverse.touches.add(funcGetType(provider));
+    for (const entry of initModule(def, entriesByModule)) {
+      imports.push(entry);
+      if (isNgModuleDefWithProviders(entry) && entry.providers) {
+        for (const provider of flatten(entry.providers)) {
+          ngMocksUniverse.touches.add(funcGetType(provider));
+        }
       }
     }
+    touched = true;
   }
 
   if (isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p')) {
@@ -98,7 +103,10 @@ const moveModulesUp = <T>(a: T, b: T) => {
   return 0;
 };
 
-export default ({ configDefault, keepDef, mockDef, replaceDef }: BuilderData, defProviders: Map<any, any>): NgMeta => {
+export default (
+  { configDefault, keepDef, mockDef, replaceDef }: BuilderData,
+  entriesByModule: Map<any, BuilderData['moduleImports']>,
+): NgMeta => {
   const meta: NgMeta = { imports: [], declarations: [], providers: [] };
 
   const processed = new Set<AnyDeclaration<any>>();
@@ -110,7 +118,7 @@ export default ({ configDefault, keepDef, mockDef, replaceDef }: BuilderData, de
   // Adding suitable leftovers.
   for (const originalDef of defs) {
     const def =
-      isNgDef(originalDef, 'm') && defProviders.has(originalDef)
+      isNgDef(originalDef, 'm') && entriesByModule.get(originalDef)?.some(entry => entry.providers)
         ? originalDef
         : isExportedOnRoot(originalDef, ngMocksUniverse.configInstance, ngMocksUniverse.config);
     if (!def || processed.has(def)) {
@@ -121,16 +129,17 @@ export default ({ configDefault, keepDef, mockDef, replaceDef }: BuilderData, de
     cnfDef.onRoot = cnfDef.onRoot || !cnfDef.dependency;
 
     if (isNgDef(def, 'm') && cnfDef.onRoot) {
-      handleDef(meta, def, defProviders);
+      handleDef(meta, def, entriesByModule);
     } else if (!cnfDef.dependency && cnfDef.export && (isNgDef(def, 'i') || !isNgDef(def))) {
-      handleDef(meta, def, defProviders);
+      handleDef(meta, def, entriesByModule);
       markProviders([def]);
     } else if (!cnfDef.dependency && cnfDef.export) {
-      handleDef(meta, def, defProviders);
+      handleDef(meta, def, entriesByModule);
     } else if (!ngMocksUniverse.touches.has(def) && !cnfDef.dependency) {
-      handleDef(meta, def, defProviders);
+      handleDef(meta, def, entriesByModule);
     } else if (
       cnfDef.dependency &&
+      !cnfDef.__internal &&
       configDefault.dependency &&
       coreReflectProvidedIn(def) !== 'root' &&
       (typeof def !== 'object' || !(def as any).__ngMocksSkip)
@@ -175,48 +184,13 @@ export default ({ configDefault, keepDef, mockDef, replaceDef }: BuilderData, de
   }
 
   // Keep class sentinels until modules have selected their own providers.
-  // JIT annotations omit recipe options, but Angular's own root factory retains them.
   for (let index = 0; index < meta.providers.length; index += 1) {
     const def = meta.providers[index];
-    if (typeof def !== 'function' || !keepDef.has(def)) {
-      continue;
+    const provider = typeof def === 'function' && keepDef.has(def) && getRootProviderKeepProvider(def);
+    if (provider) {
+      meta.providers[index] = provider;
+      ngMocksUniverse.builtProviders.set(def, provider);
     }
-
-    type InjectableDefinition = {
-      factory?: () => unknown;
-      providedIn?: unknown;
-      token?: unknown;
-    };
-
-    const injectable = def as typeof def & {
-      ɵprov?: InjectableDefinition;
-      ngInjectableDef?: InjectableDefinition;
-    };
-    const definition = Object.prototype.hasOwnProperty.call(def, 'ɵprov')
-      ? injectable.ɵprov
-      : Object.prototype.hasOwnProperty.call(def, 'ngInjectableDef')
-        ? injectable.ngInjectableDef
-        : undefined;
-    if (
-      definition?.providedIn !== 'root' ||
-      typeof definition.factory !== 'function' ||
-      (definition.token !== undefined && definition.token !== def)
-    ) {
-      continue;
-    }
-
-    // Legacy static inheritance can copy a token-less definition onto the child.
-    const parent: { constructor: { ngInjectableDef?: InjectableDefinition } } | null = Object.getPrototypeOf(
-      def.prototype,
-    );
-    if (definition.token === undefined && definition === parent?.constructor.ngInjectableDef) {
-      continue;
-    }
-
-    const factory = definition.factory;
-    const provider = { provide: def, useFactory: () => factory() };
-    meta.providers[index] = provider;
-    ngMocksUniverse.builtProviders.set(def, provider);
   }
 
   return meta;

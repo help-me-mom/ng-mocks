@@ -4,7 +4,7 @@ export default (source: Record<string, unknown>, destination: Record<string, unk
   if (destination === source) {
     return true;
   }
-  for (const key of ['dependency', 'export', 'exportAll', 'shallow', 'onRoot', 'precise']) {
+  for (const key of ['dependency', 'export', 'exportAll', 'shallow', 'onRoot', 'precise', '__ngMocksMock']) {
     if (destination[key] !== source[key]) {
       return false;
     }

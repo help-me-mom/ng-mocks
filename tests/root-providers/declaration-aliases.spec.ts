@@ -282,4 +282,39 @@ describe('root-providers:declaration-aliases', () => {
     expect(consumer.multi[0]).toBe(TestBed.inject(RootService));
     expect(isMockOf(consumer.direct, RootService)).toBe(true);
   });
+  it('uses a forwardRef class provider through an alias', async () => {
+    const value = new RootService();
+    await MockBuilder()
+      .keep(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(Consumer, { rootDependencies: 'mock' })
+      .provide({
+        provide: forwardRef(() => RootService),
+        useValue: value,
+      })
+      .provide({ provide: ALIAS, useExisting: RootService });
+    expect(TestBed.inject(RootService)).toBe(value);
+    const consumer =
+      TestBed.createComponent(Consumer).componentInstance;
+    expect(consumer.direct).toBe(value);
+    expect(consumer.alias).toBe(value);
+  });
+
+  it('respects native module overrides', async () => {
+    const value = new RootService();
+    await MockBuilder(AliasModule)
+      .keep(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(Consumer, { rootDependencies: 'mock' })
+      .beforeCompileComponents(testBed => {
+        testBed.overrideModule(AliasModule, {
+          add: {
+            providers: [{ provide: RootService, useValue: value }],
+          },
+        });
+      });
+    expect(TestBed.inject(RootService)).toBe(value);
+    const consumer =
+      TestBed.createComponent(Consumer).componentInstance;
+    expect(consumer.direct).toBe(value);
+    expect(consumer.alias).toBe(value);
+  });
 });

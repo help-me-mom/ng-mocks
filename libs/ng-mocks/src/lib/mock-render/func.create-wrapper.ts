@@ -3,8 +3,10 @@ import * as angularCore from '@angular/core';
 
 import coreConfig from '../common/core.config';
 import coreDefineProperty from '../common/core.define-property';
+import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolve';
 import { DirectiveIo, Type } from '../common/core.types';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
+import funcGetType from '../common/func.get-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 
@@ -42,13 +44,37 @@ const getInputSignalNode = (value: any): any => {
   return undefined;
 };
 
-const generateWrapperComponent = ({ bindings, options, inputs, signalInputs, template }: any) => {
+interface HostSignal {
+  directive: Type<unknown>;
+  name: string;
+  query: `__ngMocksHost${number}`;
+}
+
+const generateWrapperComponent = ({
+  bindings,
+  hostSignals,
+  options,
+  inputs,
+  signalInputs,
+  template,
+}: {
+  bindings: undefined | null | unknown[];
+  hostSignals: Map<string, HostSignal>;
+  inputs: string[];
+  options: Component;
+  signalInputs: Map<string, string>;
+  template: Type<unknown> | string;
+}) => {
   class MockRenderComponent {
     protected __ngMocksPoint?: Record<string, unknown>;
+    [query: HostSignal['query']]: Record<string, unknown> | undefined;
 
     public constructor() {
       // Angular assigns the query result later; keep it out of fixture snapshots.
       coreDefineProperty(this, '__ngMocksPoint', undefined);
+      for (const { query } of hostSignals.values()) {
+        coreDefineProperty(this, query, undefined);
+      }
       coreDefineProperty(this, '__ngMocksOutput', generateWrapperOutput(this));
 
       // The getter helps to remove the __ngContext__ attribute from <mock-render> tag.
@@ -63,12 +89,15 @@ const generateWrapperComponent = ({ bindings, options, inputs, signalInputs, tem
 
       if (!bindings) {
         for (const input of inputs) {
-          let initialized = !signalInputs[input];
+          const host = hostSignals.get(input);
+          const field = signalInputs.get(input);
+          let initialized = !field && !host;
+          let restoreTransform: (() => void) | undefined;
           let value: any = null;
           helperDefinePropertyDescriptor(this, input, {
             get: () => {
               if (!initialized) {
-                const targetInput = this.__ngMocksPoint?.[signalInputs[input]];
+                const targetInput = host ? this[host.query]?.[host.name] : this.__ngMocksPoint?.[field!];
                 const signalNode = typeof targetInput === 'function' ? getInputSignalNode(targetInput) : undefined;
 
                 if (!signalNode) {
@@ -81,8 +110,12 @@ const generateWrapperComponent = ({ bindings, options, inputs, signalInputs, tem
                   // Angular applies input transforms to bound values, but not
                   // to the signal's own initializer. Bypass only the initial
                   // wrapper write, then restore the original transform.
-                  signalNode.transformFn = (newValue: any) => {
+                  restoreTransform = () => {
                     signalNode.transformFn = transform;
+                    restoreTransform = undefined;
+                  };
+                  signalNode.transformFn = (newValue: any) => {
+                    restoreTransform!();
 
                     return newValue;
                   };
@@ -96,6 +129,8 @@ const generateWrapperComponent = ({ bindings, options, inputs, signalInputs, tem
               return value;
             },
             set: (newValue: any) => {
+              // An explicit write can replace an initializer read before the first check.
+              restoreTransform?.();
               initialized = true;
               value = newValue;
             },
@@ -104,8 +139,7 @@ const generateWrapperComponent = ({ bindings, options, inputs, signalInputs, tem
 
         // Original signal names share the public binding so the component
         // mirror cannot replace the rendered signal with a binding value.
-        for (const input of Object.keys(signalInputs)) {
-          const name = signalInputs[input];
+        for (const [input, name] of signalInputs) {
           if (Object.getOwnPropertyDescriptor(this, name)) {
             continue;
           }
@@ -118,8 +152,11 @@ const generateWrapperComponent = ({ bindings, options, inputs, signalInputs, tem
     }
   }
 
-  if (Object.keys(signalInputs).length > 0) {
+  if (signalInputs.size > 0) {
     ViewChild(template, { static: true })(MockRenderComponent.prototype, '__ngMocksPoint');
+  }
+  for (const { directive, query } of hostSignals.values()) {
+    ViewChild(directive, { static: true })(MockRenderComponent.prototype, query);
   }
 
   // A16: adding unique property.
@@ -179,16 +216,28 @@ const getInputBindings = (inputs: DirectiveIo[]): string[] => {
   return result;
 };
 
-const getSignalInputBindings = (inputs: DirectiveIo[]): Record<string, string> => {
-  const result: Record<string, string> = {};
+const getSignalInputBindings = (inputs: DirectiveIo[]): Map<string, string> => {
+  const result = new Map<string, string>();
   for (const definition of inputs) {
     const { name, alias, isSignal } = funcDirectiveIoParse(definition);
     if (isSignal) {
-      result[alias || name] = name;
+      result.set(alias || name, name);
     }
   }
 
   return result;
+};
+
+const addHostSignals = (hosts: Map<string, HostSignal>, directive: Type<unknown>, inputs: string[]): void => {
+  // Exposures refer to public input names on the host directive.
+  const signals = getSignalInputBindings(coreReflectDirectiveResolve(directive).inputs!);
+  for (const exposed of inputs) {
+    const { name, alias } = funcDirectiveIoParse(exposed);
+    const field = signals.get(name);
+    if (field) {
+      hosts.set(alias || name, { directive, name: field, query: `__ngMocksHost${hosts.size}` });
+    }
+  }
 };
 
 const getWrapperInputs = (inputBindings: string[], bindings: undefined | null | any[]): string[] => {
@@ -224,6 +273,8 @@ export default (
 
   const inputs = meta.inputs ? [...meta.inputs] : [];
   const outputs = meta.outputs ? [...meta.outputs] : [];
+  const signalInputs = getSignalInputBindings(inputs);
+  const hostSignals = new Map<string, HostSignal>();
   if (meta.hostDirectives) {
     for (const hostDirective of meta.hostDirectives) {
       if (typeof hostDirective !== 'object' || !hostDirective.directive) {
@@ -232,6 +283,9 @@ export default (
 
       if (hostDirective.inputs) {
         inputs.push(...hostDirective.inputs);
+        if (!bindings) {
+          addHostSignals(hostSignals, funcGetType(hostDirective), hostDirective.inputs);
+        }
       }
       if (hostDirective.outputs) {
         outputs.push(...hostDirective.outputs);
@@ -240,7 +294,6 @@ export default (
   }
 
   const inputBindings = getInputBindings(inputs);
-  const signalInputs = getSignalInputBindings(inputs);
   const wrapperInputs = getWrapperInputs(inputBindings, bindings);
   const mockTemplate = funcGenerateTemplate(template, { selector: meta.selector, inputs, outputs, bindings });
   const options: Component = {
@@ -260,6 +313,7 @@ export default (
 
   ctor = generateWrapperComponent({
     bindings,
+    hostSignals,
     inputs: wrapperInputs,
     options,
     signalInputs,

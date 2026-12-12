@@ -114,3 +114,45 @@ describe('ng-mocks-change:radio-custom', () => {
     expect(radio.nativeElement.checked).toBe(false);
   });
 });
+
+describe('ng-mocks-change:radio-custom:mock', () => {
+  beforeEach(() =>
+    MockBuilder(TargetComponent, TargetModule)
+      .keep(ReactiveFormsModule)
+      .mock(CvaDirective),
+  );
+
+  it('passes the native option to the mock once', () => {
+    const fixture = MockRender(TargetComponent);
+    const radio = ngMocks.find(CvaDirective);
+    const control = fixture.point.componentInstance.control;
+    const values: Array<string | null> = [];
+    const subscription = control.valueChanges.subscribe(value =>
+      values.push(value),
+    );
+
+    ngMocks.change(radio, true);
+    fixture.detectChanges();
+    subscription.unsubscribe();
+
+    expect(control.value).toBe('option');
+    expect(values).toEqual(['option']);
+    expect(radio.nativeElement.checked).toBe(true);
+    expect(radio.nativeElement.value).toBe('option');
+  });
+
+  it('unchecks the radio without making a model edit', () => {
+    const fixture = MockRender(TargetComponent);
+    const radio = ngMocks.find(CvaDirective);
+    const control = fixture.point.componentInstance.control;
+    radio.nativeElement.checked = true;
+
+    ngMocks.change(radio, false);
+    fixture.detectChanges();
+
+    expect(control.value).toBe('current');
+    expect(control.pristine).toBe(true);
+    expect(radio.nativeElement.checked).toBe(false);
+    expect(radio.nativeElement.value).toBe('option');
+  });
+});

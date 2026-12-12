@@ -48,6 +48,18 @@ describe('issue-14912', () => {
     });
   });
 
+  it('resets the injector when the next render reuses the wrapper', () => {
+    const first = MockRender(TargetComponent);
+    const original = first.point.componentInstance.service;
+    const next = MockRender(TargetComponent, null, { reset: true });
+
+    expect(next.point.componentInstance.service).not.toBe(original);
+    expect(TestBed.inject(TargetService)).toBe(
+      next.point.componentInstance.service,
+    );
+    expect(original.destroyCalls).toBe(1);
+  });
+
   it('recovers after explicit flush rethrows a provider destruction error', () => {
     const first = MockRender(TargetComponent);
     const original = first.point.componentInstance.service;

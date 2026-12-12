@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 
-import { ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
+import { Directive, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
 
 import coreDefineProperty from '../common/core.define-property';
 import { AnyDeclaration, DirectiveIo } from '../common/core.types';
@@ -12,6 +12,7 @@ interface Declaration {
   host: Record<string, string | undefined>;
   hostBindings: Array<[string, string?, ...any[]]>;
   hostListeners: Array<[string, string?, ...any[]]>;
+  hostDirectives?: Directive['hostDirectives'];
   attributes: string[];
   inputs: Array<DirectiveIo>;
   outputs: Array<DirectiveIo>;
@@ -632,6 +633,12 @@ const parse = (def: any): any => {
   parseParameters(def, declaration);
   parseAnnotations(def, declaration);
   parseDecorators(def, declaration);
+  // Angular adds inherited host directives to real subclasses. A mock has a
+  // different base class, so keep the full list separate from the annotation.
+  const hosts = declaration.Component?.hostDirectives ?? declaration.Directive?.hostDirectives;
+  if (hosts) {
+    declaration.hostDirectives = [...(parentDeclarations.hostDirectives ?? []), ...hosts];
+  }
   parsePropDecorators(def, declaration);
   parsePropMetadata(def, declaration);
   const ownInputs = (
@@ -660,6 +667,12 @@ const parse = (def: any): any => {
         transform: parsed.transform,
       });
     }
+  }
+  // A child can switch between Service and Injectable. Only its own provider metadata applies.
+  if (declaration.Service) {
+    declaration.Injectable = undefined;
+  } else if (declaration.Injectable) {
+    declaration.Service = undefined;
   }
   declaration.queries = { ...parentDeclarations.queries, ...declaration.queries };
   buildDeclaration(declaration.Directive, declaration);

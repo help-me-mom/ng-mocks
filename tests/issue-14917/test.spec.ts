@@ -1,4 +1,4 @@
-import { Injectable, InjectionToken } from '@angular/core';
+import { Injectable, InjectionToken, NgModule } from '@angular/core';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
@@ -129,6 +129,18 @@ class FactoryTarget {
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/14917
 describe('issue-14917', () => {
+  it('prefers the module provider over the kept root value', async () => {
+    const supplied = new Value('module');
+    @NgModule({
+      providers: [{ provide: ValueTarget, useValue: supplied }],
+    })
+    class LocalModule {}
+
+    await MockBuilder(null, LocalModule).keep(ValueTarget);
+
+    expect(ngMocks.get(ValueTarget)).toBe(supplied);
+  });
+
   it('keeps the root useExisting alias and dependency identity', async () => {
     await MockBuilder()
       .keep(Dependency)

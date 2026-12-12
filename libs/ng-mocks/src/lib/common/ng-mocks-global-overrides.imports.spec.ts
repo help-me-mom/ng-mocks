@@ -236,7 +236,7 @@ describe('ng-mocks-global-overrides:imports', () => {
     expect(nativeConfigure).toHaveBeenCalledTimes(1);
   });
 
-  it('preserves provider precedence when repeated ModuleWithProviders entries are merged', () => {
+  it('preserves provider precedence for interleaved ModuleWithProviders entries', () => {
     @Injectable()
     class BoundaryService {
       public read(): string {
@@ -280,16 +280,22 @@ describe('ng-mocks-global-overrides:imports', () => {
 
     const actual = flatten<unknown>(metadata.imports || []);
     const configured = actual.filter(isNgModuleDefWithProviders);
-    const [mergedB, mergedA] = configured;
+    const [firstA, middleB, lastA] = configured;
     const mock = funcExtractTokens(metadata.providers).mocks?.get(
       BoundaryModule,
     );
     expect(isMockedNgDefOf(mock, BoundaryModule, 'm')).toBe(true);
     expect(configured.map(module => module.ngModule)).toEqual([
+      AModule,
       BModule,
       AModule,
     ]);
-    expect(actual.slice(0, -1)).toEqual([mergedB, mergedA, mock]);
+    expect(actual.slice(0, -1)).toEqual([
+      firstA,
+      middleB,
+      lastA,
+      mock,
+    ]);
     const entryModule = actual[actual.length - 1];
     expect(typeof entryModule).toBe('function');
     if (typeof entryModule === 'function') {
@@ -297,11 +303,12 @@ describe('ng-mocks-global-overrides:imports', () => {
         entryModule.prototype instanceof EntryComponentsModule,
       ).toBe(true);
     }
-    expect(mergedA?.providers).toEqual([firstProvider, lastProvider]);
-    expect(mergedA?.providers?.[0]).toBe(firstProvider);
-    expect(mergedA?.providers?.[1]).toBe(lastProvider);
-    expect(mergedB?.providers).toEqual([secondProvider]);
-    expect(mergedB?.providers?.[0]).toBe(secondProvider);
+    expect(firstA?.providers).toEqual([firstProvider]);
+    expect(firstA?.providers?.[0]).toBe(firstProvider);
+    expect(middleB?.providers).toEqual([secondProvider]);
+    expect(middleB?.providers?.[0]).toBe(secondProvider);
+    expect(lastA?.providers).toEqual([lastProvider]);
+    expect(lastA?.providers?.[0]).toBe(lastProvider);
     expect(imports).toEqual([first, second, last, boundary]);
     expect(first.providers).toEqual([firstProvider]);
     expect(first.providers[0]).toBe(firstProvider);

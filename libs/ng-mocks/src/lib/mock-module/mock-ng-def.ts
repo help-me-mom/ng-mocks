@@ -25,6 +25,9 @@ const configureProcessMetaKeys = (
     <T>(data: T) => {
       const def = funcGetType(data);
       const directive = resolve(def);
+      if (!directive) {
+        return undefined;
+      }
       return directive === def
         ? data
         : data == def

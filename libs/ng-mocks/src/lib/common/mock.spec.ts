@@ -393,6 +393,8 @@ describe('definitions', () => {
 
     const testComponent = extendClass(Mock);
     decorateMock(testComponent, TargetComponent, {
+      hostBindings: ['value'],
+      hostListeners: ['required'],
       inputs: [
         'regular',
         {

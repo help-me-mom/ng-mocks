@@ -1,28 +1,21 @@
-import { DebugNode, Directive } from '@angular/core';
+import { Directive } from '@angular/core';
 
-import coreInjector from '../common/core.injector';
-import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolve';
+import { getSourceOfMock } from '../common/func.get-source-of-mock';
 import funcGetType from '../common/func.get-type';
+import collectDeclarations from '../resolve/collect-declarations';
 
-const getMeta = (token: any): Directive | undefined => {
+export default (token: unknown): Directive | undefined => {
   try {
-    return coreReflectDirectiveResolve(token);
-  } catch {
-    return undefined;
-  }
-};
-
-export default (el: DebugNode | null | undefined, token: any): Directive | undefined => {
-  // istanbul ignore if
-  if (!el) {
-    return undefined;
-  }
-
-  try {
+    // Reading metadata must not instantiate unrelated providers on the same node.
     const provider = funcGetType(token);
-    const instance = coreInjector(provider, el.injector);
 
-    return getMeta(instance.constructor);
+    if (typeof provider !== 'function') {
+      return undefined;
+    }
+    const declaration = collectDeclarations(getSourceOfMock(provider));
+    const meta = declaration.Component || declaration.Directive;
+
+    return meta && declaration.hostDirectives ? { ...meta, hostDirectives: declaration.hostDirectives } : meta;
   } catch {
     return undefined;
   }

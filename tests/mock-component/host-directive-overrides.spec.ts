@@ -1,7 +1,8 @@
+import { CommonModule } from '@angular/common';
 import { Component, Directive, Input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockDirective, ngMocks } from 'ng-mocks';
+import { MockComponent, MockDirective, ngMocks } from 'ng-mocks';
 
 @Directive({ selector: '[nativeHostChild]', standalone: true })
 class ChildDirective {
@@ -22,6 +23,20 @@ const descriptor = {
 class HostComponent {}
 
 describe('MockComponent:native host directive overrides', () => {
+  afterEach(() => ngMocks.globalWipe(ChildDirective));
+
+  it('removes the exposed bindings with the excluded host directive', () => {
+    const mock = MockComponent(HostComponent);
+    ngMocks.globalExclude(ChildDirective);
+    TestBed.configureTestingModule({ imports: [mock, CommonModule] });
+    const fixture = TestBed.createComponent(mock);
+    fixture.detectChanges();
+
+    expect(
+      ngMocks.findInstance(fixture, ChildDirective, null),
+    ).toBeNull();
+  });
+
   it('preserves a descriptor when only a different exposure is removed', async () => {
     const mock = MockDirective(ChildDirective);
     await TestBed.configureTestingModule({

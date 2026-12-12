@@ -27,13 +27,30 @@ const setValueAccessor = (instance: any, ngControl?: any) => {
 
 const normalizeProxies = (value: any): any[] => (Array.isArray(value) ? value : value ? [value] : []);
 
+// Older Ivy versions require InjectFlags.Self. Newer versions only export InjectOptions.
+const self = ({ ...angularCore } as any).InjectFlags?.Self ?? { self: true };
+
+// View Engine ignores injection flags on Injector.get. Its provider maps can include ancestors.
+const hasLocalProvider = (injector: Injector, token: unknown): boolean => {
+  type Providers = Record<string, { parent: unknown; provider: { token: unknown } }>;
+  const node = (injector as { elDef?: { element: { publicProviders: Providers; allProviders: Providers } } }).elDef;
+  if (!node) {
+    return true;
+  }
+
+  // istanbul ignore next: View Engine only.
+  return [node.element.publicProviders, node.element.allProviders].some(providers =>
+    Object.keys(providers).some(key => providers[key].parent === node && providers[key].provider.token === token),
+  );
+};
+
 const extractInjectableProxies = (injector: Injector | null | undefined, token: any): any[] => {
-  if (!injector || !token) {
+  if (!injector || !token || !hasLocalProvider(injector, token)) {
     return [];
   }
 
   try {
-    return normalizeProxies(injector.get(token, []));
+    return normalizeProxies(injector.get(token, [], self));
   } catch {
     return [];
   }
@@ -233,22 +250,14 @@ export class Mock {
     for (const key of this.__ngMocksConfig.queryScanKeys || /* istanbul ignore next */ []) {
       coreDefineProperty(this, `__ngMocksVcr_${key}`, undefined);
     }
-    for (const key of this.__ngMocksConfig.hostBindings || /* istanbul ignore next */ []) {
-      if (this.__ngMocksConfig.outputs?.some(output => funcDirectiveIoParse(output).name === key)) {
-        continue;
-      }
-      helperMockService.mock(this, key, 'get');
-      helperMockService.mock(this, key, 'set');
-    }
-    for (const key of this.__ngMocksConfig.hostListeners || /* istanbul ignore next */ []) {
-      helperMockService.mock(this, key);
-    }
-
     // istanbul ignore else
     if (funcIsMock(this)) {
       applyNgValueAccessor(this, ngControl, injector);
       applyInputs(this);
       applyOutputs(this);
+      // Inherited host metadata must not replace a signal or an output.
+      applyProps(this, this.__ngMocksConfig.hostBindings ?? []);
+      applyMethods(this, this.__ngMocksConfig.hostListeners ?? []);
       applyPrototype(this, Object.getPrototypeOf(this));
       const properties: Array<string | symbol> = [];
       const methods = helperMockService.extractMethodsFromPrototype(mockOf.prototype, properties);

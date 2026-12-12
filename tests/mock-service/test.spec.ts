@@ -1,6 +1,26 @@
 import { MockService } from 'ng-mocks';
 
 describe('mock-service', () => {
+  it('does not execute a static toString when identifying a class', () => {
+    let calls = 0;
+    class TargetService {
+      public static toString(): string {
+        calls += 1;
+
+        return 'TargetService';
+      }
+
+      public run(): string {
+        return 'real';
+      }
+    }
+
+    const instance = MockService(TargetService);
+
+    expect(calls).toBe(0);
+    expect(instance.run()).toBeUndefined();
+  });
+
   it('detects unnamed classes', () => {
     const instance = MockService(
       class {
@@ -37,10 +57,10 @@ describe('mock-service', () => {
   });
 
   it('mocks downleveled classes with regexp characters as classes', () => {
-    const target$ = () => undefined;
-    (target$ as any).prototype = {};
-    target$.toString = () =>
-      'function target$() { classCallCheck(this, target$); }';
+    // Match the constructor call emitted by a downlevel compiler.
+    function target$(this: object): void {
+      Object.assign(this, target$);
+    }
 
     expect(typeof MockService(target$)).toEqual('object');
   });

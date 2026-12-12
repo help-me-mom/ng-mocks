@@ -85,4 +85,17 @@ describe('MockBuilder:cache providers', () => {
     expect(second.providers![0]).toBe(first.providers![0]);
     expect(ngMocks.get(TARGET)).toBe(false);
   });
+  it('updates dependency when reusing an options object', async () => {
+    const options = { dependency: true };
+    const builder = MockBuilder().keep(TargetService, options);
+    builder.build();
+    options.dependency = false;
+    await builder;
+    expect(ngMocks.get(TargetService).value).toBe('original');
+  });
+
+  it('keeps the dependency when supplied fresh options', async () => {
+    await MockBuilder().keep(TargetService, { dependency: false });
+    expect(ngMocks.get(TargetService).value).toBe('original');
+  });
 });

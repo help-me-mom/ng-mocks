@@ -11,6 +11,7 @@ import {
   isMockOf,
   MockBuilder,
   MockComponent,
+  MockDirective,
   MockModule,
   MockRender,
   ngMocks,
@@ -91,6 +92,27 @@ describe('issue-15764:declarations', () => {
   afterEach(() => {
     ngMocks.globalWipe(ChildComponent);
     ngMocks.globalWipe(ChildDirective);
+  });
+
+  it('uses the supplied directive mock when its source is also injectable', () => {
+    @Component({
+      selector: 'resolution-directive-host',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '<div resolutionChild></div>',
+    })
+    class DirectiveHost {}
+    const mock = MockDirective(ChildDirective);
+    TestBed.configureTestingModule({
+      declarations: [DirectiveHost, mock],
+    });
+
+    const fixture = TestBed.createComponent(DirectiveHost);
+    fixture.detectChanges();
+    const element = ngMocks.find(fixture, '[resolutionChild]');
+    expect(element.providerTokens).toContain(mock);
+    expect(ngMocks.get(element, ChildDirective)).toBe(
+      element.injector.get(mock),
+    );
   });
 
   // The module injector has no host element or view.
@@ -220,9 +242,10 @@ describe('issue-15764:declarations', () => {
     expect(ngMocks.get(ChildDirective).read()).toBe('real directive');
   });
 
-  // A separately generated component must retain its own providers after the module is used.
-  for (const cached of [false, true]) {
-    it(`resolves imported view providers with a cached component: ${cached}`, () => {
+  describe('view providers from retained imports', () => {
+    let viewModule: Type<object>;
+
+    beforeEach(() => {
       ngMocks.globalKeep(ChildDirective);
       const retained = MockModule(ChildModule);
       ngMocks.globalWipe(ChildDirective);
@@ -234,11 +257,12 @@ describe('issue-15764:declarations', () => {
       })
       class ViewModule {}
 
-      const existing = cached
-        ? MockComponent(ViewComponent)
-        : undefined;
+      viewModule = ViewModule;
+    });
+
+    it('uses the imported directive for a new component', () => {
       TestBed.configureTestingModule({
-        imports: [MockModule(ViewModule)],
+        imports: [MockModule(viewModule)],
       });
       const fixture = MockRender(
         '<resolution-view></resolution-view>',
@@ -248,16 +272,30 @@ describe('issue-15764:declarations', () => {
         'real directive',
       );
       expect(view.injector.get(ViewService).read()).toBeUndefined();
-      if (existing) {
-        TestBed.resetTestingModule();
-        TestBed.configureTestingModule({ declarations: [existing] });
-        const isolated = TestBed.createComponent(existing);
-        expect(
-          isolated.debugElement.injector.get(ChildDirective).read(),
-        ).toBeUndefined();
-      }
     });
-  }
+
+    it('preserves the separate view providers of a cached component', () => {
+      const existing = MockComponent(ViewComponent);
+      TestBed.configureTestingModule({
+        imports: [MockModule(viewModule)],
+      });
+      const fixture = MockRender(
+        '<resolution-view></resolution-view>',
+      );
+      const view = ngMocks.find(fixture, 'resolution-view');
+      expect(view.injector.get(ChildDirective).read()).toBe(
+        'real directive',
+      );
+      expect(view.injector.get(ViewService).read()).toBeUndefined();
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ declarations: [existing] });
+      const isolated = TestBed.createComponent(existing);
+      expect(
+        isolated.debugElement.injector.get(ChildDirective).read(),
+      ).toBeUndefined();
+    });
+  });
 
   it('omits excluded view providers without losing later providers', () => {
     ngMocks.globalExclude(ChildDirective);
@@ -280,8 +318,10 @@ describe('issue-15764:declarations', () => {
     expect(view.injector.get(ViewService).read()).toBeUndefined();
   });
 
-  for (const mode of ['MockModule', 'MockBuilder']) {
-    it(`uses the imported declaration in ModuleWithProviders with ${mode}`, async () => {
+  describe('ModuleWithProviders', () => {
+    let explicitModule: Type<object>;
+
+    beforeEach(() => {
       ngMocks.globalKeep(ChildDirective);
       const retained = MockModule(ChildModule);
       ngMocks.globalWipe(ChildDirective);
@@ -289,22 +329,35 @@ describe('issue-15764:declarations', () => {
       @NgModule({ imports: [retained], exports: [ChildDirective] })
       class ExplicitModule {}
 
-      const wrapper = {
-        ngModule: ExplicitModule,
-        providers: [ChildDirective],
-      };
-      if (mode === 'MockBuilder') {
-        await MockBuilder().mock(wrapper);
-      } else {
-        TestBed.configureTestingModule({
-          imports: [MockModule(wrapper)],
-        });
-      }
+      explicitModule = ExplicitModule;
+    });
+
+    it('uses the imported declaration with MockModule', () => {
+      TestBed.configureTestingModule({
+        imports: [
+          MockModule({
+            ngModule: explicitModule,
+            providers: [ChildDirective],
+          }),
+        ],
+      });
+
       expect(ngMocks.get(ChildDirective).read()).toBe(
         'real directive',
       );
     });
-  }
+
+    it('uses the imported declaration with MockBuilder', async () => {
+      await MockBuilder().mock({
+        ngModule: explicitModule,
+        providers: [ChildDirective],
+      });
+
+      expect(ngMocks.get(ChildDirective).read()).toBe(
+        'real directive',
+      );
+    });
+  });
 
   it('resolves a view provider declared after its host', () => {
     @NgModule({
@@ -405,33 +458,6 @@ describe('issue-15764:declarations', () => {
       expect(view.injector.get(ViewService).read()).toBeUndefined();
     });
   });
-
-  for (const recipe of [
-    { provide: ChildDirective, useValue: { read: () => 'custom' } },
-    { provide: ChildDirective, useClass: ChildDirective, deps: [] },
-    { provide: ChildDirective, useClass: ChildDirective },
-  ]) {
-    const kind =
-      'useValue' in recipe
-        ? 'value'
-        : 'deps' in recipe
-          ? 'class'
-          : 'class without deps';
-    it(`mocks an explicit ${kind} provider independently of the imported class`, async () => {
-      ngMocks.globalKeep(ChildDirective);
-      const retained = MockModule(ChildModule);
-      ngMocks.globalWipe(ChildDirective);
-
-      @NgModule({
-        imports: [retained],
-        providers: [recipe],
-      })
-      class RecipeModule {}
-
-      await MockBuilder().mock(RecipeModule).mock(ChildDirective);
-      expect(ngMocks.get(ChildDirective).read()).toBeUndefined();
-    });
-  }
 
   it('preserves a supplied provider value for an injectable declaration', async () => {
     const override = { read: () => 'custom' };

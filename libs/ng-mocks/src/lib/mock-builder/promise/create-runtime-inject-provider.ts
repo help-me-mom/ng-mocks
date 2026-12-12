@@ -16,6 +16,7 @@ export default (
   policies?: RootDependencyPolicies,
   keptDeclarations: Iterable<unknown> = [],
   mockRoots = false,
+  excludeDef: Iterable<unknown> = [],
 ): Provider | undefined => {
   const keepRoots = keepDef.has(NG_MOCKS_ROOT_PROVIDERS);
   if (!environmentInitializer || (keepRoots && !policies)) {
@@ -25,8 +26,17 @@ export default (
   const candidates = [...keptDeclarations];
   const declarations = new Set<any>(mockRoots ? candidates : policies?.declarations.keys());
   const components = candidates.filter(def => isNgDef(def, 'c'));
+  const moduleServices = new Set<unknown>();
+  // Node providers in the general touches set cannot override another declaration's roots.
+  // Keep explicit decisions even when Angular supplies the root without a provider entry.
+  const decisions = policies || mockRoots ? [...keepDef, ...excludeDef] : undefined;
   const install = (injector: Injector, touches: Set<any>) =>
-    installRuntimeInject(injector, declarations, touches, { policies, components, mockRoots });
+    installRuntimeInject(injector, declarations, decisions ? new Set(decisions) : touches, {
+      policies,
+      components,
+      mockRoots,
+      moduleServices,
+    });
 
   // Kept modules preserve their root providers, but one-argument MockBuilder
   // calls auto-mock root dependencies for classic declarations too.
@@ -39,19 +49,26 @@ export default (
   }
   for (const def of keepDef) {
     const isDeclaration = isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p');
-    if (!keepRoots && (isStandalone(def) || autoMockDeclarations) && isDeclaration) {
+    if (
+      !keepRoots &&
+      ((!configDef.get(def)?.__internal && isStandalone(def)) || autoMockDeclarations) &&
+      isDeclaration
+    ) {
       declarations.add(def);
     }
     if (
       !keepRoots &&
       !isDeclaration &&
-      configDef.get(def).shallow === false &&
+      (mockRoots || configDef.get(def).shallow === false) &&
       typeof def === 'function' &&
       def.ɵprov?.factory
     ) {
       const provider = ngMocksUniverse.builtProviders.get(def);
       const providerIndex = providers.indexOf(provider);
       if (providerIndex === -1) {
+        if (mockRoots && provider === def) {
+          moduleServices.add(def);
+        }
         continue;
       }
 
@@ -75,7 +92,7 @@ export default (
       };
     }
   }
-  if (declarations.size === 0) {
+  if (declarations.size === 0 && moduleServices.size === 0) {
     return undefined;
   }
 

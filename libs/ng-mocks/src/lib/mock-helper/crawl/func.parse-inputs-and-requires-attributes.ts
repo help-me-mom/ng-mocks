@@ -8,7 +8,7 @@ export default (node: MockedDebugNode, key: string): [Array<DirectiveIo>, string
   if (!token) {
     return [[], [], 0];
   }
-  const meta = funcParseProviderTokensDirectives(node, token);
+  const meta = funcParseProviderTokensDirectives(token);
 
   const requiredAttributes = config.bindings.map((binding: any) => binding.nonMinifiedName || binding.name);
 

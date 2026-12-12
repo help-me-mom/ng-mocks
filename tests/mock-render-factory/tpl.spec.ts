@@ -31,7 +31,21 @@ describe('mock-render-factory:tpl', () => {
 
     it('binds all inputs', () => {
       const fixture = factory();
+      expect(factory.bindings).toBeUndefined();
       expect(ngMocks.formatText(fixture)).toEqual('::');
+    });
+
+    it('proxies supplied params and keeps other inputs bound', () => {
+      const params = { i1: 7 };
+      const fixture = factory(params);
+      expect(ngMocks.formatText(fixture)).toEqual('7::');
+
+      params.i1 = 8;
+      fixture.detectChanges();
+      expect(ngMocks.formatText(fixture)).toEqual('8::');
+
+      fixture.componentInstance.i1 = 9;
+      expect(params.i1).toBe(9);
     });
   });
 
@@ -45,6 +59,7 @@ describe('mock-render-factory:tpl', () => {
 
     it('renders default values', () => {
       const fixture = factory();
+      expect(factory.bindings).toEqual([]);
       expect(ngMocks.formatText(fixture)).toEqual('1:2:3');
     });
   });

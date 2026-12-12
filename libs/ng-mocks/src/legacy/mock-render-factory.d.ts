@@ -4,7 +4,7 @@ import { AnyType } from '../lib/common/core.types';
 import { IMockRenderFactoryOptions, MockedComponentFixture } from '../lib/mock-render/types.legacy';
 
 export interface MockRenderFactory<C = any, F extends keyof any = keyof C> {
-  bindings: keyof F;
+  bindings: F[] | null | undefined;
   configureTestBed: () => void;
   declaration: AnyType<never>;
   <T extends Record<F, any>>(params?: Partial<T>, detectChanges?: boolean): MockedComponentFixture<C, T>;

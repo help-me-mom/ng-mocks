@@ -12,6 +12,7 @@ import { ngMocksMockConfig } from '../common/mock';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import mockNgDef from '../mock-module/mock-ng-def';
 import helperMockService from '../mock-service/helper.mock-service';
+import collectDeclarations from '../resolve/collect-declarations';
 
 import cloneProviders from './clone-providers';
 import toExistingProvider from './to-existing-provider';
@@ -26,8 +27,13 @@ const buildConfig = (
   },
   setControlValueAccessor: boolean,
 ) => {
+  const config = ngMocksUniverse.config.get(source);
+
   return {
-    config: ngMocksUniverse.config.get(source),
+    // Cached declarations can outlive a render default. Keep the builder's own options.
+    get config() {
+      return { ...ngMocksUniverse.getConfigMock().get(source), ...config };
+    },
     inputs: meta.inputs,
     outputs: meta.outputs,
     queryScanKeys: [],
@@ -109,8 +115,9 @@ export default <T extends Component & Directive>(
       }
     }
 
-    if (meta.hostDirectives) {
-      const [, { hostDirectives }] = mockNgDef({ hostDirectives: meta.hostDirectives, skipExports: true });
+    const hosts = collectDeclarations(source).hostDirectives;
+    if (hosts) {
+      const [, { hostDirectives }] = mockNgDef({ hostDirectives: hosts, skipExports: true });
       if (hostDirectives?.length) {
         options.hostDirectives = hostDirectives;
       }

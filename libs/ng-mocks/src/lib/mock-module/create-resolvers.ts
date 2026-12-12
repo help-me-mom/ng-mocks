@@ -1,6 +1,7 @@
 import { Provider } from '@angular/core';
 
 import CoreDefStack from '../common/core.def-stack';
+import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetType from '../common/func.get-type';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
@@ -69,7 +70,8 @@ const createResolveExcluded = (
 
 const createResolve =
   (resolutions: CoreDefStack<any, any>, change: (flag?: boolean) => void): ((def: any) => any) =>
-  (def: any) => {
+  (entry: any) => {
+    const def = funcExtractForwardRef(entry);
     if (resolutions.has(def)) {
       return createResolveExisting(def, resolutions, change);
     }

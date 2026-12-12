@@ -164,6 +164,27 @@ describe('ng-mocks-render:component:real', () => {
 describe('ng-mocks-render:component:mock', () => {
   beforeEach(() => MockBuilder(TargetComponent, TargetModule));
 
+  it('hides every rendered template in a content query', () => {
+    const fixture = MockRender(TargetComponent);
+    const component = ngMocks.findInstance(MockComponent);
+    ngMocks.render(
+      component,
+      ngMocks.findTemplateRef(['tpl1', 'tpl1']),
+    );
+    ngMocks.render(
+      component,
+      ngMocks.findTemplateRef(['tpl1', 'tpl2']),
+    );
+    expect(ngMocks.formatText(fixture)).toContain('rendered-tpl1-1');
+    expect(ngMocks.formatText(fixture)).toContain('rendered-tpl1-2');
+
+    ngMocks.hide(component);
+
+    expect(ngMocks.formatText(fixture)).not.toContain(
+      'rendered-tpl1',
+    );
+  });
+
   it('renders directives on their positions', () => {
     let html = '';
     const fixture = MockRender(TargetComponent);
