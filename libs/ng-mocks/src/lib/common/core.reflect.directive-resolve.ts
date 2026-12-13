@@ -1,6 +1,6 @@
 import { Component, Directive, NgModule } from '@angular/core';
 
-import collectDeclarations from '../resolve/collect-declarations';
+import collectDeclarations, { resolveDirectiveMetadata } from '../resolve/collect-declarations';
 
 import coreReflectBodyCatch from './core.reflect.body-catch';
 
@@ -15,12 +15,9 @@ export default (
     standalone?: boolean;
   } =>
   coreReflectBodyCatch((arg: any) => {
-    const declaration = collectDeclarations(arg);
-    if (declaration.Component) {
-      return declaration.Component;
-    }
-    if (declaration.Directive) {
-      return declaration.Directive;
+    const metadata = resolveDirectiveMetadata(collectDeclarations(arg), arg);
+    if (metadata) {
+      return metadata;
     }
 
     throw new Error('Cannot resolve declarations');

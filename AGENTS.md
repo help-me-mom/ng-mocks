@@ -172,6 +172,12 @@
   cached. Check behavior flags, provider tokens, recipes, dependencies, multi flags, and falsy values when they
   contribute to the cached result. After mutating a provider, also request its original value with a
   [new builder and a fresh recipe](tests/mock-builder-cache/providers.spec.ts).
+- For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
+  service. Compare identity before calling `expect` when the assertion library could read a getter.
+- Compare [binding overrides](tests/mock-render-metadata/own-overrides.spec.ts) with the actual Angular binding.
+  View Engine and Ivy can apply `set` and property decorators in a different order.
+- Declare a real named function at file scope for [function detection](tests/mock-service/test.spec.ts).
+  The detector reads the function source with `Function.prototype.toString.call` and ignores a custom `toString`.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
@@ -180,6 +186,7 @@
 - When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
   Test the active fixture and reuse after reset. Inject component and directive mocks before rendering.
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
+- For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
   declaration-reference remapping inside kept value recipes. See the [provider recipes](tests/ng-mocks-global-keep/provider-recipes.spec.ts)
@@ -268,6 +275,8 @@
 - For [string tokens](tests/ng-mocks-find-instance-token/string.spec.ts), specify the result type on
   `ngMocks.get` and `ngMocks.findInstance`. Include the fallback type when supplied, as in
   `ngMocks.get<string, null>(child, 'theme', null)`. Older Jasmine types can infer `Spy<never>` without it.
+  For [string inputs](tests/mock-render-metadata/own-overrides.spec.ts), use `ngMocks.input<string>(el, name, undefined)`
+  when a missing binding should return `undefined`.
 - Prefer static ES imports. For APIs missing in older Angular targets, gate the file in `test-spread.conf` with
   `versions=` or `features=`. Never bypass TypeScript compatibility with dynamic imports or runtime skips.
 - Some root tests only transpile TypeScript. For APIs that require an Angular compiler transform, follow the
@@ -388,6 +397,8 @@
 - Prefer module-level helper functions in the library. Use `protected` only when a class needs the member and
   subclass access preserves the published contract. Preserve required privacy on exported types.
   Specs can use private members when the use case requires them.
+- Prefer `undefined` for absent values. Preserve `null` when Angular or another API uses it.
+  Keep explicit `null` in tests that check that value.
 - Prefer existing library helpers with the required semantics, including in tests. One example is
   `coreDefineProperty` for compatible property definitions.
 - Avoid `any` where possible, including in tests. Prefer inference, concrete types, or narrower object shapes.

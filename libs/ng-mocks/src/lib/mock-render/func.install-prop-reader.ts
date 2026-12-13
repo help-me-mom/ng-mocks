@@ -9,17 +9,18 @@ const createPropertyGet = (
   valueKeys: string[],
 ) => {
   const handler = () => {
-    if (typeof source[key] === 'function' && valueKeys.indexOf(key) === -1) {
-      if (reader[`__ngMocks_${key}__origin`] !== source[key]) {
-        const clone = helperMockService.createClone(source[key], reader, source);
+    const value = source[key];
+    if (typeof value === 'function' && valueKeys.indexOf(key) === -1) {
+      if (reader[`__ngMocks_${key}__origin`] !== value) {
+        const clone = helperMockService.createClone(value, reader, source);
         coreDefineProperty(reader, `__ngMocks_${key}`, clone);
-        coreDefineProperty(reader, `__ngMocks_${key}__origin`, source[key]);
+        coreDefineProperty(reader, `__ngMocks_${key}__origin`, value);
       }
 
       return reader[`__ngMocks_${key}`];
     }
 
-    return source[key];
+    return value;
   };
   coreDefineProperty(handler, '__ngMocksProxy', true);
 

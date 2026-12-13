@@ -1,11 +1,11 @@
-import { Component, ExistingProvider } from '@angular/core';
+import { Component, Directive, ExistingProvider } from '@angular/core';
 import { getTestBed, MetadataOverride, TestBedStatic } from '@angular/core/testing';
 
 import funcInheritDefinition from '../mock-render/func.inherit-definition';
 import helperCreateClone from '../mock-service/helper.create-clone';
 
 import coreDefineProperty from './core.define-property';
-import { Type } from './core.types';
+import { AnyType, DirectiveIo, Type } from './core.types';
 
 type OverrideKey = 'overrideComponent' | 'overrideDirective';
 type Override = MetadataOverride<Component>;
@@ -17,9 +17,56 @@ type OverrideTestBed = NativeOverrides & {
   ngMocksTemplateOverrides?: NativeOverrides;
 };
 type Middleware = ExistingProvider & { provide: Type<unknown>; useExisting: Type<unknown> };
+interface OverrideResolver {
+  overrides?: Map<unknown, unknown>;
+  resolve(type: AnyType<unknown>): Directive | null;
+}
 
 const overrides = new Map<Type<unknown>, OverrideRecord[]>();
 const middleware = new Map<Type<unknown>, Middleware>();
+
+const changesBindings = ([, override]: OverrideRecord): boolean =>
+  [override.set, override.add, override.remove].some(change => !!(change?.inputs || change?.outputs));
+
+export const hasBindingOverrides = (type: Type<unknown>): boolean => !!overrides.get(type)?.some(changesBindings);
+
+// The resolver applies pending overrides before compilation, including Angular's
+// comparison of input records with transforms.
+export const resolveTemplateOverride = (type: AnyType<unknown>, component: boolean): Directive | null | undefined => {
+  const testBed = getTestBed() as unknown as {
+    _compiler?: { resolvers?: Record<'component' | 'directive', OverrideResolver> };
+  };
+  const resolver = testBed._compiler?.resolvers?.[component ? 'component' : 'directive'];
+
+  return resolver?.overrides?.has(type) ? resolver.resolve(type) : undefined;
+};
+
+// View Engine queues string bindings without exposing a resolver.
+export const resolveQueuedBindings = (
+  type: Type<unknown>,
+  key: 'inputs' | 'outputs',
+  original: DirectiveIo[],
+): DirectiveIo[] => {
+  let result = original;
+  const queue = overrides.get(type)!;
+  for (let index = 0; index < queue.length; index += 1) {
+    const override = queue[index][1];
+    const set = override.set?.[key];
+    const remove: DirectiveIo[] | undefined = override.remove?.[key];
+    const add = override.add?.[key];
+    if (set) {
+      result = set;
+    }
+    if (remove) {
+      result = result.filter(binding => remove.indexOf(binding) === -1);
+    }
+    if (add) {
+      result = [...result, ...add];
+    }
+  }
+
+  return result;
+};
 
 const installCompiler = (instance: OverrideTestBed): void => {
   const compiler = instance._compiler;

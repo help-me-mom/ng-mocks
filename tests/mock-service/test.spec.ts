@@ -1,5 +1,9 @@
 import { MockService, ngMocks } from 'ng-mocks';
 
+function classify() {
+  return undefined;
+}
+
 describe('mock-service', () => {
   it('does not execute a static parameters getter during class detection', () => {
     let calls = 0;
@@ -69,10 +73,6 @@ describe('mock-service', () => {
   });
 
   it('mocks functions with a class prefix as functions', () => {
-    const classify = () => undefined;
-    (classify as any).prototype = {};
-    classify.toString = () => 'function classify() {}';
-
     expect(typeof MockService(classify)).toEqual('function');
   });
 

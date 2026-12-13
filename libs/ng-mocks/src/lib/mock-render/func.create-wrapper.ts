@@ -326,7 +326,7 @@ export default (
   addHosts(meta.hostDirectives);
 
   // Overrides can change the exposed bindings without changing the owner class.
-  cacheKey.push(...hosts);
+  cacheKey.push(inputs.length, outputs.length, ...inputs, ...outputs, ...hosts);
   let ctor = checkCache(caches, cacheKey);
   if (ctor) {
     return ctor;

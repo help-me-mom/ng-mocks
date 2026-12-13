@@ -5,7 +5,7 @@ import { IMockBuilderConfig } from '../mock-builder/types';
 import mockHelperStub from '../mock-helper/mock-helper.stub';
 import mockInstanceApply from '../mock-instance/mock-instance-apply';
 import helperMockService from '../mock-service/helper.mock-service';
-import { generatedBindings } from '../mock-service/helper.replay-instance';
+import { rememberBinding } from '../mock-service/helper.replay-instance';
 
 import coreDefineProperty from './core.define-property';
 import coreForm from './core.form';
@@ -23,7 +23,7 @@ const applyOutputs = (instance: MockConfig & Record<keyof any, any>) => {
       continue;
     }
     instance[name] = new EventEmitter();
-    generatedBindings.set(instance[name], instance);
+    rememberBinding(instance, name, instance[name]);
   }
 };
 
@@ -46,7 +46,7 @@ const applyInputs = (instance: MockConfig & Record<keyof any, any>) => {
       required && typeof inputFactory.required === 'function'
         ? inputFactory.required(options)
         : inputFactory(undefined, options);
-    generatedBindings.set(instance[name], instance);
+    rememberBinding(instance, name, instance[name]);
   }
 };
 

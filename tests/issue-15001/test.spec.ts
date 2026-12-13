@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Component,
   Directive,
   Inject,
@@ -6,10 +7,17 @@ import {
   NgModule,
   Pipe,
   PipeTransform,
+  ViewContainerRef,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { isMockOf, MockBuilder, MockModule, ngMocks } from 'ng-mocks';
+import {
+  isMockOf,
+  MockBuilder,
+  MockModule,
+  MockProvider,
+  ngMocks,
+} from 'ng-mocks';
 
 let calls: string[] = [];
 
@@ -186,4 +194,117 @@ describe('issue-15001', () => {
       expect(calls.length).toBe(mode === 'native' ? 9 : 0);
     });
   }
+
+  // The original setup supplied view dependencies at module level.
+  // They must not change the multi providers or cause a real declaration to run in a mock.
+  it('preserves native multi providers with explicit view dependencies', async () => {
+    await TestBed.configureTestingModule({
+      imports: [TargetModule],
+      providers: [
+        Consumer,
+        MockProvider(ChangeDetectorRef),
+        MockProvider(ViewContainerRef),
+      ],
+    }).compileComponents();
+
+    const consumer = ngMocks.get(Consumer);
+    expect(consumer.components.map(item => item.read())).toEqual([
+      'component',
+    ]);
+    expect(consumer.directives.map(item => item.read())).toEqual([
+      'directive',
+    ]);
+    expect(
+      consumer.pipes.map((item, index) =>
+        item.transform(String(index)),
+      ),
+    ).toEqual(['real:0', 'real:1']);
+    expect(consumer.pipes[0]).not.toBe(consumer.pipes[1]);
+    expect<object>(ngMocks.get(TargetComponent)).toBe(
+      consumer.components,
+    );
+    expect<object>(ngMocks.get(TargetDirective)).toBe(
+      consumer.directives,
+    );
+    expect<object>(ngMocks.get(TargetPipe)).toBe(consumer.pipes);
+    expect(calls).toContain('pipe factory');
+    expect(calls.length).toBe(9);
+  });
+
+  it('preserves MockModule multi providers with explicit view dependencies', async () => {
+    await TestBed.configureTestingModule({
+      imports: [MockModule(TargetModule)],
+      providers: [
+        Consumer,
+        MockProvider(ChangeDetectorRef),
+        MockProvider(ViewContainerRef),
+      ],
+    }).compileComponents();
+
+    const consumer = ngMocks.get(Consumer);
+    expect(
+      consumer.components.map(item =>
+        isMockOf(item, TargetComponent),
+      ),
+    ).toEqual([true]);
+    expect(
+      consumer.directives.map(item =>
+        isMockOf(item, TargetDirective),
+      ),
+    ).toEqual([true]);
+    expect(
+      consumer.pipes.map(item => isMockOf(item, TargetPipe)),
+    ).toEqual([true, true]);
+    expect(consumer.pipes[0]).not.toBe(consumer.pipes[1]);
+    expect(consumer.components[0].read()).toBeUndefined();
+    expect(consumer.directives[0].read()).toBeUndefined();
+    expect(consumer.pipes[0].transform('first')).toBeUndefined();
+    expect(consumer.pipes[1].transform('second')).toBeUndefined();
+    expect<object>(ngMocks.get(TargetComponent)).toBe(
+      consumer.components,
+    );
+    expect<object>(ngMocks.get(TargetDirective)).toBe(
+      consumer.directives,
+    );
+    expect<object>(ngMocks.get(TargetPipe)).toBe(consumer.pipes);
+    expect(calls).toEqual([]);
+  });
+
+  it('preserves MockBuilder multi providers with explicit view dependencies', async () => {
+    await MockBuilder()
+      .mock(TargetModule)
+      .provide([
+        Consumer,
+        MockProvider(ChangeDetectorRef),
+        MockProvider(ViewContainerRef),
+      ]);
+
+    const consumer = ngMocks.get(Consumer);
+    expect(
+      consumer.components.map(item =>
+        isMockOf(item, TargetComponent),
+      ),
+    ).toEqual([true]);
+    expect(
+      consumer.directives.map(item =>
+        isMockOf(item, TargetDirective),
+      ),
+    ).toEqual([true]);
+    expect(
+      consumer.pipes.map(item => isMockOf(item, TargetPipe)),
+    ).toEqual([true, true]);
+    expect(consumer.pipes[0]).not.toBe(consumer.pipes[1]);
+    expect(consumer.components[0].read()).toBeUndefined();
+    expect(consumer.directives[0].read()).toBeUndefined();
+    expect(consumer.pipes[0].transform('first')).toBeUndefined();
+    expect(consumer.pipes[1].transform('second')).toBeUndefined();
+    expect<object>(ngMocks.get(TargetComponent)).toBe(
+      consumer.components,
+    );
+    expect<object>(ngMocks.get(TargetDirective)).toBe(
+      consumer.directives,
+    );
+    expect<object>(ngMocks.get(TargetPipe)).toBe(consumer.pipes);
+    expect(calls).toEqual([]);
+  });
 });

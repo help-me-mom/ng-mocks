@@ -5,6 +5,7 @@ import coreReflectProvidedIn from '../common/core.reflect.provided-in';
 import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { getNgType } from '../common/func.get-ng-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
 
 import { cloneBuilderData, MockBuilderPromise } from './mock-builder.promise';
 import areEqualConfigParams from './performance/are-equal-config-params';
@@ -75,10 +76,33 @@ const getGlobalDefaults = (
   return defaults;
 };
 
+interface CachedInstance {
+  callbacks: Set<unknown>;
+  overloads: unknown[][];
+}
+
+const matchesInstance = (def: unknown, { callbacks, overloads }: CachedInstance): boolean => {
+  const current = ngMocksUniverse.configInstance.get(def)?.overloads || [];
+  if (
+    overloads.length !== current.length ||
+    !areEqualSets(callbacks, ngMocksUniverse.getOverrides().get(def) ?? new Set())
+  ) {
+    return false;
+  }
+  for (let index = 0; index < overloads.length; index += 1) {
+    if (!equalVariables(overloads[index], current[index])) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 type CachedConfig = ReturnType<typeof cloneConfig> & {
   ngModule: TestModuleMetadata;
   promise?: Promise<IMockBuilderResult>;
-  mockDefaults?: Map<unknown, Set<unknown>>;
+  instances?: Map<unknown, CachedInstance>;
+  partials?: Array<{ source: object; properties: ReturnType<typeof getStubDescriptors> }>;
   buildConfig: BuilderData['configDef'];
   providerDependencies: Set<unknown>;
   remappedValues: Map<object, object>;
@@ -86,10 +110,16 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
 };
 
 const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: CachedConfig): boolean => {
-  if (cached.mockDefaults) {
-    const defaults = ngMocksUniverse.getOverrides();
-    for (const [def, callbacks] of cached.mockDefaults) {
-      if (!areEqualSets(callbacks, defaults.get(def) ?? new Set())) {
+  if (
+    cached.partials?.some(
+      ({ source, properties }) => !areEqualMaps(properties, getStubDescriptors(source), equalVariables),
+    )
+  ) {
+    return false;
+  }
+  if (cached.instances) {
+    for (const [def, instance] of cached.instances) {
+      if (!matchesInstance(def, instance)) {
         return false;
       }
     }
@@ -191,7 +221,8 @@ export class MockBuilderPerformance extends MockBuilderPromise {
     const ngModule = this.build();
     const current: CachedConfig = global.get('builder:config');
     if (global.has('bullet')) {
-      current.mockDefaults = new Map();
+      current.instances = new Map();
+      current.partials = [];
     }
     current.promise = compile(ngModule, this.beforeCC).catch(error => {
       current.promise = undefined;

@@ -4,6 +4,15 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 import helperMockService from '../mock-service/helper.mock-service';
 import { MockedFunction } from '../mock-service/types';
 
+const getStubKeys = (source: object) => [
+  ...helperExtractMethodsFromPrototype(source),
+  ...helperExtractPropertiesFromPrototype(source),
+];
+
+// Use the same keys as stub without evaluating accessors on the partial mock.
+export const getStubDescriptors = (source: object) =>
+  new Map(getStubKeys(source).map(key => [key, helperExtractPropertyDescriptor(source, key)] as const));
+
 export default <T = MockedFunction>(instance: any, override: any, style?: 'get' | 'set'): T => {
   if (typeof override === 'string') {
     return helperMockService.mock(instance, override, style);
@@ -20,11 +29,7 @@ export default <T = MockedFunction>(instance: any, override: any, style?: 'get' 
     skipProps.push(...Object.getOwnPropertyNames(correctInstance), ...Object.getOwnPropertySymbols(correctInstance));
   }
 
-  const keys = [
-    ...helperExtractMethodsFromPrototype(applyOverrides),
-    ...helperExtractPropertiesFromPrototype(applyOverrides),
-  ];
-  for (const key of keys) {
+  for (const key of getStubKeys(applyOverrides)) {
     const desc = skipProps.indexOf(key) === -1 ? helperExtractPropertyDescriptor(applyOverrides, key) : undefined;
     if (desc && Object.prototype.hasOwnProperty.call(desc, 'value') && desc.value === undefined) {
       continue;

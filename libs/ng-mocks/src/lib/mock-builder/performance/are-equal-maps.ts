@@ -1,6 +1,4 @@
-const equal = (a: any, b: any) => a === b;
-
-export default (source: Map<any, any>, destination: Map<any, any>, compare = equal): boolean => {
+export default (source: Map<any, any>, destination: Map<any, any>, compare = Object.is): boolean => {
   if (!destination || destination.size !== source.size) {
     return false;
   }

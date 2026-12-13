@@ -1,4 +1,4 @@
-import { DebugElement } from '@angular/core';
+import { DebugNode } from '@angular/core';
 
 interface NodeInputs {
   attrs?: unknown[];
@@ -22,7 +22,7 @@ const hasBinding = (attrs: unknown[], name: string): boolean => {
   return false;
 };
 
-export default <T>(el: DebugElement, read: (instance: unknown) => T | undefined): T | undefined => {
+export default <T>(el: DebugNode, read: (instance: unknown) => T | undefined): T | undefined => {
   const injector = el.injector as { _tNode?: NodeInputs; _lView?: Record<number, unknown> };
   const node = injector._tNode;
   const view = injector._lView;

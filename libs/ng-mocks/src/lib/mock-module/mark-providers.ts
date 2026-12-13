@@ -8,8 +8,12 @@ export default (providers?: any[]): void => {
     const instance = funcGetType(provider);
     markExported(instance);
     ngMocksUniverse.config.get('ngMocksNodeProviders')?.delete(instance);
-    if (ngMocksUniverse.flags.has('skipMock') && (provider.useClass || provider.useFactory)) {
-      // Track kept class and factory recipes by their public token.
+    // Bare classes and constructor recipes can use inject() without @Injectable.
+    if (
+      ngMocksUniverse.flags.has('skipMock') &&
+      (typeof provider === 'function' ||
+        (typeof provider === 'object' && !('useValue' in provider) && !('useExisting' in provider)))
+    ) {
       ngMocksUniverse.config.get('ngMocksModuleServices')?.add(instance);
     }
   }

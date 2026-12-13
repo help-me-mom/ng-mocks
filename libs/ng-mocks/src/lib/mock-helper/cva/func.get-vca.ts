@@ -4,6 +4,7 @@ import coreForm from '../../common/core.form';
 import coreInjector from '../../common/core.injector';
 import { MockControlValueAccessor } from '../../common/mock-control-value-accessor';
 import { MockControlValueAccessorProxy } from '../../common/mock-control-value-accessor-proxy';
+import helperExtractMethodsFromPrototype from '../../mock-service/helper.extract-methods-from-prototype';
 
 const message = [
   'Cannot find ControlValueAccessor on the element.',
@@ -15,6 +16,26 @@ const message = [
 
 const isUsable = (accessor: unknown, operation?: keyof MockControlValueAccessor): boolean =>
   !operation || !(accessor instanceof MockControlValueAccessorProxy) || accessor.isRegistered(operation);
+
+export const getVcaMethod = (accessor: Record<string, unknown>, keys: string[], methodName?: string): string => {
+  const candidates = methodName ? [methodName] : keys;
+  for (let index = 0; index < candidates.length; index += 1) {
+    const key = candidates[index];
+    if (typeof accessor[key] === 'function') {
+      return key;
+    }
+  }
+
+  const methods = helperExtractMethodsFromPrototype(accessor).filter(method => typeof method === 'string');
+  throw new Error(
+    [
+      'Unsupported type of ControlValueAccessor,',
+      `please ensure it has '${candidates[0]}' method.`,
+      `If it is a 3rd-party library, please provide the correct name of the method in the 'methodName' parameter.`,
+      'Possible Names: ' + methods.join(', ') + '.',
+    ].join(' '),
+  );
+};
 
 export default (
   el: DebugNode,
