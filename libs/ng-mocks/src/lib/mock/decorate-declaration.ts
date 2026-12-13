@@ -13,9 +13,9 @@ import ngMocksUniverse from '../common/ng-mocks-universe';
 import mockNgDef from '../mock-module/mock-ng-def';
 import helperMockService from '../mock-service/helper.mock-service';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
-import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
 import cloneProviders from './clone-providers';
+import getMockBindings, { reserveProperty } from './get-mock-bindings';
 import toExistingProvider from './to-existing-provider';
 
 const buildConfig = (
@@ -45,10 +45,9 @@ const buildConfig = (
 const getMockOutputs = (
   inputs: DirectiveIo[] = [],
   outputs: DirectiveIo[] = [],
-  reserved: Array<string | symbol>,
+  properties: Set<string | symbol>,
 ): DirectiveIo[] => {
-  const properties = new Set([...reserved, ...[...inputs, ...outputs].map(value => funcDirectiveIoParse(value).name)]);
-
+  const emitters = new Map<string, string>();
   return outputs.map(output => {
     const { name, alias } = funcDirectiveIoParse(output);
     const publicName = alias || name;
@@ -64,11 +63,8 @@ const getMockOutputs = (
 
     // A real model stores its input and output on one signal. Mock inputs use
     // input signals, so only the mock needs a separate Change EventEmitter.
-    let property = publicName;
-    while (properties.has(property)) {
-      property = `__ngMocksOutput_${property}`;
-    }
-    properties.add(property);
+    const property = emitters.get(name) ?? reserveProperty(properties, publicName);
+    emitters.set(name, property);
 
     return funcDirectiveIoBuild({ name: property, alias: publicName });
   });
@@ -149,7 +145,12 @@ export default <T extends Component & Directive>(
       ...(meta.hostListeners || []).map(([name]) => name),
     ];
     const methods = helperMockService.extractMethodsFromPrototype(source.prototype, properties);
-    const outputs = getMockOutputs(meta.inputs, meta.outputs, [...properties, ...methods]);
+    const reserved = new Set([
+      ...properties,
+      ...methods,
+      ...[...(meta.inputs ?? []), ...(meta.outputs ?? [])].map(value => funcDirectiveIoParse(value).name),
+    ]);
+    const outputs = getMockOutputs(meta.inputs, meta.outputs, reserved);
     const config: ngMocksMockConfig = buildConfig(
       source,
       { ...meta, outputs },
@@ -159,9 +160,9 @@ export default <T extends Component & Directive>(
 
     // istanbul ignore else
     if (meta.queries) {
-      decorateInputs(mock, resolvePublicBindings(source, meta.inputs!, 'inputs'), Object.keys(meta.queries));
+      decorateInputs(mock, getMockBindings(source, mock, meta.inputs!, 'inputs', reserved), Object.keys(meta.queries));
     }
-    decorateOutputs(mock, resolvePublicBindings(source, outputs, 'outputs'));
+    decorateOutputs(mock, getMockBindings(source, mock, outputs, 'outputs', reserved));
     config.queryScanKeys = decorateQueries(mock, meta.queries);
 
     config.hostBindings = [];

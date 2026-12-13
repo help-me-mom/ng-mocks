@@ -59,6 +59,15 @@ export const funcExtractDeps = (
         const item = funcExtractForwardRef(entry);
         const itemType = funcGetType(item);
         result.add(itemType);
+        // A TestBed provider does not replace a declaration's own providers.
+        if (type !== 'NgModule' && (field === 'providers' || field === 'viewProviders')) {
+          ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(itemType);
+          ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
+        }
+        // Only active imports can share a multi provider with a direct registration.
+        if (!recursive || (shouldTraverse && !shouldTraverse(itemType))) {
+          continue;
+        }
         const registrations = ngMocksUniverse.config.get('ngMocksModuleProviders');
         if (
           registrations &&
@@ -68,14 +77,7 @@ export const funcExtractDeps = (
         ) {
           rememberModuleProviders(item, registrations);
         }
-        // A TestBed provider does not replace a declaration's own providers.
-        if (type !== 'NgModule' && (field === 'providers' || field === 'viewProviders')) {
-          ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(itemType);
-          ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
-        }
-        if (recursive && (!shouldTraverse || shouldTraverse(itemType))) {
-          visit(itemType);
-        }
+        visit(itemType);
       }
     }
   };

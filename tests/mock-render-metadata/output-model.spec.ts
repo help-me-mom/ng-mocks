@@ -1,5 +1,6 @@
 import {
   Component,
+  Directive,
   ElementRef,
   isSignal,
   model,
@@ -56,6 +57,20 @@ class MultipleSelectorsComponent {
 })
 class CollisionComponent {
   public readonly valueChange = model(0, { alias: 'value' });
+}
+
+@Directive({ standalone: true })
+class BaseModelDirective {
+  public readonly value = model(0, { alias: 'baseValue' });
+}
+
+@Component({
+  selector: 'target-metadata-inherited-model',
+  standalone: true,
+  template: '',
+})
+class InheritedModelComponent extends BaseModelDirective {
+  public override readonly value = model(0, { alias: 'childValue' });
 }
 
 @Component({
@@ -282,6 +297,53 @@ describe('mock-render-metadata:output-model', () => {
     expect(count()).toEqual(8);
     expect(labels).toEqual(['child']);
     expect(quantities).toEqual([5]);
+  });
+
+  it('notifies both inherited model listeners from one real signal', async () => {
+    TestBed.resetTestingModule();
+    await MockBuilder(InheritedModelComponent);
+    const base: number[] = [];
+    const child: number[] = [];
+    const fixture = MockRender(
+      `<target-metadata-inherited-model
+        [baseValue]="initial"
+        (baseValueChange)="base.push($event)"
+        (childValueChange)="child.push($event)"
+      ></target-metadata-inherited-model>`,
+      { initial: 1, base, child },
+    );
+    const target = ngMocks.findInstance(
+      fixture,
+      InheritedModelComponent,
+    );
+    expect(target.value()).toBe(1);
+    target.value.set(2);
+    expect(base).toEqual([2]);
+    expect(child).toEqual([2]);
+  });
+
+  it('shares one mock emitter between aliases of the same model', async () => {
+    TestBed.resetTestingModule();
+    await MockBuilder().mock(InheritedModelComponent);
+    const base: number[] = [];
+    const child: number[] = [];
+    const fixture = MockRender(
+      `<target-metadata-inherited-model
+        [baseValue]="initial"
+        (baseValueChange)="base.push($event)"
+        (childValueChange)="child.push($event)"
+      ></target-metadata-inherited-model>`,
+      { initial: 1, base, child },
+    );
+    const target = ngMocks.find(fixture, InheritedModelComponent);
+    const value = target.componentInstance.value;
+    const emitter = ngMocks.output(target, 'baseValueChange');
+    expect(value()).toBe(1);
+    expect(ngMocks.output(target, 'childValueChange')).toBe(emitter);
+    emitter.emit(2);
+    expect(base).toEqual([2]);
+    expect(child).toEqual([2]);
+    expect(target.componentInstance.value).toBe(value);
   });
 
   it('renders a real model whose public output name is also its signal property name', async () => {

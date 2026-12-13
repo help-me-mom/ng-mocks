@@ -181,6 +181,10 @@
   View Engine and Ivy can apply `set` and property decorators in a different order.
   Test omitted and explicitly undefined lists. Check [generated mocks](tests/mock-render-metadata/generated-overrides.spec.ts)
   before the override, while it applies, and after `TestBed.resetTestingModule()`.
+  For [inherited aliases](tests/mock-render-metadata/inherited-aliases.spec.ts), distinguish multiple names on one
+  field from multiple fields with one name. Generate a [child mock](tests/mock-render-metadata/inherited-overrides.spec.ts)
+  while the base override is pending. Compare the child before and after compilation. Include Angular 14 or 15
+  because JIT can record the public alias as the declared name for inputs in class metadata.
   For [host overrides](tests/ng-mocks-input/host-overrides.spec.ts), check mixed real and mock imports.
   Include a dependency that exists only in the active override. Check inherited hosts and reuse with `ngMocks.faster()`.
   Test [plain intermediate classes](tests/mock-render-metadata/inherited-host-directives.spec.ts) before and after
@@ -195,6 +199,8 @@
   Compare the factory receiver and repeated multi registrations with native TestBed.
   For [shared multi recipes](tests/mock-builder-cache/multi-providers.spec.ts), register the same object through
   an import and a direct provider. Repeat with a separate recipe. Check that excluded wrappers stay lazy.
+  For [module replacements](tests/mock-builder-cache/replacement-providers.spec.ts), register a token from the
+  discarded module in a mocked sibling. Check the actual imports of the replacement against native TestBed.
 - For `useValue` identity assertions across View Engine and Ivy, use a class instance.
   View Engine can copy plain objects when it compiles [value providers](tests/ng-mocks-global-exclude/providers.spec.ts).
 - When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
@@ -218,6 +224,8 @@
   or style value with the same name. Count getter calls on the field and its alias.
 - For [embedded views](tests/ng-mocks-crawl/embedded-views.spec.ts), render the same template twice.
   Check the order and identity of the results under each root and under their common parent.
+  For [token lookups](tests/ng-mocks-find-instance-token/fallback.spec.ts), distinguish a missing token from
+  an explicit `undefined`. Check the fixture, a container, and its children. Count lazy provider calls.
 
 ## Spec and Documentation Examples
 

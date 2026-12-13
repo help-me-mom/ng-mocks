@@ -8,10 +8,19 @@ import funcDirectiveIoBuild from '../common/func.directive-io-build';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcReflectComponentType from '../common/func.reflect-component-type';
 import {
+  getInputOverrides,
   hasBindingOverrides,
+  hasInheritedAliasOverrides,
   resolveQueuedBindings,
   resolveTemplateOverride,
 } from '../common/ng-mocks-template-overrides';
+
+interface ClassBindings {
+  type: Type<unknown>;
+  inputs: DirectiveIo[];
+  outputs: DirectiveIo[];
+  parent?: ClassBindings;
+}
 
 interface Declaration {
   host: Record<string, string | undefined>;
@@ -377,6 +386,22 @@ const parseHostDirectives = (
   }
 };
 
+// Older JIT compilers can repeat the public alias as the declared name.
+// Trust the runtime field only if class metadata confirms the exact pair.
+// Otherwise the runtime name could be minified.
+const hasClassInput = (bindings: ClassBindings | undefined, input: DirectiveIo): boolean => {
+  for (let owner = bindings; owner; owner = owner.parent) {
+    if (
+      findDirectiveIoIndex(owner.inputs, input) !== -1 ||
+      findDirectiveIoIndex(getInputOverrides(owner.type), input) !== -1
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 // Angular's compiled InputFlags.SignalBased value, introduced with signal inputs.
 const INPUT_FLAG_SIGNAL_BASED = 1;
 
@@ -405,15 +430,8 @@ const parseNgDef = (
 
   for (const alias of Object.keys(ngDef.inputs || {})) {
     const input = ngDef.inputs[alias];
-    let annotatedInput: DirectiveIo | undefined;
-    for (const value of declaration.Component?.inputs ?? declaration.Directive?.inputs ?? []) {
-      const parsed = funcDirectiveIoParse(value);
-      if ((parsed.alias || parsed.name) === alias) {
-        annotatedInput = value;
-        break;
-      }
-    }
     const minifiedName = Array.isArray(input) ? input[0] : input;
+    const declaredName = ngDef.declaredInputs?.[alias] ?? minifiedName;
     const flags = Array.isArray(input) && typeof input[1] === 'number' ? input[1] : 0;
     const transform = (Array.isArray(input) ? input[2] : undefined) ?? ngDef.inputTransforms?.[minifiedName];
     const {
@@ -421,15 +439,12 @@ const parseNgDef = (
       alias: normalizedAlias,
       required,
     } = funcDirectiveIoParse({
-      // Older JIT compilers use the public alias as declaredInputs for class
-      // metadata arrays. Recover the field only when its annotation still
-      // matches the compiled binding, preserving effective TestBed overrides.
       name:
-        annotatedInput &&
-        ngDef.declaredInputs?.[alias] === alias &&
-        funcDirectiveIoParse(annotatedInput).name === minifiedName
+        declaredName === alias &&
+        minifiedName !== alias &&
+        hasClassInput(declaration.classBindings, { name: minifiedName, alias })
           ? minifiedName
-          : (ngDef.declaredInputs?.[alias] ?? minifiedName),
+          : declaredName,
       alias,
       required: undefined,
     });
@@ -674,12 +689,25 @@ const buildDeclaration = (def: any | undefined, declaration: Declaration): void 
 
 const reflectionCapabilities = new ReflectionCapabilities();
 
+const inheritedBindings = (bindings: DirectiveIo[], compiled?: Record<string, unknown>): DirectiveIo[] => {
+  if (!compiled) {
+    return bindings;
+  }
+  return bindings.filter(binding => {
+    const { name, alias } = funcDirectiveIoParse(binding);
+    return Object.prototype.hasOwnProperty.call(compiled, alias || name);
+  });
+};
+
 const parse = (def: any): any => {
   if (typeof def !== 'function' && typeof def !== 'object') {
     return {};
   }
 
-  if (Object.prototype.hasOwnProperty.call(def, '__ngMocksParsed')) {
+  // A base override affects only children that Angular compiles with it.
+  // The child's own definition tells us which inherited aliases still apply.
+  const inheritedOverride = hasInheritedAliasOverrides(def);
+  if (!inheritedOverride && Object.prototype.hasOwnProperty.call(def, '__ngMocksParsed')) {
     return def.__ngMocksDeclarations;
   }
 
@@ -691,23 +719,33 @@ const parse = (def: any): any => {
   parseDecorators(def, declaration);
   parsePropDecorators(def, declaration);
   parsePropMetadata(def, declaration);
-  // Ivy applies own property decorators after the class binding arrays.
   const metadata = declaration.Component || declaration.Directive;
+  // TestBed can override an undecorated class using its inherited annotation.
+  const bindings = metadata ?? parentDeclarations.classBindings;
+  if (bindings) {
+    declaration.classBindings = {
+      type: def,
+      inputs: bindings.inputs || [],
+      outputs: bindings.outputs || [],
+      parent: parentDeclarations.classBindings,
+    };
+  }
+  // Ivy applies own property decorators after the class binding arrays.
   if (metadata) {
-    declaration.classBindings = { inputs: metadata.inputs || [], outputs: metadata.outputs || [] };
     declaration.propertyBindings = {
       inputs: declaration.inputs.slice(),
       outputs: declaration.outputs.slice(),
     };
   }
-  appendOutputs(declaration.outputs, parentDeclarations.outputs ?? []);
+  const compiled = inheritedOverride ? (def.ɵcmp ?? def.ɵdir) : undefined;
+  appendOutputs(declaration.outputs, inheritedBindings(parentDeclarations.outputs ?? [], compiled?.outputs));
   const ownInputs = [...declaration.inputs, ...(metadata?.inputs ?? [])];
   const compiledInputs = parseNgDef(def, declaration, parentDeclarations.hostDirectives);
   parseReflectComponentType(def, declaration);
   // Collect child metadata before inheritance, preserving the original binding
   // order so multiple aliases on one property keep their decorator precedence.
   const inputs = declaration.inputs;
-  declaration.inputs = [...(parentDeclarations.inputs || [])];
+  declaration.inputs = [...inheritedBindings(parentDeclarations.inputs ?? [], compiled?.inputs)];
   for (let position = inputs.length - 1; position >= 0; position -= 1) {
     const input = inputs[position];
     const index = findDirectiveIoIndex(declaration.inputs, input);
@@ -749,7 +787,7 @@ const parse = (def: any): any => {
   };
 
   // Angular can already have recompiled the definition with temporary aliases.
-  if (hasBindingOverrides(def)) {
+  if (hasBindingOverrides(def) || inheritedOverride) {
     return ngMocksDeclarations;
   }
 
@@ -802,13 +840,43 @@ export const resolveHostParents = (type: HostOwner, declaration: Declaration = p
   return parents;
 };
 
+// Reflection keeps every alias. Angular takes the last entry per field in
+// each class array before merging the public names of inherited bindings.
+const activeBindings = (
+  bindings: DirectiveIo[],
+  listed: DirectiveIo[],
+  inherited: DirectiveIo[] = [],
+): DirectiveIo[] => {
+  if (listed.length < 2) {
+    return bindings;
+  }
+  const fields = new Map<string, string | undefined>();
+  for (const binding of listed) {
+    const { name, alias } = funcDirectiveIoParse(binding);
+    fields.set(name, alias);
+  }
+  if (fields.size === listed.length) {
+    return bindings;
+  }
+  return bindings.filter(binding => {
+    const { name, alias } = funcDirectiveIoParse(binding);
+    // A decorator or compiled ancestor can still register an earlier name.
+    return fields.get(name) === alias || findDirectiveIoIndex(inherited, binding) !== -1;
+  });
+};
+
 export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<unknown>) => {
   const metadata = declaration.Component || declaration.Directive;
-  if (!metadata || !hasBindingOverrides(type)) {
+  if (!metadata) {
     return metadata;
   }
 
-  const result = { ...metadata };
+  const inputs = activeBindings(metadata.inputs, declaration.classBindings.inputs, declaration.inputs);
+  const outputs = activeBindings(metadata.outputs, declaration.classBindings.outputs, declaration.outputs);
+  if (!hasBindingOverrides(type)) {
+    return inputs === metadata.inputs && outputs === metadata.outputs ? metadata : { ...metadata, inputs, outputs };
+  }
+  const result = { ...metadata, inputs, outputs };
   const override = resolveTemplateOverride(type, !!declaration.Component);
   if (override) {
     // TestBed adds inherited hosts when it recompiles a kept declaration.
@@ -825,12 +893,13 @@ export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<un
     if (current !== original) {
       const properties: DirectiveIo[] = declaration.propertyBindings[key];
       const decorated = properties.map(prop => funcDirectiveIoParse(prop).name);
+      const active = activeBindings(current, current);
       // The compiled definition may contain either the old or the new aliases.
       result[key] = [
-        ...current.filter(binding => decorated.indexOf(funcDirectiveIoParse(binding).name) === -1),
+        ...active.filter(binding => decorated.indexOf(funcDirectiveIoParse(binding).name) === -1),
         ...metadata[key].filter(
           (binding: DirectiveIo) =>
-            (findDirectiveIoIndex(original, binding) === -1 && findDirectiveIoIndex(current, binding) === -1) ||
+            (findDirectiveIoIndex(original, binding) === -1 && findDirectiveIoIndex(active, binding) === -1) ||
             findDirectiveIoIndex(properties, binding) !== -1,
         ),
       ];
