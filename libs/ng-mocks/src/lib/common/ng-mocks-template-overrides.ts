@@ -40,6 +40,17 @@ const changesBindings = (entry: OverrideRecord): boolean => changesAliases(entry
 
 export const hasBindingOverrides = (type: Type<unknown>): boolean => !!overrides.get(type)?.some(changesBindings);
 
+// A child can retain an earlier alias when TestBed recompiles only its base.
+// The child's compiled input map determines which of these bindings is active.
+export const getInputOverrides = (type: Type<unknown>): DirectiveIo[] => {
+  const inputs: DirectiveIo[] = [];
+  for (const [, { set, add }] of overrides.get(type) ?? []) {
+    inputs.push(...(set?.inputs ?? []), ...(add?.inputs ?? []));
+  }
+
+  return inputs;
+};
+
 export const hasInheritedAliasOverrides = (type: Type<unknown>): boolean => {
   if (overrides.size === 0) {
     return false;

@@ -31,6 +31,14 @@ class BaseDirective {
 })
 class ChildDirective extends BaseDirective {}
 
+class Intermediate extends BaseDirective {}
+
+@Directive({
+  selector: '[deepOverrides]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class DeepDirective extends Intermediate {}
+
 @Component({
   selector: 'target-inherited-overrides',
   ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
@@ -120,6 +128,57 @@ describe('mock-render-metadata:inherited-overrides', () => {
     expect(
       ngMocks.output(el, 'originalChange', undefined),
     ).toBeUndefined();
+  });
+
+  it('keeps the first compiled alias when only the base is overridden again', async () => {
+    TestBed.overrideDirective(BaseDirective, {
+      set: { inputs: ['value: first'] },
+    });
+    TestBed.overrideDirective(ChildDirective, {
+      set: { providers: [] },
+    });
+    await TestBed.compileComponents();
+    // Read the child while its lazy definition still inherits the first alias.
+    expect(isNgDef(ChildDirective, 'd')).toBe(true);
+    TestBed.overrideDirective(BaseDirective, {
+      set: { inputs: ['value: second'] },
+    });
+    await TestBed.compileComponents();
+    TestBed.configureTestingModule({
+      declarations: [ChildDirective],
+    });
+    const fixture = MockRender(
+      '<div inheritedOverrides first="bound"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+    expect(ngMocks.get(el, ChildDirective).value).toBe('bound');
+    expect(ngMocks.input<string>(el, 'first', undefined)).toBe(
+      'bound',
+    );
+    expect(ngMocks.input(el, 'second', undefined)).toBeUndefined();
+    expect(ngMocks.input(el, 'original', undefined)).toBeUndefined();
+  });
+
+  it('reads the alias that TestBed adds to an undecorated intermediate class', async () => {
+    expect(isNgDef(DeepDirective, 'd')).toBe(true);
+    TestBed.overrideDirective(Intermediate, {
+      set: { inputs: ['value: middle'] },
+    });
+    TestBed.overrideDirective(DeepDirective, {
+      set: { providers: [] },
+    });
+    await TestBed.compileComponents();
+    TestBed.configureTestingModule({
+      declarations: [DeepDirective],
+    });
+    const fixture = MockRender(
+      '<div deepOverrides middle="bound"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+    expect(ngMocks.get(el, DeepDirective).value).toBe('bound');
+    expect(ngMocks.input<string>(el, 'middle', undefined)).toBe(
+      'bound',
+    );
   });
 
   it('binds the current inherited aliases when rendering a component by class', async () => {

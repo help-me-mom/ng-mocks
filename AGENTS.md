@@ -183,7 +183,8 @@
   before the override, while it applies, and after `TestBed.resetTestingModule()`.
   For [inherited aliases](tests/mock-render-metadata/inherited-aliases.spec.ts), distinguish multiple names on one
   field from multiple fields with one name. Generate a [child mock](tests/mock-render-metadata/inherited-overrides.spec.ts)
-  while the base override is pending. Compare the child before and after compilation.
+  while the base override is pending. Compare the child before and after compilation. Include Angular 14 or 15
+  because JIT can record the public alias as the declared name for inputs in class metadata.
   For [host overrides](tests/ng-mocks-input/host-overrides.spec.ts), check mixed real and mock imports.
   Include a dependency that exists only in the active override. Check inherited hosts and reuse with `ngMocks.faster()`.
   Test [plain intermediate classes](tests/mock-render-metadata/inherited-host-directives.spec.ts) before and after

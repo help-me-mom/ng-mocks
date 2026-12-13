@@ -8,11 +8,19 @@ import funcDirectiveIoBuild from '../common/func.directive-io-build';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcReflectComponentType from '../common/func.reflect-component-type';
 import {
+  getInputOverrides,
   hasBindingOverrides,
   hasInheritedAliasOverrides,
   resolveQueuedBindings,
   resolveTemplateOverride,
 } from '../common/ng-mocks-template-overrides';
+
+interface ClassBindings {
+  type: Type<unknown>;
+  inputs: DirectiveIo[];
+  outputs: DirectiveIo[];
+  parent?: ClassBindings;
+}
 
 interface Declaration {
   host: Record<string, string | undefined>;
@@ -378,6 +386,22 @@ const parseHostDirectives = (
   }
 };
 
+// Older JIT compilers can repeat the public alias as the declared name.
+// Trust the runtime field only if class metadata confirms the exact pair.
+// Otherwise the runtime name could be minified.
+const hasClassInput = (bindings: ClassBindings | undefined, input: DirectiveIo): boolean => {
+  for (let owner = bindings; owner; owner = owner.parent) {
+    if (
+      findDirectiveIoIndex(owner.inputs, input) !== -1 ||
+      findDirectiveIoIndex(getInputOverrides(owner.type), input) !== -1
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 // Angular's compiled InputFlags.SignalBased value, introduced with signal inputs.
 const INPUT_FLAG_SIGNAL_BASED = 1;
 
@@ -406,15 +430,8 @@ const parseNgDef = (
 
   for (const alias of Object.keys(ngDef.inputs || {})) {
     const input = ngDef.inputs[alias];
-    let annotatedInput: DirectiveIo | undefined;
-    for (const value of declaration.Component?.inputs ?? declaration.Directive?.inputs ?? []) {
-      const parsed = funcDirectiveIoParse(value);
-      if ((parsed.alias || parsed.name) === alias) {
-        annotatedInput = value;
-        break;
-      }
-    }
     const minifiedName = Array.isArray(input) ? input[0] : input;
+    const declaredName = ngDef.declaredInputs?.[alias] ?? minifiedName;
     const flags = Array.isArray(input) && typeof input[1] === 'number' ? input[1] : 0;
     const transform = (Array.isArray(input) ? input[2] : undefined) ?? ngDef.inputTransforms?.[minifiedName];
     const {
@@ -422,15 +439,12 @@ const parseNgDef = (
       alias: normalizedAlias,
       required,
     } = funcDirectiveIoParse({
-      // Older JIT compilers use the public alias as declaredInputs for class
-      // metadata arrays. Recover the field only when its annotation still
-      // matches the compiled binding, preserving effective TestBed overrides.
       name:
-        annotatedInput &&
-        ngDef.declaredInputs?.[alias] === alias &&
-        funcDirectiveIoParse(annotatedInput).name === minifiedName
+        declaredName === alias &&
+        minifiedName !== alias &&
+        hasClassInput(declaration.classBindings, { name: minifiedName, alias })
           ? minifiedName
-          : (ngDef.declaredInputs?.[alias] ?? minifiedName),
+          : declaredName,
       alias,
       required: undefined,
     });
@@ -705,10 +719,19 @@ const parse = (def: any): any => {
   parseDecorators(def, declaration);
   parsePropDecorators(def, declaration);
   parsePropMetadata(def, declaration);
-  // Ivy applies own property decorators after the class binding arrays.
   const metadata = declaration.Component || declaration.Directive;
+  // TestBed can override an undecorated class using its inherited annotation.
+  const bindings = metadata ?? parentDeclarations.classBindings;
+  if (bindings) {
+    declaration.classBindings = {
+      type: def,
+      inputs: bindings.inputs || [],
+      outputs: bindings.outputs || [],
+      parent: parentDeclarations.classBindings,
+    };
+  }
+  // Ivy applies own property decorators after the class binding arrays.
   if (metadata) {
-    declaration.classBindings = { inputs: metadata.inputs || [], outputs: metadata.outputs || [] };
     declaration.propertyBindings = {
       inputs: declaration.inputs.slice(),
       outputs: declaration.outputs.slice(),

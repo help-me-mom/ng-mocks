@@ -1,7 +1,15 @@
+import { Directive } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
 import coreDefineProperty from '../common/core.define-property';
 import funcGetGlobal from '../common/func.get-global';
 
 import collectDeclarations from './collect-declarations';
+
+@Directive({ standalone: true })
+class BaseDirective {
+  public value = '';
+}
 
 describe('collect-declarations:inputs', () => {
   let reflectionOverride: PropertyDescriptor | undefined;
@@ -147,6 +155,66 @@ describe('collect-declarations:inputs', () => {
 
     expect(actual.inputs).toEqual(['value:publicValue']);
     expect(actual.Component.inputs).toEqual(['value : publicValue']);
+  });
+
+  it('recovers the inherited field when the compiler repeats its public alias', () => {
+    class Parent {}
+    class Child extends Parent {}
+
+    coreDefineProperty(Parent, '__annotations__', [
+      { ngMetadataName: 'Directive', inputs: ['value: publicValue'] },
+    ]);
+    coreDefineProperty(Child, '__annotations__', [
+      { ngMetadataName: 'Directive' },
+    ]);
+    coreDefineProperty(Child, 'ɵdir', {
+      declaredInputs: { publicValue: 'publicValue' },
+      inputs: { publicValue: 'value' },
+    });
+
+    const actual = collectDeclarations(Child);
+
+    expect(actual.inputs).toEqual(['value:publicValue']);
+    expect(actual.Directive.inputs).toEqual(actual.inputs);
+  });
+
+  it('recognizes an added input that the child compiled before a second base override', async () => {
+    class Intermediate extends BaseDirective {}
+    class Child extends Intermediate {}
+
+    TestBed.overrideDirective(Intermediate, {
+      add: { inputs: ['value: added'] },
+    });
+    await TestBed.compileComponents();
+    coreDefineProperty(Child, '__annotations__', [
+      { ngMetadataName: 'Directive' },
+    ]);
+    // Older JIT compilers store the alias in both input maps.
+    coreDefineProperty(Child, 'ɵdir', {
+      declaredInputs: { added: 'added' },
+      inputs: { added: 'value' },
+    });
+    TestBed.overrideDirective(Intermediate, {
+      set: { inputs: ['value: updated'] },
+    });
+    await TestBed.compileComponents();
+
+    expect(collectDeclarations(Child).inputs).toEqual([
+      'value:added',
+    ]);
+  });
+
+  it('keeps an unaliased declared name when the runtime field is minified', () => {
+    const actual = collectDeclarations({
+      __annotations__: [{ ngMetadataName: 'Directive' }],
+      ɵdir: {
+        declaredInputs: { publicValue: 'publicValue' },
+        inputs: { publicValue: 'a' },
+      },
+    });
+
+    expect(actual.inputs).toEqual(['publicValue']);
+    expect(actual.Directive.inputs).toEqual(['publicValue']);
   });
 
   it('prefers an effective compiled field over a stale class input annotation', () => {
