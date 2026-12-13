@@ -195,6 +195,43 @@ describe('issue-15001', () => {
     });
   }
 
+  it('preserves multi providers when guts unpacks the module', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(Consumer, TargetModule),
+    );
+
+    const consumer = ngMocks.get(Consumer);
+    expect(consumer.components.length).toBe(1);
+    expect(consumer.directives.length).toBe(1);
+    expect(consumer.pipes.length).toBe(2);
+    expect(isMockOf(consumer.components[0], TargetComponent)).toBe(
+      true,
+    );
+    expect(isMockOf(consumer.directives[0], TargetDirective)).toBe(
+      true,
+    );
+    expect(isMockOf(consumer.pipes[0], TargetPipe)).toBe(true);
+    expect(isMockOf(consumer.pipes[1], TargetPipe)).toBe(true);
+    expect(consumer.pipes[0]).not.toBe(consumer.pipes[1]);
+    expect<object>(ngMocks.get(TargetPipe)).toBe(consumer.pipes);
+    expect(calls).toEqual([]);
+  });
+
+  it('distinguishes direct multi and single class providers in guts', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(undefined, [
+        { provide: TargetComponent, useClass: TargetComponent },
+        { provide: TargetPipe, useClass: TargetPipe, multi: true },
+      ]),
+    );
+
+    expect(Array.isArray(ngMocks.get(TargetPipe))).toBe(true);
+    const component = ngMocks.get(TargetComponent);
+    expect(isMockOf(component, TargetComponent)).toBe(true);
+    expect(component.read()).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
   // The original setup supplied view dependencies at module level.
   // They must not change the multi providers or cause a real declaration to run in a mock.
   it('preserves native multi providers with explicit view dependencies', async () => {

@@ -4,6 +4,7 @@ import coreReflectDirectiveResolve from '../../common/core.reflect.directive-res
 import funcExtractForwardRef from '../../common/func.extract-forward-ref';
 import funcIsMock from '../../common/func.is-mock';
 import { MockConfig } from '../../common/mock';
+import { isTemplateRefQuery } from '../../mock-component/render/generate-template';
 
 const unwrapQueryValue = (value: any): any => {
   if (typeof value !== 'function') {
@@ -28,12 +29,37 @@ export const getTemplateContainers = (query: QueryList<ViewContainerRef>): Map<u
   return containers;
 };
 
+// Resolving the injector could create an ancestor's provider. Ivy lists private
+// view providers first, which content queries cannot read.
+const hasPublicProvider = (container: ViewContainerRef, token: unknown) => {
+  const node = getDebugNode(container.element.nativeElement);
+  const { _tNode } = container.injector as { _tNode?: { providerIndexes: number } };
+  const privateCount = _tNode && _tNode.providerIndexes >>> 20;
+
+  return node && node.providerTokens.indexOf(token, privateCount) !== -1;
+};
+
 const getValVcr = (entryPoint: MockConfig): Array<[any, ViewContainerRef]> => {
   const result: Array<[any, ViewContainerRef]> = [];
 
   for (const key of entryPoint.__ngMocksConfig.queryScanKeys || /* istanbul ignore next */ []) {
-    const value = unwrapQueryValue((entryPoint as any)[key]);
+    const raw = (entryPoint as any)[key];
     const vcr = unwrapQueryValue((entryPoint as any)[`__ngMocksVcr_${key}`]);
+    if (typeof raw === 'function') {
+      // String selectors can match a local reference or a provider callback.
+      const query = coreReflectDirectiveResolve(entryPoint.constructor).queries![key];
+      if (!vcr || !isTemplateRefQuery(query)) {
+        continue;
+      }
+      if (
+        !query.read &&
+        vcr.element &&
+        query.selector.split(',').some((name: string) => hasPublicProvider(vcr, name.trim()))
+      ) {
+        continue;
+      }
+    }
+    const value = unwrapQueryValue(raw);
 
     const scanValue = value instanceof QueryList ? value.toArray() : [value];
     // A provider can return a template declared elsewhere. Its container is at
@@ -49,15 +75,7 @@ const getValVcr = (entryPoint: MockConfig): Array<[any, ViewContainerRef]> => {
       if (read === TemplateRef) {
         containers = getTemplateContainers(vcr);
       } else {
-        // Match only the local provider tokens. Resolving each injector could create an ancestor's provider.
-        ordered = ordered.filter(container => {
-          const node = getDebugNode(container.element.nativeElement);
-          // Ivy lists private view providers first. Content queries cannot read them.
-          const { _tNode } = container.injector as { _tNode?: { providerIndexes: number } };
-          const privateCount = _tNode && _tNode.providerIndexes >>> 20;
-
-          return node && node.providerTokens.indexOf(read, privateCount) !== -1;
-        });
+        ordered = ordered.filter(container => hasPublicProvider(container, read));
       }
     }
     for (let index = 0; index < scanValue.length; index += 1) {

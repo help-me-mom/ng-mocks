@@ -174,8 +174,11 @@
   [new builder and a fresh recipe](tests/mock-builder-cache/providers.spec.ts).
 - For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
   service. Compare identity before calling `expect` when the assertion library could read a getter.
+  Distinguish a copied partial from a callback that returns the live instance.
 - Compare [binding overrides](tests/mock-render-metadata/own-overrides.spec.ts) with the actual Angular binding.
   View Engine and Ivy can apply `set` and property decorators in a different order.
+  Test omitted and explicitly undefined lists. Check [generated mocks](tests/mock-render-metadata/generated-overrides.spec.ts)
+  before the override, while it applies, and after `TestBed.resetTestingModule()`.
 - Declare a real named function at file scope for [function detection](tests/mock-service/test.spec.ts).
   The detector reads the function source with `Function.prototype.toString.call` and ignores a custom `toString`.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
@@ -194,6 +197,8 @@
 - Compare references inside kept values with the selected class from `getMockedNgDefOf`. For an injected mock,
   use `isMockOf`. Mock instances use the original prototype, so `instanceof` the generated class can fail.
   See [retained imports](tests/issue-15764/test.spec.ts).
+  Check [symbol keys and accessors](tests/mock-builder-cache/kept-values.spec.ts) during remapping and cache reuse.
+  Verify that neither operation runs getters.
 
 ## Spec and Documentation Examples
 

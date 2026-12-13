@@ -6,6 +6,8 @@ import { ngMocks } from 'ng-mocks';
 const LABEL = new InjectionToken<string>('label');
 const ORDER = new InjectionToken<string[]>('order');
 
+class Service {}
+
 @NgModule({
   providers: [
     { provide: LABEL, useValue: 'first' },
@@ -44,6 +46,66 @@ describe('issue-15000:plain modules', () => {
       ]),
     );
     expect(ngMocks.get(LABEL)).toBe('test');
+  });
+
+  it('registers each occurrence of a direct recipe in TestBed', () => {
+    const label = { provide: LABEL, useValue: 'last' };
+    const entry = { provide: ORDER, useValue: 'entry', multi: true };
+    TestBed.configureTestingModule({
+      imports: [FirstModule],
+      providers: [
+        Service,
+        label,
+        entry,
+        { provide: Service, useValue: 'middle' },
+        { provide: LABEL, useValue: 'middle' },
+        { provide: ORDER, useValue: 'middle', multi: true },
+        Service,
+        label,
+        entry,
+      ],
+    });
+
+    expect(ngMocks.get(Service) instanceof Service).toBe(true);
+    expect(ngMocks.get(LABEL)).toBe('last');
+    expect(ngMocks.get(ORDER)).toEqual([
+      'first',
+      'entry',
+      'middle',
+      'entry',
+    ]);
+  });
+
+  it('retains the last override and repeated multi entries in guts', () => {
+    const label = { provide: LABEL, useValue: 'last' };
+    const entry = { provide: ORDER, useValue: 'entry', multi: true };
+    // The same recipe objects recur after a different provider for each token.
+    TestBed.configureTestingModule(
+      ngMocks.guts(
+        [Service, LABEL, ORDER],
+        [
+          FirstModule,
+          Service,
+          label,
+          entry,
+          { provide: Service, useValue: 'middle' },
+          { provide: LABEL, useValue: 'middle' },
+          { provide: ORDER, useValue: 'middle', multi: true },
+          Service,
+          label,
+          entry,
+        ],
+      ),
+    );
+
+    expect(ngMocks.get(Service) instanceof Service).toBe(true);
+    expect(ngMocks.get(LABEL)).toBe('last');
+    expect(ngMocks.get(ORDER)).toEqual([
+      'first',
+      'entry',
+      'middle',
+      'entry',
+    ]);
   });
 
   it('keeps a later module after a destructured one', () => {

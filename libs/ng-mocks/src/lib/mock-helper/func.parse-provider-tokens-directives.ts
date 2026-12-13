@@ -1,6 +1,5 @@
 import { Directive } from '@angular/core';
 
-import { getSourceOfMock } from '../common/func.get-source-of-mock';
 import funcGetType from '../common/func.get-type';
 import { MockedDebugNode } from '../mock-render/types';
 import collectDeclarations, { resolveDirectiveMetadata } from '../resolve/collect-declarations';
@@ -38,8 +37,7 @@ export default (token: unknown): Directive | undefined => {
     if (typeof provider !== 'function') {
       return undefined;
     }
-    const source = getSourceOfMock(provider);
-    const meta = resolveDirectiveMetadata(collectDeclarations(source), provider);
+    const meta = resolveDirectiveMetadata(collectDeclarations(provider), provider);
     // TestBed applies host overrides to the actual declaration, including generated mocks.
     const hostDirectives = resolveHostDirectives(provider);
 

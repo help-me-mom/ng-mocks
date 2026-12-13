@@ -1,3 +1,5 @@
+import { isNgInjectionToken } from './func.is-ng-injection-token';
+
 const badCharacters = new RegExp('[^0-9a-z]+', 'mgi');
 
 export default (value: any): string => {
@@ -7,8 +9,8 @@ export default (value: any): string => {
     result = value.name;
   } else if (typeof value === 'function') {
     result = 'arrowFunction';
-  } else if (typeof value === 'object' && value && value.ngMetadataName === 'InjectionToken') {
-    result = value._desc;
+  } else if (isNgInjectionToken(value)) {
+    result = value['_desc'];
   } else if (typeof value === 'object' && value) {
     let prototype = value;
     while (prototype) {

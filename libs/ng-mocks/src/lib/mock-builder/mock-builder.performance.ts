@@ -6,6 +6,7 @@ import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { getNgType } from '../common/func.get-ng-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
+import { getValueDescriptors } from '../mock-service/helper.replace-with-mocks';
 
 import { cloneBuilderData, MockBuilderPromise } from './mock-builder.promise';
 import areEqualConfigParams from './performance/are-equal-config-params';
@@ -105,7 +106,7 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
   partials?: Array<{ source: object; properties: ReturnType<typeof getStubDescriptors> }>;
   buildConfig: BuilderData['configDef'];
   providerDependencies: Set<unknown>;
-  remappedValues: Map<object, object>;
+  remappedValues: Map<object, ReturnType<typeof getValueDescriptors>>;
   rootDependencies: RootDependencySettings;
 };
 
@@ -140,7 +141,7 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
   }
   // Kept values can change in place without changing their provider recipe.
   for (const [source, snapshot] of cached.remappedValues) {
-    if (!equalVariables(source, snapshot)) {
+    if (!areEqualMaps(snapshot, getValueDescriptors(source), equalVariables)) {
       return false;
     }
   }

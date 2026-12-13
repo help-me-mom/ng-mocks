@@ -11,6 +11,7 @@ const NG_VALUE_ACCESSOR = module.NG_VALUE_ACCESSOR;
 const NgControl = module.NgControl;
 const NgModel = module.NgModel;
 const RadioControlValueAccessor = module.RadioControlValueAccessor;
+const SelectControlValueAccessor = module.SelectControlValueAccessor;
 const SelectMultipleControlValueAccessor = module.SelectMultipleControlValueAccessor;
 // Copy the namespace so bundlers do not require this Angular 22-only export.
 const selectValueAccessor = ({ ...module } as any).ɵselectValueAccessor;
@@ -27,6 +28,7 @@ export default {
   NgControl,
   NgModel,
   RadioControlValueAccessor,
+  SelectControlValueAccessor,
   SelectMultipleControlValueAccessor,
   selectValueAccessor,
 };

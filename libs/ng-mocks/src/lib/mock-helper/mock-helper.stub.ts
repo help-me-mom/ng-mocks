@@ -1,3 +1,4 @@
+import ngMocksUniverse from '../common/ng-mocks-universe';
 import helperExtractMethodsFromPrototype from '../mock-service/helper.extract-methods-from-prototype';
 import helperExtractPropertiesFromPrototype from '../mock-service/helper.extract-properties-from-prototype';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
@@ -13,7 +14,7 @@ const getStubKeys = (source: object) => [
 export const getStubDescriptors = (source: object) =>
   new Map(getStubKeys(source).map(key => [key, helperExtractPropertyDescriptor(source, key)] as const));
 
-export default <T = MockedFunction>(instance: any, override: any, style?: 'get' | 'set'): T => {
+const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?: 'get' | 'set'): T => {
   if (typeof override === 'string') {
     return helperMockService.mock(instance, override, style);
   }
@@ -39,3 +40,15 @@ export default <T = MockedFunction>(instance: any, override: any, style?: 'get' 
 
   return correctInstance;
 };
+
+// Each copied partial can change independently before a cached injector is reused.
+export const applyPartialMock = (instance: unknown, overrides: unknown) => {
+  const partials = ngMocksUniverse.global.get('builder:config')?.partials;
+  if (partials && overrides !== instance && overrides && typeof overrides === 'object') {
+    partials.push({ source: overrides, properties: getStubDescriptors(overrides) });
+  }
+
+  return mockHelperStub(instance, overrides);
+};
+
+export default mockHelperStub;

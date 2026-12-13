@@ -13,6 +13,7 @@ import { isStandalone } from '../common/func.is-standalone';
 import orderImports from '../common/func.order-imports';
 import resolveReplacement from '../common/func.resolve-replacement';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { getValueDescriptors } from '../mock-service/helper.replace-with-mocks';
 
 import { MockBuilder } from './mock-builder';
 import { MockBuilderStash } from './mock-builder-stash';
@@ -139,7 +140,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     requested: BuilderData;
     resolved: BuilderData['configDef'];
     providerDependencies: Set<unknown>;
-    remappedValues: Map<object, object>;
+    remappedValues: Map<object, ReturnType<typeof getValueDescriptors>>;
     rootDependencies: RootDependencySettings;
   };
 
@@ -183,7 +184,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     try {
       const params = getBuildParams(this.buildConfig.requested);
       const providerDependencies = new Set<unknown>();
-      const remappedValues = new Map<object, object>();
+      const remappedValues = new Map<object, ReturnType<typeof getValueDescriptors>>();
       ngMocksUniverse.config.set('ngMocksProviderDependencies', providerDependencies);
       ngMocksUniverse.config.set('ngMocksRemappedValues', remappedValues);
       ngMocksUniverse.config.set('ngMocksRequestedProviders', params.providerDef);

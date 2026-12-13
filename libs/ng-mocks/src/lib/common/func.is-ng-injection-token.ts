@@ -1,5 +1,7 @@
 import { InjectionToken } from '@angular/core';
 
+import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
+
 /**
  * Checks whether a variable is an Angular token.
  *
@@ -11,4 +13,6 @@ import { InjectionToken } from '@angular/core';
  * ```
  */
 export const isNgInjectionToken = (token: any): token is InjectionToken<any> =>
-  token && typeof token === 'object' && token.ngMetadataName === 'InjectionToken';
+  token &&
+  typeof token === 'object' &&
+  helperExtractPropertyDescriptor(token, 'ngMetadataName')?.value === 'InjectionToken';

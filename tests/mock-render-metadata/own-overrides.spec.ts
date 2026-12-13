@@ -107,6 +107,81 @@ describe('mock-render-metadata:own-overrides', () => {
     expect(ngMocks.output(el, 'originalChange')).toBe(target.changed);
   });
 
+  it('clears explicitly undefined inputs and keeps omitted outputs', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetDirective],
+    }).overrideDirective(TargetDirective, {
+      set: { inputs: undefined },
+    });
+
+    const fixture = MockRender(
+      '<div ownOverrides original="ignored"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, TargetDirective);
+    expect(target.value).toBe('initial');
+    expect(ngMocks.input(el, 'original', undefined)).toBeUndefined();
+    expect(ngMocks.output(el, 'originalChange')).toBe(target.changed);
+  });
+
+  it('clears explicitly undefined outputs and keeps omitted inputs', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+    }).overrideComponent(TargetComponent, {
+      set: { outputs: undefined },
+    });
+
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<target-own-overrides original="bound" (originalChange)="record($event)"></target-own-overrides>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, TargetComponent);
+    const target = ngMocks.get(el, TargetComponent);
+    expect(target.value).toBe('bound');
+    expect(ngMocks.input<string>(el, 'original')).toBe('bound');
+    target.changed.emit('ignored');
+    expect(events).toEqual([]);
+    expect(
+      ngMocks.output(el, 'originalChange', undefined),
+    ).toBeUndefined();
+  });
+
+  it('exposes only the aliases Angular binds to a decorated field', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetDirective],
+    }).overrideDirective(TargetDirective, {
+      set: {
+        inputs: ['other: renamed'],
+        outputs: ['otherChange: renamedChange'],
+      },
+    });
+
+    const events: string[] = [];
+    const fixture = MockRender(
+      `<div ownOverrides other="decorated" renamed="renamed"
+          (otherChange)="record('decorated')" (renamedChange)="record('renamed')"></div>`,
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, TargetDirective);
+    // View Engine and Ivy apply the decorator and class aliases in different orders.
+    target.otherChange.emit('changed');
+    expect(events).toEqual([target.other]);
+    expect(ngMocks.input<string>(el, 'other', undefined)).toBe(
+      target.other === 'decorated' ? 'decorated' : undefined,
+    );
+    expect(ngMocks.input<string>(el, 'renamed', undefined)).toBe(
+      target.other === 'renamed' ? 'renamed' : undefined,
+    );
+    expect(ngMocks.output(el, 'otherChange', undefined)).toBe(
+      events[0] === 'decorated' ? target.otherChange : undefined,
+    );
+    expect(ngMocks.output(el, 'renamedChange', undefined)).toBe(
+      events[0] === 'renamed' ? target.otherChange : undefined,
+    );
+  });
+
   it('applies remove and add in registration order and restores aliases after reset', () => {
     TestBed.configureTestingModule({
       declarations: [TargetDirective],
