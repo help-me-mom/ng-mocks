@@ -1,5 +1,10 @@
 import checkIsFunc, { guessClass } from './check.is-func';
 
+// The detector reads the actual function source with Function.prototype.toString.
+function classify() {
+  return undefined;
+}
+
 describe('check.is-func', () => {
   it('detects angular classes with known props', () => {
     const test = () => undefined;
@@ -51,10 +56,6 @@ describe('check.is-func', () => {
   });
 
   it('detects functions with a class prefix', () => {
-    const classify = () => undefined;
-    (classify as any).prototype = {};
-    classify.toString = () => 'function classify() {}';
-
     expect(checkIsFunc(classify)).toEqual(true);
   });
 

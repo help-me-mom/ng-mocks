@@ -2,8 +2,14 @@ import helperDefinePropertyDescriptor from './helper.define-property-descriptor'
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import helperMockService from './helper.mock-service';
 
-// Only skip the generated value. An explicit replacement on the injected mock must still be replayed.
-export const generatedBindings = new WeakMap<object, object>();
+// An emitter can be an explicit replacement for another output on the same mock.
+const generatedBindings = new WeakMap<object, Map<string | symbol, unknown>>();
+
+export const rememberBinding = (instance: object, key: string, value: unknown): void => {
+  const bindings = generatedBindings.get(instance) || new Map();
+  bindings.set(key, value);
+  generatedBindings.set(instance, bindings);
+};
 
 const shouldSkipKey = (key: string | symbol): boolean => {
   if (typeof key === 'symbol') {
@@ -26,7 +32,11 @@ export default (seed: any, target: any): void => {
     }
 
     const descriptor = helperExtractPropertyDescriptor(seed, key);
-    if (!descriptor || descriptor.configurable === false || generatedBindings.get(descriptor.value) === seed) {
+    if (
+      !descriptor ||
+      descriptor.configurable === false ||
+      (descriptor.value && generatedBindings.get(seed)?.get(key) === descriptor.value)
+    ) {
       continue;
     }
 

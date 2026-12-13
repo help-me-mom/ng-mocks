@@ -74,7 +74,7 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
       // A function supplied as a value or factory is data, even if it is a forward reference.
       const current =
         key === 'useClass' || key === 'useExisting' ? funcExtractForwardRef(destinationDef[key]) : destinationDef[key];
-      return key in sourceDef && key in destinationDef && sourceDef[key] === current;
+      return key in sourceDef && key in destinationDef && Object.is(sourceDef[key], current);
     }
   }
 

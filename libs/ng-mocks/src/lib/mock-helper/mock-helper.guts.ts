@@ -20,10 +20,10 @@ type Data = {
   declarations: any[];
   destructured: Set<unknown>;
   exclude: Set<any>;
-  hasWrappers: boolean;
   imports: any[];
   keep: Set<any>;
   mock: any[];
+  moduleProviders: any[];
   optional: Map<any, any>;
   provided: Set<unknown>;
   providers: any[];
@@ -39,6 +39,22 @@ const skipDef = (def: any, skip: Set<any>, exclude: Set<any>): boolean => {
   return exclude.has(def);
 };
 
+// A later import must see the providers of earlier modules. Leave trailing
+// providers in TestBed when no wrapper needs to run after them.
+const flushModuleProviders = ({ imports, moduleProviders }: Data): void => {
+  if (moduleProviders.length > 0) {
+    class ProvidersModule {}
+    NgModule({ providers: moduleProviders.splice(0) })(ProvidersModule);
+    imports.push(ProvidersModule);
+  }
+};
+
+const addImport = (data: Data, def: unknown): void => {
+  flushModuleProviders(data);
+  data.imports.push(def);
+};
+
+// Extra keep targets are outside the ordered module list. Explicit mocks override their providers.
 const createMetaHandler = ({ imports, declarations, provided, providers }: Data, def: any): void => {
   if (isNgDef(def, 'm')) {
     imports.push(def);
@@ -61,7 +77,10 @@ const createMeta = (data: Data): TestModuleMetadata => {
     createMetaHandler(data, proto);
   }
 
-  return { declarations, imports, providers };
+  if (imports.some(isNgModuleDefWithProviders)) {
+    flushModuleProviders(data);
+  }
+  return { declarations, imports, providers: [...data.moduleProviders, ...providers] };
 };
 
 const typeMap: Array<[any, string]> = [
@@ -111,23 +130,28 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
     ngModule === def.ngModule && providers.length === included.length ? def : { ...def, ngModule, providers: included };
   const resolved = data.keep.has(def.ngModule) ? wrapper : MockModule(wrapper);
   if (!nested) {
-    data.imports.push(resolved);
+    addImport(data, resolved);
     return;
   }
 
   // Angular registers a nested wrapper's providers after its imports and before the parent's own providers.
   if (ngModule !== WrapperModule) {
-    data.imports.push(resolved.ngModule);
+    addImport(data, resolved.ngModule);
   }
   data.providers.push(...(resolved.providers ?? []));
 };
 
-const handleDeclaration = (data: Data, def: any, callback: any, bucket: any[]): void => {
+const handleDeclaration = (data: Data, def: any, callback: any, asImport: boolean): void => {
   if (skipDef(def, data.skip, data.exclude)) {
     return;
   }
 
-  bucket.push(data.keep.has(def) ? def : callback(def));
+  const declaration = data.keep.has(def) ? def : callback(def);
+  if (asImport) {
+    addImport(data, declaration);
+  } else {
+    data.declarations.push(declaration);
+  }
 };
 
 const handleDestructuring = (data: Data, def: any, callback: any): void => {
@@ -138,18 +162,14 @@ const handleDestructuring = (data: Data, def: any, callback: any): void => {
   data.destructured.add(def);
   const meta = coreReflectModuleResolve(def);
   // Angular registers module providers before wrapper providers and TestBed providers last.
-  const scope = data.hasWrappers ? { ...data, providers: [] } : data;
+  const scope: Data = { ...data, providers: [] };
   for (const toMock of flatten([meta.declarations, meta.imports])) {
     callback(scope, toMock);
   }
-  for (const toMock of meta.providers ? flatten(meta.providers) : []) {
+  for (const toMock of flatten(meta.providers || [])) {
     resolveProvider(scope, toMock);
   }
-  if (data.hasWrappers && scope.providers.length > 0) {
-    class ProvidersModule {}
-    NgModule({ providers: scope.providers })(ProvidersModule);
-    data.imports.push(ProvidersModule);
-  }
+  data.moduleProviders.push(...scope.providers);
 };
 
 const resolveProvider = (data: Data, def: any): void => {
@@ -173,14 +193,12 @@ const resolveMap: Record<string, any> = {
 const resolveHandler = (data: Data, type: string, def: any, skipDestruction: boolean): void => {
   if (type === 'module-with-providers') {
     handleModuleWithProviders(data, def, skipDestruction);
-  } else if (type === 'module-keep') {
-    handleDeclaration(data, def, MockModule, data.imports); // MockModule will not be called because the def is kept.
-  } else if (type === 'module' && skipDestruction) {
-    handleDeclaration(data, def, MockModule, data.imports);
+  } else if (type === 'module-keep' || (type === 'module' && skipDestruction)) {
+    handleDeclaration(data, def, MockModule, true);
   } else if (type === 'module') {
     handleDestructuring(data, def, resolve);
   } else if (resolveMap[type]) {
-    handleDeclaration(data, def, resolveMap[type], isStandalone(def) ? data.imports : data.declarations);
+    handleDeclaration(data, def, resolveMap[type], isStandalone(def));
   } else {
     resolveProvider(data, def);
   }
@@ -248,17 +266,10 @@ const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data =
     declarations: [],
     destructured: new Set(),
     exclude,
-    hasWrappers: [...seen].some(
-      def =>
-        isNgModuleDefWithProviders(def) ||
-        (isNgDef(def, 'm') &&
-          !keep.has(def) &&
-          !exclude.has(def) &&
-          flatten(coreReflectModuleResolve(def).imports || []).some(isNgModuleDefWithProviders)),
-    ),
     imports: [],
     keep,
     mock,
+    moduleProviders: [],
     optional,
     provided: new Set(),
     providers: [],

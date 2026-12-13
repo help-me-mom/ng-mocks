@@ -172,6 +172,12 @@
   cached. Check behavior flags, provider tokens, recipes, dependencies, multi flags, and falsy values when they
   contribute to the cached result. After mutating a provider, also request its original value with a
   [new builder and a fresh recipe](tests/mock-builder-cache/providers.spec.ts).
+- For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
+  service. Compare identity before calling `expect` when the assertion library could read a getter.
+- Compare [binding overrides](tests/mock-render-metadata/own-overrides.spec.ts) with the actual Angular binding.
+  View Engine and Ivy can apply `set` and property decorators in a different order.
+- Declare a real named function at file scope for [function detection](tests/mock-service/test.spec.ts).
+  The detector reads the function source with `Function.prototype.toString.call` and ignores a custom `toString`.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
@@ -180,6 +186,7 @@
 - When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
   Test the active fixture and reuse after reset. Inject component and directive mocks before rendering.
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
+- For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
   declaration-reference remapping inside kept value recipes. See the [provider recipes](tests/ng-mocks-global-keep/provider-recipes.spec.ts)

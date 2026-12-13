@@ -3,7 +3,6 @@ import { DebugElement } from '@angular/core';
 import coreForm from '../../common/core.form';
 import { DebugNodeSelector, Type } from '../../common/core.types';
 import { isMockControlValueAccessor } from '../../common/func.is-mock-control-value-accessor';
-import helperExtractMethodsFromPrototype from '../../mock-service/helper.extract-methods-from-prototype';
 import mockHelperTrigger from '../events/mock-helper.trigger';
 import mockHelperFind from '../find/mock-helper.find';
 import funcGetLastFixture from '../func.get-last-fixture';
@@ -11,9 +10,10 @@ import funcParseFindArgsName from '../func.parse-find-args-name';
 
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
-import funcGetVca from './func.get-vca';
+import funcGetVca, { getVcaMethod } from './func.get-vca';
 import funcHasMockNativeAccessor from './func.has-mock-native-accessor';
 import funcHasNativeFormField from './func.has-native-form-field';
+import markForNextCheck from './func.mark-for-next-check';
 
 // default html behavior
 const triggerTouch = (el: DebugElement): void => {
@@ -101,21 +101,7 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
     return;
   }
 
-  for (const key of methodName ? [methodName] : keys) {
-    if (typeof valueAccessor[key] === 'function') {
-      valueAccessor[key]();
-
-      return;
-    }
-  }
-
-  const methods = helperExtractMethodsFromPrototype(valueAccessor).filter(method => typeof method === 'string');
-  throw new Error(
-    [
-      'Unsupported type of ControlValueAccessor,',
-      `please ensure it has '${methodName || 'onTouched'}' method.`,
-      `If it is a 3rd-party library, please provide the correct name of the method in the 'methodName' parameter.`,
-      'Possible Names: ' + methods.join(', ') + '.',
-    ].join(' '),
-  );
+  const method = getVcaMethod(valueAccessor, keys, methodName);
+  valueAccessor[method]();
+  markForNextCheck(el);
 };

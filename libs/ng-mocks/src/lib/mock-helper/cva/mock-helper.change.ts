@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, DebugElement } from '@angular/core';
+import { DebugElement } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
@@ -7,7 +7,6 @@ import funcDirectiveIoParse from '../../common/func.directive-io-parse';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import { isMockControlValueAccessor } from '../../common/func.is-mock-control-value-accessor';
 import { isNgDef } from '../../common/func.is-ng-def';
-import helperExtractMethodsFromPrototype from '../../mock-service/helper.extract-methods-from-prototype';
 import funcGetPublicProviderKeys from '../crawl/func.get-public-provider-keys';
 import mockHelperFind from '../find/mock-helper.find';
 import funcGetLastFixture from '../func.get-last-fixture';
@@ -16,9 +15,10 @@ import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
-import funcGetVca from './func.get-vca';
+import funcGetVca, { getVcaMethod } from './func.get-vca';
 import funcHasMockNativeAccessor from './func.has-mock-native-accessor';
 import funcHasNativeFormField from './func.has-native-form-field';
+import markForNextCheck from './func.mark-for-next-check';
 import triggerInput from './func.trigger-input';
 
 const getRadioValue = (el: DebugElement, accessor: { instance?: unknown }): unknown => {
@@ -107,16 +107,6 @@ const isUnboundNativeControl = (el: DebugElement): boolean => {
   });
 };
 
-// ngMocks.change can update a CVA without Angular's normal input event path.
-// Mark the changed element so OnPush views render on the next fixture check.
-const markForNextCheck = (el: DebugElement): void => {
-  try {
-    el.injector.get(ChangeDetectorRef).markForCheck();
-  } catch {
-    // not all debug nodes expose ChangeDetectorRef
-  }
-};
-
 const keys = [
   'onChange',
   'onChangeCallback',
@@ -184,23 +174,8 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
     return;
   }
 
-  for (const key of methodName ? [methodName] : keys) {
-    if (typeof valueAccessor[key] === 'function') {
-      valueAccessor.writeValue(value);
-      valueAccessor[key](value);
-      markForNextCheck(el);
-
-      return;
-    }
-  }
-
-  const methods = helperExtractMethodsFromPrototype(valueAccessor).filter(method => typeof method === 'string');
-  throw new Error(
-    [
-      'Unsupported type of ControlValueAccessor,',
-      `please ensure it has '${methodName || 'onChange'}' method.`,
-      `If it is a 3rd-party library, please provide the correct name of the method in the 'methodName' parameter.`,
-      'Possible Names: ' + methods.join(', ') + '.',
-    ].join(' '),
-  );
+  const method = getVcaMethod(valueAccessor, keys, methodName);
+  valueAccessor.writeValue(value);
+  valueAccessor[method](value);
+  markForNextCheck(el);
 };

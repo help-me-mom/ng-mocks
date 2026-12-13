@@ -1,4 +1,4 @@
-import { DebugElement } from '@angular/core';
+import { DebugElement, DebugNode } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
@@ -35,11 +35,9 @@ const isRealField = (instance: unknown): boolean => {
   }
 };
 
-export default (el: DebugElement): boolean => {
-  if (['INPUT', 'TEXTAREA', 'SELECT'].indexOf(el.nativeElement?.tagName) === -1) {
-    return false;
-  }
+export const hasBoundFormField = (el: DebugNode): boolean =>
+  !!funcFindBoundFormField(el, instance => isRealField(instance) || undefined);
 
-  // Angular 22.2.3 registers native field listeners outside DebugElement.listeners.
-  return !!funcFindBoundFormField(el, instance => isRealField(instance) || undefined);
-};
+// Angular 22.2.3 registers native field listeners outside DebugElement.listeners.
+export default (el: DebugElement): boolean =>
+  ['INPUT', 'TEXTAREA', 'SELECT'].indexOf(el.nativeElement?.tagName) !== -1 && hasBoundFormField(el);

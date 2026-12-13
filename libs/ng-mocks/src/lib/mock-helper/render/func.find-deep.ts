@@ -1,5 +1,7 @@
-import { QueryList, TemplateRef, ViewContainerRef } from '@angular/core';
+import { getDebugNode, QueryList, TemplateRef, ViewContainerRef } from '@angular/core';
 
+import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
+import funcExtractForwardRef from '../../common/func.extract-forward-ref';
 import funcIsMock from '../../common/func.is-mock';
 import { MockConfig } from '../../common/mock';
 
@@ -36,9 +38,28 @@ const getValVcr = (entryPoint: MockConfig): Array<[any, ViewContainerRef]> => {
     const scanValue = value instanceof QueryList ? value.toArray() : [value];
     // A provider can return a template declared elsewhere. Its container is at
     // the provider's position unless a read query skipped some of the matches.
-    const ordered = vcr instanceof QueryList ? vcr.toArray() : [vcr];
-    const containers =
-      vcr instanceof QueryList && vcr.length !== scanValue.length ? getTemplateContainers(vcr) : undefined;
+    let ordered = vcr instanceof QueryList ? vcr.toArray() : [vcr];
+    let containers: Map<unknown, ViewContainerRef> | undefined;
+    if (
+      vcr instanceof QueryList &&
+      vcr.length !== scanValue.length &&
+      scanValue.some(item => item instanceof TemplateRef)
+    ) {
+      const read = funcExtractForwardRef(coreReflectDirectiveResolve(entryPoint.constructor).queries![key].read);
+      if (read === TemplateRef) {
+        containers = getTemplateContainers(vcr);
+      } else {
+        // Match only the local provider tokens. Resolving each injector could create an ancestor's provider.
+        ordered = ordered.filter(container => {
+          const node = getDebugNode(container.element.nativeElement);
+          // Ivy lists private view providers first. Content queries cannot read them.
+          const { _tNode } = container.injector as { _tNode?: { providerIndexes: number } };
+          const privateCount = _tNode && _tNode.providerIndexes >>> 20;
+
+          return node && node.providerTokens.indexOf(read, privateCount) !== -1;
+        });
+      }
+    }
     for (let index = 0; index < scanValue.length; index += 1) {
       const item = scanValue[index];
       result.push([

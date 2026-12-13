@@ -7,21 +7,25 @@ interface InjectableDefinition {
   factory: () => unknown;
 }
 
-const readDefinition = (
-  angularCore as unknown as { ɵgetInjectableDef?: (token: unknown) => InjectableDefinition | null }
-).ɵgetInjectableDef;
+interface AngularCore {
+  ɵgetInjectableDef?: (token: unknown) => InjectableDefinition | null;
+}
 
-export const getInjectableDefinition = (declaration: any): InjectableDefinition | null | undefined => {
+// A native reader can reject a legacy or inherited definition. Preserve its result.
+export const getDefinitionReader = (core: AngularCore) =>
+  core.ɵgetInjectableDef ??
+  ((declaration: any): InjectableDefinition | undefined => {
+    const providedIn = declaration.ɵprov?.providedIn;
+    return providedIn === undefined || providedIn === null ? declaration.ngInjectableDef : declaration.ɵprov;
+  });
+
+const readDefinition = getDefinitionReader(angularCore as unknown as AngularCore);
+
+export const getInjectableDefinition = (declaration: unknown): InjectableDefinition | null | undefined => {
   if (!declaration || (typeof declaration !== 'object' && typeof declaration !== 'function')) {
     return undefined;
   }
 
-  // Let Angular decide which injectable fields and inherited definitions it accepts.
-  // istanbul ignore if -- the legacy suites cover Angular without the definition reader.
-  if (!readDefinition) {
-    const providedIn = declaration.ɵprov?.providedIn;
-    return providedIn === undefined || providedIn === null ? declaration.ngInjectableDef : declaration.ɵprov;
-  }
   return readDefinition(declaration);
 };
 

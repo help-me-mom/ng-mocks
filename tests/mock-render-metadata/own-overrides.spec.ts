@@ -1,0 +1,190 @@
+import {
+  Component,
+  Directive,
+  EventEmitter,
+  Input,
+  Output,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
+
+@Component({
+  selector: 'target-own-overrides',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  inputs: ['value: original'],
+  outputs: ['changed: originalChange'],
+  template: '{{ value }}',
+})
+class TargetComponent {
+  public value = 'initial';
+  public readonly changed = new EventEmitter<string>();
+}
+
+@Directive({
+  selector: '[ownOverrides]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  inputs: ['value: original'],
+  outputs: ['changed: originalChange'],
+})
+class TargetDirective {
+  public value = 'initial';
+  public readonly changed = new EventEmitter<string>();
+  @Input() public other = '';
+  @Output() public readonly otherChange = new EventEmitter<string>();
+}
+
+describe('mock-render-metadata:own-overrides', () => {
+  it('resolves the current aliases and matches the directive bindings Angular retained', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetDirective],
+    }).overrideDirective(TargetDirective, {
+      set: {
+        inputs: ['value: renamed'],
+        outputs: ['changed: renamedChange'],
+      },
+    });
+
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div ownOverrides renamed="bound" other="another" (otherChange)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, TargetDirective);
+    expect(target.value).toBe('bound');
+    expect(ngMocks.input(el, 'renamed', null)).toBe('bound');
+    expect(ngMocks.output(el, 'renamedChange', null)).toBe(
+      target.changed,
+    );
+    expect(ngMocks.input(el, 'original', null)).toBeNull();
+    expect(ngMocks.output(el, 'originalChange', null)).toBeNull();
+    // View Engine applies set after merging decorators. Ivy merges them afterwards.
+    expect(ngMocks.input(el, 'other', null)).toBe(
+      target.other || null,
+    );
+    target.otherChange.emit('changed');
+    expect(ngMocks.output(el, 'otherChange', null)).toBe(
+      events.length > 0 ? target.otherChange : null,
+    );
+  });
+
+  it('binds the current component aliases when rendering the class', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+    }).overrideComponent(TargetComponent, {
+      set: {
+        inputs: ['value: renamed'],
+        outputs: ['changed: renamedChange'],
+      },
+    });
+
+    const events: string[] = [];
+    const fixture = MockRender(TargetComponent, {
+      renamed: 'bound',
+      renamedChange: (value: string) => events.push(value),
+    });
+    expect(ngMocks.formatText(fixture)).toBe('bound');
+    fixture.point.componentInstance.changed.emit('first');
+    expect(events).toEqual(['first']);
+  });
+
+  it('keeps outputs when the class input list is cleared', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetDirective],
+    }).overrideDirective(TargetDirective, { set: { inputs: [] } });
+
+    const fixture = MockRender(
+      '<div ownOverrides original="ignored" other="bound"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, TargetDirective);
+    expect(target.value).toBe('initial');
+    expect(ngMocks.input(el, 'original', null)).toBeNull();
+    expect(ngMocks.input(el, 'other', null)).toBe(
+      target.other || null,
+    );
+    expect(ngMocks.output(el, 'originalChange')).toBe(target.changed);
+  });
+
+  it('applies remove and add in registration order and restores aliases after reset', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetDirective],
+    });
+    TestBed.overrideDirective(TargetDirective, {
+      remove: {
+        inputs: ['value: original'],
+        outputs: ['changed: originalChange'],
+      },
+    });
+    TestBed.overrideDirective(TargetDirective, {
+      add: {
+        inputs: ['value: added'],
+        outputs: ['changed: addedChange'],
+      },
+    });
+
+    const first = MockRender(
+      '<div ownOverrides added="before" other="another"></div>',
+    );
+    const overridden = ngMocks.find(first, 'div');
+    expect(ngMocks.input(overridden, 'other')).toBe('another');
+    expect(ngMocks.output(overridden, 'otherChange')).toBe(
+      ngMocks.get(overridden, TargetDirective).otherChange,
+    );
+    expect(ngMocks.input(overridden, 'added', null)).toBe('before');
+    expect(ngMocks.output(overridden, 'addedChange', null)).toBe(
+      ngMocks.get(overridden, TargetDirective).changed,
+    );
+    expect(ngMocks.input(overridden, 'original', null)).toBeNull();
+    expect(
+      ngMocks.output(overridden, 'originalChange', null),
+    ).toBeNull();
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      declarations: [TargetDirective],
+    });
+    const second = MockRender(
+      '<div ownOverrides original="after"></div>',
+    );
+    const restored = ngMocks.find(second, 'div');
+    expect(ngMocks.input(restored, 'original')).toBe('after');
+    expect(ngMocks.output(restored, 'originalChange')).toBe(
+      ngMocks.get(restored, TargetDirective).changed,
+    );
+    expect(ngMocks.input(restored, 'added', null)).toBeNull();
+    expect(ngMocks.output(restored, 'addedChange', null)).toBeNull();
+  });
+
+  it('rebuilds the wrapper when only the component aliases change', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+    });
+    // Both factories request the same keys, but only the second can bind them.
+    const bindings = ['renamed', 'renamedChange'];
+    const original = MockRenderFactory(TargetComponent, bindings, {
+      configureTestBed: false,
+    });
+    TestBed.overrideComponent(TargetComponent, {
+      set: {
+        inputs: ['value: renamed'],
+        outputs: ['changed: renamedChange'],
+      },
+    });
+
+    const current = MockRenderFactory(TargetComponent, bindings);
+    expect(current.declaration).not.toBe(original.declaration);
+    expect(
+      MockRenderFactory(TargetComponent, bindings).declaration,
+    ).toBe(current.declaration);
+    const events: string[] = [];
+    const fixture = current({
+      renamed: 'bound',
+      renamedChange: (value: string) => events.push(value),
+    });
+    expect(fixture.point.componentInstance.value).toBe('bound');
+    fixture.point.componentInstance.changed.emit('second');
+    expect(events).toEqual(['second']);
+  });
+});

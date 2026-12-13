@@ -9,6 +9,8 @@ import { isNgDef } from '../../common/func.is-ng-def';
 import funcGetFromNode from '../func.get-from-node';
 import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 
+import { hasBoundFormField } from './func.has-native-form-field';
+
 interface ModelControl {
   change: (value: any) => void;
   touch?: () => void;
@@ -42,7 +44,8 @@ export default (el: DebugNode): ModelControl | undefined => {
   if (
     !coreForm ||
     el.providerTokens.indexOf(coreForm.NgControl) === -1 ||
-    !funcGetFromNode([], el, coreForm.NgControl)[0]
+    // A bound FormField provides its own NgControl. Comparing it with the parent would create an unrelated control.
+    (!hasBoundFormField(el) && !funcGetFromNode([], el, coreForm.NgControl)[0])
   ) {
     return undefined;
   }

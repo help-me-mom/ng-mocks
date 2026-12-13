@@ -3,10 +3,15 @@
 import { Directive, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
 
 import coreDefineProperty from '../common/core.define-property';
-import { AnyDeclaration, DirectiveIo } from '../common/core.types';
+import { AnyDeclaration, DirectiveIo, Type } from '../common/core.types';
 import funcDirectiveIoBuild from '../common/func.directive-io-build';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcReflectComponentType from '../common/func.reflect-component-type';
+import {
+  hasBindingOverrides,
+  resolveQueuedBindings,
+  resolveTemplateOverride,
+} from '../common/ng-mocks-template-overrides';
 
 interface Declaration {
   host: Record<string, string | undefined>;
@@ -39,15 +44,6 @@ const pushDecorator = (decorators: string[], ngMetadataName: string): void => {
   ) {
     decorators.push(decorator);
   }
-};
-
-const getAllKeys = <T extends Record<keyof any, any>>(instance: T): Array<keyof T> => {
-  const props: string[] = [];
-  for (const key of Object.keys(instance)) {
-    props.push(key);
-  }
-
-  return props as never;
 };
 
 const createDeclarations = (parent: Partial<Declaration>): Declaration => ({
@@ -324,7 +320,7 @@ const parsePropMetadata = (
   declaration: Declaration,
 ): void => {
   if (Object.prototype.hasOwnProperty.call(def, '__prop__metadata__') && def.__prop__metadata__) {
-    for (const prop of getAllKeys(def.__prop__metadata__)) {
+    for (const prop of Object.keys(def.__prop__metadata__)) {
       const decorators: Array<{
         ngMetadataName?: string;
       }> = def.__prop__metadata__[prop];
@@ -568,7 +564,7 @@ const parsePropDecorators = (
   declaration: Declaration,
 ): void => {
   if (Object.prototype.hasOwnProperty.call(def, 'propDecorators') && def.propDecorators) {
-    for (const prop of getAllKeys(def.propDecorators)) {
+    for (const prop of Object.keys(def.propDecorators)) {
       declaration.propDecorators[prop] = [...(declaration.propDecorators[prop] || []), ...def.propDecorators[prop]];
       for (const decorator of def.propDecorators[prop]) {
         const ngMetadataName = decorator?.type?.prototype?.ngMetadataName;
@@ -682,6 +678,11 @@ const parse = (def: any): any => {
     declaration.Service = undefined;
   }
   declaration.queries = { ...parentDeclarations.queries, ...declaration.queries };
+  // Keep the class arrays separate from the decorators merged by buildDeclaration.
+  const metadata = declaration.Component || declaration.Directive;
+  if (metadata) {
+    declaration.classBindings = { inputs: metadata.inputs || [], outputs: metadata.outputs || [] };
+  }
   buildDeclaration(declaration.Directive, declaration);
   buildDeclaration(declaration.Component, declaration);
   buildDeclaration(declaration.Pipe, declaration);
@@ -691,6 +692,11 @@ const parse = (def: any): any => {
     ...declaration,
     parameters: reflectionCapabilities.parameters(def),
   };
+
+  // Angular can already have recompiled the definition with temporary aliases.
+  if (hasBindingOverrides(def)) {
+    return ngMocksDeclarations;
+  }
 
   // Cache both flags together, only after the declarations are fully built.
   // Setting '__ngMocksParsed' any earlier (and leaving it set if a step above
@@ -702,6 +708,37 @@ const parse = (def: any): any => {
   coreDefineProperty(def, '__ngMocksDeclarations', ngMocksDeclarations);
 
   return ngMocksDeclarations;
+};
+
+export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<unknown>) => {
+  const metadata = declaration.Component || declaration.Directive;
+  if (!metadata || !hasBindingOverrides(type)) {
+    return metadata;
+  }
+
+  const result = { ...metadata };
+  const override = resolveTemplateOverride(type, !!declaration.Component);
+  for (const key of ['inputs', 'outputs'] as const) {
+    // View Engine merges property decorators before applying the queued overrides.
+    if (!override) {
+      result[key] = resolveQueuedBindings(type, key, metadata[key]);
+      continue;
+    }
+    const original: DirectiveIo[] = declaration.classBindings[key];
+    const current = override[key] ?? original;
+    if (current !== original) {
+      // The compiled definition may contain either the old or the new aliases.
+      result[key] = [
+        ...current,
+        ...metadata[key].filter(
+          (binding: DirectiveIo) =>
+            findDirectiveIoIndex(original, binding) === -1 && findDirectiveIoIndex(current, binding) === -1,
+        ),
+      ];
+    }
+  }
+
+  return result;
 };
 
 export default ((): ((def: any) => Declaration) => parse)();
