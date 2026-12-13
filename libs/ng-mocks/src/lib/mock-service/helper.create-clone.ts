@@ -3,10 +3,8 @@ import helperExtractMethodsFromPrototype from './helper.extract-methods-from-pro
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 
 export default (service: any, bindFrom?: object, bindTo?: object, mock?: any): any => {
-  const instance = function (...args: any[]) {
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore
-    return (mock || service).apply(bindFrom === this ? bindTo : this, args);
+  const instance = function (this: unknown, ...args: any[]) {
+    return Function.prototype.apply.call(mock || service, bindFrom === this ? bindTo : this, args);
   };
 
   const properties: Array<string | symbol> = [];

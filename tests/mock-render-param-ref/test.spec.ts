@@ -4,6 +4,7 @@ import {
   Input,
   Output,
 } from '@angular/core';
+import { Subject } from 'rxjs';
 
 import { MockBuilder, MockRender } from 'ng-mocks';
 
@@ -68,6 +69,87 @@ describe('mock-render-param-ref', () => {
     fixture.point.componentInstance.emit();
     expect(currentSpy).not.toHaveBeenCalledWith('v3');
     expect(newSpy).toHaveBeenCalledWith('v3');
+  });
+
+  it('reads the output callback once per event and calls it on params', () => {
+    let reads = 0;
+    let receiver: object | undefined;
+    const events: string[] = [];
+    const first = function (this: object, value: string) {
+      receiver = this;
+      events.push(`first:${value}`);
+    };
+    // Neither the wrapper nor its proxy should rely on callback properties.
+    Object.defineProperty(first, 'call', { value: 'metadata' });
+    Object.defineProperty(first, 'apply', { value: 'metadata' });
+    const second = (value: string) => events.push(`second:${value}`);
+    const params = {
+      get output() {
+        reads += 1;
+        return reads === 1 ? first : second;
+      },
+    };
+    const fixture = MockRender(TargetComponent, params);
+    expect(reads).toBe(0);
+
+    fixture.point.componentInstance.output.emit('one');
+    expect(receiver === params).toBe(true);
+    expect(reads).toBe(1);
+    fixture.point.componentInstance.output.emit('two');
+    expect(reads).toBe(2);
+    expect(events).toEqual(['first:one', 'second:two']);
+  });
+
+  it('reads the output emitter once and emits on that instance', () => {
+    let reads = 0;
+    let emitReads = 0;
+    const events: string[] = [];
+    const emitter = new EventEmitter<string>();
+    const emit = emitter.emit;
+    Object.defineProperty(emitter, 'emit', {
+      get: () => {
+        emitReads += 1;
+        return emit;
+      },
+    });
+    emitter.subscribe((value: string) => events.push(value));
+    const fixture = MockRender(TargetComponent, {
+      get output() {
+        reads += 1;
+        return emitter;
+      },
+    });
+
+    fixture.point.componentInstance.output.emit('one');
+    expect(events).toEqual(['one']);
+    expect(reads).toBe(1);
+    expect(emitReads).toBe(1);
+  });
+
+  it('reads the output subject once and calls next on that instance', () => {
+    let reads = 0;
+    let nextReads = 0;
+    const events: string[] = [];
+    const subject = new Subject<string>();
+    const next = subject.next;
+    Object.defineProperty(subject, 'next', {
+      get: () => {
+        nextReads += 1;
+        return next;
+      },
+    });
+    subject.subscribe(value => events.push(value));
+    const fixture = MockRender(TargetComponent, {
+      get output() {
+        reads += 1;
+        return subject;
+      },
+    });
+
+    fixture.point.componentInstance.output.emit('one');
+    expect(events).toEqual(['one']);
+    expect(reads).toBe(1);
+    expect(nextReads).toBe(1);
   });
 
   // If we do not pass params then only non inputs / outputs

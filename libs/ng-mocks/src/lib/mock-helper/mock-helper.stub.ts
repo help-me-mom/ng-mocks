@@ -15,8 +15,8 @@ export const getStubDescriptors = (source: object) =>
   new Map(getStubKeys(source).map(key => [key, helperExtractPropertyDescriptor(source, key)] as const));
 
 const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?: 'get' | 'set'): T => {
-  if (typeof override === 'string') {
-    return helperMockService.mock(instance, override, style);
+  if (typeof override === 'string' || typeof override === 'symbol' || typeof override === 'number') {
+    return helperMockService.mock(instance, typeof override === 'number' ? String(override) : override, style);
   }
 
   // if someone is giving us a function, then we should swap instance and overrides.

@@ -10,10 +10,12 @@ import funcReflectComponentType from '../common/func.reflect-component-type';
 import {
   getInputOverrides,
   hasBindingOverrides,
-  hasInheritedAliasOverrides,
+  hasInheritedBindingOverrides,
   resolveQueuedBindings,
   resolveTemplateOverride,
 } from '../common/ng-mocks-template-overrides';
+
+import { orderBindings } from './resolve-public-bindings';
 
 interface ClassBindings {
   type: Type<unknown>;
@@ -424,6 +426,7 @@ const parseNgDef = (
     declaration.standalone = def.ɵpipe.standalone;
   }
 
+  declaration.compiledBindings = { inputs: ngDef?.inputs, outputs: ngDef?.outputs };
   if (!ngDef) {
     return;
   }
@@ -706,7 +709,7 @@ const parse = (def: any): any => {
 
   // A base override affects only children that Angular compiles with it.
   // The child's own definition tells us which inherited aliases still apply.
-  const inheritedOverride = hasInheritedAliasOverrides(def);
+  const inheritedOverride = hasInheritedBindingOverrides(def);
   if (!inheritedOverride && Object.prototype.hasOwnProperty.call(def, '__ngMocksParsed')) {
     return def.__ngMocksDeclarations;
   }
@@ -738,14 +741,18 @@ const parse = (def: any): any => {
     };
   }
   const compiled = inheritedOverride ? (def.ɵcmp ?? def.ɵdir) : undefined;
-  appendOutputs(declaration.outputs, inheritedBindings(parentDeclarations.outputs ?? [], compiled?.outputs));
+  declaration.inheritedBindings = {
+    inputs: inheritedBindings(parentDeclarations.inputs ?? [], compiled?.inputs),
+    outputs: inheritedBindings(parentDeclarations.outputs ?? [], compiled?.outputs),
+  };
+  appendOutputs(declaration.outputs, declaration.inheritedBindings.outputs);
   const ownInputs = [...declaration.inputs, ...(metadata?.inputs ?? [])];
   const compiledInputs = parseNgDef(def, declaration, parentDeclarations.hostDirectives);
   parseReflectComponentType(def, declaration);
   // Collect child metadata before inheritance, preserving the original binding
   // order so multiple aliases on one property keep their decorator precedence.
   const inputs = declaration.inputs;
-  declaration.inputs = [...inheritedBindings(parentDeclarations.inputs ?? [], compiled?.inputs)];
+  declaration.inputs = [...declaration.inheritedBindings.inputs];
   for (let position = inputs.length - 1; position >= 0; position -= 1) {
     const input = inputs[position];
     const index = findDirectiveIoIndex(declaration.inputs, input);
@@ -865,14 +872,21 @@ const activeBindings = (
   });
 };
 
+const resolveBindings = (declaration: Declaration, metadata: DirectiveIo[], key: 'inputs' | 'outputs') => {
+  const listed = declaration.classBindings[key];
+  const compiled = declaration.compiledBindings[key];
+  const active = activeBindings(metadata, listed, declaration[key]);
+  return compiled ? orderBindings(active, compiled) : orderBindings(active, undefined, listed, declaration[key]);
+};
+
 export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<unknown>) => {
   const metadata = declaration.Component || declaration.Directive;
   if (!metadata) {
     return metadata;
   }
 
-  const inputs = activeBindings(metadata.inputs, declaration.classBindings.inputs, declaration.inputs);
-  const outputs = activeBindings(metadata.outputs, declaration.classBindings.outputs, declaration.outputs);
+  const inputs = resolveBindings(declaration, metadata.inputs, 'inputs');
+  const outputs = resolveBindings(declaration, metadata.outputs, 'outputs');
   if (!hasBindingOverrides(type)) {
     return inputs === metadata.inputs && outputs === metadata.outputs ? metadata : { ...metadata, inputs, outputs };
   }
@@ -885,7 +899,8 @@ export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<un
   for (const key of ['inputs', 'outputs'] as const) {
     // View Engine merges property decorators before applying the queued overrides.
     if (!override) {
-      result[key] = resolveQueuedBindings(type, key, metadata[key]);
+      const queued = resolveQueuedBindings(type, key, metadata[key]);
+      result[key] = orderBindings(queued, undefined, queued);
       continue;
     }
     const original: DirectiveIo[] = declaration.classBindings[key];
@@ -895,14 +910,21 @@ export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<un
       const decorated = properties.map(prop => funcDirectiveIoParse(prop).name);
       const active = activeBindings(current, current);
       // The compiled definition may contain either the old or the new aliases.
-      result[key] = [
-        ...active.filter(binding => decorated.indexOf(funcDirectiveIoParse(binding).name) === -1),
-        ...metadata[key].filter(
-          (binding: DirectiveIo) =>
-            (findDirectiveIoIndex(original, binding) === -1 && findDirectiveIoIndex(active, binding) === -1) ||
-            findDirectiveIoIndex(properties, binding) !== -1,
-        ),
-      ];
+      result[key] = orderBindings(
+        [
+          ...active.filter(binding => decorated.indexOf(funcDirectiveIoParse(binding).name) === -1),
+          ...metadata[key].filter(
+            (binding: DirectiveIo) =>
+              (findDirectiveIoIndex(active, binding) === -1 &&
+                (findDirectiveIoIndex(original, binding) === -1 ||
+                  findDirectiveIoIndex(declaration.inheritedBindings[key], binding) !== -1)) ||
+              findDirectiveIoIndex(properties, binding) !== -1,
+          ),
+        ],
+        declaration.compiledBindings[key],
+        current,
+        properties,
+      );
     }
   }
 

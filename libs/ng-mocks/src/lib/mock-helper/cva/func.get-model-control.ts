@@ -30,11 +30,11 @@ const resolveOutput = (
   const mockOutputs: DirectiveIo[] | undefined = funcIsMock(instance) ? instance.__ngMocksConfig.outputs : undefined;
   const configured = findBinding(mockOutputs, publicName);
   const output = instance[configured ? configured.name : declared.name];
-  if (typeof output?.emit === 'function') {
-    return value => output.emit(value);
-  }
-  if (typeof output?.set === 'function') {
-    return value => output.set(value);
+  for (const key of ['emit', 'set']) {
+    const handler = output?.[key];
+    if (typeof handler === 'function') {
+      return value => Function.prototype.call.call(handler, output, value);
+    }
   }
 
   return undefined;

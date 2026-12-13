@@ -1,18 +1,62 @@
-import { AnyType, DirectiveIo } from '../common/core.types';
-import funcDirectiveIoParse, { findBinding } from '../common/func.directive-io-parse';
+import { DirectiveIo } from '../common/core.types';
+import funcDirectiveIoParse from '../common/func.directive-io-parse';
 
-import collectDeclarations from './collect-declarations';
+// View Engine selects the last entry per public name. Ivy first merges a
+// pending override by field, retaining each field's original position.
+const selectFields = (listed: DirectiveIo[], properties: DirectiveIo[], compiled?: Record<string, unknown>) => {
+  const entries = [...listed, ...properties.slice().reverse()].map(binding => {
+    const { name, alias } = funcDirectiveIoParse(binding);
 
-// Keep inherited fields on the instance. Within one declaration only the first
-// field for an inherited public name receives the binding.
-export default (source: AnyType<unknown>, bindings: DirectiveIo[], key: 'inputs' | 'outputs'): DirectiveIo[] => {
-  const inherited = collectDeclarations(Object.getPrototypeOf(source))[key];
-  if (inherited.length === 0) {
+    return [name, alias || name] as const;
+  });
+  const selected = new Map<string, string>();
+  for (const [field, key] of compiled ? new Map(entries) : entries) {
+    selected.set(key, field);
+  }
+  return selected;
+};
+
+// Keep shadowed fields on the instance. Put the field receiving the binding
+// first so lookups and generated template bindings select the same field.
+export const orderBindings = (
+  bindings: DirectiveIo[],
+  compiled?: Record<string, unknown>,
+  listed?: DirectiveIo[],
+  properties: DirectiveIo[] = [],
+): DirectiveIo[] => {
+  if (bindings.length < 2) {
     return bindings;
   }
+  const overrides = listed && selectFields(listed, properties, compiled);
+  const positions = new Map<string, number>();
+  const result = bindings.slice();
+  for (let index = 0; index < bindings.length; index += 1) {
+    const { name, alias } = funcDirectiveIoParse(bindings[index]);
+    const key = alias || name;
+    const first = positions.get(key);
+    if (first === undefined) {
+      positions.set(key, index);
+    } else {
+      const field = compiled?.[key];
+      if ((overrides?.get(key) ?? (Array.isArray(field) ? field[0] : field)) === name) {
+        result[index] = result[first];
+        result[first] = bindings[index];
+      }
+    }
+  }
+  return positions.size === bindings.length ? bindings : result;
+};
+
+// Only the first field for each public name receives the binding.
+export default (bindings: DirectiveIo[]): DirectiveIo[] => {
+  const seen = new Set<string>();
   return bindings.filter(binding => {
     const { name, alias } = funcDirectiveIoParse(binding);
     const publicName = alias || name;
-    return !findBinding(inherited, publicName) || findBinding(bindings, publicName)!.name === name;
+    if (seen.has(publicName)) {
+      return false;
+    }
+    seen.add(publicName);
+    return true;
   });
 };

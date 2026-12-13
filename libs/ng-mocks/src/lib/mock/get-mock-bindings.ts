@@ -24,7 +24,7 @@ export default (
 ): DirectiveIo[] => {
   const fields = new Set<string>();
   const compiled = source.ɵcmp ?? source.ɵdir;
-  return resolvePublicBindings(source, bindings, key).map(binding => {
+  return resolvePublicBindings(bindings).map(binding => {
     const parsed = funcDirectiveIoParse(binding);
     const { name, alias } = parsed;
     const publicName = alias || name;

@@ -1,0 +1,205 @@
+import { Directive, InjectionToken } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { MockRender, ngMocks } from 'ng-mocks';
+
+class Service {}
+const VALUE = new InjectionToken<object>('value');
+
+@Directive({
+  selector: '[emptyService]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  providers: [{ provide: Service, useValue: undefined }],
+})
+class EmptyService {}
+
+describe('ng-mocks-find-instance-token:local-providers', () => {
+  it('excludes a local alias that resolves to an inherited instance', () => {
+    @Directive({
+      selector: '[parentAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [Service, { provide: VALUE, useExisting: Service }],
+    })
+    class ParentAlias {}
+
+    @Directive({
+      selector: '[childAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [{ provide: VALUE, useExisting: Service }],
+    })
+    class ChildAlias {}
+
+    TestBed.configureTestingModule({
+      declarations: [ParentAlias, ChildAlias],
+    });
+    const fixture = MockRender(
+      '<div parentAlias><span childAlias></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = ngMocks.find(fixture, 'div').injector.get(VALUE);
+    expect(child.providerTokens).toContain(VALUE);
+    expect(child.injector.get(VALUE)).toBe(instance);
+    expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+    expect(
+      ngMocks.findInstance(child, VALUE, undefined),
+    ).toBeUndefined();
+    expect(ngMocks.findInstances(fixture, VALUE)).toEqual([instance]);
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+  });
+
+  describe('lazy parent factory', () => {
+    let calls = 0;
+
+    beforeEach(() => {
+      calls = 0;
+    });
+
+    @Directive({
+      selector: '[lazyParent]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            return {};
+          },
+        },
+      ],
+    })
+    class LazyParent {}
+
+    @Directive({
+      selector: '[localChild]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [{ provide: VALUE, useValue: new Service() }],
+    })
+    class LocalChild {}
+
+    it('leaves the parent factory lazy when the child provides its own object', () => {
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, LocalChild],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span localChild></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = child.injector.get(VALUE);
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstance(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(calls).toBe(0);
+    });
+
+    it('uses the child class without creating the parent value', () => {
+      @Directive({
+        selector: '[classChild]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [{ provide: VALUE, useClass: Service }],
+      })
+      class ClassChild {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ClassChild],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span classChild></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = child.injector.get(VALUE);
+      expect(instance instanceof Service).toBe(true);
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstance(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(calls).toBe(0);
+    });
+
+    it('uses the child factory without creating the parent value', () => {
+      @Directive({
+        selector: '[factoryChild]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          { provide: VALUE, useFactory: () => new Service() },
+        ],
+      })
+      class FactoryChild {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, FactoryChild],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span factoryChild></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = child.injector.get(VALUE);
+      expect(instance instanceof Service).toBe(true);
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstance(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(calls).toBe(0);
+    });
+
+    it('uses the overridden child value without creating the parent value', () => {
+      const instance = new Service();
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, LocalChild],
+      }).overrideDirective(LocalChild, {
+        set: { providers: [{ provide: VALUE, useValue: instance }] },
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span localChild></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstance(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(calls).toBe(0);
+    });
+  });
+
+  it('preserves an undefined class provider on the element that declares it', () => {
+    TestBed.configureTestingModule({ declarations: [EmptyService] });
+    const fixture = MockRender('<div emptyService></div>');
+    const element = ngMocks.find(fixture, 'div');
+    expect(element.injector.get(Service, 'missing')).toBeUndefined();
+    expect(ngMocks.get(element, Service, 'missing')).toBeUndefined();
+    expect(
+      ngMocks.findInstance(element, Service, 'missing'),
+    ).toBeUndefined();
+    const instances = ngMocks.findInstances(fixture, Service);
+    expect(instances.length).toBe(1);
+    expect(instances[0]).toBeUndefined();
+  });
+
+  it('omits an inherited undefined class provider from a child lookup', () => {
+    TestBed.configureTestingModule({ declarations: [EmptyService] });
+    const fixture = MockRender(
+      '<div emptyService><span></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(Service, 'missing')).toBeUndefined();
+    expect(child.providerTokens).not.toContain(Service);
+    expect(ngMocks.get(child, Service, 'missing')).toBe('missing');
+    expect(ngMocks.findInstance(child, Service, 'missing')).toBe(
+      'missing',
+    );
+    expect(ngMocks.findInstances(child, Service)).toEqual([]);
+  });
+
+  it('finds an undefined module class provider once at the fixture root', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: Service, useValue: undefined }],
+    });
+    const fixture = MockRender('<span></span>');
+    expect(
+      fixture.debugElement.injector.get(Service, 'missing'),
+    ).toBeUndefined();
+    expect(ngMocks.get(Service)).toBeUndefined();
+    expect(
+      ngMocks.findInstance(fixture, Service, 'missing'),
+    ).toBeUndefined();
+    const instances = ngMocks.findInstances(fixture, Service);
+    expect(instances.length).toBe(1);
+    expect(instances[0]).toBeUndefined();
+  });
+});

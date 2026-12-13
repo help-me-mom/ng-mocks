@@ -182,7 +182,11 @@
   Test omitted and explicitly undefined lists. Check [generated mocks](tests/mock-render-metadata/generated-overrides.spec.ts)
   before the override, while it applies, and after `TestBed.resetTestingModule()`.
   For [inherited aliases](tests/mock-render-metadata/inherited-aliases.spec.ts), distinguish multiple names on one
-  field from multiple fields with one name. Generate a [child mock](tests/mock-render-metadata/inherited-overrides.spec.ts)
+  field from [multiple fields with one name](tests/mock-render-metadata/shared-aliases.spec.ts). Reverse the
+  field order in a TestBed override. Compare real and mocked event delivery with the field reported by `ngMocks.output`.
+  Check [repeated fields](tests/mock-render-metadata/listed-aliases.spec.ts) in both engines.
+  View Engine selects by public name first. Ivy merges repeated fields first.
+  Generate a [child mock](tests/mock-render-metadata/inherited-overrides.spec.ts)
   while the base override is pending. Compare the child before and after compilation. Include Angular 14 or 15
   because JIT can record the public alias as the declared name for inputs in class metadata.
   For [host overrides](tests/ng-mocks-input/host-overrides.spec.ts), check mixed real and mock imports.
@@ -201,6 +205,8 @@
   an import and a direct provider. Repeat with a separate recipe. Check that excluded wrappers stay lazy.
   For [module replacements](tests/mock-builder-cache/replacement-providers.spec.ts), register a token from the
   discarded module in a mocked sibling. Check the actual imports of the replacement against native TestBed.
+  Repeat with a [node provider](tests/mock-builder-cache/replacement-nodes.spec.ts) in the replacement.
+  Check its value on the element and the sibling's value in the module injector.
 - For `useValue` identity assertions across View Engine and Ivy, use a class instance.
   View Engine can copy plain objects when it compiles [value providers](tests/ng-mocks-global-exclude/providers.spec.ts).
 - When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
@@ -226,6 +232,8 @@
   Check the order and identity of the results under each root and under their common parent.
   For [token lookups](tests/ng-mocks-find-instance-token/fallback.spec.ts), distinguish a missing token from
   an explicit `undefined`. Check the fixture, a container, and its children. Count lazy provider calls.
+  Compare a [direct child provider](tests/ng-mocks-find-instance-token/local-providers.spec.ts) with an alias
+  to an inherited instance. Check that the direct lookup leaves the parent factory idle.
 
 ## Spec and Documentation Examples
 

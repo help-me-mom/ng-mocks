@@ -1,0 +1,113 @@
+import { Component, Directive, InjectionToken } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { MockRender, ngMocks } from 'ng-mocks';
+
+class Service {}
+const VALUE = new InjectionToken<Service>('value');
+
+@Component({
+  selector: 'view-alias',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  template: '',
+  viewProviders: [{ provide: VALUE, useExisting: Service }],
+})
+class AliasComponent {}
+
+describe('ng-mocks-find-instance-token:view-providers', () => {
+  // Angular 9–11 also run View Engine. Only Ivy checks view providers
+  // before the regular providers of every directive on the host.
+  if (
+    !(AliasComponent as typeof AliasComponent & { ɵcmp?: unknown })
+      .ɵcmp
+  ) {
+    it('needs Ivy component metadata', () => {
+      expect('ɵcmp' in AliasComponent).toBe(false);
+    });
+
+    return;
+  }
+
+  it('excludes an inherited view alias even when a host directive provides a value', () => {
+    @Directive({
+      selector: '[parentAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [Service, { provide: VALUE, useExisting: Service }],
+    })
+    class ParentAlias {}
+
+    @Directive({
+      selector: '[hostValue]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [{ provide: VALUE, useValue: new Service() }],
+    })
+    class HostValue {}
+
+    TestBed.configureTestingModule({
+      declarations: [ParentAlias, AliasComponent, HostValue],
+    });
+    const fixture = MockRender(
+      '<div parentAlias><view-alias hostValue></view-alias></div>',
+    );
+    const child = ngMocks.find(fixture, 'view-alias');
+    const inherited = ngMocks
+      .find(fixture, 'div')
+      .injector.get(VALUE);
+    expect(child.injector.get(VALUE)).toBe(inherited);
+    expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+    expect(
+      ngMocks.findInstance(child, VALUE, undefined),
+    ).toBeUndefined();
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+    expect(ngMocks.findInstances(fixture, VALUE)).toEqual([
+      inherited,
+    ]);
+  });
+
+  it('keeps the parent factory lazy when a view value shadows a host directive alias', () => {
+    let calls = 0;
+    const instance = new Service();
+    @Directive({
+      selector: '[lazyParent]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            return new Service();
+          },
+        },
+      ],
+    })
+    class LazyParent {}
+
+    @Component({
+      selector: 'view-value',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      viewProviders: [{ provide: VALUE, useValue: instance }],
+    })
+    class ValueComponent {}
+
+    @Directive({
+      selector: '[hostAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [Service, { provide: VALUE, useExisting: Service }],
+    })
+    class HostAlias {}
+
+    TestBed.configureTestingModule({
+      declarations: [LazyParent, ValueComponent, HostAlias],
+    });
+    const fixture = MockRender(
+      '<div lazyParent><view-value hostAlias></view-value></div>',
+    );
+    const child = ngMocks.find(fixture, 'view-value');
+    expect(child.injector.get(VALUE)).toBe(instance);
+    expect(ngMocks.get(child, VALUE)).toBe(instance);
+    expect(ngMocks.findInstance(child, VALUE)).toBe(instance);
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+    expect(calls).toBe(0);
+  });
+});

@@ -218,6 +218,41 @@ describe('mock-render-metadata:inherited host overrides', () => {
     expect(events).toEqual(['first']);
   });
 
+  it('refreshes a child mock generated while the first base host is pending', async () => {
+    TestBed.overrideDirective(EmptyBase, {
+      set: {
+        hostDirectives: [
+          {
+            directive: HostDirective,
+            inputs: ['value: shared'],
+            outputs: ['changed: sent'],
+          },
+        ],
+      },
+    });
+    TestBed.overrideDirective(AddedHostOwner, {
+      set: { providers: [] },
+    });
+    // The child still has its original definition until Angular compiles it.
+    MockDirective(AddedHostOwner);
+    await TestBed.compileComponents();
+    TestBed.configureTestingModule({
+      imports: [MockDirective(AddedHostOwner)],
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div addedHostOwner shared="bound" (sent)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const host = ngMocks.get(el, HostDirective);
+    expect(isMockOf(host, HostDirective)).toBe(true);
+    expect(host.value).toBe('bound');
+    host.changed.emit('first');
+    expect(events).toEqual(['first']);
+    expect(ngMocks.output(el, 'sent')).toBe(host.changed);
+  });
+
   it('updates a cached child when the base gains a host and when TestBed resets', async () => {
     MockDirective(AddedHostOwner);
     TestBed.overrideDirective(EmptyBase, {

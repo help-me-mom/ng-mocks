@@ -28,7 +28,7 @@ const rememberModuleProviders = (entry: object, registrations: Set<object>): voi
 export const funcExtractDeps = (
   def: any,
   result: Set<AnyDeclaration<any>>,
-  recursive = false,
+  recursive: boolean | 'module' = false,
   visited = new Set<AnyDeclaration<any>>(),
   shouldTraverse?: (dependency: AnyDeclaration<any>) => boolean,
 ): Set<AnyDeclaration<any>> => {
@@ -47,6 +47,12 @@ export const funcExtractDeps = (
 
     const decorator = meta[type];
     for (const field of coreConfig.dependencies) {
+      const local = type !== 'NgModule' && (field === 'providers' || field === 'viewProviders');
+      // A real declaration keeps its own injector. Its local tokens must not
+      // select providers for a sibling module in the same TestBed.
+      if (local && recursive === 'module') {
+        continue;
+      }
       const dependencies =
         field === 'hostDirectives' && (type === 'Component' || type === 'Directive')
           ? resolveHostDirectives(current)
@@ -60,7 +66,7 @@ export const funcExtractDeps = (
         const itemType = funcGetType(item);
         result.add(itemType);
         // A TestBed provider does not replace a declaration's own providers.
-        if (type !== 'NgModule' && (field === 'providers' || field === 'viewProviders')) {
+        if (local) {
           ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(itemType);
           ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
         }

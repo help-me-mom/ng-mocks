@@ -44,7 +44,7 @@ const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, r
       continue;
     }
     const replacement = local ? defValue.get(dependency) : ngMocksUniverse.getBuildDeclaration(dependency);
-    for (const child of funcExtractDeps(replacement, new Set(), true, visited)) {
+    for (const child of funcExtractDeps(replacement, new Set(), 'module', visited)) {
       if (!dependencies.has(child)) {
         dependencies.add(child);
         pending.push(child);
@@ -71,7 +71,11 @@ const applyResolution = (data: BuilderData, dependency: any): void => {
   }
 
   // A global policy on a nested module must preserve its visibility to the host.
-  const nestedModule = (resolution === 'keep' || resolution === 'mock') && getNgType(dependency) === 'NgModule';
+  const replacement = defValue.get(dependency);
+  const rootReplacement = configDef.get(replacement)?.onRoot && keepDef.has(replacement);
+  const nestedModule =
+    (resolution === 'keep' || resolution === 'mock' || (resolution === 'replace' && !rootReplacement)) &&
+    getNgType(dependency) === 'NgModule';
   configDef.set(
     dependency,
     ngMocksUniverse.touches.has(dependency) || nestedModule

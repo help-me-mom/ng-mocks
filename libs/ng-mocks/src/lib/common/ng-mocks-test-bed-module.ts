@@ -91,7 +91,7 @@ const keepRealDependencies = (selected: Selections) => {
     // Temporary provider modules preserve registration order. Their recipes
     // have already been resolved and do not request a keep in other modules.
     if (!isMock && !getGutsChoices(source)) {
-      funcExtractDeps(source, dependencies, true, visited, shouldTraverse);
+      funcExtractDeps(source, dependencies, 'module', visited, shouldTraverse);
     }
   }
   for (const dependency of dependencies) {
