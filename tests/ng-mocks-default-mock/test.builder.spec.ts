@@ -73,7 +73,7 @@ describe('ng-mocks-default-mock:builder:overrides', () => {
         getO1: () => NEVER,
         o1$: NEVER,
         transform: (...args: any[]) =>
-          JSON.stringify(args).length.toString(),
+          `${JSON.stringify(args).length}`,
       })
       .mock(TargetService, {
         echo: () => 'overrideEcho',
