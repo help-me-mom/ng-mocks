@@ -160,7 +160,6 @@ const configureTestingModule =
 const resetTestingModule =
   (original: TestBedStatic['resetTestingModule'], instance: TestBedStatic): TestBedStatic['resetTestingModule'] =>
   () => {
-    resetRuntimeInject();
     ngMocksUniverse.global.delete('builder:config');
     resetTestModuleOptions();
     (TestBed as any).ngMocksSelectors = undefined;
@@ -178,6 +177,8 @@ const resetTestingModule =
     } catch (error) {
       errors.push(error);
     } finally {
+      // Fixture destroy callbacks can still request runtime mocks from the environment injector.
+      resetRuntimeInject();
       // Older Ivy TestBed versions restore directive definitions but leave recompiled factories behind.
       resetDeclarationFactories();
       resetTemplateOverrides();

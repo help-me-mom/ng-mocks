@@ -33,7 +33,19 @@ export default <T>(result: T[], node: DebugNode & Node, proto: AnyDeclaration<T>
       ? coreInjector(proto, node.injector)
       : node.injector.get(proto, notFoundValue);
   const instance = value === notFoundValue ? undefined : value;
-  const parentInjector = getParentWithInjector(node.parent);
+  const token = typeof proto === 'string' || isNgDef(proto, 't');
+  // Equal primitive values can be independent. A useExisting alias can still
+  // resolve to the parent's instance even when the child declares the token.
+  const primitive = instance === null || (typeof instance !== 'object' && typeof instance !== 'function');
+  // View Engine also reports the enclosing element's providers on text nodes.
+  const context = node._debugContext;
+  const local =
+    token &&
+    primitive &&
+    (!context || context.nodeDef === context.elDef) &&
+    node.providerTokens &&
+    node.providerTokens.indexOf(proto) !== -1;
+  const parentInjector = local ? undefined : getParentWithInjector(node.parent);
   const parentInstance = parentInjector ? coreInjector(proto, parentInjector) : undefined;
   // a way to avoid inherited injections
   if (parentInstance === instance) {
@@ -41,7 +53,7 @@ export default <T>(result: T[], node: DebugNode & Node, proto: AnyDeclaration<T>
   }
 
   // Distinct node providers can supply the same token value.
-  if (instance !== undefined && (typeof proto === 'string' || isNgDef(proto, 't') || result.indexOf(instance) === -1)) {
+  if (instance !== undefined && (token || result.indexOf(instance) === -1)) {
     result.push(instance);
   }
 };

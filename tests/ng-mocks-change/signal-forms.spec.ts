@@ -1,16 +1,79 @@
-import { Component, forwardRef, signal } from '@angular/core';
+import {
+  Component,
+  Directive,
+  forwardRef,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   ControlValueAccessor,
   FormControl,
   FormsModule,
+  NG_ASYNC_VALIDATORS,
   NG_VALUE_ACCESSOR,
   NgModel,
   ReactiveFormsModule,
 } from '@angular/forms';
 import { form, FormField } from '@angular/forms/signals';
 
-import { MockRender, ngMocks } from 'ng-mocks';
+import { MockDirective, MockRender, ngMocks } from 'ng-mocks';
+
+let calls = 0;
+
+@Directive({ selector: '[inert]', standalone: true })
+class InertDirective {}
+
+@Directive({
+  selector: '[asyncProbe]',
+  standalone: true,
+  providers: [
+    {
+      provide: NG_ASYNC_VALIDATORS,
+      multi: true,
+      useFactory: () => {
+        calls += 1;
+
+        return () => Promise.resolve(null);
+      },
+    },
+  ],
+})
+class AsyncDirective {}
+
+@Component({
+  standalone: true,
+  imports: [FormField, InertDirective, AsyncDirective],
+  template: '<input inert asyncProbe [formField]="f.name" />',
+})
+class FieldComponent {
+  public readonly model = signal({ name: 'field' });
+  public readonly f = form(this.model);
+}
+
+describe('ng-mocks-change:signal-forms providers', () => {
+  beforeEach(() => {
+    calls = 0;
+    TestBed.configureTestingModule({ imports: [FieldComponent] });
+  });
+
+  it('leaves a sibling validator lazy with a real directive', () => {
+    TestBed.createComponent(FieldComponent).detectChanges();
+    expect(calls).toBe(0);
+  });
+
+  it('leaves a sibling validator lazy with a mocked directive', () => {
+    TestBed.overrideComponent(FieldComponent, {
+      remove: { imports: [InertDirective] },
+      add: { imports: [MockDirective(InertDirective)] },
+    });
+    const fixture = TestBed.createComponent(FieldComponent);
+    fixture.detectChanges();
+    expect(
+      ngMocks.findInstance(fixture, InertDirective),
+    ).toBeDefined();
+    expect(calls).toBe(0);
+  });
+});
 
 @Component({
   selector: 'cva-ng-mocks-change-signal-forms',

@@ -2,6 +2,7 @@ import {
   AfterViewInit,
   ChangeDetectorRef,
   Component,
+  ContentChildren,
   EmbeddedViewRef,
   Injector,
   Optional,
@@ -206,11 +207,14 @@ coreDefineProperty(ComponentMockBase, 'parameters', [
 
 const decorateClass = (component: Type<any>, mock: Type<any>): void => {
   const meta = coreReflectDirectiveResolve(component);
-  Component(
-    decorateDeclaration(component, mock, meta, {
-      template: generateTemplate(meta.queries),
-    }),
-  )(mock);
+  const options = decorateDeclaration(component, mock, meta, {
+    template: generateTemplate(meta.queries),
+  });
+  if ('ɵcmp' in component && mock.prototype.__ngMocksConfig.queryScanKeys.length === 0) {
+    // Fallback views belong to the projected template, inside the movable host.
+    ContentChildren(TemplateRef, { descendants: true, read: ViewContainerRef })(mock.prototype, '__ngMocksTemplates');
+  }
+  Component(options)(mock);
 };
 
 /**

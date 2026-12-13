@@ -40,6 +40,8 @@ const optimization = {
   concatenateModules: false,
   // Avoid repeating full module paths in development UMD imports too.
   moduleIds: 'deterministic',
+  // Shorten internal export references without changing public names.
+  mangleExports: 'deterministic',
   usedExports: true,
   // Development builds still discard unused helpers, while keeping names and formatting.
   minimize: process.env.MODE !== 'development' || {

@@ -17,6 +17,31 @@ class TargetPipe implements PipeTransform {
 }
 
 describe('func.get-from-node-injector', () => {
+  it('counts an equal View Engine provider once for the element and its text', () => {
+    const token = new InjectionToken<string>('local');
+    const providers = [{ provide: token, useValue: 'same' }];
+    const parent = Injector.create({ providers });
+    const elDef = { nodeIndex: 1 };
+    const element = {
+      _debugContext: { nodeDef: elDef, elDef },
+      injector: Injector.create({ providers, parent }),
+      parent: { injector: parent, parent: null },
+      providerTokens: [token],
+    };
+    // View Engine reports the element's injector on the text node too.
+    const text = {
+      ...element,
+      _debugContext: { nodeDef: { nodeIndex: 2 }, elDef },
+      parent: element,
+    };
+    const result: string[] = [];
+
+    funcGetFromNodeInjector(result, element as never, token);
+    expect(result).toEqual(['same']);
+    funcGetFromNodeInjector(result, text as never, token);
+    expect(result).toEqual(['same']);
+  });
+
   it('forwards a local lazy provider failure without changing the results', () => {
     const token = new InjectionToken<string>('local');
     const originalError = new Error('local provider failure');

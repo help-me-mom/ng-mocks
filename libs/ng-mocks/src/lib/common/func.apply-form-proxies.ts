@@ -109,9 +109,10 @@ export default (instance: any, ngControl: any, injector?: Injector | null): void
 
   try {
     if (ngControl || injector) {
-      // Without a control, only resolve proxies owned by this mock. A sibling on
-      // the same element can provide other form tokens that should stay lazy.
-      const providers = ngControl ? undefined : getProviders(instance.__ngMocksCtor);
+      // Check ownership on Ivy nodes even with a control. Injectors without node
+      // metadata can supply lazy proxies directly through the control's injector.
+      const providers =
+        ngControl && injector && !('_tNode' in injector) ? undefined : getProviders(instance.__ngMocksCtor);
       // Angular versions expose proxies through NgControl internals or injectable multi-token values.
       const extract = (token: unknown, ...values: unknown[]) => {
         const proxies: unknown[] = [];

@@ -1,12 +1,14 @@
 import { flatten } from '../../common/core.helpers';
+import funcExtractForwardRef from '../../common/func.extract-forward-ref';
 
 const recipeKeys = ['useValue', 'useClass', 'useFactory', 'useExisting'];
-const constructorSources = new WeakMap<object, object>();
+const providerSources = new WeakMap<object, object>();
 
 // Snapshot the recipe and injection flags only. Values and factories retain their identity.
 const copyDependencies = (deps: unknown[]): unknown[] => deps.map(dep => (Array.isArray(dep) ? [...dep] : dep));
 
-export const snapshotProvider = <T>(provider: T): T => {
+export const snapshotProvider = <T>(input: T): T => {
+  const provider: T = funcExtractForwardRef(input);
   if (Array.isArray(provider)) {
     return provider.map(snapshotProvider) as T;
   }
@@ -14,14 +16,11 @@ export const snapshotProvider = <T>(provider: T): T => {
     return provider;
   }
   const snapshot = { ...provider };
+  snapshot.provide = funcExtractForwardRef(snapshot.provide);
   if ('deps' in snapshot && Array.isArray(snapshot.deps)) {
     snapshot.deps = copyDependencies(snapshot.deps);
   }
-  // Two constructor providers with the same token are distinct registrations.
-  const hasRecipe = recipeKeys.some(key => key in provider);
-  if (!hasRecipe) {
-    constructorSources.set(snapshot, provider);
-  }
+  providerSources.set(snapshot, provider);
 
   return snapshot;
 };
@@ -54,7 +53,7 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
   const sourceDef = source as Record<string, unknown>;
   const destinationDef = destination as Record<string, unknown>;
   if (
-    sourceDef.provide !== destinationDef.provide ||
+    sourceDef.provide !== funcExtractForwardRef(destinationDef.provide) ||
     sourceDef.multi !== destinationDef.multi ||
     !areEqualDependencies(sourceDef.deps, destinationDef.deps)
   ) {
@@ -66,7 +65,8 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
     }
   }
 
-  return constructorSources.get(source) === destination || constructorSources.get(destination) === source;
+  // Two constructor providers with the same token are distinct registrations.
+  return providerSources.get(source) === destination;
 };
 
 export default (prototype: unknown, source: unknown): boolean => {
@@ -80,7 +80,14 @@ export default (prototype: unknown, source: unknown): boolean => {
   }
 
   for (let index = 0; index < prototypeDefs.length; index += 1) {
-    if (!areEqualProviderDefs(prototypeDefs[index], thisDefs[index])) {
+    const snapshot = prototypeDefs[index];
+    const current = funcExtractForwardRef(thisDefs[index]);
+    // The module retains the original recipe. Another caller can still request its earlier value.
+    const original = snapshot && typeof snapshot === 'object' && providerSources.get(snapshot);
+    if (
+      !areEqualProviderDefs(snapshot, current) ||
+      (original && current !== original && !areEqualProviderDefs(snapshot, original))
+    ) {
       return false;
     }
   }

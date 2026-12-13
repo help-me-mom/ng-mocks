@@ -85,12 +85,11 @@ export default () => {
     // A completed inner suite must leave its outer suite's fixture and module alive.
     if (!ngMocksUniverse.global.has('bullet:stack:id')) {
       ngMocksUniverse.global.delete('bullet');
-      if (ngMocksUniverse.global.has('bullet:reset')) {
-        try {
-          TestBed.resetTestingModule();
-        } catch (error) {
-          errors.push(error);
-        }
+      // Native overrides can change the compiler without calling configureTestingModule.
+      try {
+        TestBed.resetTestingModule();
+      } catch (error) {
+        errors.push(error);
       }
     }
     if (errors.length > 0) {

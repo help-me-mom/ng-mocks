@@ -1,4 +1,12 @@
-import { ContentChild, ContentChildren, Query, ViewChild, ViewChildren, ViewContainerRef } from '@angular/core';
+import {
+  ContentChild,
+  ContentChildren,
+  Query,
+  TemplateRef,
+  ViewChild,
+  ViewChildren,
+  ViewContainerRef,
+} from '@angular/core';
 
 import { AnyType } from './core.types';
 
@@ -15,6 +23,8 @@ const isInternalKey = (key: string): boolean => {
 
 const cloneVcrQuery = (query: Query & { ngMetadataName?: string }) => ({
   ...query,
+  // A directive can also match elements that have no TemplateRef.
+  ...(query.read === TemplateRef ? { first: false } : {}),
   ngMetadataName: query.ngMetadataName,
   read: ViewContainerRef,
 });

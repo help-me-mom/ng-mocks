@@ -1,8 +1,71 @@
-import { Component, InjectionToken } from '@angular/core';
+import { Component, Directive, InjectionToken } from '@angular/core';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
 const MISSING = new InjectionToken<string>('missing');
+const CALLBACK = new InjectionToken<() => string>('callback');
+const THEME = new InjectionToken<string>('theme');
+
+@Directive({
+  providers: [
+    { provide: 'theme', useValue: 'dark' },
+    { provide: THEME, useValue: 'dark' },
+  ],
+  selector: '[themeProvider]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class ThemeDirective {}
+
+describe('ng-mocks-find-instance-token:local values', () => {
+  beforeEach(() => MockBuilder(ThemeDirective));
+
+  it('distinguishes nested equal string providers', () => {
+    const fixture = MockRender(
+      '<div themeProvider><span themeProvider></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.providerTokens).toContain('theme');
+    expect(ngMocks.get<string, null>(child, 'theme', null)).toBe(
+      'dark',
+    );
+    expect(
+      ngMocks.findInstance<string, null>(child, 'theme', null),
+    ).toBe('dark');
+    expect(ngMocks.findInstances<string>(fixture, 'theme')).toEqual([
+      'dark',
+      'dark',
+    ]);
+  });
+
+  it('distinguishes nested equal injection token providers', () => {
+    const fixture = MockRender(
+      '<div themeProvider><span themeProvider></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.providerTokens).toContain(THEME);
+    expect(ngMocks.get(child, THEME, null)).toBe('dark');
+    expect(ngMocks.findInstance(child, THEME, null)).toBe('dark');
+    expect(ngMocks.findInstances(fixture, THEME)).toEqual([
+      'dark',
+      'dark',
+    ]);
+  });
+
+  it('omits an inherited token from child results', () => {
+    const fixture = MockRender(
+      '<div themeProvider><span></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.providerTokens).not.toContain(THEME);
+    expect(ngMocks.findInstance(child, THEME, null)).toBeNull();
+    expect(ngMocks.findInstances(fixture, THEME)).toEqual(['dark']);
+  });
+
+  it('accepts a function fallback for a missing token', () => {
+    const callback = () => 'fallback';
+    expect(ngMocks.findInstance(CALLBACK, callback)).toBe(callback);
+  });
+});
 
 @Component({
   providers: [{ provide: 'theme', useValue: 'dark' }],

@@ -1,6 +1,8 @@
-import { ElementRef, EmbeddedViewRef, TemplateRef, ViewContainerRef } from '@angular/core';
+import { ElementRef, EmbeddedViewRef, QueryList, TemplateRef, ViewContainerRef } from '@angular/core';
 
 import coreInjector from '../../common/core.injector';
+
+import { getTemplateContainers } from './func.find-deep';
 
 type FallbackView = {
   template: TemplateRef<any>;
@@ -17,6 +19,7 @@ export type FallbackInstance = {
     };
   };
   __ngMocksInjector: any;
+  __ngMocksTemplates?: QueryList<ViewContainerRef>;
   __ngMocksRenderFallbackViews?: FallbackView[];
 };
 
@@ -99,15 +102,18 @@ export const fallbackRender = (
   // we render directly into the component host as a best-effort fallback.
   clearFallbackViews(instance);
 
-  // Let Angular own the view's lifetime even when its nodes move into the host.
-  // Element-only injectors still support explicit hide and replacement.
-  const container: ViewContainerRef | undefined = coreInjector(ViewContainerRef, instance.__ngMocksInjector);
+  const projected =
+    instance.__ngMocksTemplates &&
+    getTemplateContainers(instance.__ngMocksTemplates).get(template.elementRef.nativeElement);
+  // An external template has no anchor inside this host.
+  const container: ViewContainerRef | undefined =
+    projected || coreInjector(ViewContainerRef, instance.__ngMocksInjector);
   const view = container?.createEmbeddedView
     ? container.createEmbeddedView(template, context)
     : template.createEmbeddedView(context);
   view.detectChanges();
 
-  for (const node of view.rootNodes || []) {
+  for (const node of projected ? [] : view.rootNodes || []) {
     // Keep appendChild to support old node stubs in compatibility tests.
     // eslint-disable-next-line unicorn/prefer-dom-node-append
     host.appendChild(node);

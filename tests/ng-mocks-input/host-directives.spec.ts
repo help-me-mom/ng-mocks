@@ -7,7 +7,12 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import {
+  MockBuilder,
+  MockDirective,
+  MockRender,
+  ngMocks,
+} from 'ng-mocks';
 
 @Directive({
   selector: '[hosted]',
@@ -42,6 +47,44 @@ class OwnerDirective {}
 })
 class DerivedDirective extends OwnerDirective {}
 
+describe('ng-mocks-input:host-override', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [OwnerDirective],
+    }).overrideDirective(OwnerDirective, {
+      set: {
+        hostDirectives: [
+          {
+            directive: HostDirective,
+            inputs: ['original: renamed'],
+            outputs: ['originalChange: renamedChange'],
+          },
+        ],
+      },
+    });
+  });
+
+  it('reads the current host input alias', () => {
+    const fixture = MockRender(
+      '<div owner [renamed]="value"></div>',
+      { value: 'initial' },
+    );
+    const el = ngMocks.find(fixture, 'div');
+
+    expect(ngMocks.get(el, HostDirective).value).toBe('initial');
+    expect(ngMocks.input(el, 'renamed', null)).toBe('initial');
+    expect(ngMocks.input(el, 'exposed', null)).toBeNull();
+  });
+
+  it('reads the current host output alias', () => {
+    const el = ngMocks.find(MockRender('<div owner></div>'), 'div');
+    const changed = ngMocks.get(el, HostDirective).changed;
+
+    expect(ngMocks.output(el, 'renamedChange', null)).toBe(changed);
+    expect(ngMocks.output(el, 'exposedChange', null)).toBeNull();
+  });
+});
+
 describe('ng-mocks-input:host-directives', () => {
   beforeEach(() => MockBuilder([OwnerDirective, HostDirective]));
 
@@ -71,6 +114,34 @@ describe('ng-mocks-input:host-directives', () => {
 });
 
 describe('ng-mocks-input:removed-host-directives', () => {
+  it('ignores a host replaced by a lazy provider on a generated mock', () => {
+    const owner = MockDirective(OwnerDirective);
+    let calls = 0;
+    TestBed.configureTestingModule({
+      imports: [owner],
+    }).overrideDirective(owner, {
+      set: {
+        hostDirectives: [],
+        providers: [
+          {
+            provide: HostDirective,
+            useFactory: () => {
+              calls += 1;
+              return new HostDirective();
+            },
+          },
+        ],
+      },
+    });
+
+    const el = ngMocks.find(MockRender('<div owner></div>'), 'div');
+    expect(ngMocks.input(el, 'exposed', null)).toBeNull();
+    expect(ngMocks.output(el, 'exposedChange', null)).toBeNull();
+    expect(calls).toBe(0);
+    expect(ngMocks.get(el, HostDirective).value).toBe('default');
+    expect(calls).toBe(1);
+  });
+
   it('ignores a provider for a host directive removed by an override', () => {
     let calls = 0;
     TestBed.configureTestingModule({
@@ -106,6 +177,27 @@ describe('ng-mocks-input:removed-host-directives', () => {
 describe('ng-mocks-input:inherited-host-directives', () => {
   // Angular 15 and 16 support host directives only on their declaring class.
   const inherits = Number(VERSION.major) >= 17;
+
+  it('keeps inherited bindings when overriding the local providers', () => {
+    TestBed.configureTestingModule({
+      imports: [DerivedDirective],
+    }).overrideDirective(DerivedDirective, {
+      set: { providers: [] },
+    });
+    const fixture = MockRender(
+      '<div derivedOwner exposed="inherited"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const host = ngMocks.get(el, HostDirective, null);
+
+    expect(!!host).toBe(inherits);
+    expect(ngMocks.input(el, 'exposed', null)).toBe(
+      inherits ? 'inherited' : null,
+    );
+    expect(ngMocks.output(el, 'exposedChange', null)).toBe(
+      host ? host.changed : null,
+    );
+  });
 
   it('matches the bindings Angular attaches to the derived owner', async () => {
     await MockBuilder([DerivedDirective, HostDirective]);

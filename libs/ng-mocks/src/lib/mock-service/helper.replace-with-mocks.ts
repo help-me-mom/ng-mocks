@@ -19,11 +19,23 @@ const trackReference = (value: unknown) => {
   return value;
 };
 
+const trackRemappedValue = (source: object): void => {
+  ngMocksUniverse.config.get('ngMocksRemappedValues')?.set(source, { ...source });
+};
+
+// String tokens in guards and resolvers can have the same text as ordinary route data.
+const isExcludedReference = (value: unknown) =>
+  typeof value !== 'string' && ngMocksUniverse.isExcludedDef(trackReference(value));
+
+const isExcludedRouteToken = (value: unknown, group: unknown) =>
+  (typeof value === 'string' && ngMocksUniverse.isExcludedDef(trackReference(value))) ||
+  (!ngMocksUniverse.isProvidedDef(value) && ngMocksUniverse.isExcludedDef(group));
+
 const handleSection = (section: any[]) => {
   const guards: any[] = [];
 
   for (const guard of section) {
-    if (!ngMocksUniverse.isProvidedDef(guard) && ngMocksUniverse.isExcludedDef(NG_MOCKS_GUARDS)) {
+    if (isExcludedRouteToken(guard, NG_MOCKS_GUARDS)) {
       continue;
     }
 
@@ -36,14 +48,14 @@ const handleSection = (section: any[]) => {
   return guards;
 };
 
-const handleArray = (cache: Map<unknown, CacheEntry>, value: any[], callback: any): any[] => {
+const handleArray = (cache: Map<object, CacheEntry>, value: any[], callback: any): any[] => {
   const mock: Array<any> = [];
   const entry: CacheEntry = { containers: [mock], mock, parents: new Set(), updated: false };
   let updated = false;
   cache.set(value, entry);
 
   for (const valueItem of value) {
-    if (ngMocksUniverse.isExcludedDef(trackReference(valueItem))) {
+    if (isExcludedReference(valueItem)) {
       updated = updated || true;
       continue;
     }
@@ -65,7 +77,7 @@ const handleItemGetGuards = (mock: any, section: string) =>
   Array.isArray(mock[section]) ? handleSection(mock[section]) : mock[section];
 
 const handleItem = (
-  cache: Map<unknown, CacheEntry>,
+  cache: Map<object, CacheEntry>,
   value: Record<keyof any, any>,
   callback: any,
 ): Record<keyof any, any> => {
@@ -75,7 +87,7 @@ const handleItem = (
   cache.set(value, entry);
 
   for (const key of Object.keys(value)) {
-    if (ngMocksUniverse.isExcludedDef(trackReference(value[key]))) {
+    if (isExcludedReference(value[key])) {
       updated = updated || true;
       continue;
     }
@@ -93,6 +105,7 @@ const handleItem = (
     const guards: any[] = handleItemGetGuards(mock, section);
     if (guards && mock[section].length !== guards.length) {
       updated = updated || true;
+      trackRemappedValue(value[section]);
       mock[section] = guards;
       entry.containers.push(guards);
     }
@@ -104,7 +117,7 @@ const handleItem = (
     let resolveUpdated = false;
     for (const key of Object.keys(mock.resolve)) {
       const resolver = mock.resolve[key];
-      if (!ngMocksUniverse.isProvidedDef(resolver) && ngMocksUniverse.isExcludedDef(NG_MOCKS_RESOLVERS)) {
+      if (isExcludedRouteToken(resolver, NG_MOCKS_RESOLVERS)) {
         resolveUpdated = resolveUpdated || true;
         continue;
       }
@@ -115,6 +128,7 @@ const handleItem = (
     }
     if (resolveUpdated) {
       updated = updated || true;
+      trackRemappedValue(value.resolve);
       mock.resolve = resolve;
       entry.containers.push(resolve);
     }
@@ -124,7 +138,7 @@ const handleItem = (
   return mock;
 };
 
-const replaceWithMocks = (value: any, cache: Map<unknown, CacheEntry>): any => {
+const replaceWithMocks = (value: any, cache: Map<object, CacheEntry>): any => {
   if (ngMocksUniverse.getResolution(value) === 'replace') {
     return ngMocksUniverse.getBuildDeclaration(value);
   }
@@ -152,7 +166,7 @@ const replaceWithMocks = (value: any, cache: Map<unknown, CacheEntry>): any => {
 };
 
 const replaceWithMocksWrapper = (value: any) => {
-  const cache = new Map<unknown, CacheEntry>();
+  const cache = new Map<object, CacheEntry>();
   const result = replaceWithMocks(trackReference(value), cache);
   const updated: CacheEntry[] = [];
   for (const entry of cache.values()) {
@@ -175,6 +189,7 @@ const replaceWithMocksWrapper = (value: any) => {
   for (const [original, entry] of cache) {
     replacements.set(entry.mock, entry.updated ? entry.mock : original);
     if (entry.updated) {
+      trackRemappedValue(original);
       Object.setPrototypeOf(entry.mock, Object.getPrototypeOf(original));
     }
   }

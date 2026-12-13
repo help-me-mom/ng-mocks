@@ -4,6 +4,7 @@ import { getSourceOfMock } from '../common/func.get-source-of-mock';
 import funcGetType from '../common/func.get-type';
 import { MockedDebugNode } from '../mock-render/types';
 import collectDeclarations from '../resolve/collect-declarations';
+import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import funcGetPublicProviderKeys from './crawl/func.get-public-provider-keys';
 
@@ -37,10 +38,12 @@ export default (token: unknown): Directive | undefined => {
     if (typeof provider !== 'function') {
       return undefined;
     }
-    const declaration = collectDeclarations(getSourceOfMock(provider));
+    const source = getSourceOfMock(provider);
+    const declaration = collectDeclarations(source);
     const meta = declaration.Component || declaration.Directive;
+    const hostDirectives = resolveHostDirectives(source);
 
-    return meta && declaration.hostDirectives ? { ...meta, hostDirectives: declaration.hostDirectives } : meta;
+    return meta && hostDirectives ? { ...meta, hostDirectives } : meta;
   } catch {
     return undefined;
   }

@@ -27,7 +27,7 @@ export default (
   const declarations = new Set<any>(mockRoots ? candidates : policies?.declarations.keys());
   const components = candidates.filter(def => isNgDef(def, 'c'));
   const keptDependencies = ngMocksUniverse.config.get('ngMocksDepsSkip');
-  const moduleServices = new Set<unknown>();
+  const moduleServices = new Set<unknown>(mockRoots ? ngMocksUniverse.config.get('ngMocksModuleServices') : undefined);
   if (mockRoots) {
     // A module can register a service without a separate .keep(Service).
     for (const def of keptDependencies) {

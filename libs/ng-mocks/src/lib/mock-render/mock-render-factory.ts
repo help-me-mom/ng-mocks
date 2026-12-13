@@ -11,6 +11,7 @@ import ngMocksStack from '../common/ng-mocks-stack';
 import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { ngMocks } from '../mock-helper/mock-helper';
+import mockHelperFlushTestBed from '../mock-helper/mock-helper.flush-test-bed';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import { MockService } from '../mock-service/mock-service';
 
@@ -118,10 +119,10 @@ const getFixturePointChangeDetectorRef = (fixture: any): undefined | ChangeDetec
   }
 };
 
-// Fixtures with a separate host view check the wrapper first. Check the eager
-// point afterwards so bound values reach nested controls and component views.
+// When the fixture checks its own host view, Angular already traverses the
+// attached children. Only a separate host view needs a second detector.
 export const patchPointDetectChanges = (fixture: any): void => {
-  if (!fixture.hostView) {
+  if (!fixture.hostView || fixture.hostView === fixture.changeDetectorRef) {
     return;
   }
   const detectChanges = fixture.detectChanges.bind(fixture);
@@ -143,9 +144,12 @@ const flushTestBed = (flags: Record<string, any>): void => {
   const testBed: any = getTestBed();
   // TestBed.get / inject can now intentionally seed mocked declaration instances, so MockRender keeps
   // warning about stale TestBed state when a previous render or manual createComponent already exists.
-  if (flags.reset || (!testBed._instantiated && !testBed._testModuleRef)) {
+  if (flags.reset) {
     ngMocks.flushTestBed();
-  } else if (globalFlags.onTestBedFlushNeed !== 'throw' && (testBed._instantiated || testBed._testModuleRef)) {
+  } else if (!testBed._instantiated && !testBed._testModuleRef) {
+    // Drop any precompiled module factory but keep the module's mocked declarations.
+    mockHelperFlushTestBed(true);
+  } else if (globalFlags.onTestBedFlushNeed !== 'throw') {
     if (globalFlags.onTestBedFlushNeed === 'warn') {
       console.warn(fixtureMessage);
     }

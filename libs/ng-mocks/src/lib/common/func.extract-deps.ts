@@ -40,6 +40,7 @@ export const funcExtractDeps = (
         // A TestBed provider does not replace a declaration's own providers.
         if (type !== 'NgModule' && (field === 'providers' || field === 'viewProviders')) {
           ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(itemType);
+          ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
         }
         if (recursive && (!shouldTraverse || shouldTraverse(itemType))) {
           visit(itemType);

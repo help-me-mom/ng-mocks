@@ -11,6 +11,7 @@ import areEqualConfigParams from './performance/are-equal-config-params';
 import areEqualMaps from './performance/are-equal-maps';
 import areEqualProviders, { snapshotProvider } from './performance/are-equal-providers';
 import areEqualSets from './performance/are-equal-sets';
+import equalVariables from './performance/equal-variables';
 import requiredMetadata from './performance/required-metadata';
 import { getRootDependencySetting, RootDependencySettings } from './promise/get-root-dependency-policies';
 import { BuilderData } from './promise/types';
@@ -79,6 +80,7 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
   promise?: Promise<IMockBuilderResult>;
   buildConfig: BuilderData['configDef'];
   providerDependencies: Set<unknown>;
+  remappedValues: Map<object, object>;
   rootDependencies: RootDependencySettings;
 };
 
@@ -97,13 +99,19 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
       return false;
     }
   }
+  // Only copied containers can hide in-place changes to a kept value.
+  for (const [source, snapshot] of cached.remappedValues) {
+    if (!equalVariables(source, snapshot)) {
+      return false;
+    }
+  }
   return (
     areEqualMaps(data.defValue, cached.defValue) &&
     areEqualMaps(data.providerDef, cached.providerDef, areEqualProviders) &&
     data.moduleImports.length === cached.moduleImports.length &&
     !data.moduleImports.some(({ ngModule, providers }, index) => {
       const entry = cached.moduleImports[index];
-      return entry.ngModule !== ngModule || !areEqualProviders(providers, entry.providers);
+      return entry.ngModule !== ngModule || !areEqualProviders(entry.providers, providers);
     }) &&
     areEqualMaps(
       getGlobalDefaults(data, cached.buildConfig, cached.providerDependencies),
@@ -139,12 +147,13 @@ export class MockBuilderPerformance extends MockBuilderPromise {
 
     const clone = cloneConfig(data, this.beforeCC);
     const ngModule = super.build();
-    const { resolved, providerDependencies, rootDependencies } = this.buildConfig;
+    const { resolved, providerDependencies, remappedValues, rootDependencies } = this.buildConfig;
     global.set('builder:config', {
       ...clone,
       ngModule,
       buildConfig: resolved,
       providerDependencies,
+      remappedValues,
       rootDependencies,
       defaults: getGlobalDefaults(clone, resolved, providerDependencies, clone.defaults),
       defaultConfigs: getDefaultConfigs(resolved, clone.defaultConfigs),

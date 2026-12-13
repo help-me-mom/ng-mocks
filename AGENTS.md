@@ -166,7 +166,8 @@
   exception, passing tests, or coverage alone cannot establish completeness.
 - For cache fixes, test invalidation and safe reuse. Include current keep/exclude choices after an earlier mock was
   cached. Check behavior flags, provider tokens, recipes, dependencies, multi flags, and falsy values when they
-  contribute to the cached result.
+  contribute to the cached result. After mutating a provider, also request its original value with a
+  [new builder and a fresh recipe](tests/mock-builder-cache/providers.spec.ts).
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
@@ -260,6 +261,9 @@
   Prefer inline counters, captured arguments, or ng-mocks helpers over runner-specific spies in all specs,
   including root unit tests. For exact errors, use
   `toThrow(new Error(message))`. Jest 30 removed `toThrowError`.
+- For [string tokens](tests/ng-mocks-find-instance-token/string.spec.ts), specify the result type on
+  `ngMocks.get` and `ngMocks.findInstance`. Include the fallback type when supplied, as in
+  `ngMocks.get<string, null>(child, 'theme', null)`. Older Jasmine types can infer `Spy<never>` without it.
 - Prefer static ES imports. For APIs missing in older Angular targets, gate the file in `test-spread.conf` with
   `versions=` or `features=`. Never bypass TypeScript compatibility with dynamic imports or runtime skips.
 - Some root tests only transpile TypeScript. For APIs that require an Angular compiler transform, follow the

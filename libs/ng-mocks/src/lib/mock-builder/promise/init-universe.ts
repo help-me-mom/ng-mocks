@@ -1,3 +1,5 @@
+import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
+import { AnyDeclaration } from '../../common/core.types';
 import { funcExtractDeps } from '../../common/func.extract-deps';
 import { getNgType } from '../../common/func.get-ng-type';
 import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
@@ -116,6 +118,9 @@ export default ({
   ngMocksUniverse.config.set('ngMocksDeps', new Set());
   // collecting all declarations of kept modules.
   ngMocksUniverse.config.set('ngMocksDepsSkip', new Set());
+  const nodeProviders = new Set<AnyDeclaration<unknown>>();
+  ngMocksUniverse.config.set('ngMocksNodeProviders', nodeProviders);
+  ngMocksUniverse.config.set('ngMocksModuleServices', new Set());
   // flags to understand how to mock nested declarations.
   ngMocksUniverse.config.set('ngMocksDepsResolution', new Map());
 
@@ -197,5 +202,14 @@ export default ({
   const mocksToInitialize = new Set(mockDef);
   initMockDeclarations(mocksToInitialize, defValue);
 
-  return initModules(keepDef, mocksToInitialize, replaceDef, moduleImports);
+  const modules = initModules(keepDef, mocksToInitialize, replaceDef, moduleImports);
+  // Module registration removed shared tokens from this set. A node alone
+  // cannot satisfy a request for the same root token outside that node.
+  for (const token of nodeProviders) {
+    if (coreReflectProvidedIn(token) === 'root') {
+      ngMocksUniverse.touches.delete(token);
+      ngMocksUniverse.config.get('ngMocksDepsSkip').delete(token);
+    }
+  }
+  return modules;
 };

@@ -23,6 +23,112 @@ class TargetService {
 describe('MockBuilder:cache providers', () => {
   afterEach(ngMocks.reset);
 
+  it('isolates a fresh caller from changes to the first provider', async () => {
+    const first = { provide: TARGET, useValue: 'initial' };
+    const metadata = MockBuilder().provide(first).build();
+    const providers = metadata.providers!.filter(
+      provider =>
+        typeof provider === 'object' &&
+        'provide' in provider &&
+        provider.provide === TARGET,
+    );
+    expect(providers.length).toBe(1);
+    expect(providers[0]).toBe(first);
+    first.useValue = 'updated';
+
+    await MockBuilder().provide({
+      provide: TARGET,
+      useValue: 'initial',
+    });
+    expect(ngMocks.get(TARGET)).toBe('initial');
+  });
+
+  it('isolates cached factory dependencies from the first caller', async () => {
+    const useFactory = (value: string) => value;
+    const deps = [FIRST];
+    const values = [
+      { provide: FIRST, useValue: 'first' },
+      { provide: SECOND, useValue: 'second' },
+    ];
+    MockBuilder()
+      .provide(values)
+      .provide({ provide: TARGET, useFactory, deps })
+      .build();
+    deps[0] = SECOND;
+
+    await MockBuilder()
+      .provide(values)
+      .provide({ provide: TARGET, useFactory, deps: [FIRST] });
+    expect(ngMocks.get(TARGET)).toBe('first');
+  });
+
+  it('isolates a wrapper recipe and retains the supplied value', async () => {
+    const value = new TargetService();
+    const recipe = { provide: TargetService, useValue: value };
+    MockBuilder({
+      ngModule: TargetModule,
+      providers: [recipe],
+    }).build();
+    recipe.useValue = new TargetService();
+
+    await MockBuilder({
+      ngModule: TargetModule,
+      providers: [{ provide: TargetService, useValue: value }],
+    });
+    expect(ngMocks.get(TargetService)).toBe(value);
+  });
+
+  it('uses the current provider in a forwarded module recipe', async () => {
+    let current = { provide: TARGET, useValue: 'initial' };
+    const wrapper = {
+      ngModule: TargetModule,
+      providers: [forwardRef(() => current)],
+    };
+    MockBuilder(wrapper).build();
+    current = { provide: TARGET, useValue: 'updated' };
+
+    await MockBuilder(wrapper);
+    expect(ngMocks.get(TARGET)).toBe('updated');
+  });
+
+  it('updates a forwarded token after the previous token was excluded', async () => {
+    let current = FIRST;
+    const builder = MockBuilder({
+      ngModule: TargetModule,
+      providers: [
+        { provide: forwardRef(() => current), useValue: 'current' },
+      ],
+    }).exclude(FIRST);
+    builder.build();
+    current = SECOND;
+    await builder;
+
+    expect(ngMocks.get(SECOND)).toBe('current');
+    expect(() => ngMocks.get(FIRST)).toThrow();
+  });
+
+  it('resolves a fresh forwarded module recipe', async () => {
+    const current = { provide: TARGET, useValue: 'updated' };
+    await MockBuilder({
+      ngModule: TargetModule,
+      providers: [forwardRef(() => current)],
+    });
+    expect(ngMocks.get(TARGET)).toBe('updated');
+  });
+
+  it('reuses an unchanged forwarded module recipe', () => {
+    const wrapper = {
+      ngModule: TargetModule,
+      providers: [
+        forwardRef(() => ({ provide: TARGET, useValue: false })),
+      ],
+    };
+    const first = MockBuilder(wrapper).build();
+    const second = MockBuilder(wrapper).build();
+
+    expect(second.imports![0]).toBe(first.imports![0]);
+  });
+
   describe('token defaults', () => {
     beforeEach(() => ngMocks.defaultMock(TARGET, () => true));
     afterEach(() => ngMocks.defaultMock(TARGET));
@@ -35,6 +141,26 @@ describe('MockBuilder:cache providers', () => {
     it('keeps the registered default when the token is its own mock', async () => {
       await MockBuilder().mock(TARGET, TARGET);
       expect(ngMocks.get(TARGET)).toBe(true);
+    });
+
+    it('keeps the default for a token passed twice by forward reference', async () => {
+      const ref = forwardRef(() => TARGET);
+      await MockBuilder().mock(ref, ref);
+      expect(ngMocks.get(TARGET)).toBe(true);
+    });
+
+    it('keeps the default when the second argument is the resolved token', async () => {
+      await MockBuilder().mock(
+        forwardRef(() => TARGET),
+        TARGET,
+      );
+      expect(ngMocks.get(TARGET)).toBe(true);
+    });
+
+    it('accepts explicit undefined for a forwarded token', async () => {
+      const ref = forwardRef(() => TARGET);
+      await MockBuilder().mock(ref, undefined);
+      expect(ngMocks.get(TARGET)).toBeUndefined();
     });
 
     it('keeps automatic defaults in the mock list', async () => {
@@ -52,6 +178,16 @@ describe('MockBuilder:cache providers', () => {
       await MockBuilder().mock(TARGET, undefined, { export: true });
       expect(ngMocks.get(TARGET)).toBeUndefined();
     });
+  });
+
+  it('retains a function supplied for a forwarded token', async () => {
+    const token = new InjectionToken<() => string>('callback');
+    const callback = () => 'value';
+    await MockBuilder().mock(
+      forwardRef(() => token),
+      callback,
+    );
+    expect(ngMocks.get(token)).toBe(callback);
   });
 
   it('removes a provided token excluded through the same forward reference', async () => {
