@@ -19,6 +19,108 @@ class TargetPipe implements PipeTransform {
 }
 
 describe('func.get-from-node-injector', () => {
+  it('compares a View Engine alias with its parent when the dependency is inherited', () => {
+    const token = new InjectionToken<object>('alias');
+    const link = new InjectionToken<object>('link');
+    const value = {};
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      alias: {
+        parent: elDef,
+        flags: 2048,
+        provider: { token, deps: [{ token: link }] },
+      },
+    };
+    const parent = Injector.create({
+      providers: [{ provide: token, useValue: value }],
+    });
+    const injector = Injector.create({ providers: [], parent });
+    coreDefineProperty(injector, 'elDef', elDef);
+    const node = {
+      injector,
+      providerTokens: [token],
+      parent: { injector: parent, parent: null },
+    };
+    const result: object[] = [];
+
+    funcGetFromNodeInjector(result, node as never, token);
+    expect(result).toEqual([]);
+  });
+
+  it('keeps a private View Engine service out of a public alias chain', () => {
+    const token = new InjectionToken<object>('alias');
+    const link = new InjectionToken<object>('private');
+    const value = {};
+    const elDef = {
+      element: { publicProviders: {}, allProviders: {} },
+    };
+    elDef.element.publicProviders = {
+      alias: {
+        parent: elDef,
+        flags: 2048,
+        provider: { token, deps: [{ token: link }] },
+      },
+    };
+    elDef.element.allProviders = {
+      service: {
+        parent: elDef,
+        flags: 8192 | 512,
+        provider: { token: link },
+      },
+    };
+    const parent = Injector.create({
+      providers: [{ provide: token, useValue: value }],
+    });
+    const injector = Injector.create({ providers: [], parent });
+    coreDefineProperty(injector, 'elDef', elDef);
+    const node = {
+      injector,
+      providerTokens: [token, link],
+      parent: { injector: parent, parent: null },
+    };
+    const result: object[] = [];
+
+    funcGetFromNodeInjector(result, node as never, token);
+    expect(result).toEqual([]);
+  });
+
+  it('follows a View Engine alias to a local provider without probing the parent', () => {
+    const token = new InjectionToken<object>('local');
+    const link = new InjectionToken<object>('link');
+    const value = {};
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      local: {
+        parent: elDef,
+        flags: 2048,
+        provider: { token, deps: [{ token: link }] },
+      },
+      link: { parent: elDef, flags: 256, provider: { token: link } },
+    };
+    const injector = Injector.create({
+      providers: [{ provide: token, useValue: value }],
+    });
+    coreDefineProperty(injector, 'elDef', elDef);
+    let calls = 0;
+    const node = {
+      injector,
+      providerTokens: [token, link],
+      parent: {
+        injector: {
+          get: () => {
+            calls += 1;
+            return value;
+          },
+        },
+      },
+    };
+    const result: object[] = [];
+
+    funcGetFromNodeInjector(result, node as never, token);
+    expect(result).toEqual([value]);
+    expect(calls).toBe(0);
+  });
+
   it('uses the parent comparison for opaque Ivy metadata without evaluating getters', () => {
     const token = new InjectionToken<object>('local');
     const instance = {};

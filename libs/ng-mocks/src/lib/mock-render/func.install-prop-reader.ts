@@ -2,45 +2,38 @@ import coreDefineProperty from '../common/core.define-property';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperMockService from '../mock-service/helper.mock-service';
 
-const createPropertyGet = (
-  key: keyof any & string,
+const createProperty = (
+  key: keyof any,
   reader: Record<keyof any, any>,
   source: Record<keyof any, any>,
-  valueKeys: string[],
+  valueKeys: Array<keyof any>,
 ) => {
-  const handler = () => {
+  // Keep the callback cache private to this binding, including symbol keys.
+  let original: unknown;
+  let clone: unknown;
+  const get = () => {
     const value = source[key];
     if (typeof value === 'function' && valueKeys.indexOf(key) === -1) {
-      if (reader[`__ngMocks_${key}__origin`] !== value) {
-        const clone = helperMockService.createClone(value, reader, source);
-        coreDefineProperty(reader, `__ngMocks_${key}`, clone);
-        coreDefineProperty(reader, `__ngMocks_${key}__origin`, value);
+      if (original !== value) {
+        clone = helperMockService.createClone(value, reader, source);
+        original = value;
       }
 
-      return reader[`__ngMocks_${key}`];
+      return clone;
     }
 
     return value;
   };
-  coreDefineProperty(handler, '__ngMocksProxy', true);
-
-  return handler;
-};
-
-const createPropertySet = (key: keyof any & string, reader: Record<keyof any, any>, source: Record<keyof any, any>) => {
-  const handler = (newValue: any) => {
-    if (reader[`__ngMocks_${key}`]) {
-      reader[`__ngMocks_${key}`] = undefined;
-    }
-    if (reader[`__ngMocks_${key}__origin`]) {
-      reader[`__ngMocks_${key}__origin`] = undefined;
-    }
+  const set = (newValue: unknown) => {
+    original = undefined;
+    clone = undefined;
     // Use the current setter so every fixture sharing params receives its notification.
     source[key] = newValue;
   };
-  coreDefineProperty(handler, '__ngMocksProxy', true);
+  coreDefineProperty(get, '__ngMocksProxy', true);
+  coreDefineProperty(set, '__ngMocksProxy', true);
 
-  return handler;
+  return { get, set };
 };
 
 const extractAllKeys = (instance: object) => {
@@ -50,12 +43,13 @@ const extractAllKeys = (instance: object) => {
   return [...properties, ...methods, ...Object.keys(instance)].filter((key): key is string => typeof key === 'string');
 };
 
-const extractOwnKeys = (instance: object) => new Set(Object.getOwnPropertyNames(instance));
+const extractOwnKeys = (instance: object) =>
+  new Set<keyof any>([...Object.getOwnPropertyNames(instance), ...Object.getOwnPropertySymbols(instance)]);
 
 export default (
   reader: Record<keyof any, any>,
   source: Record<keyof any, any> | undefined,
-  extra: string[],
+  extra: Array<keyof any>,
   force: boolean | string[] = false,
   valueKeys: string[] = [],
 ): void => {
@@ -75,10 +69,7 @@ export default (
     if (force !== true && exists.has(key)) {
       continue;
     }
-    helperDefinePropertyDescriptor(reader, key, {
-      get: createPropertyGet(key, reader, source, valueKeys),
-      set: createPropertySet(key, reader, source),
-    });
+    helperDefinePropertyDescriptor(reader, key, createProperty(key, reader, source, valueKeys));
     exists.add(key);
   }
 };

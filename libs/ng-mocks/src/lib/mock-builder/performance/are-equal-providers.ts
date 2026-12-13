@@ -2,10 +2,33 @@ import { flatten } from '../../common/core.helpers';
 import funcExtractForwardRef from '../../common/func.extract-forward-ref';
 import { getProviderSource, originalProvider, recipeKeys, snapshotRecipe } from '../../common/func.resolve-provider';
 
+import areEqualMaps from './are-equal-maps';
+
 // A forward reference can return another token on the next build, including inside injection flags.
-const copyDependency = (input: unknown): unknown => {
-  const dep = funcExtractForwardRef(input);
-  return Array.isArray(dep) ? dep.map(copyDependency) : dep;
+const copyDependency = (input: unknown, resolve = true): unknown => {
+  const dep = resolve ? funcExtractForwardRef(input) : input;
+  return Array.isArray(dep) ? dep.map(entry => copyDependency(entry, resolve)) : dep;
+};
+
+// Angular can invoke the factory as a method. Only plain recipes with data
+// properties can share a result across different receivers.
+const factoryKeys = ['provide', 'multi', 'deps', 'useFactory'];
+const factoryReceivers = new WeakMap<object, Map<string, unknown>>();
+
+const getFactoryFields = (recipe: object) => {
+  const fields = new Map<string, unknown>();
+  if (Object.getPrototypeOf(recipe) !== Object.prototype || Object.getOwnPropertySymbols(recipe).length > 0) {
+    fields.set('receiver', recipe);
+  }
+  for (const key of Object.getOwnPropertyNames(recipe)) {
+    const descriptor = Object.getOwnPropertyDescriptor(recipe, key);
+    if (factoryKeys.indexOf(key) === -1 || !descriptor || !('value' in descriptor)) {
+      fields.set('receiver', recipe);
+      continue;
+    }
+    fields.set(key, key === 'deps' ? copyDependency(descriptor.value, false) : descriptor.value);
+  }
+  return fields;
 };
 
 export const snapshotProvider = <T>(input: T): T => {
@@ -17,6 +40,15 @@ export const snapshotProvider = <T>(input: T): T => {
     return provider;
   }
   const snapshot = snapshotRecipe(provider);
+  if ('useFactory' in snapshot) {
+    // Keep what the factory can read even if the caller mutates this recipe.
+    const fields = getFactoryFields(originalProvider(provider));
+    if (fields.has('deps')) {
+      // Resolve the copy below so a dependency getter runs only once.
+      snapshot.deps = fields.get('deps');
+    }
+    factoryReceivers.set(snapshot, fields);
+  }
   snapshot.provide = funcExtractForwardRef(snapshot.provide);
   if ('useClass' in snapshot) {
     snapshot.useClass = funcExtractForwardRef(snapshot.useClass);
@@ -25,13 +57,13 @@ export const snapshotProvider = <T>(input: T): T => {
     snapshot.useExisting = funcExtractForwardRef(snapshot.useExisting);
   }
   if ('deps' in snapshot && Array.isArray(snapshot.deps)) {
-    snapshot.deps = snapshot.deps.map(copyDependency);
+    snapshot.deps = copyDependency(snapshot.deps);
   }
   return snapshot as T;
 };
 
-const areEqualDependencies = (source: unknown, input: unknown): boolean => {
-  const destination = funcExtractForwardRef(input);
+const areEqualDependencies = (source: unknown, input: unknown, resolve = true): boolean => {
+  const destination = resolve ? funcExtractForwardRef(input) : input;
   if (source === destination) {
     return true;
   }
@@ -40,24 +72,12 @@ const areEqualDependencies = (source: unknown, input: unknown): boolean => {
   }
 
   for (let index = 0; index < source.length; index += 1) {
-    if (!areEqualDependencies(source[index], destination[index])) {
+    if (!areEqualDependencies(source[index], destination[index], resolve)) {
       return false;
     }
   }
 
   return true;
-};
-
-// A factory can read its receiver's own fields or prototype. Only plain Angular
-// factory recipes can share the same function across different receivers.
-const factoryKeys = ['provide', 'multi', 'deps', 'useFactory'];
-const isPlainFactory = (recipe: object): boolean => {
-  for (const key of Object.getOwnPropertyNames(recipe)) {
-    if (factoryKeys.indexOf(key) === -1) {
-      return false;
-    }
-  }
-  return Object.getPrototypeOf(recipe) === Object.prototype && Object.getOwnPropertySymbols(recipe).length === 0;
 };
 
 const areEqualProviderDefs = (source: unknown, destination: unknown): boolean => {
@@ -70,21 +90,25 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
 
   const sourceDef = source as Record<string, unknown>;
   const destinationDef = destination as Record<string, unknown>;
+  let fields: Map<string, unknown> | undefined;
+  if ('useFactory' in sourceDef) {
+    const previous = factoryReceivers.get(source) ?? getFactoryFields(originalProvider(source));
+    fields = getFactoryFields(originalProvider(destination));
+    if (!areEqualMaps(previous, fields, (a, b) => areEqualDependencies(a, b, false))) {
+      return false;
+    }
+  }
   if (
     sourceDef.provide !== funcExtractForwardRef(destinationDef.provide) ||
     sourceDef.multi !== destinationDef.multi ||
-    !areEqualDependencies(sourceDef.deps, destinationDef.deps)
+    !areEqualDependencies(sourceDef.deps, fields?.has('deps') ? fields.get('deps') : destinationDef.deps)
   ) {
     return false;
   }
   for (const key of recipeKeys) {
     if (key in sourceDef || key in destinationDef) {
       if (key === 'useFactory') {
-        const first = originalProvider(source);
         const second = originalProvider(destination);
-        if (first !== second && (!isPlainFactory(first) || !isPlainFactory(second))) {
-          return false;
-        }
         return key in sourceDef && key in second && sourceDef[key] === second[key];
       }
       // A function supplied as a value or factory is data, even if it is a forward reference.

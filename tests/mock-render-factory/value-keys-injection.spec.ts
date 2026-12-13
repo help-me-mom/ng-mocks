@@ -1,6 +1,11 @@
 import { Injectable, Pipe, PipeTransform } from '@angular/core';
 
-import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import {
+  MockBuilder,
+  MockRender,
+  MockRenderFactory,
+  ngMocks,
+} from 'ng-mocks';
 
 @Injectable()
 class TargetService {
@@ -34,6 +39,36 @@ describe('mock-render-factory:value-keys-injection', () => {
   beforeEach(() =>
     MockBuilder([TargetService, TargetPipe]).provide(TargetPipe),
   );
+
+  it('uses the same callable keys for the wrapper and the injected service', () => {
+    let reads = 0;
+    const factory = MockRenderFactory(TargetService, ['value'], {
+      get valueKeys() {
+        reads += 1;
+        return reads === 1 ? ['value'] : [];
+      },
+    });
+    const value = () => 'service';
+    const fixture = factory({ value });
+
+    expect(fixture.point.componentInstance.value).toBe(value);
+    expect(fixture.componentInstance.value).toBe(value);
+    expect(reads).toBe(1);
+  });
+
+  it('retains the callable value when the caller reuses the key list', () => {
+    const valueKeys = ['value'];
+    const factory = MockRenderFactory(TargetService, ['value'], {
+      valueKeys,
+    });
+    const value = () => 'service';
+    const fixture = factory({ value });
+    expect(fixture.componentInstance.value).toBe(value);
+
+    valueKeys.pop();
+    expect(fixture.componentInstance.value).toBe(value);
+    expect(fixture.point.componentInstance.value).toBe(value);
+  });
 
   it('preserves service callable values while keeping method proxies bound to the service', () => {
     const value = () => 'initial';

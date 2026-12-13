@@ -1,58 +1,12 @@
-import { Component, DebugNode, Injector } from '@angular/core';
+import { DebugNode, Injector } from '@angular/core';
 
-import { flatten } from '../common/core.helpers';
 import coreInjector from '../common/core.injector';
 import { AnyDeclaration } from '../common/core.types';
-import getViewEngineProvider, { getElementDefinition } from '../common/func.get-view-engine-provider';
 import { isNgDef } from '../common/func.is-ng-def';
-import { resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
-import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import nestedCheckParent from './crawl/nested-check-parent';
 import { Node } from './func.get-from-node';
-import funcParseProviderTokensDirectives, { getDirectiveTokens } from './func.parse-provider-tokens-directives';
-
-const isLocalInstance = (node: DebugNode, token: unknown): boolean => {
-  const elDef = getElementDefinition(node.injector);
-  if (elDef) {
-    // TypeUseExistingProvider can point to an ancestor's instance.
-    const provider = getViewEngineProvider(elDef, token);
-    return !!provider && !(provider.flags & 2048);
-  }
-  if (!('_tNode' in node.injector)) {
-    return false;
-  }
-  const directives = getDirectiveTokens(node);
-  if (directives.indexOf(token) !== -1) {
-    return true;
-  }
-  // Ivy lists tokens without recipes. Check the effective providers without
-  // evaluating getters or creating the parent's instance for a local provider.
-  const providers: unknown[] = [];
-  let viewProviders: Component['viewProviders'];
-  for (const owner of directives) {
-    const override = typeof owner === 'function' && resolveTemplateOverride(owner, isNgDef(owner, 'c'), true);
-    const meta: Component | undefined = override || funcParseProviderTokensDirectives(owner);
-    providers.push(meta?.providers);
-    viewProviders = meta?.viewProviders ?? viewProviders;
-  }
-  // The component's view providers take priority over all ordinary host providers.
-  providers.push(viewProviders);
-  for (const provider of flatten<unknown>(providers).reverse()) {
-    if (provider === token) {
-      return true;
-    }
-    if (
-      provider &&
-      typeof provider === 'object' &&
-      helperExtractPropertyDescriptor(provider, 'provide')?.value === token
-    ) {
-      return !('useExisting' in provider);
-    }
-  }
-
-  return false;
-};
+import isLocalInstance from './func.is-local-instance';
 
 const getParentWithInjector = (node: (DebugNode & Node) | null): Injector | undefined => {
   let parent: DebugNode | null = node;

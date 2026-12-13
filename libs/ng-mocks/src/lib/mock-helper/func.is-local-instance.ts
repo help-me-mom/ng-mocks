@@ -1,0 +1,110 @@
+import { Component, DebugNode, forwardRef } from '@angular/core';
+
+import { flatten } from '../common/core.helpers';
+import getViewEngineProvider, { getElementDefinition } from '../common/func.get-view-engine-provider';
+import { isNgDef } from '../common/func.is-ng-def';
+import { resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
+import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
+
+import funcParseProviderTokensDirectives, { getDirectiveTokens } from './func.parse-provider-tokens-directives';
+
+const getRecipes = (directives: unknown[]) => {
+  const providers: unknown[] = [];
+  let viewProviders: Component['viewProviders'];
+  for (const owner of directives) {
+    const override = typeof owner === 'function' && resolveTemplateOverride(owner, isNgDef(owner, 'c'), true);
+    const meta: Component | undefined = override || funcParseProviderTokensDirectives(owner);
+    providers.push(meta?.providers ?? []);
+    viewProviders = meta?.viewProviders ?? viewProviders;
+  }
+  const recipes = flatten<unknown>(providers);
+  const viewStart = recipes.length;
+  flatten<unknown>(viewProviders ?? [], recipes);
+  return { recipes, viewStart };
+};
+
+// Ivy exposes resolved tokens, but the directive still contains forward references.
+// Match a single unambiguous registration without calling user code a second time.
+const getProviders = (tokens: unknown[], directives: unknown[]) => {
+  const available = new Set(tokens);
+  const tokenCount = available.size;
+  const references = new Set<unknown>();
+  const regular = new Map<unknown, unknown>();
+  const view = new Map<unknown, unknown>();
+  const { recipes, viewStart } = getRecipes(directives);
+  const entries = recipes.map((provider, index) => {
+    const key: unknown =
+      provider && typeof provider === 'object' ? helperExtractPropertyDescriptor(provider, 'provide')?.value : provider;
+    if (typeof key === 'function' && Object.getOwnPropertyDescriptor(key, '__forward_ref__')?.value === forwardRef) {
+      references.add(key);
+    }
+    if (key === undefined) {
+      // An opaque registration can account for any remaining token.
+      available.clear();
+    } else {
+      available.delete(key);
+    }
+    return { key, provider, registered: index < viewStart ? regular : view };
+  });
+
+  const forwarded =
+    tokenCount === 1 ? tokens[0] : references.size === 1 && available.size === 1 ? [...available][0] : undefined;
+  for (const { key, provider, registered } of entries) {
+    // A reference to the whole recipe can also return an alias or an array.
+    const token = references.has(key) ? (provider === key ? undefined : forwarded) : key;
+    if (token === undefined) {
+      // This recipe can replace an earlier one. Fall back to the parent comparison.
+      regular.clear();
+      view.clear();
+    } else {
+      registered.set(token, provider);
+    }
+  }
+  return { regular, view };
+};
+
+export default (node: DebugNode, token: unknown): boolean => {
+  const elDef = getElementDefinition(node.injector);
+  if (elDef) {
+    // View Engine stores the resolved target of a TypeUseExistingProvider.
+    const remaining = new Set(node.providerTokens);
+    let includePrivate = true;
+    while (remaining.delete(token)) {
+      const entry = getViewEngineProvider(elDef, token, includePrivate);
+      if (!entry || !(entry.flags & 2048)) {
+        return !!entry;
+      }
+      // Only a PrivateProvider can resolve its dependency from viewProviders.
+      includePrivate = !!(entry.flags & 8192);
+      token = entry.provider.deps[0].token;
+    }
+    return false;
+  }
+  if (!('_tNode' in node.injector)) {
+    return false;
+  }
+  const directives = getDirectiveTokens(node);
+  const all = node.providerTokens;
+  const tokens = all.slice(0, all.length - directives.length);
+  if (tokens.indexOf(token) === -1) {
+    return true;
+  }
+  const { regular, view } = getProviders(tokens, directives);
+  // Follow local aliases until the chain leaves this node. Multi registrations
+  // create a local array even if a member is inherited.
+  let providers = view;
+  while (providers.has(token) || regular.has(token)) {
+    // A public alias cannot see private providers, even on the same host.
+    if (!providers.has(token)) {
+      providers = regular;
+    }
+    const provider = providers.get(token);
+    providers.delete(token);
+    const alias = helperExtractPropertyDescriptor(provider, 'useExisting');
+    if (!alias || helperExtractPropertyDescriptor(provider, 'multi')?.value) {
+      return true;
+    }
+    token = alias.value;
+  }
+  return directives.indexOf(token) !== -1 && tokens.indexOf(token) === -1;
+};

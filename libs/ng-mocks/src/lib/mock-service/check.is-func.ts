@@ -43,7 +43,7 @@ export default (value: any): boolean => {
   if (isAngularClass(value)) {
     return false;
   }
-  if (!value.prototype) {
+  if (!helperExtractPropertyDescriptor(value, 'prototype')?.value) {
     return true;
   }
 

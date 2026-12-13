@@ -1,7 +1,7 @@
 import { forwardRef, InjectionToken, NgModule } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockBuilder, ngMocks } from 'ng-mocks';
+import { MockBuilder, MockModule, ngMocks } from 'ng-mocks';
 
 const VALUE = new InjectionToken<string>('value');
 const REPLACEMENT = new InjectionToken<string>('replacement');
@@ -20,8 +20,31 @@ class SiblingModule {}
 @NgModule({ imports: [OriginalModule, SiblingModule] })
 class ParentModule {}
 
+@NgModule({
+  providers: [{ provide: VALUE, useValue: 'unreachable' }],
+})
+class TokenModule {}
+
+@NgModule({
+  providers: [{ provide: VALUE, useValue: 'replacement-only' }],
+})
+class TokenReplacementModule {}
+
+const supplied = new TokenModule();
+
+@NgModule({
+  providers: [{ provide: TokenModule, useValue: supplied }],
+})
+class TokenRegistrationModule {}
+
+@NgModule({ imports: [TokenRegistrationModule, TokenModule] })
+class TokenImportModule {}
+
 describe('MockBuilder:replacement providers', () => {
-  afterEach(() => ngMocks.globalWipe(OriginalModule));
+  afterEach(() => {
+    ngMocks.globalWipe(OriginalModule);
+    ngMocks.globalWipe(TokenModule);
+  });
 
   it('keeps only the providers of the active replacement', async () => {
     await MockBuilder()
@@ -30,6 +53,80 @@ describe('MockBuilder:replacement providers', () => {
 
     expect(ngMocks.get(REPLACEMENT)).toBe('replacement');
     expect(ngMocks.get(VALUE)).toBe('');
+  });
+
+  it('does not import a module used only as a provider token in the replacement', async () => {
+    // Registering the class as a token does not install its module providers.
+    TestBed.configureTestingModule({
+      imports: [TokenRegistrationModule],
+    });
+    expect(ngMocks.get(TokenModule)).toBe(supplied);
+    expect(() => ngMocks.get(VALUE)).toThrow();
+    TestBed.resetTestingModule();
+
+    await MockBuilder()
+      .replace(OriginalModule, TokenRegistrationModule)
+      .mock(SiblingModule);
+    expect(ngMocks.get(TokenModule)).toBe(supplied);
+    expect(ngMocks.get(VALUE)).toBe('');
+  });
+
+  it('ignores a global replacement for a module used only as a provider token', async () => {
+    ngMocks.globalReplace(TokenModule, TokenReplacementModule);
+    await MockBuilder()
+      .replace(OriginalModule, TokenRegistrationModule)
+      .mock(SiblingModule);
+
+    expect(ngMocks.get(TokenModule)).toBe(supplied);
+    expect(ngMocks.get(VALUE)).toBe('');
+  });
+
+  it('keeps sibling providers mocked when a real module uses another module as a token', () => {
+    TestBed.configureTestingModule({
+      imports: [TokenRegistrationModule, MockModule(SiblingModule)],
+    });
+
+    expect(ngMocks.get(TokenModule)).toBe(supplied);
+    expect(ngMocks.get(VALUE)).toBe('');
+  });
+
+  it('keeps a module token distinct from a globally replaced import in a kept module', async () => {
+    ngMocks.globalReplace(TokenModule, TokenReplacementModule);
+    await MockBuilder()
+      .keep(TokenRegistrationModule)
+      .mock(SiblingModule);
+    expect(ngMocks.get(TokenModule)).toBe(supplied);
+    expect(ngMocks.get(VALUE)).toBe('');
+  });
+
+  it('excludes a module token without importing the module', async () => {
+    ngMocks.globalExclude(TokenModule);
+    await MockBuilder().keep(TokenRegistrationModule);
+    expect(() => ngMocks.get(TokenModule)).toThrow();
+    expect(() => ngMocks.get(VALUE)).toThrow();
+  });
+
+  it('honors a global exclusion of a module token after a cached build', async () => {
+    const builder = MockBuilder().keep(TokenRegistrationModule);
+    builder.build();
+    ngMocks.globalExclude(TokenModule);
+    await builder;
+    expect(() => ngMocks.get(TokenModule)).toThrow();
+  });
+
+  it('follows a real import after seeing the same module as a provider token', async () => {
+    // MockBuilder registers the explicit mock before the replacement.
+    TestBed.configureTestingModule({
+      imports: [SiblingModule, TokenImportModule],
+    });
+    const expected = ngMocks.get(VALUE);
+    expect(expected).toBe('unreachable');
+    TestBed.resetTestingModule();
+
+    await MockBuilder()
+      .replace(OriginalModule, TokenImportModule)
+      .mock(SiblingModule);
+    expect(ngMocks.get(VALUE)).toBe(expected);
   });
 
   it('still mocks a sibling provider after a global replacement', async () => {

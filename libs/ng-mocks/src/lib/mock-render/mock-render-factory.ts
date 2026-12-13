@@ -46,7 +46,13 @@ const renderDeclaration = (fixture: any, template: any, params: any): void => {
   tryWhen(!params, () => funcInstallPropReader(fixture.componentInstance, fixture.point.componentInstance, []));
 };
 
-const renderInjection = (fixture: any, template: any, params: any, valueKeys: string[]): void => {
+const renderInjection = (
+  fixture: any,
+  template: any,
+  params: any,
+  bindings: Array<keyof any>,
+  valueKeys: string[],
+): void => {
   const testBed = getTestBed();
   const notFoundValue = {};
   const instance = isNgDef(template, 'p')
@@ -75,7 +81,7 @@ const renderInjection = (fixture: any, template: any, params: any, valueKeys: st
     componentInstance: instance,
     nativeElement: MockService(HTMLElement),
   });
-  funcInstallPropReader(fixture.componentInstance, fixture.point.componentInstance, [], true, valueKeys);
+  funcInstallPropReader(fixture.componentInstance, fixture.point.componentInstance, bindings, true, valueKeys);
 };
 
 const tryWhen = (flag: boolean, callback: () => void) => {
@@ -212,6 +218,7 @@ const generateFactory = (
     }
 
     const source = params ?? {};
+    const valueKeys = [...componentCtor.inputBindings, ...(options.valueKeys ?? [])];
     let inputBindings = componentCtor.inputBindings;
     if (typeof template === 'string') {
       // Custom templates have no declaration metadata; their params are the binding context.
@@ -229,7 +236,7 @@ const generateFactory = (
       source,
       bindings ?? [],
       bindings ? false : componentCtor.inputBindings,
-      [...componentCtor.inputBindings, ...(options.valueKeys ?? [])],
+      valueKeys,
     );
     coreDefineProperty(fixture, 'ngMocksStackId', ngMocksUniverse.global.get('bullet:stack:id'));
 
@@ -240,7 +247,7 @@ const generateFactory = (
     if (typeof template === 'string' || isNgDef(template, 'c') || isNgDef(template, 'd') || renderPipe) {
       renderDeclaration(fixture, template, params);
     } else {
-      renderInjection(fixture, template, params, options.valueKeys ?? []);
+      renderInjection(fixture, template, params, bindings ?? [], valueKeys);
     }
 
     patchPointDetectChanges(fixture);
@@ -248,7 +255,7 @@ const generateFactory = (
     return fixture;
   };
   result.declaration = componentCtor;
-  result.bindings = bindings;
+  result.bindings = bindings && bindings.slice();
   result.configureTestBed = generateFactoryInstall(componentCtor, options);
 
   return result;
@@ -338,8 +345,10 @@ export function MockRenderFactory<MComponent, TKeys extends string>(
   funcImportExists(template, 'MockRender');
 
   const meta: Directive = typeof template === 'string' || isNgDef(template, 't') ? {} : funcReflectTemplate(template);
-  const componentCtor: any = funcCreateWrapper(template, meta, bindings, options);
-  const factory = generateFactory(componentCtor, bindings, template, options);
+  // The generated template and every delayed fixture must use the same keys.
+  const keys = bindings && bindings.slice();
+  const componentCtor: any = funcCreateWrapper(template, meta, keys, options);
+  const factory = generateFactory(componentCtor, keys, template, options);
   if (ngMocksStack.current().level !== 'root' && options.configureTestBed !== false) {
     factory.configureTestBed();
   }
