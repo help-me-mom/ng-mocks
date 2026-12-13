@@ -12,10 +12,10 @@ import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with
 import { isStandalone } from '../common/func.is-standalone';
 import funcResolveProvider from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import { rememberGutsChoices } from '../mock/check-guts-cache';
+import { getGutsChoices, rememberGutsChoices } from '../mock/check-guts-cache';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockDirective } from '../mock-directive/mock-directive';
-import { MockModule } from '../mock-module/mock-module';
+import { MockModule, resolveMockModule } from '../mock-module/mock-module';
 import { MockPipe } from '../mock-pipe/mock-pipe';
 import mockProvider from '../mock-service/mock-provider';
 import collectDeclarations from '../resolve/collect-declarations';
@@ -50,6 +50,7 @@ const flushModuleProviders = ({ imports, moduleProviders }: Data): void => {
   if (moduleProviders.length > 0) {
     class ProvidersModule {}
     NgModule({ providers: moduleProviders.splice(0) })(ProvidersModule);
+    rememberGutsChoices(ProvidersModule);
     imports.push(ProvidersModule);
   }
 };
@@ -170,15 +171,28 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
     .filter(provider => includeProvider(data, funcGetType(provider)));
   const changed = ngModule !== def.ngModule || providers.some((provider, index) => provider !== included[index]);
   const wrapper = changed ? { ...def, ngModule, providers: included } : def;
-  const resolved = data.keep.has(source) ? wrapper : MockModule(wrapper);
+  const resolved = data.keep.has(source)
+    ? wrapper
+    : resolveMockModule(wrapper, ngMocksUniverse.config.get('mockNgDefResolver'));
+  // A retained sibling can already have excluded this wrapper's module.
+  if (!resolved) {
+    return;
+  }
   if (!nested) {
+    // A caller can copy the imports array. Only tag wrappers created for this request.
+    if (resolved !== wrapper) {
+      rememberGutsChoices(resolved);
+    }
     addImport(data, resolved);
     return;
   }
 
   // Angular registers a nested wrapper's providers after its imports and before the parent's own providers.
   if (ngModule !== WrapperModule) {
-    addImport(data, resolved.ngModule);
+    // Keep choices on a request-owned entry even when callers copy both metadata arrays.
+    const entry = { ngModule: resolved.ngModule };
+    rememberGutsChoices(entry);
+    addImport(data, entry);
   }
   data.providers.push(...(resolved.providers ?? []));
 };
@@ -220,9 +234,13 @@ const resolveProvider = (data: Data, def: any): void => {
     return;
   }
 
-  // An alias to a retained dependency must inject that same instance.
+  // An explicit choice for the alias takes precedence over its target.
   const keep =
-    data.keep.has(token) || (def !== token && def.useExisting && data.keep.has(funcExtractForwardRef(def.useExisting)));
+    data.keep.has(token) ||
+    (def !== token &&
+      def.useExisting &&
+      ngMocksUniverse.getResolution(token) !== 'mock' &&
+      data.keep.has(funcExtractForwardRef(def.useExisting)));
   const providerDef = keep ? def : mockProvider(def);
   if (providerDef) {
     data.providers.push(
@@ -370,7 +388,10 @@ export default (keep: any, mock: any = null, exclude: any = null): TestModuleMet
     for (const def of data.optional.keys()) {
       resolutions.delete(def);
     }
-    rememberGutsChoices(data.imports, resolutions);
+    // Tagged entries can be superseded even when callers edit the original array.
+    if (!data.imports.some(getGutsChoices)) {
+      rememberGutsChoices(data.imports);
+    }
     return metadata;
   } finally {
     for (const key of keys) {

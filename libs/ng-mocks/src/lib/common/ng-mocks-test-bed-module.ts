@@ -43,6 +43,22 @@ const collectEntries = (moduleDef: TestModuleMetadata) => {
 
 type Entry = ReturnType<typeof collectEntries>[number];
 
+// A copied imports array can combine wrappers from separate ngMocks.guts calls.
+// Apply each request once, even if it supplied several wrappers.
+const collectGutsChoices = (moduleDef: TestModuleMetadata, entries: Entry[]) => {
+  const requests = new Set([getGutsChoices(moduleDef.imports)]);
+  for (const { entry } of entries) {
+    requests.add(getGutsChoices(entry));
+  }
+  const choices = new Map<AnyDeclaration<unknown>, string | undefined>();
+  for (const request of requests) {
+    for (const [def, choice] of request ?? []) {
+      choices.set(def, choice);
+    }
+  }
+  return choices;
+};
+
 const invalidPlacement = ({ def, isImport }: Entry): boolean =>
   isImport ? !isStandalone(def) && (isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p')) : isStandalone(def);
 
@@ -72,7 +88,9 @@ const keepRealDependencies = (selected: Selections) => {
     return !selected.get(dependency)?.isMock && (!resolution || resolution === 'keep');
   };
   for (const [source, { isMock }] of selected) {
-    if (!isMock) {
+    // Temporary provider modules preserve registration order. Their recipes
+    // have already been resolved and do not request a keep in other modules.
+    if (!isMock && !getGutsChoices(source)) {
       funcExtractDeps(source, dependencies, true, visited, shouldTraverse);
     }
   }
@@ -103,8 +121,9 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
   const selected = selectEntries(entries);
   const builder = keepRealDependencies(selected);
   // Keep the provider choices of ngMocks.guts when resolving a mixed TestBed again.
-  const choices = getGutsChoices(moduleDef.imports);
-  for (const [def, choice] of choices ?? []) {
+  const active = entries.filter(({ source }, index) => index >= selected.get(source)!.start);
+  const choices = collectGutsChoices(moduleDef, active);
+  for (const [def, choice] of choices) {
     if (selected.has(def)) {
       continue;
     }
@@ -119,19 +138,21 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
     }
   }
   const imports: unknown[] = [];
-  for (let index = 0; index < entries.length; index += 1) {
-    const { def, entry, isImport, isMock, source } = entries[index];
-    if (index < selected.get(source)!.start) {
-      continue;
-    }
+  const providerModules: unknown[] = [];
+  for (const { def, entry, isImport, isMock, source } of active) {
     const target = isNgModuleDefWithProviders(entry) ? { ngModule: source, providers: entry.providers } : source;
     if (isImport) {
       imports.push(target);
+      // Reusing the temporary module keeps its resolved recipes in the original order.
+      if (getGutsChoices(source)) {
+        providerModules.push(entry);
+        continue;
+      }
     }
     const module = isNgDef(source, 'm');
     const options = { export: !module, exportAll: false, onRoot: true };
     if (isMock) {
-      const config = { ...options, __ngMocksMock: def, __ngMocksUseRecipe: !!choices && module };
+      const config = { ...options, __ngMocksMock: def, __ngMocksUseRecipe: choices.size > 0 && module };
       // Injectable declarations interpret a second argument as a provider override.
       builder.mock(target as never, def.prototype.__ngMocksConfig.transform, config);
     } else {
@@ -144,7 +165,7 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
   return {
     ...moduleDef,
     ...built,
-    imports: orderImports(built.imports!, imports),
+    imports: orderImports([...built.imports!, ...providerModules], imports),
     providers: [...(moduleDef.providers ?? []), ...built.providers!],
   };
 };

@@ -281,6 +281,106 @@ describe('issue-15764:declarations', () => {
     });
   }
 
+  it('restores a view provider after a module excluded it locally', () => {
+    @NgModule({
+      imports: [ChildModule],
+      declarations: [ViewComponent],
+      exports: [ViewComponent],
+    })
+    class LocalExclusionModule {}
+
+    ngMocks.guts(
+      undefined,
+      { ngModule: LocalExclusionModule },
+      ChildDirective,
+    );
+    const isolated = MockComponent(ViewComponent);
+    TestBed.configureTestingModule({ declarations: [isolated] });
+    const view = TestBed.createComponent(isolated).debugElement;
+
+    expect(view.injector.get(ChildDirective).read()).toBeUndefined();
+    expect(view.injector.get(ViewService).read()).toBeUndefined();
+  });
+
+  it('honors an earlier imported view provider after caching an isolated mock', () => {
+    ngMocks.globalKeep(ChildDirective);
+    const retained = MockModule(ChildModule);
+    ngMocks.globalWipe(ChildDirective);
+    MockComponent(ViewComponent);
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(undefined, [
+        { ngModule: retained },
+        ViewComponent,
+      ]),
+    );
+    const fixture = MockRender('<resolution-view></resolution-view>');
+    const view = ngMocks.find(fixture, 'resolution-view');
+    expect(view.injector.get(ChildDirective).read()).toBe(
+      'real directive',
+    );
+  });
+
+  it('isolates module providers resolved by an earlier import in guts', () => {
+    @NgModule({ providers: [ChildDirective] })
+    class ProviderModule {}
+
+    ngMocks.globalKeep(ChildDirective);
+    const retained = MockModule(ChildModule);
+    ngMocks.globalWipe(ChildDirective);
+
+    ngMocks.guts(undefined, [
+      { ngModule: retained },
+      { ngModule: ProviderModule },
+    ]);
+    TestBed.configureTestingModule({
+      imports: [MockModule(ProviderModule)],
+    });
+    expect(ngMocks.get(ChildDirective).read()).toBeUndefined();
+  });
+
+  it('isolates a view provider resolved by an earlier import in guts', () => {
+    ngMocks.globalKeep(ChildDirective);
+    const retained = MockModule(ChildModule);
+    ngMocks.globalWipe(ChildDirective);
+
+    ngMocks.guts(undefined, [{ ngModule: retained }, ViewComponent]);
+    const isolated = MockComponent(ViewComponent);
+    TestBed.configureTestingModule({ declarations: [isolated] });
+    const view = TestBed.createComponent(isolated).debugElement;
+    expect(view.injector.get(ChildDirective).read()).toBeUndefined();
+  });
+
+  it('keeps an imported provider scoped to the module that selected it', () => {
+    ngMocks.globalKeep(ChildDirective);
+    const retained = MockModule(ChildModule);
+    ngMocks.globalWipe(ChildDirective);
+
+    @NgModule({
+      imports: [retained],
+      declarations: [ViewComponent],
+      exports: [ViewComponent],
+    })
+    class ScopedViewModule {}
+
+    const module = MockModule(ScopedViewModule);
+    TestBed.configureTestingModule({ imports: [module] });
+    const fixture = MockRender('<resolution-view></resolution-view>');
+    const view = ngMocks.find(fixture, 'resolution-view');
+    expect(view.injector.get(ChildDirective).read()).toBe(
+      'real directive',
+    );
+    TestBed.resetTestingModule();
+
+    const isolated = MockComponent(ViewComponent);
+    expect(MockComponent(ViewComponent)).toBe(isolated);
+    TestBed.configureTestingModule({ declarations: [isolated] });
+    const current = TestBed.createComponent(isolated).debugElement;
+    expect(
+      current.injector.get(ChildDirective).read(),
+    ).toBeUndefined();
+  });
+
   it('omits excluded view providers without losing later providers', () => {
     ngMocks.globalExclude(ChildDirective);
     const retained = MockModule(ChildModule);

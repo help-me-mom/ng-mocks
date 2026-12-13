@@ -243,6 +243,24 @@ describe('MockBuilder:forwarded providers', () => {
     expect(ngMocks.get(FIRST)).toBe(expected);
   });
 
+  it('uses the current receiver when an own factory method is copied', async () => {
+    const first = {
+      provide: forwardRef(() => FIRST),
+      label: 'initial',
+      useFactory(): string {
+        return this && this.label;
+      },
+    };
+    const current = { ...first, label: 'current' };
+    TestBed.configureTestingModule({ providers: [current] });
+    const expected = ngMocks.get(FIRST);
+    TestBed.resetTestingModule();
+
+    MockBuilder().provide(first).build();
+    await MockBuilder().provide(current);
+    expect(ngMocks.get(FIRST)).toBe(expected);
+  });
+
   it('keeps the identity of a repeated multi provider', () => {
     const recipe = {
       provide: forwardRef(() => FIRST),

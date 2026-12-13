@@ -36,7 +36,119 @@ class ChildDirective extends BaseDirective {
   @Output('decorated') public changed = new EventEmitter<string>();
 }
 
+@Directive({
+  selector: '[baseBindings]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class BaseBindingsDirective {
+  @Input('shared') public baseValue = '';
+  @Output('sent') public baseChanged = new EventEmitter<string>();
+}
+
+@Directive({
+  selector: '[childBindings]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class ChildBindingsDirective extends BaseBindingsDirective {
+  @Input('shared') public value = '';
+  @Output('sent') public changed = new EventEmitter<string>();
+}
+
+@Directive({
+  selector: '[leafBindings]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class LeafBindingsDirective extends ChildBindingsDirective {
+  @Input('shared') public baseValue = '';
+}
+
 describe('mock-render-metadata:property-aliases', () => {
+  it('matches Angular when a redeclared field shares an alias with the intermediate class', () => {
+    TestBed.configureTestingModule({
+      declarations: [LeafBindingsDirective],
+    });
+    const native = MockRender(
+      '<div leafBindings shared="bound"></div>',
+    );
+    const real = ngMocks.findInstance(native, LeafBindingsDirective);
+    // View Engine keeps the intermediate field. Ivy binds the redeclared field.
+    expect([real.value, real.baseValue].sort()).toEqual([
+      '',
+      'bound',
+    ]);
+    expect(ngMocks.input(ngMocks.find(native, 'div'), 'shared')).toBe(
+      'bound',
+    );
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      declarations: [MockDirective(LeafBindingsDirective)],
+    });
+    const fixture = MockRender(
+      '<div leafBindings shared="bound"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, LeafBindingsDirective);
+    expect(target.baseValue === 'bound').toBe(
+      real.baseValue === 'bound',
+    );
+    expect(target.value === 'bound').toBe(real.value === 'bound');
+    expect(ngMocks.input<string>(el, 'shared', undefined)).toBe(
+      'bound',
+    );
+  });
+
+  it('binds the child fields when they reuse inherited aliases', () => {
+    TestBed.configureTestingModule({
+      declarations: [ChildBindingsDirective],
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div childBindings shared="bound" (sent)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, ChildBindingsDirective);
+
+    // Only the child fields receive the binding and the listener.
+    expect(target.value).toBe('bound');
+    expect(target.baseValue).not.toBe('bound');
+    target.baseChanged.emit('base');
+    target.changed.emit('child');
+    expect(events).toEqual(['child']);
+    expect(ngMocks.input<string>(el, 'shared', undefined)).toBe(
+      'bound',
+    );
+    expect(ngMocks.output(el, 'sent', undefined)).toBe(
+      target.changed,
+    );
+  });
+
+  it('keeps the child bindings when mocking a directive with inherited aliases', () => {
+    TestBed.configureTestingModule({
+      declarations: [MockDirective(ChildBindingsDirective)],
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div childBindings shared="bound" (sent)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, ChildBindingsDirective);
+
+    expect(target.value).toBe('bound');
+    expect(target.baseValue).not.toBe('bound');
+    target.baseChanged.emit('base');
+    target.changed.emit('child');
+    expect(events).toEqual(['child']);
+    expect(ngMocks.input<string>(el, 'shared', undefined)).toBe(
+      'bound',
+    );
+    expect(ngMocks.output(el, 'sent', undefined)).toBe(
+      target.changed,
+    );
+  });
+
   it('distinguishes a child output decorator from inherited outputs during an override', () => {
     TestBed.configureTestingModule({
       declarations: [ChildDirective],

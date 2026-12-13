@@ -172,6 +172,8 @@
   cached. Check behavior flags, provider tokens, recipes, dependencies, multi flags, and falsy values when they
   contribute to the cached result. After mutating a provider, also request its original value with a
   [new builder and a fresh recipe](tests/mock-builder-cache/providers.spec.ts).
+- For module cache changes, run `sh test.sh jest` to check [CommonJS and ESM reuse](e2e/jest/src/esm/issue-15749/test.spec.ts).
+  Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
 - For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
   service. Compare identity before calling `expect` when the assertion library could read a getter.
   Distinguish a copied partial from a callback that returns the live instance.
@@ -191,6 +193,8 @@
   For [forwarded providers](tests/mock-builder-cache/forwarded-providers.spec.ts), change the recipe and its token
   separately between builds. Check registration order, exclusions, and reuse of the same constructor recipe.
   Compare the factory receiver and repeated multi registrations with native TestBed.
+  For [shared multi recipes](tests/mock-builder-cache/multi-providers.spec.ts), register the same object through
+  an import and a direct provider. Repeat with a separate recipe. Check that excluded wrappers stay lazy.
 - For `useValue` identity assertions across View Engine and Ivy, use a class instance.
   View Engine can copy plain objects when it compiles [value providers](tests/ng-mocks-global-exclude/providers.spec.ts).
 - When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
@@ -199,6 +203,8 @@
 - For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For [ngMocks.guts](tests/issue-15000/guts.spec.ts), test the same wrapper alone and with a real import.
   Mixed TestBed configuration can resolve the selected modules again. Check local choices against global defaults.
+  Copy both metadata arrays. Test an added import and a real module that supersedes a mock.
+  Request an isolated mock before and after the shared imports to check provider scope.
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
   declaration-reference remapping inside kept value recipes. See the [provider recipes](tests/ng-mocks-global-keep/provider-recipes.spec.ts)
@@ -210,6 +216,8 @@
   Verify that neither operation runs getters.
 - For [attribute lookups](tests/ng-mocks-render/attribute-getters.spec.ts), distinguish a bound input from a CSS class
   or style value with the same name. Count getter calls on the field and its alias.
+- For [embedded views](tests/ng-mocks-crawl/embedded-views.spec.ts), render the same template twice.
+  Check the order and identity of the results under each root and under their common parent.
 
 ## Spec and Documentation Examples
 

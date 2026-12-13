@@ -69,6 +69,10 @@ export const getIvyAttributeNames = (attrs: Array<string | number>, node: Mocked
         index += attr === 0 ? 3 : 1;
       } else {
         marker = attr;
+        // On a shorthand template the preceding names belong to the inner element.
+        if (marker === 4 && !isElement) {
+          names.clear();
+        }
         // Angular forwards static styling to class and style inputs on elements.
         // The individual CSS names and values are not input names.
         if (isElement && (marker === 1 || marker === 2)) {

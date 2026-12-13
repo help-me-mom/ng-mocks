@@ -115,12 +115,16 @@ const isRightTemplate = (
 };
 
 const findDeep = (
-  entryPoint: object,
+  entryPoint: unknown,
   isExpectedTemplate: (tpl: TemplateRef<any>) => boolean,
   callback: (vcr: ViewContainerRef, tpl: TemplateRef<any>) => boolean,
   visited = new Set<object>(),
 ): boolean => {
-  if (!funcIsMock(entryPoint)) {
+  if (!funcIsMock(entryPoint) || !entryPoint.__ngMocksConfig) {
+    // A provider query may return a mocked service with no template to visit.
+    if (visited.size > 0) {
+      return false;
+    }
     throw new Error('Only instances of mock declarations are accepted');
   }
 
@@ -136,7 +140,7 @@ const findDeep = (
   }
 
   for (const [localValue, localVcr] of getValVcr(entryPoint)) {
-    if (funcIsMock(localValue) && findDeep(localValue, isExpectedTemplate, callback, visited)) {
+    if (findDeep(localValue, isExpectedTemplate, callback, visited)) {
       return true;
     }
     if (isRightTemplate(localVcr, localValue, isExpectedTemplate) && callback(localVcr, localValue)) {

@@ -77,6 +77,19 @@ describe('MockModule:cached resolutions', () => {
     expect(ngMocks.formatText(fixture)).toBe('real:value');
   });
 
+  it('reuses a globally kept import on a direct lookup and a later import', () => {
+    ngMocks.globalKeep(LeafModule);
+    MockModule(CachedModule);
+
+    expect(MockModule(LeafModule)).toBe(LeafModule);
+    TestBed.configureTestingModule({
+      imports: [MockModule(ProviderProbeModule)],
+    });
+    expect(ngMocks.get(LeafPipe).transform('value')).toBe(
+      'real:value',
+    );
+  });
+
   it('re-exports a pipe when a sibling resolved its module first', () => {
     ngMocks.globalKeep(LeafModule);
     MockModule(SiblingModule);

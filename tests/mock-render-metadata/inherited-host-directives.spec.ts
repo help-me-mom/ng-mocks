@@ -7,7 +7,14 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { isMockOf, MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import {
+  isMockOf,
+  isNgDef,
+  MockBuilder,
+  MockDirective,
+  MockRender,
+  ngMocks,
+} from 'ng-mocks';
 
 @Directive({ standalone: true })
 class HostDirective {
@@ -29,6 +36,25 @@ class BaseDirective {}
 
 @Directive({ standalone: true })
 class LocalHost {}
+
+@Directive({ standalone: true })
+class EmptyBase {}
+
+@Directive({ selector: '[addedHostOwner]', standalone: true })
+class AddedHostOwner extends EmptyBase {}
+
+@Directive({ standalone: true })
+class Intermediate extends EmptyBase {}
+
+@Directive({ selector: '[deepHostOwner]', standalone: true })
+class DeepHostOwner extends Intermediate {}
+
+@Component({
+  selector: 'target-added-host',
+  standalone: true,
+  template: '',
+})
+class AddedHostComponent extends EmptyBase {}
 
 @Directive({
   selector: '[derivedHost]',
@@ -86,6 +112,166 @@ class TargetComponent extends BaseDirective {
 }
 
 describe('mock-render-metadata:inherited host overrides', () => {
+  it('reads the first host added to a base class by TestBed', () => {
+    TestBed.configureTestingModule({ imports: [AddedHostOwner] });
+    TestBed.overrideDirective(EmptyBase, {
+      set: {
+        hostDirectives: [
+          {
+            directive: HostDirective,
+            inputs: ['value: shared'],
+            outputs: ['changed: sent'],
+          },
+        ],
+      },
+    });
+    // Recompile the owner so Angular inherits the new host.
+    TestBed.overrideDirective(AddedHostOwner, {
+      set: { providers: [] },
+    });
+    const fixture = MockRender(
+      '<div addedHostOwner shared="bound"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const host = ngMocks.get(el, HostDirective);
+
+    expect(host.value).toBe('bound');
+    expect(ngMocks.input<string>(el, 'shared', undefined)).toBe(
+      'bound',
+    );
+    expect(ngMocks.output(el, 'sent', undefined)).toBe(host.changed);
+  });
+
+  it('inherits a host across an intermediate directive without overrides', () => {
+    TestBed.configureTestingModule({ imports: [DeepHostOwner] });
+    TestBed.overrideDirective(EmptyBase, {
+      set: {
+        hostDirectives: [
+          { directive: HostDirective, inputs: ['value: shared'] },
+        ],
+      },
+    });
+    TestBed.overrideDirective(DeepHostOwner, {
+      set: { providers: [] },
+    });
+    const fixture = MockRender(
+      '<div deepHostOwner shared="bound"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+    expect(ngMocks.get(el, HostDirective).value).toBe('bound');
+    expect(ngMocks.input<string>(el, 'shared', undefined)).toBe(
+      'bound',
+    );
+  });
+
+  it('includes the new base host alongside an intermediate host', () => {
+    @Directive({ standalone: true, hostDirectives: [LocalHost] })
+    class Middle extends EmptyBase {}
+    @Directive({ selector: '[leafHost]', standalone: true })
+    class Leaf extends Middle {}
+
+    TestBed.configureTestingModule({ imports: [Leaf] });
+    TestBed.overrideDirective(EmptyBase, {
+      set: {
+        hostDirectives: [
+          { directive: HostDirective, inputs: ['value: shared'] },
+        ],
+      },
+    });
+    TestBed.overrideDirective(Leaf, { set: { providers: [] } });
+    const fixture = MockRender('<div leafHost shared="bound"></div>');
+    const el = ngMocks.find(fixture, 'div');
+    expect(ngMocks.get(el, HostDirective).value).toBe('bound');
+    expect(ngMocks.get(el, LocalHost)).toBeDefined();
+    expect(ngMocks.input<string>(el, 'shared', undefined)).toBe(
+      'bound',
+    );
+  });
+
+  it('binds a host added after the component was reflected', async () => {
+    expect(isNgDef(AddedHostComponent, 'c')).toBe(true);
+    TestBed.configureTestingModule({ imports: [AddedHostComponent] });
+    TestBed.overrideDirective(EmptyBase, {
+      add: {
+        hostDirectives: [
+          {
+            directive: HostDirective,
+            inputs: ['value: shared'],
+            outputs: ['changed: sent'],
+          },
+        ],
+      },
+    });
+    TestBed.overrideComponent(AddedHostComponent, {
+      set: { providers: [] },
+    });
+    // The render wrapper must pick up the recompiled component's bindings.
+    await TestBed.compileComponents();
+    const events: string[] = [];
+    const fixture = MockRender(AddedHostComponent, {
+      shared: 'bound',
+      sent: (value: string) => events.push(value),
+    });
+    const host = ngMocks.findInstance(fixture, HostDirective);
+    expect(host.value).toBe('bound');
+    host.changed.emit('first');
+    expect(events).toEqual(['first']);
+  });
+
+  it('updates a cached child when the base gains a host and when TestBed resets', async () => {
+    MockDirective(AddedHostOwner);
+    TestBed.overrideDirective(EmptyBase, {
+      set: {
+        hostDirectives: [
+          { directive: HostDirective, inputs: ['value: shared'] },
+        ],
+      },
+    });
+    TestBed.overrideDirective(AddedHostOwner, {
+      set: { providers: [] },
+    });
+    await TestBed.compileComponents();
+    TestBed.configureTestingModule({
+      imports: [MockDirective(AddedHostOwner)],
+    });
+    const fixture = MockRender(
+      '<div addedHostOwner shared="bound"></div>',
+    );
+    const host = ngMocks.findInstance(fixture, HostDirective);
+    expect(isMockOf(host, HostDirective)).toBe(true);
+    expect(host.value).toBe('bound');
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [MockDirective(AddedHostOwner)],
+    });
+    const reset = MockRender('<div addedHostOwner></div>');
+    expect(
+      ngMocks.findInstance(reset, HostDirective, undefined),
+    ).toBeUndefined();
+  });
+
+  it('mocks the first host added to a base before the builder runs', async () => {
+    TestBed.overrideDirective(EmptyBase, {
+      set: {
+        hostDirectives: [
+          { directive: HostDirective, inputs: ['value: shared'] },
+        ],
+      },
+    });
+    TestBed.overrideDirective(AddedHostOwner, {
+      set: { providers: [] },
+    });
+    await TestBed.compileComponents();
+    await MockBuilder(AddedHostOwner).mock(HostDirective);
+    const fixture = MockRender(
+      '<div addedHostOwner shared="bound"></div>',
+    );
+    const host = ngMocks.findInstance(fixture, HostDirective);
+    expect(isMockOf(host, HostDirective)).toBe(true);
+    expect(host.value).toBe('bound');
+  });
+
   it('mocks an inherited host without changing the owner or its local host', async () => {
     await MockBuilder(KeptDirective)
       .keep(LocalHost)

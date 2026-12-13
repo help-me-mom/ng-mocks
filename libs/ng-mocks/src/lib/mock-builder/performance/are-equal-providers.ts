@@ -48,6 +48,18 @@ const areEqualDependencies = (source: unknown, input: unknown): boolean => {
   return true;
 };
 
+// A factory can read its receiver's own fields or prototype. Only plain Angular
+// factory recipes can share the same function across different receivers.
+const factoryKeys = ['provide', 'multi', 'deps', 'useFactory'];
+const isPlainFactory = (recipe: object): boolean => {
+  for (const key of Object.getOwnPropertyNames(recipe)) {
+    if (factoryKeys.indexOf(key) === -1) {
+      return false;
+    }
+  }
+  return Object.getPrototypeOf(recipe) === Object.prototype && Object.getOwnPropertySymbols(recipe).length === 0;
+};
+
 const areEqualProviderDefs = (source: unknown, destination: unknown): boolean => {
   if (source === destination) {
     return true;
@@ -67,14 +79,10 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
   }
   for (const key of recipeKeys) {
     if (key in sourceDef || key in destinationDef) {
-      // An inherited factory method can read state from its provider instance.
       if (key === 'useFactory') {
         const first = originalProvider(source);
         const second = originalProvider(destination);
-        if (
-          first !== second &&
-          (!Object.prototype.hasOwnProperty.call(first, key) || !Object.prototype.hasOwnProperty.call(second, key))
-        ) {
+        if (first !== second && (!isPlainFactory(first) || !isPlainFactory(second))) {
           return false;
         }
         return key in sourceDef && key in second && sourceDef[key] === second[key];
@@ -90,7 +98,18 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
   return originalProvider(source) === originalProvider(destination);
 };
 
-export default (prototype: unknown, source: unknown): boolean => {
+// Imports keep their original registrations across builds.
+export const createProviderMatches = (moduleProviders: ReadonlySet<object> = new Set()) => ({
+  previous: new Map<object, object>(),
+  requested: new Set<object>(),
+  moduleProviders,
+});
+
+export default (
+  prototype: unknown,
+  source: unknown,
+  { previous, requested, moduleProviders } = createProviderMatches(),
+): boolean => {
   if (Array.isArray(prototype) !== Array.isArray(source)) {
     return false;
   }
@@ -100,8 +119,6 @@ export default (prototype: unknown, source: unknown): boolean => {
     return false;
   }
 
-  const previous = new Map<object, number>();
-  const requested = new Map<object, number>();
   for (let index = 0; index < prototypeDefs.length; index += 1) {
     const snapshot = prototypeDefs[index];
     const current = funcExtractForwardRef(thisDefs[index]);
@@ -113,13 +130,18 @@ export default (prototype: unknown, source: unknown): boolean => {
     ) {
       return false;
     }
-    // Equal multi factories can share an instance only at the same registration positions.
+    // Each repeated multi recipe must match the same object across all provider lists.
     if (original && 'multi' in original && original.multi) {
-      if (previous.get(original) !== requested.get(current)) {
+      const first = originalProvider(original);
+      const next = originalProvider(current);
+      if (first !== next && (moduleProviders.has(first) || moduleProviders.has(next))) {
         return false;
       }
-      previous.set(original, index);
-      requested.set(current, index);
+      if (previous.has(first) ? previous.get(first) !== next : requested.has(next)) {
+        return false;
+      }
+      previous.set(first, next);
+      requested.add(next);
     }
   }
 

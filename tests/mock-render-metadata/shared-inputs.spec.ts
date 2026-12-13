@@ -77,6 +77,20 @@ class Owner {
   public readonly shared = input('6');
 }
 
+@Directive({ standalone: true })
+class BaseInput {
+  public readonly baseValue = input('base', { alias: 'shared' });
+}
+
+@Component({
+  selector: 'inherited-signal-input',
+  standalone: true,
+  template: '',
+})
+class ChildInput extends BaseInput {
+  public readonly value = input('child', { alias: 'shared' });
+}
+
 describe('mock-render-metadata:shared-inputs', () => {
   // The root TypeScript runner does not compile signal inputs.
   const definition = (
@@ -95,6 +109,17 @@ describe('mock-render-metadata:shared-inputs', () => {
   beforeEach(() => {
     transforms = 0;
     TestBed.configureTestingModule({ imports: [Mixed, Pair, Owner] });
+  });
+
+  it('preserves the default when a child signal reuses the inherited alias', () => {
+    TestBed.configureTestingModule({ imports: [ChildInput] });
+    const fixture = MockRender(ChildInput);
+    expect(fixture.point.componentInstance.baseValue()).toBe('base');
+    expect(fixture.point.componentInstance.value()).toBe('child');
+    fixture.componentRef.setInput('shared', 'next');
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.baseValue()).toBe('base');
+    expect(fixture.point.componentInstance.value()).toBe('next');
   });
 
   it('initializes the classic input to null and preserves the host signal', () => {

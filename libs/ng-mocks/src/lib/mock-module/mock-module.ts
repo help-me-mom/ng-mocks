@@ -96,10 +96,6 @@ const reuseModule = (source: Type<unknown>, selected?: Type<unknown>): Type<any>
 };
 
 const getExistingMockModule = (ngModule: Type<any>, isRootModule: boolean): Type<any> | undefined => {
-  if (isMockNgDef(ngModule, 'm')) {
-    return reuseModule(getSourceOfMock(ngModule), ngModule);
-  }
-
   const selected = ngMocksUniverse.config.get(ngModule)?.__ngMocksMock;
   if (selected) {
     return selected;
@@ -175,8 +171,11 @@ const resolveModuleClass = (
   isRootModule: boolean,
   wrapperResolver?: CoreDefStack<any, any>,
 ): Type<any> | undefined => {
+  // An explicitly supplied mock already owns its original dependency choices.
   const resolve = () =>
-    checkGutsCache(ngModule, () => detectMockModule(ngModule, getExistingMockModule(ngModule, isRootModule)));
+    isMockNgDef(ngModule, 'm')
+      ? reuseModule(getSourceOfMock(ngModule), ngModule)
+      : checkGutsCache(ngModule, () => detectMockModule(ngModule, getExistingMockModule(ngModule, isRootModule)));
   if (!wrapperResolver) {
     return resolve();
   }

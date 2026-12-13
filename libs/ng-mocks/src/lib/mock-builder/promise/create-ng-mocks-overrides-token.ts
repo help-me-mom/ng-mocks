@@ -5,7 +5,7 @@ import coreReflectMeta from '../../common/core.reflect.meta';
 import { NG_MOCKS_OVERRIDES } from '../../common/core.tokens';
 import { Type } from '../../common/core.types';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
-import collectDeclarations from '../../resolve/collect-declarations';
+import { resolveHostParents } from '../../resolve/collect-declarations';
 
 import getOverrideDef from './get-override-def';
 import skipOverride from './skip-override';
@@ -16,18 +16,18 @@ type Overrides = Map<Type<any>, [MetadataOverride<any>, MetadataOverride<any>]>;
 // Angular prepends hosts from the base class. Change them where they were
 // declared and recompile the derived definitions without adding a second copy.
 const getDeclarationOverride = (
-  type: Type<unknown>,
+  parents: ReturnType<typeof resolveHostParents>,
   original: Definition,
   overrides: Overrides,
 ): Definition | undefined => {
-  const { hostParent } = collectDeclarations(type);
+  const hostParent = parents.shift();
   if (!hostParent) {
     return getOverrideDef(original);
   }
 
   const { type: parent, inheritedAnnotation } = hostParent;
   const base = { hostDirectives: coreReflectMeta(parent).hostDirectives };
-  const inherited = getDeclarationOverride(parent, base, overrides);
+  const inherited = getDeclarationOverride(parents, base, overrides);
   if (inherited && !overrides.has(parent)) {
     overrides.set(parent, [{ set: inherited }, { set: base }]);
   }
@@ -58,7 +58,7 @@ export default (replaceDef: Set<any>, defValue: Map<any, any>): ValueProvider =>
       selected && original
         ? ngMocksUniverse.configInstance.get(source).__ngMocksOverride
         : original && source === value
-          ? getDeclarationOverride(value, original, overrides)
+          ? getDeclarationOverride(resolveHostParents(value), original, overrides)
           : getOverrideDef(original);
     if (!override) {
       continue;

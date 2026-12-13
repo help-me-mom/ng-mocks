@@ -23,6 +23,7 @@ import {
 })
 class TargetDirective {
   public value = '';
+  public extra = '';
   public readonly changed = new EventEmitter<string>();
 }
 
@@ -170,6 +171,31 @@ describe('mock-render-metadata:generated-overrides', () => {
       ngMocks.get(ngMocks.find(fixture, 'div'), TargetDirective)
         .value,
     ).toBe('bound');
+  });
+
+  it('finds a template by an input added only to the generated directive', () => {
+    const mock = MockDirective(TargetDirective);
+    TestBed.configureTestingModule({
+      declarations: [mock],
+    }).overrideDirective(mock, {
+      add: { inputs: ['extra: renamed'] },
+    });
+    const fixture = MockRender(
+      '<ng-template generatedOverrides renamed="bound"></ng-template>',
+    );
+    const node = ngMocks.reveal(fixture, ['renamed']);
+    expect(node.injector.get(TargetDirective).extra).toBe('bound');
+
+    // The original directive does not declare the added alias.
+    expect(ngMocks.revealAll(fixture, ['renamed', 'bound'])).toEqual([
+      node,
+    ]);
+    expect(
+      ngMocks.findTemplateRefs(fixture, ['renamed', 'bound']).length,
+    ).toBe(1);
+    expect(
+      ngMocks.findTemplateRefs(fixture, ['renamed', undefined]),
+    ).toEqual([]);
   });
 
   it('matches the bindings Angular retains on the generated declaration', () => {

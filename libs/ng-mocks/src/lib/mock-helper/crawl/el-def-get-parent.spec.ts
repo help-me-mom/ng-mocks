@@ -5,6 +5,18 @@ import coreDefineProperty from '../../common/core.define-property';
 import elDefGetParent from './el-def-get-parent';
 
 describe('el-def-get-parent', () => {
+  it('uses the parent instance of a View Engine node', () => {
+    const parent = {};
+    const node = new DebugElement(document.createElement('span'));
+    // The root runner uses Ivy. Supply the View Engine injector shape directly.
+    coreDefineProperty(node, 'injector', {
+      elDef: { parent: { nodeIndex: 1 } },
+      view: { nodes: [{}, parent] },
+    });
+
+    expect(elDefGetParent(node)).toBe(parent);
+  });
+
   it('reads each embedded view once and selects the smallest root index', () => {
     const node = new DebugElement(document.createElement('span'));
     const parent = new DebugElement(document.createElement('div'));

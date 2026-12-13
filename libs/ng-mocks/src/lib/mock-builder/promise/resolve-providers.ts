@@ -1,5 +1,7 @@
+import { flatten } from '../../common/core.helpers';
 import funcGetType from '../../common/func.get-type';
 import funcResolveProvider from '../../common/func.resolve-provider';
+import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 import { BuilderData, BuilderRequest } from './types';
 
@@ -23,5 +25,20 @@ export default ({ providers, ...data }: BuilderRequest): BuilderData => {
     }
   }
 
-  return { ...data, providerDef };
+  // Angular can share a multi instance across an import and a direct registration.
+  // Exclude wrapper recipes before the cache reads their values.
+  const moduleImports = data.moduleImports.map(({ ngModule, providers: entries }) => ({
+    ngModule,
+    providers:
+      entries &&
+      flatten(entries)
+        .map(entry => funcResolveProvider(entry, resolved))
+        .filter(provider => {
+          const token = funcGetType(provider);
+          return data.configDef.has(token)
+            ? !data.excludeDef.has(token)
+            : ngMocksUniverse.getResolution(token) !== 'exclude';
+        }),
+  }));
+  return { ...data, moduleImports, providerDef };
 };

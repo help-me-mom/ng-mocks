@@ -27,10 +27,11 @@ interface OverrideResolver {
 const overrides = new Map<Type<unknown>, OverrideRecord[]>();
 const middleware = new Map<Type<unknown>, Middleware>();
 
-const changesBindings = ([, override]: OverrideRecord): boolean =>
-  [override.set, override.add, override.remove].some(
-    change => !!change && ('inputs' in change || 'outputs' in change || 'hostDirectives' in change),
-  );
+const changes = ([, { set, add, remove }]: OverrideRecord, key: keyof Directive): boolean =>
+  [set, add, remove].some(change => !!change && key in change);
+
+const changesBindings = (entry: OverrideRecord): boolean =>
+  changes(entry, 'inputs') || changes(entry, 'outputs') || changes(entry, 'hostDirectives');
 
 export const hasBindingOverrides = (type: Type<unknown>): boolean => !!overrides.get(type)?.some(changesBindings);
 
@@ -38,18 +39,34 @@ export const hasBindingOverrides = (type: Type<unknown>): boolean => !!overrides
 const invalidateBindings = (type: Type<unknown>, override?: Override): void => {
   const { cacheDeclarations, global } = ngMocksUniverse;
   const testBed: typeof TestBed & { ngMocksOverrides?: Map<Type<unknown>, { override: Override }> } = TestBed;
+  const buildConfig = global.get('builder:config')?.buildConfig;
+  // A generated child embeds its inherited hosts even when the base itself
+  // has no mock or entry in the module's dependencies.
+  const affected = [type];
+  if (overrides.get(type)!.some(entry => changes(entry, 'hostDirectives'))) {
+    const declarations = new Set(cacheDeclarations.keys());
+    for (const [def] of buildConfig ?? []) {
+      declarations.add(def);
+    }
+    for (const def of declarations) {
+      if (Object.prototype.isPrototypeOf.call(type, def)) {
+        affected.push(def);
+      }
+    }
+  }
   // The builder already accounts for the exact override it applies to TestBed.
   if (
-    global.get('builder:config')?.buildConfig.has(type) &&
+    affected.some(def => buildConfig?.has(def)) &&
     (!override || testBed.ngMocksOverrides?.get(type)?.override !== override)
   ) {
     global.delete('builder:config');
   }
-  if (cacheDeclarations.delete(type)) {
+  const removed = affected.filter(def => cacheDeclarations.delete(def));
+  if (removed.length > 0) {
     const parents: unknown[] = [];
     for (const def of cacheDeclarations.keys()) {
       const dependencies = funcExtractDeps(def, new Set(), true, undefined, dep => cacheDeclarations.has(dep));
-      if (dependencies.has(type)) {
+      if (removed.some(dependency => dependencies.has(dependency))) {
         parents.push(def);
       }
     }

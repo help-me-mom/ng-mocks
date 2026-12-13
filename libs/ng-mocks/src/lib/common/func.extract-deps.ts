@@ -4,9 +4,26 @@ import resolveHostDirectives from '../resolve/resolve-host-directives';
 import coreConfig from './core.config';
 import { flatten } from './core.helpers';
 import { AnyDeclaration } from './core.types';
+import funcExtractForwardRef from './func.extract-forward-ref';
 import { getNgType } from './func.get-ng-type';
 import funcGetType from './func.get-type';
+import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
 import ngMocksUniverse from './ng-mocks-universe';
+
+// Kept standalone imports and replacements can register recipes without a MockModule pass.
+// Inspect only static entries here. Resolving a getter or a forward reference can run user code.
+const rememberModuleProviders = (entry: object, registrations: Set<object>): void => {
+  if (isNgModuleDefWithProviders(entry)) {
+    const providers = Object.getOwnPropertyDescriptor(entry, 'providers');
+    if (providers && providers.value) {
+      for (const recipe of flatten(providers.value)) {
+        registrations.add(recipe);
+      }
+    }
+  } else if ('multi' in entry) {
+    registrations.add(entry);
+  }
+};
 
 export const funcExtractDeps = (
   def: any,
@@ -38,10 +55,19 @@ export const funcExtractDeps = (
         continue;
       }
 
-      for (const item of flatten(dependencies)) {
-        // istanbul ignore if: it is here for standalone things, however they don't support modules with providers.
+      for (const entry of flatten(dependencies)) {
+        const item = funcExtractForwardRef(entry);
         const itemType = funcGetType(item);
         result.add(itemType);
+        const registrations = ngMocksUniverse.config.get('ngMocksModuleProviders');
+        if (
+          registrations &&
+          type === 'NgModule' &&
+          (field === 'providers' || field === 'imports') &&
+          item !== itemType
+        ) {
+          rememberModuleProviders(item, registrations);
+        }
         // A TestBed provider does not replace a declaration's own providers.
         if (type !== 'NgModule' && (field === 'providers' || field === 'viewProviders')) {
           ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(itemType);

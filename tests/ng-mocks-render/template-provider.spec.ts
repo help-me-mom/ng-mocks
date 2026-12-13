@@ -14,7 +14,12 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockComponent, MockRender, ngMocks } from 'ng-mocks';
+import {
+  MockComponent,
+  MockRender,
+  MockService,
+  ngMocks,
+} from 'ng-mocks';
 
 const SLOT = new InjectionToken<TemplateRef<object>>('slot');
 
@@ -77,6 +82,21 @@ class OuterSlot {
 })
 class SlotOwnerDirective {}
 
+class SlotService {
+  public read(): string {
+    return 'real';
+  }
+}
+
+@Directive({
+  selector: '[slotService]',
+  standalone: true,
+  providers: [
+    { provide: OWNER, useFactory: () => MockService(SlotService) },
+  ],
+})
+class SlotServiceDirective {}
+
 @Component({
   selector: 'external-slot',
   standalone: true,
@@ -100,6 +120,32 @@ class TrackView implements OnDestroy {
 }
 
 describe('ng-mocks-render:template-provider', () => {
+  it('passes a mocked service in a query when rendering and hiding another slot', () => {
+    TestBed.configureTestingModule({
+      imports: [MockComponent(NestedSlot), SlotServiceDirective],
+    });
+    const fixture = MockRender(
+      '<nested-slot><span slotService></span><ng-template #body>BODY</ng-template></nested-slot>',
+    );
+    const nested = ngMocks.findInstance(fixture, NestedSlot);
+    const body = ngMocks.findTemplateRef(fixture, 'body');
+
+    expect(nested.owner).toBe(
+      ngMocks.get(ngMocks.find(fixture, 'span'), OWNER),
+    );
+    ngMocks.render(nested, body);
+    expect(ngMocks.formatText(fixture)).toBe('BODY');
+    ngMocks.hide(nested);
+    expect(ngMocks.formatText(fixture)).toBe('');
+  });
+
+  it('rejects a mocked service as a template owner', () => {
+    const service = MockService(SlotService);
+    expect(() => ngMocks.hide(service)).toThrow(
+      new Error('Only instances of mock declarations are accepted'),
+    );
+  });
+
   it('follows nested queries when a provider points back to the outer mock', () => {
     TestBed.configureTestingModule({
       imports: [
