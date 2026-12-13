@@ -181,6 +181,8 @@
   before the override, while it applies, and after `TestBed.resetTestingModule()`.
   For [host overrides](tests/ng-mocks-input/host-overrides.spec.ts), check mixed real and mock imports.
   Include a dependency that exists only in the active override. Check inherited hosts and reuse with `ngMocks.faster()`.
+  Test [plain intermediate classes](tests/mock-render-metadata/inherited-host-directives.spec.ts) before and after
+  TestBed compilation. Include Angular 17 or 21 because Angular 22 can hide duplicate host registrations.
 - Declare a real named function at file scope for [function detection](tests/mock-service/test.spec.ts).
   The detector reads the function source with `Function.prototype.toString.call` and ignores a custom `toString`.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same

@@ -13,7 +13,7 @@ const resolveHostDirectives = (type: AnyType<unknown>): Directive['hostDirective
   }
 
   // Angular prepends the current hosts of each base class when it recompiles the owner.
-  const parent = declaration.hostParent;
+  const parent = declaration.hostParent?.type;
   const current = override?.hostDirectives ?? [];
 
   return parent ? [...resolveHostDirectives(parent)!, ...current] : current;

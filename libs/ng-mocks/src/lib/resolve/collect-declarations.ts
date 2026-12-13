@@ -18,7 +18,10 @@ interface Declaration {
   hostBindings: Array<[string, string?, ...any[]]>;
   hostListeners: Array<[string, string?, ...any[]]>;
   hostDirectives?: Directive['hostDirectives'];
-  hostParent?: Type<unknown>;
+  hostParent?: {
+    type: Type<unknown>;
+    inheritedAnnotation?: Directive['hostDirectives'];
+  };
   attributes: string[];
   inputs: Array<DirectiveIo>;
   outputs: Array<DirectiveIo>;
@@ -337,6 +340,37 @@ const parsePropMetadata = (
   }
 };
 
+const parseHostDirectives = (
+  def: object,
+  ngDef: { type: Type<unknown>; hostDirectives?: unknown[] } | undefined,
+  declaration: Declaration,
+  inheritedHosts: Directive['hostDirectives'],
+): void => {
+  const hosts = declaration.Component?.hostDirectives ?? declaration.Directive?.hostDirectives;
+  declaration.hostDirectives = hosts;
+  if (!ngDef || !inheritedHosts?.length) {
+    return;
+  }
+  const compiled = ngDef.hostDirectives;
+  if (!compiled?.length) {
+    return;
+  }
+
+  // Angular prepends inherited hosts to the compiled definition. A lazy
+  // factory represents the entire local list when it contains a forward reference.
+  const override = resolveTemplateOverride(ngDef.type, !!declaration.Component, true);
+  const local = override ? override.hostDirectives : hosts;
+  const localCount = local?.length && typeof compiled[compiled.length - 1] === 'function' ? 1 : (local?.length ?? 0);
+  if (compiled.length > localCount) {
+    declaration.hostParent = {
+      type: Object.getPrototypeOf(def),
+      // TestBed can compile a plain class with the annotation from its base.
+      inheritedAnnotation: declaration.Component || declaration.Directive ? undefined : inheritedHosts,
+    };
+    declaration.hostDirectives = [...inheritedHosts, ...(hosts ?? [])];
+  }
+};
+
 // Angular's compiled InputFlags.SignalBased value, introduced with signal inputs.
 const INPUT_FLAG_SIGNAL_BASED = 1;
 
@@ -350,22 +384,7 @@ const parseNgDef = (
   inheritedHosts: Directive['hostDirectives'],
 ): void => {
   const ngDef = def.ɵcmp ?? def.ɵdir;
-
-  // Angular prepends inherited hosts to the compiled definition. A lazy
-  // factory represents the entire local list when it contains a forward reference.
-  const hosts = declaration.Component?.hostDirectives ?? declaration.Directive?.hostDirectives;
-  const compiled = ngDef?.hostDirectives;
-  declaration.hostDirectives = hosts;
-  if (inheritedHosts?.length && compiled?.length) {
-    // Count only the local hosts in the definition Angular actually compiled.
-    const override = resolveTemplateOverride(ngDef.type, !!declaration.Component, true);
-    const local = override ? override.hostDirectives : hosts;
-    const localCount = local?.length && typeof compiled[compiled.length - 1] === 'function' ? 1 : (local?.length ?? 0);
-    if (compiled.length > localCount) {
-      declaration.hostParent = Object.getPrototypeOf(def);
-      declaration.hostDirectives = [...inheritedHosts, ...(hosts ?? [])];
-    }
-  }
+  parseHostDirectives(def, ngDef, declaration, inheritedHosts);
 
   if (declaration.standalone === undefined && ngDef?.standalone !== undefined) {
     declaration.standalone = ngDef.standalone;

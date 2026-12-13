@@ -55,6 +55,20 @@ class PlainIntermediate extends BaseDirective {}
 @Directive({ selector: '[plainOwner]', standalone: true })
 class PlainOwnerDirective extends PlainIntermediate {}
 
+class Dependency {}
+
+@Directive({
+  standalone: true,
+  hostDirectives: [HostDirective],
+  providers: [Dependency],
+})
+class BaseWithProvider {}
+
+class ProviderIntermediate extends BaseWithProvider {}
+
+@Directive({ selector: '[providerOwner]', standalone: true })
+class ProviderOwnerDirective extends ProviderIntermediate {}
+
 @Component({
   selector: 'target-inherited-host',
   standalone: true,
@@ -130,6 +144,93 @@ describe('mock-render-metadata:inherited host overrides', () => {
     expect(ngMocks.output(ngMocks.find(fixture, 'div'), 'sent')).toBe(
       hosts[0].changed,
     );
+  });
+
+  it('keeps a local host set on the intermediate class', async () => {
+    TestBed.overrideDirective(PlainIntermediate, {
+      set: { hostDirectives: [LocalHost] },
+    });
+    await MockBuilder(PlainOwnerDirective)
+      .mock(HostDirective)
+      .keep(LocalHost);
+    const fixture = MockRender(
+      '<div plainOwner shared="bound"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+
+    expect(isMockOf(ngMocks.get(el, LocalHost), LocalHost)).toBe(
+      false,
+    );
+    expect(
+      isMockOf(ngMocks.get(el, HostDirective), HostDirective),
+    ).toBe(true);
+    expect(ngMocks.input(el, 'shared')).toBe('bound');
+  });
+
+  it('mocks a host added to the intermediate class alongside its inherited host', async () => {
+    TestBed.overrideDirective(PlainIntermediate, {
+      add: { hostDirectives: [LocalHost] },
+    });
+    await MockBuilder(PlainOwnerDirective)
+      .mock(HostDirective)
+      .mock(LocalHost);
+    const fixture = MockRender('<div plainOwner></div>');
+    const hosts = ngMocks.findInstances(fixture, HostDirective);
+
+    expect(hosts.length).toBe(1);
+    expect(isMockOf(hosts[0], HostDirective)).toBe(true);
+    expect(
+      isMockOf(ngMocks.findInstance(fixture, LocalHost), LocalHost),
+    ).toBe(true);
+  });
+
+  it('keeps one inherited host when the intermediate class is a provider token', async () => {
+    const supplied = new PlainIntermediate();
+    await MockBuilder(PlainOwnerDirective)
+      .mock(HostDirective)
+      .provide({ provide: PlainIntermediate, useValue: supplied });
+    const fixture = MockRender(
+      '<div plainOwner shared="bound"></div>',
+    );
+    const hosts = ngMocks.findInstances(fixture, HostDirective);
+
+    expect(TestBed.inject(PlainIntermediate)).toBe(supplied);
+    expect(hosts.length).toBe(1);
+    expect(isMockOf(hosts[0], HostDirective)).toBe(true);
+    expect(hosts[0].value).toBe('bound');
+  });
+
+  it('keeps a compiled host addition when mocking the inherited host', async () => {
+    TestBed.overrideDirective(PlainIntermediate, {
+      add: { hostDirectives: [LocalHost] },
+    });
+    // TestBed now gives the intermediate class its own compiled definition.
+    await TestBed.compileComponents();
+    await MockBuilder(PlainOwnerDirective)
+      .keep(LocalHost)
+      .mock(HostDirective);
+    const fixture = MockRender('<div plainOwner></div>');
+    const hosts = ngMocks.findInstances(fixture, HostDirective);
+
+    expect(hosts.length).toBe(1);
+    expect(isMockOf(hosts[0], HostDirective)).toBe(true);
+    expect(
+      isMockOf(ngMocks.findInstance(fixture, LocalHost), LocalHost),
+    ).toBe(false);
+  });
+
+  it('keeps an inherited host excluded when also overriding providers', async () => {
+    const supplied = new ProviderIntermediate();
+    await MockBuilder(ProviderOwnerDirective)
+      .exclude(HostDirective)
+      .exclude(Dependency)
+      .provide({ provide: ProviderIntermediate, useValue: supplied });
+    const fixture = MockRender('<div providerOwner></div>');
+    const el = ngMocks.find(fixture, 'div');
+
+    expect(TestBed.inject(ProviderIntermediate)).toBe(supplied);
+    expect(ngMocks.get(el, HostDirective, undefined)).toBeUndefined();
+    expect(ngMocks.get(el, Dependency, undefined)).toBeUndefined();
   });
 
   it('reads inherited aliases after TestBed removes the local host', () => {

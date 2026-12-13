@@ -1,4 +1,4 @@
-import { ValueProvider } from '@angular/core';
+import { Directive, NgModule, ValueProvider } from '@angular/core';
 import { MetadataOverride } from '@angular/core/testing';
 
 import coreReflectMeta from '../../common/core.reflect.meta';
@@ -10,27 +10,36 @@ import collectDeclarations from '../../resolve/collect-declarations';
 import getOverrideDef from './get-override-def';
 import skipOverride from './skip-override';
 
+type Definition = NgModule & Pick<Directive, 'hostDirectives'>;
 type Overrides = Map<Type<any>, [MetadataOverride<any>, MetadataOverride<any>]>;
 
 // Angular prepends hosts from the base class. Change them where they were
 // declared and recompile the derived definitions without adding a second copy.
-const overrideInheritedHosts = (type: Type<unknown>, overrides: Overrides): boolean => {
-  const parent = collectDeclarations(type).hostParent;
-  if (!parent) {
-    return false;
+const getDeclarationOverride = (
+  type: Type<unknown>,
+  original: Definition,
+  overrides: Overrides,
+): Definition | undefined => {
+  const { hostParent } = collectDeclarations(type);
+  if (!hostParent) {
+    return getOverrideDef(original);
   }
 
-  const inherited = overrideInheritedHosts(parent, overrides);
-  const original = { hostDirectives: coreReflectMeta(parent).hostDirectives };
-  const override = getOverrideDef(original);
-  if (!override && !inherited) {
-    return false;
-  }
-  if (!overrides.has(parent)) {
-    overrides.set(parent, [{ set: override ?? {} }, { set: original }]);
+  const { type: parent, inheritedAnnotation } = hostParent;
+  const base = { hostDirectives: coreReflectMeta(parent).hostDirectives };
+  const inherited = getDeclarationOverride(parent, base, overrides);
+  if (inherited && !overrides.has(parent)) {
+    overrides.set(parent, [{ set: inherited }, { set: base }]);
   }
 
-  return true;
+  // Keep explicit TestBed additions. Even an empty local list must override
+  // the inherited annotation when other metadata changes.
+  if (inheritedAnnotation && original.hostDirectives) {
+    const local = { hostDirectives: original.hostDirectives.filter(host => inheritedAnnotation.indexOf(host) === -1) };
+    return { ...local, ...getOverrideDef({ ...original, ...local }) };
+  }
+
+  return getOverrideDef(original) ?? (inherited ? {} : undefined);
 };
 
 export default (replaceDef: Set<any>, defValue: Map<any, any>): ValueProvider => {
@@ -45,11 +54,12 @@ export default (replaceDef: Set<any>, defValue: Map<any, any>): ValueProvider =>
 
     const original = coreReflectMeta(value);
     const selected = ngMocksUniverse.config.get(source)?.__ngMocksMock === value;
-    let override =
-      selected && original ? ngMocksUniverse.configInstance.get(source).__ngMocksOverride : getOverrideDef(original);
-    if (original && source === value && overrideInheritedHosts(value, overrides)) {
-      override = override ?? {};
-    }
+    const override =
+      selected && original
+        ? ngMocksUniverse.configInstance.get(source).__ngMocksOverride
+        : original && source === value
+          ? getDeclarationOverride(value, original, overrides)
+          : getOverrideDef(original);
     if (!override) {
       continue;
     }
