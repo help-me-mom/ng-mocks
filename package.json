@@ -276,7 +276,7 @@
     "@jsdevtools/coverage-istanbul-loader": "3.0.5",
     "@semantic-release/changelog": "8.0.0",
     "@semantic-release/exec": "8.0.0",
-    "@semantic-release/git": "11.0.1",
+    "@semantic-release/git": "12.0.0",
     "@semantic-release/github": "13.0.0",
     "@semantic-release/npm": "13.2.0",
     "@types/core-js": "2.5.8",
