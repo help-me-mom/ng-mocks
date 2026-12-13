@@ -287,9 +287,13 @@ describe('issue-15764:declarations', () => {
       declarations: [ViewComponent],
       exports: [ViewComponent],
     })
-    class ViewModule {}
+    class LocalExclusionModule {}
 
-    ngMocks.guts(undefined, { ngModule: ViewModule }, ChildDirective);
+    ngMocks.guts(
+      undefined,
+      { ngModule: LocalExclusionModule },
+      ChildDirective,
+    );
     const isolated = MockComponent(ViewComponent);
     TestBed.configureTestingModule({ declarations: [isolated] });
     const view = TestBed.createComponent(isolated).debugElement;
@@ -357,9 +361,9 @@ describe('issue-15764:declarations', () => {
       declarations: [ViewComponent],
       exports: [ViewComponent],
     })
-    class ViewModule {}
+    class ScopedViewModule {}
 
-    const module = MockModule(ViewModule);
+    const module = MockModule(ScopedViewModule);
     TestBed.configureTestingModule({ imports: [module] });
     const fixture = MockRender('<resolution-view></resolution-view>');
     const view = ngMocks.find(fixture, 'resolution-view');

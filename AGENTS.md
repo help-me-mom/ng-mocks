@@ -172,6 +172,8 @@
   cached. Check behavior flags, provider tokens, recipes, dependencies, multi flags, and falsy values when they
   contribute to the cached result. After mutating a provider, also request its original value with a
   [new builder and a fresh recipe](tests/mock-builder-cache/providers.spec.ts).
+- For module cache changes, run `sh test.sh jest` to check [CommonJS and ESM reuse](e2e/jest/src/esm/issue-15749/test.spec.ts).
+  Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
 - For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
   service. Compare identity before calling `expect` when the assertion library could read a getter.
   Distinguish a copied partial from a callback that returns the live instance.

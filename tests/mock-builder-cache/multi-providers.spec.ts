@@ -47,9 +47,9 @@ describe('MockBuilder:multi providers', () => {
     @NgModule({
       imports: [{ ngModule: TargetModule, providers: [provider] }],
     })
-    class ParentModule {}
+    class WrapperParentModule {}
 
-    MockBuilder(ParentModule)
+    MockBuilder(WrapperParentModule)
       .exclude(TargetModule)
       .provide(sharedRecipe)
       .build();
@@ -65,12 +65,12 @@ describe('MockBuilder:multi providers', () => {
     @NgModule({
       imports: [{ ngModule: TargetModule, providers: [provider] }],
     })
-    class ParentModule {}
-    @NgModule({ imports: [ParentModule] })
-    class RootModule {}
+    class ForwardRefParentModule {}
+    @NgModule({ imports: [ForwardRefParentModule] })
+    class ForwardRefRootModule {}
 
-    MockBuilder(RootModule)
-      .exclude(ParentModule)
+    MockBuilder(ForwardRefRootModule)
+      .exclude(ForwardRefParentModule)
       .provide(sharedRecipe)
       .build();
     expect(reads).toBe(0);
@@ -86,12 +86,12 @@ describe('MockBuilder:multi providers', () => {
       },
     };
     @NgModule({ imports: [wrapper] })
-    class ParentModule {}
-    @NgModule({ imports: [ParentModule] })
-    class RootModule {}
+    class GetterParentModule {}
+    @NgModule({ imports: [GetterParentModule] })
+    class GetterRootModule {}
 
-    MockBuilder(RootModule)
-      .exclude(ParentModule)
+    MockBuilder(GetterRootModule)
+      .exclude(GetterParentModule)
       .provide(sharedRecipe)
       .build();
     expect(reads).toBe(0);

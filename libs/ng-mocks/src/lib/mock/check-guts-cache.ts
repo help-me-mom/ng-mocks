@@ -24,6 +24,11 @@ export const rememberGutsChoices = (target: object): void =>
 const getSelection = (target: unknown): Selection | undefined =>
   ngMocksUniverse.config.get('ngMocksGutsCache')?.get(target);
 
+// A direct lookup has no parent's skipMock flag. An unchanged import still
+// belongs to the same keep policy while its explicit keep is active.
+const isKept = (source: unknown, selected: unknown): boolean =>
+  ngMocksUniverse.flags.has('skipMock') || (selected === source && ngMocksUniverse.getResolution(source) === 'keep');
+
 const includeChoices = (parent: Choices, choices: Choices): void => {
   for (const [def, choice] of choices) {
     parent.set(def, choice);
@@ -53,9 +58,8 @@ export default <T extends object | undefined>(source: unknown, resolve: () => T)
     return resolve();
   }
 
-  // An import can inherit its parent's keep even without an explicit resolution.
-  const skipMock = ngMocksUniverse.flags.has('skipMock');
-  const cached = getSelection(cacheDeclarations.get(source));
+  const selected = cacheDeclarations.get(source);
+  const cached = getSelection(selected);
   const resolver: CoreDefStack<AnyDeclaration<unknown>, unknown> | undefined = config.get('mockNgDefResolver');
   // Capture actual lookups so aliases and wrapper recipes never need a second forwardRef call.
   const current: Choices = new Map();
@@ -65,7 +69,7 @@ export default <T extends object | undefined>(source: unknown, resolve: () => T)
   const previous = !parent && resolver ? new Set(resolver.keys()) : undefined;
   config.set('ngMocksGutsDependencies', current);
   try {
-    if (cached && (cached.scoped || cached.skipMock !== skipMock)) {
+    if (cached && (cached.scoped || cached.skipMock !== isKept(source, selected))) {
       cacheDeclarations.delete(source);
     } else if (cached) {
       for (const [def, choice] of cached.choices) {
@@ -91,7 +95,7 @@ export default <T extends object | undefined>(source: unknown, resolve: () => T)
           }
         }
       }
-      remember('ngMocksGutsCache', result, { choices: current, scoped, skipMock });
+      remember('ngMocksGutsCache', result, { choices: current, scoped, skipMock: isKept(source, result) });
     }
 
     return result;
