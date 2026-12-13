@@ -5,6 +5,7 @@ import {
   reflectComponentType,
   signal,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import {
   form,
   FormCheckboxControl,
@@ -77,6 +78,29 @@ describe('ng-mocks-change:signal-model-controls', () => {
 
     return;
   }
+
+  it('reads the model setter once per change', () => {
+    TestBed.configureTestingModule({ imports: [TargetComponent] });
+    const fixture = MockRender(TargetComponent);
+    const child = ngMocks.find('.value');
+    const control = ngMocks.get(child, ValueControl);
+    const set = control.value.set;
+    let reads = 0;
+    Object.defineProperty(control.value, 'set', {
+      get: () => {
+        reads += 1;
+        return set;
+      },
+    });
+
+    ngMocks.change(child, 'Grace');
+    expect(reads).toBe(1);
+    fixture.detectChanges();
+
+    const field = fixture.point.componentInstance.f.name();
+    expect(field.value()).toBe('Grace');
+    expect(field.touched()).toBe(false);
+  });
 
   for (const mode of ['real', 'mock']) {
     describe(`${mode} controls`, () => {

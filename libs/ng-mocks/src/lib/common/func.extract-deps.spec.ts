@@ -1,4 +1,4 @@
-import { NgModule } from '@angular/core';
+import { Component, NgModule } from '@angular/core';
 
 import { AnyDeclaration } from './core.types';
 import { funcExtractDeps } from './func.extract-deps';
@@ -27,6 +27,33 @@ class Issue7490Level1Module {}
 class Issue14895RealRootModule {}
 
 describe('funcExtractDeps', () => {
+  it('distinguishes declaration dependencies from module registrations outside a builder', () => {
+    class LocalService {}
+    class ViewService {}
+
+    @Component({
+      template: '',
+      providers: [LocalService],
+      viewProviders: [ViewService],
+    })
+    class TargetComponent {}
+
+    @NgModule({ imports: [TargetComponent] })
+    class TargetModule {}
+
+    const graph = funcExtractDeps(TargetModule, new Set(), true);
+    const registrations = funcExtractDeps(
+      TargetModule,
+      new Set(),
+      'module',
+    );
+    expect(graph.has(LocalService)).toBe(true);
+    expect(graph.has(ViewService)).toBe(true);
+    expect(registrations.has(TargetComponent)).toBe(true);
+    expect(registrations.has(LocalService)).toBe(false);
+    expect(registrations.has(ViewService)).toBe(false);
+  });
+
   it('collects recursive dependencies to their full depth', () => {
     const result = funcExtractDeps(
       Issue7490Level1Module,

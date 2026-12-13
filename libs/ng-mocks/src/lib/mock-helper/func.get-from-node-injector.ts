@@ -1,12 +1,58 @@
-import { DebugNode, Injector } from '@angular/core';
+import { Component, DebugNode, Injector } from '@angular/core';
 
+import { flatten } from '../common/core.helpers';
 import coreInjector from '../common/core.injector';
 import { AnyDeclaration } from '../common/core.types';
+import getViewEngineProvider, { getElementDefinition } from '../common/func.get-view-engine-provider';
 import { isNgDef } from '../common/func.is-ng-def';
+import { resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
+import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import nestedCheckParent from './crawl/nested-check-parent';
 import { Node } from './func.get-from-node';
-import { getDirectiveTokens } from './func.parse-provider-tokens-directives';
+import funcParseProviderTokensDirectives, { getDirectiveTokens } from './func.parse-provider-tokens-directives';
+
+const isLocalInstance = (node: DebugNode, token: unknown): boolean => {
+  const elDef = getElementDefinition(node.injector);
+  if (elDef) {
+    // TypeUseExistingProvider can point to an ancestor's instance.
+    const provider = getViewEngineProvider(elDef, token);
+    return !!provider && !(provider.flags & 2048);
+  }
+  if (!('_tNode' in node.injector)) {
+    return false;
+  }
+  const directives = getDirectiveTokens(node);
+  if (directives.indexOf(token) !== -1) {
+    return true;
+  }
+  // Ivy lists tokens without recipes. Check the effective providers without
+  // evaluating getters or creating the parent's instance for a local provider.
+  const providers: unknown[] = [];
+  let viewProviders: Component['viewProviders'];
+  for (const owner of directives) {
+    const override = typeof owner === 'function' && resolveTemplateOverride(owner, isNgDef(owner, 'c'), true);
+    const meta: Component | undefined = override || funcParseProviderTokensDirectives(owner);
+    providers.push(meta?.providers);
+    viewProviders = meta?.viewProviders ?? viewProviders;
+  }
+  // The component's view providers take priority over all ordinary host providers.
+  providers.push(viewProviders);
+  for (const provider of flatten<unknown>(providers).reverse()) {
+    if (provider === token) {
+      return true;
+    }
+    if (
+      provider &&
+      typeof provider === 'object' &&
+      helperExtractPropertyDescriptor(provider, 'provide')?.value === token
+    ) {
+      return !('useExisting' in provider);
+    }
+  }
+
+  return false;
+};
 
 const getParentWithInjector = (node: (DebugNode & Node) | null): Injector | undefined => {
   let parent: DebugNode | null = node;
@@ -35,34 +81,24 @@ export default <T>(
   const notFoundValue = {};
   // Pipes found in views can require a node-specific ChangeDetectorRef. Their
   // unrelated module provider is only a fallback probe, as in issue-4344.
-  const instance =
-    isNgDef(proto, 'p') && (!node.providerTokens || node.providerTokens.indexOf(proto) === -1)
-      ? coreInjector(proto, node.injector)
-      : node.injector.get(proto, notFoundValue);
+  const optionalPipe = isNgDef(proto, 'p') && (!node.providerTokens || node.providerTokens.indexOf(proto) === -1);
+  const instance = optionalPipe ? coreInjector(proto, node.injector) : node.injector.get(proto, notFoundValue);
   if (instance === notFoundValue) {
     return;
   }
   const token = typeof proto === 'string' || isNgDef(proto, 't');
-  // Equal primitive values can be independent. A useExisting alias can still
-  // resolve to the parent's instance even when the child declares the token.
-  const primitive = instance === null || (typeof instance !== 'object' && typeof instance !== 'function');
   // View Engine also reports the enclosing element's providers on text nodes.
   const context = node._debugContext;
-  // The directive range identifies actual declarations, unlike arbitrary provider aliases.
-  // Checking the parent for those declarations could instantiate an unrelated lazy provider.
   const registered =
     (!context || context.nodeDef === context.elDef) && node.providerTokens && node.providerTokens.indexOf(proto) !== -1;
-  const local =
-    registered &&
-    ((token && primitive) ||
-      (('_tNode' in node.injector || 'elDef' in node.injector) && getDirectiveTokens(node).indexOf(proto) !== -1));
-  if (!local) {
+  const primitive = instance === null || (typeof instance !== 'object' && typeof instance !== 'function');
+  if (!registered || (!primitive && !isLocalInstance(node, proto))) {
     // A DOM parent skips ng-container and the anchors of embedded views.
     const checkContainer = token && (!registered || mode === 'all');
     const parent = checkContainer && node.nativeNode && nestedCheckParent(node, undefined);
     const parentInjector = getParentWithInjector(parent || node.parent);
     // The fixture root also owns module token values, including undefined.
-    if (instance === undefined && (!token || !node.nativeNode || parentInjector)) {
+    if (instance === undefined && (optionalPipe || !node.nativeNode || parentInjector)) {
       return;
     }
     if (parentInjector) {

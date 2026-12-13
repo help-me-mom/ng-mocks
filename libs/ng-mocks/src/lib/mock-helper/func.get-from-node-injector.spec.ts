@@ -1,10 +1,12 @@
 import {
+  Directive,
   InjectionToken,
   Injector,
   Pipe,
   PipeTransform,
 } from '@angular/core';
 
+import coreDefineProperty from '../common/core.define-property';
 import coreInjector from '../common/core.injector';
 
 import funcGetFromNodeInjector from './func.get-from-node-injector';
@@ -17,6 +19,47 @@ class TargetPipe implements PipeTransform {
 }
 
 describe('func.get-from-node-injector', () => {
+  it('uses the parent comparison for opaque Ivy metadata without evaluating getters', () => {
+    const token = new InjectionToken<object>('local');
+    const instance = {};
+    let reads = 0;
+    const recipe = {
+      get provide() {
+        reads += 1;
+        return token;
+      },
+      useExisting: token,
+    };
+    const hidden = new Proxy(
+      { provide: token, useValue: instance },
+      {
+        getOwnPropertyDescriptor: () => undefined,
+      },
+    );
+    @Directive({ selector: '[opaque]', providers: [recipe, hidden] })
+    class OpaqueDirective {}
+
+    // The injector is already compiled. The remaining metadata is incomplete.
+    const parent = Injector.create({
+      providers: [{ provide: token, useValue: instance }],
+    });
+    const injector = Injector.create({ providers: [], parent });
+    coreDefineProperty(injector, '_tNode', {
+      directiveStart: 1,
+      directiveEnd: 3,
+    });
+    const node = {
+      injector,
+      parent: { injector: parent, parent: null },
+      providerTokens: [token, OpaqueDirective, class Unknown {}],
+    };
+    const result: object[] = [];
+
+    funcGetFromNodeInjector(result, node as never, token);
+    expect(result).toEqual([]);
+    expect(reads).toBe(0);
+  });
+
   it('counts an equal View Engine provider once for the element and its text', () => {
     const token = new InjectionToken<string>('local');
     const providers = [{ provide: token, useValue: 'same' }];

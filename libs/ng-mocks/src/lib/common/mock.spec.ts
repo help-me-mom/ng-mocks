@@ -238,6 +238,23 @@ describe('Mock', () => {
     expect(tokens).toEqual([NG_VALUE_ACCESSOR]);
   });
 
+  it('attaches the accessor when the View Engine parent injector has no element', () => {
+    const mockDef = MockComponent(ChildComponent);
+    const proxy = new MockControlValueAccessorProxy(mockDef);
+    // ViewContainerRef.parentInjector can have a null element definition.
+    const injector = {
+      elDef: null,
+      get: (token: unknown) =>
+        token === NG_VALUE_ACCESSOR ? [proxy] : [],
+    };
+    const instance = new mockDef(
+      injector as never,
+      { valueAccessor: null } as never,
+      changeDetectorRef as never,
+    );
+    expect(proxy.instance).toBe(instance);
+  });
+
   it('attaches a lazy value accessor from NG_VALUE_ACCESSOR', () => {
     const mockDef = MockComponent(ChildComponent);
     const proxy = new MockControlValueAccessorProxy(mockDef);

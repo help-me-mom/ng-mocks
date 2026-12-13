@@ -1,9 +1,62 @@
 import { Component, EventEmitter, Output } from '@angular/core';
 
-import collectDeclarations from './collect-declarations';
+import collectDeclarations, {
+  resolveDirectiveMetadata,
+} from './collect-declarations';
 
 describe('collect-declarations', () => {
   describe('classic', () => {
+    it('applies the last public alias before merging repeated fields without a compiled definition', () => {
+      class TargetDirective {
+        public static readonly __annotations__ = [
+          {
+            ngMetadataName: 'Directive',
+            inputs: ['left: old', 'right: shared', 'left: shared'],
+          },
+        ];
+      }
+
+      const declaration = collectDeclarations(TargetDirective);
+      const metadata = resolveDirectiveMetadata(
+        declaration,
+        TargetDirective,
+      );
+      expect(metadata.inputs).toEqual([
+        'left: shared',
+        'right: shared',
+      ]);
+    });
+
+    it('selects the last listed field for a shared alias without a compiled definition', () => {
+      class TargetDirective {
+        public static readonly __annotations__ = [
+          {
+            ngMetadataName: 'Directive',
+            inputs: ['left: shared', 'right: shared'],
+            outputs: ['leftChanged: sent', 'rightChanged: sent'],
+          },
+        ];
+      }
+
+      const declaration = collectDeclarations(TargetDirective);
+      const metadata = resolveDirectiveMetadata(
+        declaration,
+        TargetDirective,
+      );
+      expect(metadata.inputs).toEqual([
+        'right: shared',
+        'left: shared',
+      ]);
+      expect(metadata.outputs).toEqual([
+        'rightChanged: sent',
+        'leftChanged: sent',
+      ]);
+      expect(declaration.Directive.inputs).toEqual([
+        'left: shared',
+        'right: shared',
+      ]);
+    });
+
     it('skips unknown annotations', () => {
       const actual = collectDeclarations({
         __annotations__: [

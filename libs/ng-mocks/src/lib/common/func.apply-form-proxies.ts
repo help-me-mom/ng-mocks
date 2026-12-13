@@ -4,6 +4,7 @@ import * as angularCore from '@angular/core';
 import helperMockService from '../mock-service/helper.mock-service';
 
 import coreForm from './core.form';
+import getViewEngineProvider, { getElementDefinition } from './func.get-view-engine-provider';
 import { MockControlValueAccessorProxy } from './mock-control-value-accessor-proxy';
 
 const setValueAccessor = (instance: any, ngControl?: any) => {
@@ -22,21 +23,9 @@ const normalizeProxies = (value: any): any[] => (Array.isArray(value) ? value : 
 const { InjectFlags, ɵɵdirectiveInject } = { ...angularCore } as any;
 const self = InjectFlags ? /* istanbul ignore next: legacy Ivy suites */ InjectFlags.Self : { self: true };
 
-// View Engine ignores injection flags on Injector.get. Its provider maps can include ancestors.
-const hasLocalProvider = (injector: Injector, token: unknown): boolean => {
-  type Providers = Record<string, { parent: unknown; provider: { token: unknown } }>;
-  const node = (injector as { elDef?: { element: { publicProviders: Providers; allProviders: Providers } } }).elDef;
-  if (!node) {
-    return true;
-  }
-
-  return [node.element.publicProviders, node.element.allProviders].some(providers =>
-    Object.keys(providers).some(key => providers[key].parent === node && providers[key].provider.token === token),
-  );
-};
-
 const extractInjectableProxies = (injector: Injector | null | undefined, token: any): any[] => {
-  if (!injector || !token || !hasLocalProvider(injector, token)) {
+  const elDef = injector && getElementDefinition(injector);
+  if (!injector || !token || (elDef && !getViewEngineProvider(elDef, token))) {
     return [];
   }
 

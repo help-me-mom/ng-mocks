@@ -18,14 +18,16 @@ import funcGenerateTemplate from './func.generate-template';
 const generateWrapperOutput =
   (instance: any) =>
   (prop: keyof any, event: any): void => {
-    if (typeof instance[prop] === 'function') {
-      return instance[prop](event);
+    let receiver = instance;
+    let handler = instance[prop];
+    if (handler && typeof handler === 'object') {
+      receiver = handler;
+      const emit = handler.emit;
+      handler = typeof emit === 'function' ? emit : handler.next;
     }
-    if (instance[prop] && typeof instance[prop] === 'object' && typeof instance[prop].emit === 'function') {
-      return instance[prop].emit(event);
-    }
-    if (instance[prop] && typeof instance[prop] === 'object' && typeof instance[prop].next === 'function') {
-      return instance[prop].next(event);
+    if (typeof handler === 'function') {
+      // The callback can have its own property named call.
+      return Function.prototype.call.call(handler, receiver, event);
     }
 
     instance[prop] = event;
@@ -260,9 +262,7 @@ const getSignalInputBindings = (inputs: DirectiveIo[]): Map<string, string> => {
 
 const addHostSignals = (hosts: HostSignal[], directive: Type<unknown>, inputs: string[]): void => {
   // Exposures refer to public input names on the host directive.
-  const signals = getSignalInputBindings(
-    resolvePublicBindings(directive, coreReflectDirectiveResolve(directive).inputs!, 'inputs'),
-  );
+  const signals = getSignalInputBindings(resolvePublicBindings(coreReflectDirectiveResolve(directive).inputs!));
   for (const exposed of inputs) {
     const { name, alias } = funcDirectiveIoParse(exposed);
     const field = signals.get(name);
@@ -287,18 +287,20 @@ export default (
   flags: Record<keyof any, any>,
 ): Type<any> => {
   const caches = getCache();
+  const providers = flags.providers?.slice();
+  const viewProviders = flags.viewProviders?.slice();
 
   // Section lengths keep identical entries in different scopes distinct.
   const cacheKey = [
     template,
     bindings?.length,
-    flags.providers?.length,
-    flags.viewProviders?.length,
+    providers?.length,
+    viewProviders?.length,
     ...(bindings ?? [null]),
-    ...(flags.providers ?? [null]),
-    ...(flags.viewProviders ?? [null]),
+    ...(providers ?? [null]),
+    ...(viewProviders ?? [null]),
   ];
-  const inputs = meta.inputs ? [...resolvePublicBindings(template, meta.inputs, 'inputs')] : [];
+  const inputs = meta.inputs ? resolvePublicBindings(meta.inputs) : [];
   const outputs = meta.outputs ? [...meta.outputs] : [];
   const signalInputs = getSignalInputBindings(inputs);
   const hostSignals: HostSignal[] = [];
@@ -356,10 +358,10 @@ export default (
     // signal metadata and transforms. Keeping these inputs ordinary lets
     // ComponentRef.setInput feed the generated template without transforming twice.
     inputs: wrapperInputs,
-    providers: flags.providers,
+    providers,
     selector: 'mock-render',
     template: mockTemplate,
-    viewProviders: flags.viewProviders,
+    viewProviders,
     standalone: false,
   };
 

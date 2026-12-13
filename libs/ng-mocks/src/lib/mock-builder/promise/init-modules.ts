@@ -38,6 +38,9 @@ export default (
   moduleImports: BuilderData['moduleImports'],
 ): Map<Type<any>, BuilderData['moduleImports']> => {
   for (const def of [...keepDef, ...mockDef, ...replaceDef]) {
+    if (replaceDef.has(def) && !isNgDef(def, 'm')) {
+      continue;
+    }
     const meta = collectDeclarations(def);
     const providers = [...(meta.Component?.providers ?? []), ...(meta.Directive?.providers ?? [])];
 

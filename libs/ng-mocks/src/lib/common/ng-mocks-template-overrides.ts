@@ -51,7 +51,7 @@ export const getInputOverrides = (type: Type<unknown>): DirectiveIo[] => {
   return inputs;
 };
 
-export const hasInheritedAliasOverrides = (type: Type<unknown>): boolean => {
+export const hasInheritedBindingOverrides = (type: Type<unknown>): boolean => {
   if (overrides.size === 0) {
     return false;
   }
@@ -60,7 +60,7 @@ export const hasInheritedAliasOverrides = (type: Type<unknown>): boolean => {
     base && base !== Function.prototype;
     base = Object.getPrototypeOf(base)
   ) {
-    if (overrides.get(base)?.some(changesAliases)) {
+    if (hasBindingOverrides(base)) {
       return true;
     }
   }
@@ -156,8 +156,8 @@ export const resolveQueuedBindings = (
   return result;
 };
 
-const invalidateInheritedAliases = (type: Type<unknown>): void => {
-  if (hasInheritedAliasOverrides(type)) {
+const invalidateInheritedBindings = (type: Type<unknown>): void => {
+  if (hasInheritedBindingOverrides(type)) {
     invalidateBindings(type);
   }
 };
@@ -170,8 +170,8 @@ const installCompiler = (instance: OverrideTestBed): void => {
   const original = compiler.compileTypesSync;
   const compile: CompileTypes = helperCreateClone(original, undefined, undefined, () => {
     // TestBed clears these queues when it replaces the compiled definitions.
-    compiler.pendingComponents?.forEach(invalidateInheritedAliases);
-    compiler.pendingDirectives?.forEach(invalidateInheritedAliases);
+    compiler.pendingComponents?.forEach(invalidateInheritedBindings);
+    compiler.pendingDirectives?.forEach(invalidateInheritedBindings);
     const result = original.call(compiler);
     // Native overrides replace Ivy getters before scopes and fixtures use them.
     for (const alias of middleware.values()) {

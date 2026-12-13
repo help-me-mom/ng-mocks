@@ -14,8 +14,9 @@ ngMocksStack.subscribePush(state => {
 });
 ngMocksStack.subscribePop((state, stack) => {
   for (const declaration of state.mockInstance || /* istanbul ignore next */ []) {
-    if (ngMocksUniverse.configInstance.has(declaration)) {
-      const universeConfig = ngMocksUniverse.configInstance.get(declaration);
+    // A module can register the declaration again after MockReset cleared its customizations.
+    const universeConfig = ngMocksUniverse.configInstance.get(declaration);
+    if (universeConfig?.overloads) {
       universeConfig.overloads.pop();
       ngMocksUniverse.configInstance.set(declaration, {
         ...universeConfig,

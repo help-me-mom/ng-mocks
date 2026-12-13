@@ -9,6 +9,7 @@ import {
   reflectComponentType,
   signal,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import {
   form,
   FormCheckboxControl,
@@ -91,6 +92,31 @@ class ClassicTargetComponent {
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/14909
 describe('ng-mocks-change:signal-model-controls-touch-v22', () => {
+  it('reads the classic touch emitter method once per touch', () => {
+    TestBed.configureTestingModule({
+      imports: [ClassicTargetComponent],
+    });
+    const fixture = MockRender(ClassicTargetComponent);
+    const child = ngMocks.find('.value');
+    const control = ngMocks.get(child, ClassicControl);
+    const emit = control.touch.emit;
+    let reads = 0;
+    Object.defineProperty(control.touch, 'emit', {
+      get: () => {
+        reads += 1;
+        return emit;
+      },
+    });
+
+    ngMocks.touch(child);
+    expect(reads).toBe(1);
+    fixture.detectChanges();
+
+    const field = fixture.point.componentInstance.f.inputValue();
+    expect(field.touched()).toBe(true);
+    expect(field.dirty()).toBe(false);
+  });
+
   // The root TypeScript-only runner does not transform authoring functions.
   // Keep this versioned integration suite in Angular 22 compiled spread targets.
   // Root unit specs cover dispatch; this suite verifies Angular's dedicated touch connection.
