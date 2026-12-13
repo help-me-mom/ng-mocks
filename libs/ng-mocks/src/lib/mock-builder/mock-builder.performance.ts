@@ -8,7 +8,7 @@ import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
 import { getValueDescriptors } from '../mock-service/helper.replace-with-mocks';
 
-import { cloneBuilderData, MockBuilderPromise } from './mock-builder.promise';
+import { buildModule, cloneBuilderData, MockBuilderPromise } from './mock-builder.promise';
 import areEqualConfigParams from './performance/are-equal-config-params';
 import areEqualMaps from './performance/are-equal-maps';
 import areEqualProviders, { snapshotProvider } from './performance/are-equal-providers';
@@ -16,6 +16,7 @@ import areEqualSets from './performance/are-equal-sets';
 import equalVariables from './performance/equal-variables';
 import requiredMetadata from './performance/required-metadata';
 import { getRootDependencySetting, RootDependencySettings } from './promise/get-root-dependency-policies';
+import resolveProviders from './promise/resolve-providers';
 import { BuilderData } from './promise/types';
 import { IMockBuilderResult } from './types';
 
@@ -174,39 +175,42 @@ const compile = async (ngModule: TestModuleMetadata, beforeCC: BeforeCompile): P
   return { testBed };
 };
 
+const build = (data: BuilderData, beforeCC: BeforeCompile): TestModuleMetadata => {
+  const global = ngMocksUniverse.global;
+
+  // avoiding influences on cache when users extend the testing module.
+  const cached: CachedConfig | undefined = global.get('builder:config');
+  if (cached && matchesConfig(data, beforeCC, cached)) {
+    return requiredMetadata(cached.ngModule);
+  }
+
+  const clone = cloneConfig(data, beforeCC);
+  const { ngModule, resolved, providerDependencies, remappedValues, rootDependencies } = buildModule(data);
+  global.set('builder:config', {
+    ...clone,
+    ngModule,
+    buildConfig: resolved,
+    providerDependencies,
+    remappedValues,
+    rootDependencies,
+    defaults: getGlobalDefaults(clone, resolved, providerDependencies, clone.defaults),
+    defaultConfigs: getDefaultConfigs(resolved, clone.defaultConfigs),
+  });
+
+  // avoiding influences on cache when users extend the testing module.
+  return requiredMetadata(ngModule);
+};
+
 export class MockBuilderPerformance extends MockBuilderPromise {
   public build(): TestModuleMetadata {
-    const global = ngMocksUniverse.global;
-    const data = this.buildConfig.requested;
-
-    // avoiding influences on cache when users extend the testing module.
-    const cached: CachedConfig | undefined = global.get('builder:config');
-    if (cached && matchesConfig(data, this.beforeCC, cached)) {
-      return requiredMetadata(cached.ngModule);
-    }
-
-    const clone = cloneConfig(data, this.beforeCC);
-    const ngModule = super.build();
-    const { resolved, providerDependencies, remappedValues, rootDependencies } = this.buildConfig;
-    global.set('builder:config', {
-      ...clone,
-      ngModule,
-      buildConfig: resolved,
-      providerDependencies,
-      remappedValues,
-      rootDependencies,
-      defaults: getGlobalDefaults(clone, resolved, providerDependencies, clone.defaults),
-      defaultConfigs: getDefaultConfigs(resolved, clone.defaultConfigs),
-    });
-
-    // avoiding influences on cache when users extend the testing module.
-    return requiredMetadata(ngModule);
+    return build(resolveProviders(this.buildConfig), this.beforeCC);
   }
 
   protected async compileTestBed(): Promise<IMockBuilderResult> {
+    const data = resolveProviders(this.buildConfig);
     const global = ngMocksUniverse.global;
     const cached: CachedConfig | undefined = global.get('builder:config');
-    if (global.has('bullet') && cached?.promise && matchesConfig(this.buildConfig.requested, this.beforeCC, cached)) {
+    if (global.has('bullet') && cached?.promise && matchesConfig(data, this.beforeCC, cached)) {
       return cached.promise;
     }
 
@@ -219,7 +223,7 @@ export class MockBuilderPerformance extends MockBuilderPromise {
     }
 
     // A compilation callback can build another module. Only the current build owns this promise.
-    const ngModule = this.build();
+    const ngModule = build(data, this.beforeCC);
     const current: CachedConfig = global.get('builder:config');
     if (global.has('bullet')) {
       current.instances = new Map();

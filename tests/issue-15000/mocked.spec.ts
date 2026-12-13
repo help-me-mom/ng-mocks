@@ -1,12 +1,14 @@
+import { CommonModule } from '@angular/common';
 import {
   Component,
+  forwardRef,
   Injectable,
   Input,
   NgModule,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { isMockOf, MockRender, ngMocks } from 'ng-mocks';
+import { isMockOf, MockModule, MockRender, ngMocks } from 'ng-mocks';
 
 let calls: string[] = [];
 
@@ -115,10 +117,133 @@ const second = {
 })
 class ParentModule {}
 
+@NgModule({
+  providers: [
+    forwardRef(() => ({
+      provide: FirstService,
+      useClass: FirstService,
+      multi: true,
+    })),
+  ],
+})
+class MultiModule {}
+
 // @see https://github.com/help-me-mom/ng-mocks/issues/15000
 describe('issue-15000:mocked', () => {
   beforeEach(() => {
     calls = [];
+  });
+
+  it('unpacks a forwarded bare module and exposes its private mock', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(
+        undefined,
+        forwardRef(() => SharedModule),
+      ),
+    );
+    const fixture = MockRender('<private-15000></private-15000>');
+    const component = ngMocks.findInstance(fixture, PrivateComponent);
+    expect(isMockOf(component, PrivateComponent)).toBe(true);
+    expect(ngMocks.get(ModuleService).read()).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps the multi flag on a forwarded class recipe inside a module', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(undefined, MultiModule),
+    );
+
+    const services = ngMocks.get(FirstService);
+    expect(Array.isArray(services)).toBe(true);
+    if (Array.isArray(services)) {
+      expect(services.length).toBe(1);
+      expect(services[0].read()).toBeUndefined();
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps a direct class alias to the retained service', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(FirstService, [
+        FirstService,
+        {
+          provide: SecondService,
+          useExisting: forwardRef(() => FirstService),
+        },
+      ]),
+    );
+    expect(ngMocks.get(SecondService)).toBe(
+      ngMocks.get(FirstService),
+    );
+    expect(calls).toEqual(['first constructor']);
+  });
+
+  it('mocks a forwarded wrapper without losing its module providers', () => {
+    TestBed.configureTestingModule({
+      imports: [MockModule(forwardRef(() => first))],
+    });
+    expect(ngMocks.get(FirstService).read()).toBeUndefined();
+    expect(ngMocks.get(ModuleService).read()).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it('resolves a forwarded module even when its providers need no changes', () => {
+    const source = forwardRef(() => CommonModule);
+    const wrapper = { ngModule: source };
+    const actual = MockModule(wrapper);
+    expect(actual.ngModule).toBe(CommonModule);
+    expect(wrapper.ngModule).toBe(source);
+    TestBed.configureTestingModule({ imports: [actual] });
+    expect(ngMocks.get(CommonModule) instanceof CommonModule).toBe(
+      true,
+    );
+  });
+
+  it('keeps an alias in a wrapper after listing its retained target', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(FirstService, [
+        FirstService,
+        {
+          ngModule: SharedModule,
+          providers: [
+            { provide: SecondService, useExisting: FirstService },
+          ],
+        },
+      ]),
+    );
+    expect(ngMocks.get(SecondService)).toBe(
+      ngMocks.get(FirstService),
+    );
+    expect(calls).toEqual(['first constructor']);
+  });
+
+  it('shares the selected module when the wrapper forwards its module class', () => {
+    const wrapped = {
+      ngModule: forwardRef(() => SharedModule),
+      providers: [FirstService],
+    };
+    const actual = MockModule(wrapped);
+    expect(actual.ngModule).toBe(MockModule(SharedModule));
+    TestBed.configureTestingModule({ imports: [actual] });
+    expect(ngMocks.get(FirstService).read()).toBeUndefined();
+    expect(ngMocks.get(ModuleService).read()).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it('excludes a wrapper by its forwarded module class', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(
+        undefined,
+        {
+          ngModule: forwardRef(() => SharedModule),
+          providers: [FirstService],
+        },
+        SharedModule,
+      ),
+    );
+    expect(() => ngMocks.get(FirstService)).toThrow();
+    expect(() => ngMocks.get(ModuleService)).toThrow();
+    expect(calls).toEqual([]);
   });
 
   it('retains distinct mocked providers from repeated wrappers', async () => {

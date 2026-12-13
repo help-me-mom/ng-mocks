@@ -18,6 +18,10 @@ export type BuilderData = {
   replaceDef: Set<Type<any> | InjectionToken<any> | string>;
 };
 
+export type BuilderRequest = Omit<BuilderData, 'providerDef'> & {
+  providers: Array<{ provider: IMockBuilderProvider } | { remove: Type<unknown> | InjectionToken<unknown> | string }>;
+};
+
 export type NgMeta = {
   declarations: Array<Type<any>>;
   imports: Array<Type<any> | NgModuleWithProviders>;

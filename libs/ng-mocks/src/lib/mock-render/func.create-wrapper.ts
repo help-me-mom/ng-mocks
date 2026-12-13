@@ -325,8 +325,13 @@ export default (
   };
   addHosts(meta.hostDirectives);
 
-  // Overrides can change the exposed bindings without changing the owner class.
-  cacheKey.push(inputs.length, outputs.length, ...inputs, ...outputs, ...hosts);
+  // Reflection can recreate input records while a TestBed override is active.
+  cacheKey.push(inputs.length, outputs.length);
+  for (const input of inputs) {
+    const { name, alias, isSignal, required, transform } = funcDirectiveIoParse(input);
+    cacheKey.push(name, alias, isSignal, required, transform);
+  }
+  cacheKey.push(...outputs, ...hosts);
   let ctor = checkCache(caches, cacheKey);
   if (ctor) {
     return ctor;

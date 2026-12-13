@@ -15,7 +15,9 @@ export default (mockDef: Set<any>, defValue: Map<any, any>): void => {
 
     resolutions.set(def, 'mock');
     builtDeclarations.set(def, ngMocksUniverse.config.get(def).__ngMocksMock);
-    tryMockProvider(def, defValue);
+    if (!ngMocksUniverse.config.get(def).__ngMocksUseRecipe) {
+      tryMockProvider(def, defValue);
+    }
 
     if (deleteTouch) {
       ngMocksUniverse.touches.delete(def);

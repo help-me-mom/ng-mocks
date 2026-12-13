@@ -5,6 +5,7 @@ import funcImportExists from '../common/func.import-exists';
 import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
+import checkGutsCache from './check-guts-cache';
 import { isDeclarationProvider } from './clone-providers';
 import returnCachedMock from './return-cached-mock';
 
@@ -13,13 +14,7 @@ const hasDeclarationProvider = (def: AnyType<unknown>): boolean => {
   return flatten([meta.providers, meta.viewProviders]).some(provider => isDeclarationProvider(def, provider));
 };
 
-export default (def: any, type: any, func: string, cacheFlag: string, base: any, decorator: any) => {
-  funcImportExists(def, func);
-
-  if (isMockNgDef(def, type)) {
-    return def;
-  }
-
+const resolve = (def: any, cacheFlag: string, base: any, decorator: any) => {
   // A module can select different class providers. Leave the earlier mock intact.
   if (
     ngMocksUniverse.flags.has(cacheFlag) &&
@@ -61,4 +56,10 @@ export default (def: any, type: any, func: string, cacheFlag: string, base: any,
       ngMocksUniverse.config.delete('ngMocksDepsResolution');
     }
   }
+};
+
+export default (def: any, type: any, func: string, cacheFlag: string, base: any, decorator: any) => {
+  funcImportExists(def, func);
+
+  return isMockNgDef(def, type) ? def : checkGutsCache(def, () => resolve(def, cacheFlag, base, decorator));
 };

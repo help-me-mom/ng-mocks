@@ -150,3 +150,82 @@ describe('issue-14923:signals', () => {
     expect(transformations).toBe(2);
   });
 });
+
+@Directive({
+  selector: '[requiredSignal14923]',
+  standalone: true,
+})
+class RequiredDirective {
+  public readonly requiredValue = input.required<string | undefined>({
+    alias: 'shared',
+  });
+}
+
+describe('issue-14923:required signals', () => {
+  // The root TypeScript-only runner does not compile directive signal inputs.
+  const definition = (
+    RequiredDirective as typeof RequiredDirective & {
+      ɵdir?: { inputs?: { shared?: unknown } };
+    }
+  ).ɵdir;
+  if (!definition?.inputs?.shared) {
+    it('needs compiled signal input metadata', () => {
+      expect(definition?.inputs?.shared).toBeFalsy();
+    });
+
+    return;
+  }
+
+  beforeEach(() => MockBuilder([RequiredDirective, FirstDirective]));
+
+  it('distinguishes an unset required input from a bound undefined value', () => {
+    const fixture = MockRender(
+      '<ng-template requiredSignal14923 [shared]="value"></ng-template>',
+      { value: undefined },
+      false,
+    );
+    const node = ngMocks.reveal(fixture, RequiredDirective);
+    const required = ngMocks.get(node, RequiredDirective);
+
+    // Angular throws when the required signal is read before the first binding.
+    expect(() => required.requiredValue()).toThrow();
+    expect(ngMocks.revealAll(fixture, ['shared', undefined])).toEqual(
+      [],
+    );
+    expect(
+      ngMocks.findTemplateRefs(fixture, ['shared', undefined]),
+    ).toEqual([]);
+
+    fixture.detectChanges();
+    expect(required.requiredValue()).toBeUndefined();
+    expect(ngMocks.reveal(fixture, ['shared', undefined])).toBe(node);
+    expect(
+      ngMocks.findTemplateRefs(fixture, ['shared', undefined]).length,
+    ).toBe(1);
+  });
+
+  it('finds another directive on the same template while the required signal is unset', () => {
+    const fixture = MockRender(
+      '<ng-template requiredSignal14923 firstSignal14923 [shared]="value"></ng-template>',
+      { value: 'ready' },
+      false,
+    );
+    const node = ngMocks.reveal(fixture, RequiredDirective);
+    expect(
+      ngMocks.findTemplateRefs(fixture, ['shared', 'first-default'])
+        .length,
+    ).toBe(1);
+    expect(ngMocks.reveal(fixture, ['shared', 'first-default'])).toBe(
+      node,
+    );
+    expect(ngMocks.revealAll(fixture, ['shared', 'ready'])).toEqual(
+      [],
+    );
+
+    fixture.detectChanges();
+    expect(ngMocks.reveal(fixture, ['shared', 'ready'])).toBe(node);
+    expect(
+      ngMocks.findTemplateRefs(fixture, ['shared', 'first-default']),
+    ).toEqual([]);
+  });
+});

@@ -4,17 +4,21 @@ import { TestModuleMetadata } from '@angular/core/testing';
 import CoreDefStack from '../common/core.def-stack';
 import { flatten } from '../common/core.helpers';
 import coreReflectModuleResolve from '../common/core.reflect.module-resolve';
+import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetType from '../common/func.get-type';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
+import funcResolveProvider from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { rememberGutsChoices } from '../mock/check-guts-cache';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockDirective } from '../mock-directive/mock-directive';
 import { MockModule } from '../mock-module/mock-module';
 import { MockPipe } from '../mock-pipe/mock-pipe';
 import mockProvider from '../mock-service/mock-provider';
+import collectDeclarations from '../resolve/collect-declarations';
 
 type Data = {
   declarations: any[];
@@ -27,6 +31,7 @@ type Data = {
   optional: Map<any, any>;
   provided: Set<unknown>;
   providers: any[];
+  resolved: Map<object, object>;
   skip: Set<any>;
 };
 
@@ -54,27 +59,61 @@ const addImport = (data: Data, def: unknown): void => {
   data.imports.push(def);
 };
 
+// A kept class needs a fallback only if the imported modules do not provide it.
+// A standalone component can import a module, but its own providers are local to the node.
+const removeImportedProviders = (imports: unknown[], fallback: Set<unknown>): void => {
+  const pending = flatten(imports);
+  const visited = new Set<unknown>();
+  let index = 0;
+  while (index < pending.length) {
+    const entry = funcExtractForwardRef(pending[index]);
+    index += 1;
+    if (visited.has(entry)) {
+      continue;
+    }
+    visited.add(entry);
+    let providers: NgModule['providers'];
+    if (isNgModuleDefWithProviders(entry)) {
+      pending.push(entry.ngModule);
+      providers = entry.providers;
+    } else {
+      const meta = collectDeclarations(entry);
+      flatten(meta.NgModule?.imports ?? meta.Component?.imports ?? [], pending);
+      providers = meta.NgModule?.providers;
+    }
+    for (const provider of flatten(providers ?? [])) {
+      fallback.delete(funcGetType(provider));
+    }
+  }
+};
+
 // Extra keep targets are outside the ordered module list. Explicit mocks override their providers.
-const createMetaHandler = ({ imports, declarations, provided, providers }: Data, def: any): void => {
+const createMetaHandler = ({ imports, declarations, provided }: Data, def: any, fallback: Set<unknown>): void => {
   if (isNgDef(def, 'm')) {
     imports.push(def);
   } else if (isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p')) {
     (isStandalone(def) ? imports : declarations).push(def);
     if (isNgDef(def, 'p') && !provided.has(def)) {
-      providers.push(def);
+      fallback.add(def);
     }
   } else if (!isNgInjectionToken(def) && !provided.has(def)) {
-    providers.push(def);
+    fallback.add(def);
   }
 };
 
 const createMeta = (data: Data): TestModuleMetadata => {
   const { keep, skip, optional, exclude, imports, declarations, providers } = data;
+  const fallback = new Set<unknown>();
   for (const proto of keep) {
     if (skip.has(proto) || exclude.has(proto) || optional.has(proto)) {
       continue;
     }
-    createMetaHandler(data, proto);
+    createMetaHandler(data, proto, fallback);
+  }
+
+  if (fallback.size > 0) {
+    removeImportedProviders(imports, fallback);
+    providers.push(...fallback);
   }
 
   if (imports.some(isNgModuleDefWithProviders)) {
@@ -114,21 +153,24 @@ class WrapperModule {}
 NgModule()(WrapperModule);
 
 const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void => {
-  if (data.skip.has(def.ngModule) && !def.providers?.length) {
+  const source = funcGetType(def);
+  if (data.skip.has(source) && !def.providers?.length) {
     return;
   }
-  data.skip.add(def.ngModule);
-  if (data.exclude.has(def.ngModule)) {
+  data.skip.add(source);
+  if (data.exclude.has(source)) {
     return;
   }
 
   // Keep the wrapper in import order without declaring an earlier bare module's contents twice.
-  const ngModule = data.destructured.has(def.ngModule) ? WrapperModule : def.ngModule;
+  const ngModule = data.destructured.has(source) ? WrapperModule : source;
   const providers = flatten(def.providers || []);
-  const included = providers.filter(provider => includeProvider(data, funcGetType(provider)));
-  const wrapper =
-    ngModule === def.ngModule && providers.length === included.length ? def : { ...def, ngModule, providers: included };
-  const resolved = data.keep.has(def.ngModule) ? wrapper : MockModule(wrapper);
+  const included = providers
+    .map(provider => funcResolveProvider(provider, data.resolved))
+    .filter(provider => includeProvider(data, funcGetType(provider)));
+  const changed = ngModule !== def.ngModule || providers.some((provider, index) => provider !== included[index]);
+  const wrapper = changed ? { ...def, ngModule, providers: included } : def;
+  const resolved = data.keep.has(source) ? wrapper : MockModule(wrapper);
   if (!nested) {
     addImport(data, resolved);
     return;
@@ -164,10 +206,10 @@ const handleDestructuring = (data: Data, def: any, callback: any): void => {
   // Angular registers module providers before wrapper providers and TestBed providers last.
   const scope: Data = { ...data, providers: [] };
   for (const toMock of flatten([meta.declarations, meta.imports])) {
-    callback(scope, toMock);
+    callback(scope, funcExtractForwardRef(toMock));
   }
   for (const toMock of flatten(meta.providers || [])) {
-    resolveProvider(scope, toMock);
+    resolveProvider(scope, funcResolveProvider(toMock, data.resolved));
   }
   data.moduleProviders.push(...scope.providers);
 };
@@ -178,7 +220,10 @@ const resolveProvider = (data: Data, def: any): void => {
     return;
   }
 
-  const providerDef = data.keep.has(token) ? def : mockProvider(def);
+  // An alias to a retained dependency must inject that same instance.
+  const keep =
+    data.keep.has(token) || (def !== token && def.useExisting && data.keep.has(funcExtractForwardRef(def.useExisting)));
+  const providerDef = keep ? def : mockProvider(def);
   if (providerDef) {
     data.providers.push(
       def !== token && def !== providerDef && def.multi ? { ...providerDef, multi: true } : providerDef,
@@ -248,13 +293,15 @@ const generateDataWithUniverse = (keep: Set<any>, mock: any[], exclude: Set<any>
 };
 
 const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data => {
-  const keep = new Set(flatten(protoKeep || []));
+  const keep = new Set(flatten(protoKeep || []).map(funcExtractForwardRef));
   const mock = [];
+  const resolved = new Map<object, object>();
   const seen = new Set();
-  for (const def of flatten(protoMock || [])) {
+  for (const input of flatten(protoMock || [])) {
+    const def = funcResolveProvider(input, resolved);
     if (def && typeof def === 'object' && 'provide' in def) {
       // Each recipe counts. A later bare class can override this recipe again.
-      seen.delete(funcGetType(def));
+      seen.delete(def.provide);
       mock.push(def);
     } else if (!seen.has(def)) {
       seen.add(def);
@@ -264,7 +311,7 @@ const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data =
       mock.push({ ...def });
     }
   }
-  const exclude = new Set(flatten(protoExclude || []));
+  const exclude = new Set(flatten(protoExclude || []).map(funcExtractForwardRef));
   const optional = new Map();
   generateDataWithUniverse(keep, mock, exclude, optional);
 
@@ -279,14 +326,14 @@ const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data =
     optional,
     provided: new Set(),
     providers: [],
+    resolved,
     skip: new Set(),
   };
 };
 
 export default (keep: any, mock: any = null, exclude: any = null): TestModuleMetadata => {
   const data: Data = generateData(keep, mock, exclude);
-
-  const keys = ['ngMocksDepsResolution', 'mockNgDefResolver'];
+  const keys = ['ngMocksDepsResolution', 'mockNgDefResolver', 'ngMocksGutsDependencies'];
   const previous = new Map<string, any>();
   for (const key of keys) {
     if (ngMocksUniverse.config.has(key)) {
@@ -304,15 +351,27 @@ export default (keep: any, mock: any = null, exclude: any = null): TestModuleMet
       resolutions.set(mockDef, 'exclude');
     }
 
+    ngMocksUniverse.config.delete('ngMocksGutsDependencies');
     ngMocksUniverse.config.set('mockNgDefResolver', new CoreDefStack());
     for (const def of data.mock) {
-      resolutions.set(def, 'mock');
+      if (!resolutions.has(def)) {
+        resolutions.set(def, 'mock');
+      }
+    }
+    for (const def of data.mock) {
       if (data.optional.has(def)) {
         continue;
       }
       resolve(data, def, false);
     }
-    return createMeta(data);
+    const metadata = createMeta(data);
+    // TestBed can rebuild the selected mocks when the imports also include a real module.
+    // Global defaults are discovered by the builder only when a dependency needs them.
+    for (const def of data.optional.keys()) {
+      resolutions.delete(def);
+    }
+    rememberGutsChoices(data.imports, resolutions);
+    return metadata;
   } finally {
     for (const key of keys) {
       if (previous.has(key)) {

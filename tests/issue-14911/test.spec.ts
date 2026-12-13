@@ -171,6 +171,18 @@ describe('issue-14911', () => {
     expect(ngMocks.findInstance(VALUE)).toEqual('');
   });
 
+  it('does not inspect an unrelated global keep when TestBed rebuilds guts', () => {
+    ngMocks.globalKeep(BrokenDirective);
+    try {
+      TestBed.configureTestingModule(
+        ngMocks.guts(ProviderModule, ChildComponent),
+      );
+      expect(ngMocks.get(VALUE)).toBe('real value');
+    } finally {
+      ngMocks.globalWipe(BrokenDirective);
+    }
+  });
+
   it('does not keep a module because an earlier guts call failed', () => {
     expect(() =>
       ngMocks.guts(RecoveryModule, BrokenDirective),

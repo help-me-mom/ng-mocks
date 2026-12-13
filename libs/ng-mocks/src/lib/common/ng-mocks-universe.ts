@@ -102,10 +102,8 @@ const getDefaults = (def: any): [] | ['mock' | 'keep' | 'replace' | 'exclude', a
 
 ngMocksUniverse.getResolution = (def: any): undefined | 'mock' | 'keep' | 'replace' | 'exclude' => {
   const set = ngMocksUniverse.config.get('ngMocksDepsResolution');
-  if (set?.has(def)) {
-    return set.get(def);
-  }
-  const [value] = getDefaults(def);
+  const value = set?.has(def) ? set.get(def) : getDefaults(def)[0];
+  ngMocksUniverse.config.get('ngMocksGutsDependencies')?.set(def, value);
 
   return value;
 };
@@ -143,8 +141,8 @@ const getBuildDeclaration = (def: any): any => ngMocksUniverse.getBuildDeclarati
 
 ngMocksUniverse.isExcludedDef = (def: any): boolean => {
   const resolution = ngMocksUniverse.getResolution(def);
-  if (resolution && resolution !== 'exclude') {
-    return false;
+  if (resolution) {
+    return resolution === 'exclude';
   }
 
   return hasBuildDeclaration(def) && getBuildDeclaration(def) === null;

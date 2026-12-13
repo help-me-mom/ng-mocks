@@ -179,17 +179,24 @@
   View Engine and Ivy can apply `set` and property decorators in a different order.
   Test omitted and explicitly undefined lists. Check [generated mocks](tests/mock-render-metadata/generated-overrides.spec.ts)
   before the override, while it applies, and after `TestBed.resetTestingModule()`.
+  For [host overrides](tests/ng-mocks-input/host-overrides.spec.ts), check mixed real and mock imports.
+  Include a dependency that exists only in the active override. Check inherited hosts and reuse with `ngMocks.faster()`.
 - Declare a real named function at file scope for [function detection](tests/mock-service/test.spec.ts).
   The detector reads the function source with `Function.prototype.toString.call` and ignores a custom `toString`.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
+  For [forwarded providers](tests/mock-builder-cache/forwarded-providers.spec.ts), change the recipe and its token
+  separately between builds. Check registration order, exclusions, and reuse of the same constructor recipe.
+  Compare the factory receiver and repeated multi registrations with native TestBed.
 - For `useValue` identity assertions across View Engine and Ivy, use a class instance.
   View Engine can copy plain objects when it compiles [value providers](tests/ng-mocks-global-exclude/providers.spec.ts).
 - When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
   Test the active fixture and reuse after reset. Inject component and directive mocks before rendering.
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
 - For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
+- For [ngMocks.guts](tests/issue-15000/guts.spec.ts), test the same wrapper alone and with a real import.
+  Mixed TestBed configuration can resolve the selected modules again. Check local choices against global defaults.
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
   declaration-reference remapping inside kept value recipes. See the [provider recipes](tests/ng-mocks-global-keep/provider-recipes.spec.ts)
@@ -199,6 +206,8 @@
   See [retained imports](tests/issue-15764/test.spec.ts).
   Check [symbol keys and accessors](tests/mock-builder-cache/kept-values.spec.ts) during remapping and cache reuse.
   Verify that neither operation runs getters.
+- For [attribute lookups](tests/ng-mocks-render/attribute-getters.spec.ts), distinguish a bound input from a CSS class
+  or style value with the same name. Count getter calls on the field and its alias.
 
 ## Spec and Documentation Examples
 

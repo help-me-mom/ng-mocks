@@ -103,6 +103,56 @@ describe('detect-selectors-from-node', () => {
       ]);
     });
 
+    it('keeps binding names around namespace and projection metadata', () => {
+      const node = new DebugElement(document.createElement('div'));
+      coreDefineProperty(node, 'providerTokens', []);
+      coreDefineProperty(node, 'injector', {
+        _tNode: {
+          // The compiler can omit these sections when it transforms a template.
+          attrs: [
+            0,
+            'urn:test',
+            'namespaced',
+            'value',
+            'ordinary',
+            'value',
+            3,
+            'bound',
+            4,
+            'structural',
+            5,
+            ['', 'projected', ''],
+            6,
+            'translated',
+          ],
+          inputs: {
+            namespaced: [5],
+            value: [5],
+            ordinary: [5],
+            bound: [5],
+            structural: [5],
+            projected: [5],
+            translated: [5],
+          },
+        },
+      });
+
+      expect(detectSelectorsFromNode(node)).toEqual([
+        [],
+        ['ordinary', 'bound', 'structural', 'translated'],
+      ]);
+    });
+
+    it('ignores a styling range without its view data', () => {
+      const node = new DebugElement(document.createElement('div'));
+      coreDefineProperty(node, 'providerTokens', []);
+      coreDefineProperty(node, 'injector', {
+        _tNode: { classBindings: 1 << 17, inputs: { class: [5] } },
+      });
+
+      expect(detectSelectorsFromNode(node)).toEqual([[], []]);
+    });
+
     it('finds exposed host inputs without an ordinary input map', () => {
       const node = new DebugElement(document.createElement('div'));
       coreDefineProperty(node, 'providerTokens', []);

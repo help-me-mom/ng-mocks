@@ -5,12 +5,36 @@ import coreReflectMeta from '../../common/core.reflect.meta';
 import { NG_MOCKS_OVERRIDES } from '../../common/core.tokens';
 import { Type } from '../../common/core.types';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
+import collectDeclarations from '../../resolve/collect-declarations';
 
 import getOverrideDef from './get-override-def';
 import skipOverride from './skip-override';
 
+type Overrides = Map<Type<any>, [MetadataOverride<any>, MetadataOverride<any>]>;
+
+// Angular prepends hosts from the base class. Change them where they were
+// declared and recompile the derived definitions without adding a second copy.
+const overrideInheritedHosts = (type: Type<unknown>, overrides: Overrides): boolean => {
+  const parent = collectDeclarations(type).hostParent;
+  if (!parent) {
+    return false;
+  }
+
+  const inherited = overrideInheritedHosts(parent, overrides);
+  const original = { hostDirectives: coreReflectMeta(parent).hostDirectives };
+  const override = getOverrideDef(original);
+  if (!override && !inherited) {
+    return false;
+  }
+  if (!overrides.has(parent)) {
+    overrides.set(parent, [{ set: override ?? {} }, { set: original }]);
+  }
+
+  return true;
+};
+
 export default (replaceDef: Set<any>, defValue: Map<any, any>): ValueProvider => {
-  const overrides: Map<Type<any>, [MetadataOverride<any>, MetadataOverride<any>]> = new Map();
+  const overrides: Overrides = new Map();
   // eslint-disable-next-line unicorn/no-useless-spread -- getOverrideDef can add dependencies to the touches set.
   for (const proto of [...ngMocksUniverse.touches]) {
     const source: any = proto;
@@ -21,8 +45,11 @@ export default (replaceDef: Set<any>, defValue: Map<any, any>): ValueProvider =>
 
     const original = coreReflectMeta(value);
     const selected = ngMocksUniverse.config.get(source)?.__ngMocksMock === value;
-    const override =
+    let override =
       selected && original ? ngMocksUniverse.configInstance.get(source).__ngMocksOverride : getOverrideDef(original);
+    if (original && source === value && overrideInheritedHosts(value, overrides)) {
+      override = override ?? {};
+    }
     if (!override) {
       continue;
     }

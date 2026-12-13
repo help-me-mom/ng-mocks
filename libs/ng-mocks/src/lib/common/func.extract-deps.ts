@@ -1,4 +1,5 @@
 import collectDeclarations from '../resolve/collect-declarations';
+import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import coreConfig from './core.config';
 import { flatten } from './core.helpers';
@@ -29,11 +30,15 @@ export const funcExtractDeps = (
 
     const decorator = meta[type];
     for (const field of coreConfig.dependencies) {
-      if (!decorator[field]) {
+      const dependencies =
+        field === 'hostDirectives' && (type === 'Component' || type === 'Directive')
+          ? resolveHostDirectives(current)
+          : decorator[field];
+      if (!dependencies) {
         continue;
       }
 
-      for (const item of flatten(decorator[field])) {
+      for (const item of flatten(dependencies)) {
         // istanbul ignore if: it is here for standalone things, however they don't support modules with providers.
         const itemType = funcGetType(item);
         result.add(itemType);

@@ -220,5 +220,6 @@ export default (input: unknown, resolutions: CoreDefStack<any, any>, changed?: (
       ? createFromResolution(provider, provide, resolutions, change)
       : createMockProvider(provider, provide, change);
 
-  return multi && mockDef && typeof mockDef === 'object' ? { ...mockDef, multi } : mockDef;
+  // Angular keys multi instances by recipe and invokes a factory on that same object.
+  return multi && mockDef && typeof mockDef === 'object' && !mockDef.multi ? { ...mockDef, multi } : mockDef;
 };
