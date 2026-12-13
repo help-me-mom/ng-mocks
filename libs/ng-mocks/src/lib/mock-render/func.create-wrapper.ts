@@ -10,6 +10,7 @@ import funcGetType from '../common/func.get-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
+import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
 import captureInitialBinding from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
@@ -259,7 +260,9 @@ const getSignalInputBindings = (inputs: DirectiveIo[]): Map<string, string> => {
 
 const addHostSignals = (hosts: HostSignal[], directive: Type<unknown>, inputs: string[]): void => {
   // Exposures refer to public input names on the host directive.
-  const signals = getSignalInputBindings(coreReflectDirectiveResolve(directive).inputs!);
+  const signals = getSignalInputBindings(
+    resolvePublicBindings(directive, coreReflectDirectiveResolve(directive).inputs!, 'inputs'),
+  );
   for (const exposed of inputs) {
     const { name, alias } = funcDirectiveIoParse(exposed);
     const field = signals.get(name);
@@ -295,7 +298,7 @@ export default (
     ...(flags.providers ?? [null]),
     ...(flags.viewProviders ?? [null]),
   ];
-  const inputs = meta.inputs ? [...meta.inputs] : [];
+  const inputs = meta.inputs ? [...resolvePublicBindings(template, meta.inputs, 'inputs')] : [];
   const outputs = meta.outputs ? [...meta.outputs] : [];
   const signalInputs = getSignalInputBindings(inputs);
   const hostSignals: HostSignal[] = [];

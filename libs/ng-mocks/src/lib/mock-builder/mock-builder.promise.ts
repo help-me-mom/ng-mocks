@@ -135,8 +135,10 @@ export const buildModule = (data: BuilderData) => {
   try {
     const params = getBuildParams(data);
     const providerDependencies = new Set<unknown>();
+    const moduleProviders = new Set<object>();
     const remappedValues = new Map<object, ReturnType<typeof getValueDescriptors>>();
     ngMocksUniverse.config.set('ngMocksProviderDependencies', providerDependencies);
+    ngMocksUniverse.config.set('ngMocksModuleProviders', moduleProviders);
     ngMocksUniverse.config.set('ngMocksRemappedValues', remappedValues);
     ngMocksUniverse.config.set('ngMocksRequestedProviders', params.providerDef);
 
@@ -184,6 +186,7 @@ export const buildModule = (data: BuilderData) => {
       ngModule,
       resolved: params.configDef,
       providerDependencies,
+      moduleProviders,
       remappedValues,
       rootDependencies: rootDependencySettings,
     };

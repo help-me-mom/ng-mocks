@@ -1,4 +1,10 @@
-import { Component, forwardRef } from '@angular/core';
+import {
+  Component,
+  forwardRef,
+  InjectionToken,
+  NgModule,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 import { isMockOf, MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
@@ -16,6 +22,68 @@ class ChildComponent {}
   template: '<cache-child></cache-child>',
 })
 class TargetComponent {}
+
+const MULTI = new InjectionToken<object[]>('multi');
+const recipe = {
+  provide: forwardRef(() => MULTI),
+  multi: true,
+  useFactory: () => ({}),
+};
+
+@NgModule({ providers: [recipe] })
+class ProviderModule {}
+
+@Component({
+  standalone: true,
+  imports: [ProviderModule],
+  template: '',
+})
+class ProviderHost {}
+
+describe('MockBuilder:standalone multi providers', () => {
+  afterEach(ngMocks.reset);
+
+  it('preserves a registration shared with a wrapper in an imported module', async () => {
+    @NgModule({})
+    class TargetModule {}
+    @NgModule({
+      imports: [{ ngModule: TargetModule, providers: [recipe] }],
+    })
+    class WrappedModule {}
+    @Component({
+      standalone: true,
+      imports: [WrappedModule],
+      template: '',
+    })
+    class WrappedHost {}
+
+    TestBed.configureTestingModule({
+      imports: [WrappedHost],
+      providers: [recipe],
+    });
+    const native = ngMocks.get(MULTI);
+    TestBed.resetTestingModule();
+
+    await MockBuilder().keep(WrappedHost).provide(recipe);
+    const values = ngMocks.get(MULTI);
+    expect(values.length).toBe(2);
+    expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+
+  it('preserves a registration shared with an imported module', async () => {
+    TestBed.configureTestingModule({
+      imports: [ProviderHost],
+      providers: [recipe],
+    });
+    const native = ngMocks.get(MULTI);
+    TestBed.resetTestingModule();
+
+    await MockBuilder().keep(ProviderHost).provide(recipe);
+    const values = ngMocks.get(MULTI);
+    expect(values.length).toBe(2);
+    expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+});
 
 describe('MockBuilder:cache shallow imports', () => {
   afterEach(ngMocks.reset);

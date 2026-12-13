@@ -23,6 +23,27 @@ class TargetService {
 describe('MockBuilder:cache providers', () => {
   afterEach(ngMocks.reset);
 
+  it('does not read an excluded wrapper value when caching or reusing the module', async () => {
+    let reads = 0;
+    class Recipe {
+      public provide = FIRST;
+
+      public get useValue(): string {
+        reads += 1;
+        return 'unused';
+      }
+    }
+
+    const builder = MockBuilder({
+      ngModule: TargetModule,
+      providers: [new Recipe()],
+    }).exclude(FIRST);
+    builder.build();
+    await builder;
+    expect(() => ngMocks.get(FIRST)).toThrow();
+    expect(reads).toBe(0);
+  });
+
   it('isolates a fresh caller from changes to the first provider', async () => {
     const first = { provide: TARGET, useValue: 'initial' };
     const metadata = MockBuilder().provide(first).build();

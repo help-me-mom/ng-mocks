@@ -55,12 +55,5 @@ const scanViewRef = (node: DebugElement) => {
 };
 
 export default (node: any) => {
-  return (
-    node.injector._tNode?.parent || // ivy
-    node.injector.elDef?.parent || // classic
-    scanViewRef(node) ||
-    node.parent?.injector._tNode || // ivy
-    node.parent?.injector.elDef || // classic
-    undefined
-  );
+  return elDefGetNode(node, true) || scanViewRef(node) || (node.parent ? elDefGetNode(node.parent) : undefined);
 };

@@ -163,6 +163,23 @@ describe('ng-mocks-render:attribute-getters', () => {
     expect(slot.inputReads).toBe(reads + 2);
   });
 
+  it('ignores the inner element attributes on a structural template', () => {
+    const fixture = MockRender('<div *slot caption="title"></div>');
+    const node = ngMocks.reveal(fixture, SlotDirective);
+    const slot = node.injector.get(SlotDirective);
+    const reads = slot.inputReads;
+
+    // The shorthand puts only slot on the template. The caption stays on the div.
+    expect(ngMocks.findTemplateRefs(fixture, ['slot']).length).toBe(
+      1,
+    );
+    expect(ngMocks.revealAll(fixture, ['caption'])).toEqual([]);
+    expect(
+      ngMocks.findTemplateRefs(fixture, ['caption', '']),
+    ).toEqual([]);
+    expect(slot.inputReads).toBe(reads);
+  });
+
   it('ignores a CSS class named after an unbound input alias', () => {
     const fixture = MockRender(
       '<slot-host><ng-template #body slot class="region" [caption]="label">BODY</ng-template></slot-host>',

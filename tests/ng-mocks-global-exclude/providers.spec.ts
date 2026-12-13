@@ -91,6 +91,28 @@ describe('ng-mocks-global-exclude:providers', () => {
     expect(ngMocks.get(TargetService).read()).toBe('real');
   });
 
+  it('does not read a globally excluded wrapper value until it is kept locally', async () => {
+    let reads = 0;
+    const recipe = {
+      provide: TOKEN,
+      get useValue(): string {
+        reads += 1;
+        return 'supplied';
+      },
+    };
+    const builder = MockBuilder({
+      ngModule: TargetModule,
+      providers: [recipe],
+    });
+    ngMocks.globalExclude(TOKEN);
+    builder.build();
+    builder.build();
+    expect(reads).toBe(0);
+
+    await builder.keep(TOKEN);
+    expect(ngMocks.get(TOKEN)).toBe('supplied');
+  });
+
   it('excludes the token supplied to a direct module mock', () => {
     ngMocks.globalExclude(TOKEN);
     TestBed.configureTestingModule({

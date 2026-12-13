@@ -3,7 +3,7 @@
 import { Directive, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
 
 import coreDefineProperty from '../common/core.define-property';
-import { AnyDeclaration, DirectiveIo, Type } from '../common/core.types';
+import { AnyDeclaration, AnyType, DirectiveIo, Type } from '../common/core.types';
 import funcDirectiveIoBuild from '../common/func.directive-io-build';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcReflectComponentType from '../common/func.reflect-component-type';
@@ -340,6 +340,21 @@ const parsePropMetadata = (
   }
 };
 
+const inheritsHostDirectives = (
+  definition: { hostDirectives?: unknown[] } | undefined,
+  local: Directive['hostDirectives'],
+): boolean => {
+  const compiled = definition && definition.hostDirectives;
+  if (!compiled?.length) {
+    return false;
+  }
+
+  // Angular prepends inherited hosts to the compiled definition. A lazy
+  // factory represents the entire local list when it contains a forward reference.
+  const localCount = local?.length && typeof compiled[compiled.length - 1] === 'function' ? 1 : (local?.length ?? 0);
+  return compiled.length > localCount;
+};
+
 const parseHostDirectives = (
   def: object,
   ngDef: { type: Type<unknown>; hostDirectives?: unknown[] } | undefined,
@@ -348,20 +363,11 @@ const parseHostDirectives = (
 ): void => {
   const hosts = declaration.Component?.hostDirectives ?? declaration.Directive?.hostDirectives;
   declaration.hostDirectives = hosts;
-  if (!ngDef || !inheritedHosts?.length) {
+  if (!inheritedHosts?.length) {
     return;
   }
-  const compiled = ngDef.hostDirectives;
-  if (!compiled?.length) {
-    return;
-  }
-
-  // Angular prepends inherited hosts to the compiled definition. A lazy
-  // factory represents the entire local list when it contains a forward reference.
-  const override = resolveTemplateOverride(ngDef.type, !!declaration.Component, true);
-  const local = override ? override.hostDirectives : hosts;
-  const localCount = local?.length && typeof compiled[compiled.length - 1] === 'function' ? 1 : (local?.length ?? 0);
-  if (compiled.length > localCount) {
+  const override = ngDef && resolveTemplateOverride(ngDef.type, !!declaration.Component, true);
+  if (inheritsHostDirectives(ngDef, override ? override.hostDirectives : hosts)) {
     declaration.hostParent = {
       type: Object.getPrototypeOf(def),
       // TestBed can compile a plain class with the annotation from its base.
@@ -382,7 +388,7 @@ const parseNgDef = (
   },
   declaration: Declaration,
   inheritedHosts: Directive['hostDirectives'],
-): void => {
+): Record<string, unknown> | undefined => {
   const ngDef = def.ɵcmp ?? def.ɵdir;
   parseHostDirectives(def, ngDef, declaration, inheritedHosts);
 
@@ -452,6 +458,7 @@ const parseNgDef = (
 
     addUniqueDirectiveIo(declaration, 'outputs', name, normalizedAlias, required);
   }
+  return ngDef.inputs;
 };
 
 /**
@@ -694,8 +701,8 @@ const parse = (def: any): any => {
     };
   }
   appendOutputs(declaration.outputs, parentDeclarations.outputs ?? []);
-  const ownInputs = ([...declaration.inputs, ...(metadata?.inputs ?? [])] as DirectiveIo[]).map(funcDirectiveIoParse);
-  parseNgDef(def, declaration, parentDeclarations.hostDirectives);
+  const ownInputs = [...declaration.inputs, ...(metadata?.inputs ?? [])];
+  const compiledInputs = parseNgDef(def, declaration, parentDeclarations.hostDirectives);
   parseReflectComponentType(def, declaration);
   // Collect child metadata before inheritance, preserving the original binding
   // order so multiple aliases on one property keep their decorator precedence.
@@ -703,21 +710,25 @@ const parse = (def: any): any => {
   declaration.inputs = [...(parentDeclarations.inputs || [])];
   for (let position = inputs.length - 1; position >= 0; position -= 1) {
     const input = inputs[position];
-    const parsed = funcDirectiveIoParse(input);
     const index = findDirectiveIoIndex(declaration.inputs, input);
     if (index === -1) {
       declaration.inputs.unshift(input);
-    } else {
+    } else if (findDirectiveIoIndex(ownInputs, input) === -1) {
       const inherited = funcDirectiveIoParse(declaration.inputs[index]);
       declaration.inputs[index] = funcDirectiveIoBuild({
-        ...inherited,
-        ...parsed,
-        required: ownInputs.some(own => own.name === parsed.name && own.alias === parsed.alias)
-          ? parsed.required
-          : inherited.required,
-        isSignal: parsed.isSignal,
-        transform: parsed.transform,
+        ...funcDirectiveIoParse(input),
+        required: inherited.required,
       });
+    } else {
+      // Compiled bindings give the redeclared field precedence. Decorator-only
+      // metadata keeps the field in its original position.
+      const { alias, name } = funcDirectiveIoParse(input);
+      if (compiledInputs && (alias || name) in compiledInputs) {
+        declaration.inputs.splice(index, 1);
+        declaration.inputs.unshift(input);
+      } else {
+        declaration.inputs[index] = input;
+      }
     }
   }
   // A child can switch between Service and Injectable. Only its own provider metadata applies.
@@ -752,6 +763,43 @@ const parse = (def: any): any => {
   coreDefineProperty(def, '__ngMocksDeclarations', ngMocksDeclarations);
 
   return ngMocksDeclarations;
+};
+
+type HostOwner = AnyType<unknown> & {
+  ɵcmp?: { hostDirectives?: unknown[] };
+  ɵdir?: { hostDirectives?: unknown[] };
+};
+
+export const resolveHostParents = (type: HostOwner, declaration: Declaration = parse(type)) => {
+  // TestBed can add the first host to a base after reflection. Only the
+  // recompiled owner can confirm that Angular inherited the new host.
+  if (!declaration.hostParent) {
+    const override = resolveTemplateOverride(type, !!declaration.Component, true);
+    if (!override || !inheritsHostDirectives(type.ɵcmp ?? type.ɵdir, override.hostDirectives)) {
+      return [];
+    }
+  }
+  // Angular visits each ancestor when compiling the owner. An intermediate
+  // directive can still have a compiled definition from before the override.
+  const parents = [];
+  let child = declaration;
+  for (
+    let parent = Object.getPrototypeOf(type);
+    parent && parent !== Function.prototype;
+    parent = Object.getPrototypeOf(parent)
+  ) {
+    const base: Declaration = parse(parent);
+    const current = resolveTemplateOverride(parent, !!base.Component);
+    const metadata: Directive | null = current === undefined ? base.Component || base.Directive : current;
+    const local = (metadata && metadata.hostDirectives) ?? [];
+    const inherited = base.hostParent?.inheritedAnnotation;
+    const hosts = inherited ? local.filter(host => inherited.indexOf(host) === -1) : local;
+    if (hosts.length > 0 || child.hostParent) {
+      parents.push({ type: parent, hosts, inheritedAnnotation: child.hostParent?.inheritedAnnotation });
+    }
+    child = base;
+  }
+  return parents;
 };
 
 export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<unknown>) => {

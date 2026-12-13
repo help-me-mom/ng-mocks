@@ -52,6 +52,10 @@ export default class<K, V> {
     }
   }
 
+  public keys(): IterableIterator<K> {
+    return this.live.keys();
+  }
+
   public has(key: K): boolean {
     return this.live.has(key);
   }

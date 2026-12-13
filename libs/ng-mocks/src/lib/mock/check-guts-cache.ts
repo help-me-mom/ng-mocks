@@ -1,17 +1,28 @@
+import CoreDefStack from '../common/core.def-stack';
 import { AnyDeclaration } from '../common/core.types';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 type Choices = Map<AnyDeclaration<unknown>, string | undefined>;
 
-export const getGutsChoices = (target: unknown): Choices | undefined =>
-  ngMocksUniverse.config.get('ngMocksGutsCache')?.get(target);
+type Selection = { choices: Choices; scoped: boolean; skipMock: boolean };
 
-export const rememberGutsChoices = (target: object, choices: Choices): void => {
+const remember = (key: string, target: object, value: Choices | Selection): void => {
   const { config } = ngMocksUniverse;
-  const cache = config.get('ngMocksGutsCache') ?? new WeakMap();
-  cache.set(target, choices);
-  config.set('ngMocksGutsCache', cache);
+  const cache = config.get(key) ?? new WeakMap();
+  cache.set(target, value);
+  config.set(key, cache);
 };
+
+// Request choices belong to the generated TestBed metadata. Shared declarations
+// only track the decisions that affected their own construction.
+export const getGutsChoices = (target: unknown): Choices | undefined =>
+  ngMocksUniverse.config.get('ngMocksGutsChoices')?.get(target);
+
+export const rememberGutsChoices = (target: object): void =>
+  remember('ngMocksGutsChoices', target, ngMocksUniverse.config.get('ngMocksDepsResolution'));
+
+const getSelection = (target: unknown): Selection | undefined =>
+  ngMocksUniverse.config.get('ngMocksGutsCache')?.get(target);
 
 const includeChoices = (parent: Choices, choices: Choices): void => {
   for (const [def, choice] of choices) {
@@ -25,9 +36,9 @@ export const reuseGutsSelection = <T>(source: unknown, result: T): T => {
   const parent: Choices | undefined = config.get('ngMocksGutsDependencies');
   if (parent) {
     ngMocksUniverse.getResolution(source);
-    const choices = getGutsChoices(result);
-    if (choices) {
-      includeChoices(parent, choices);
+    const selection = getSelection(result);
+    if (selection) {
+      includeChoices(parent, selection.choices);
     }
   }
   return result;
@@ -42,24 +53,45 @@ export default <T extends object | undefined>(source: unknown, resolve: () => T)
     return resolve();
   }
 
-  const cached = getGutsChoices(cacheDeclarations.get(source));
+  // An import can inherit its parent's keep even without an explicit resolution.
+  const skipMock = ngMocksUniverse.flags.has('skipMock');
+  const cached = getSelection(cacheDeclarations.get(source));
+  const resolver: CoreDefStack<AnyDeclaration<unknown>, unknown> | undefined = config.get('mockNgDefResolver');
   // Capture actual lookups so aliases and wrapper recipes never need a second forwardRef call.
   const current: Choices = new Map();
   const parent: Choices | undefined = config.get('ngMocksGutsDependencies');
+  // Only top-level entries of a guts request share unrelated modules' choices.
+  // Nested imports replay the selections owned by their cached parent.
+  const previous = !parent && resolver ? new Set(resolver.keys()) : undefined;
   config.set('ngMocksGutsDependencies', current);
   try {
-    if (cached) {
-      for (const [def, choice] of cached) {
-        if (choice !== ngMocksUniverse.getResolution(def)) {
+    if (cached && (cached.scoped || cached.skipMock !== skipMock)) {
+      cacheDeclarations.delete(source);
+    } else if (cached) {
+      for (const [def, choice] of cached.choices) {
+        if (previous?.has(def) || choice !== ngMocksUniverse.getResolution(def)) {
           cacheDeclarations.delete(source);
           current.clear();
           break;
         }
       }
     }
+    // Providers can depend on an earlier sibling or wait for the module's own imports.
+    // Keep these classes available for lookup without reusing them in isolation.
+    const pending = resolver?.afterImports;
+    const before = pending?.length;
     const result = resolve();
-    if (result && current.size > 0) {
-      rememberGutsChoices(result, current);
+    if (result) {
+      let scoped = pending?.length !== before;
+      if (previous) {
+        for (const def of current.keys()) {
+          if (previous.has(def)) {
+            scoped = true;
+            break;
+          }
+        }
+      }
+      remember('ngMocksGutsCache', result, { choices: current, scoped, skipMock });
     }
 
     return result;

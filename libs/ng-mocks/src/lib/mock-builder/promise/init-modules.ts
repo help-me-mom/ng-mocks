@@ -1,8 +1,11 @@
+import { Provider } from '@angular/core';
+
 import { flatten } from '../../common/core.helpers';
 import coreReflectMeta from '../../common/core.reflect.meta';
 import { Type } from '../../common/core.types';
 import funcGetType from '../../common/func.get-type';
 import { isNgDef } from '../../common/func.is-ng-def';
+import { getProviderSource } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { MockModule } from '../../mock-module/mock-module';
 import mockNgDef from '../../mock-module/mock-ng-def';
@@ -11,6 +14,9 @@ import collectDeclarations from '../../resolve/collect-declarations';
 import { getMockOverrideDef } from './get-override-def';
 import tryMockDeclaration from './try-mock-declaration';
 import { BuilderData } from './types';
+
+const isMultiRecipe = (source: object): source is Provider =>
+  'provide' in source && 'multi' in source && !!source.multi && !('useValue' in source) && !('useExisting' in source);
 
 const resolveMockMetadata = (def: Type<unknown>): void => {
   const mock = ngMocksUniverse.config.get(def).__ngMocksMock;
@@ -60,10 +66,28 @@ export default (
     }
   }
 
+  // Keep the original multi recipe when a module already registered it. A copy
+  // with a resolved forward reference would give Angular a second instance.
+  const moduleProviders: Set<object> = ngMocksUniverse.config.get('ngMocksModuleProviders');
+  ngMocksUniverse.config.delete('ngMocksModuleProviders');
+  const shareRecipe = <T extends object>(provider: T): T | Provider => {
+    const source = getProviderSource(provider);
+    return source && moduleProviders.has(source) && isMultiRecipe(source) ? source : provider;
+  };
+  if (moduleProviders.size > 0) {
+    const requested: BuilderData['providerDef'] = ngMocksUniverse.config.get('ngMocksRequestedProviders');
+    for (const [token, providers] of requested) {
+      if (Array.isArray(providers)) {
+        requested.set(token, providers.map(shareRecipe));
+      }
+    }
+  }
+
   // A kept value (for example a route) can reference a mock selected outside its module.
   const entriesByModule = new Map<Type<any>, BuilderData['moduleImports']>();
   const dependencies: Set<unknown> = ngMocksUniverse.config.get('ngMocksProviderDependencies');
-  for (const { ngModule, providers } of moduleImports) {
+  for (const { ngModule, providers: recipes } of moduleImports) {
+    const providers = moduleProviders.size > 0 ? recipes?.map(shareRecipe) : recipes;
     const entries = entriesByModule.get(ngModule) ?? [];
     entriesByModule.set(ngModule, entries);
     if (!providers) {

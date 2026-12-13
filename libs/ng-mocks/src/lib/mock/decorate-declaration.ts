@@ -13,6 +13,7 @@ import ngMocksUniverse from '../common/ng-mocks-universe';
 import mockNgDef from '../mock-module/mock-ng-def';
 import helperMockService from '../mock-service/helper.mock-service';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
+import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
 import cloneProviders from './clone-providers';
 import toExistingProvider from './to-existing-provider';
@@ -158,9 +159,9 @@ export default <T extends Component & Directive>(
 
     // istanbul ignore else
     if (meta.queries) {
-      decorateInputs(mock, meta.inputs, Object.keys(meta.queries));
+      decorateInputs(mock, resolvePublicBindings(source, meta.inputs!, 'inputs'), Object.keys(meta.queries));
     }
-    decorateOutputs(mock, outputs);
+    decorateOutputs(mock, resolvePublicBindings(source, outputs, 'outputs'));
     config.queryScanKeys = decorateQueries(mock, meta.queries);
 
     config.hostBindings = [];

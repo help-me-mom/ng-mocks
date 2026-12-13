@@ -1,6 +1,5 @@
 import { TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
-import { flatten } from '../common/core.helpers';
 import coreReflectProvidedIn from '../common/core.reflect.provided-in';
 import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { getNgType } from '../common/func.get-ng-type';
@@ -11,7 +10,7 @@ import { getValueDescriptors } from '../mock-service/helper.replace-with-mocks';
 import { buildModule, cloneBuilderData, MockBuilderPromise } from './mock-builder.promise';
 import areEqualConfigParams from './performance/are-equal-config-params';
 import areEqualMaps from './performance/are-equal-maps';
-import areEqualProviders, { snapshotProvider } from './performance/are-equal-providers';
+import areEqualProviders, { createProviderMatches, snapshotProvider } from './performance/are-equal-providers';
 import areEqualSets from './performance/are-equal-sets';
 import equalVariables from './performance/equal-variables';
 import requiredMetadata from './performance/required-metadata';
@@ -26,7 +25,7 @@ const cloneConfig = (data: BuilderData, beforeCC: BeforeCompile) => ({
   ...cloneBuilderData(data),
   moduleImports: data.moduleImports.map(({ ngModule, providers }) => ({
     ngModule,
-    providers: providers && snapshotProvider(flatten(providers)),
+    providers: providers && snapshotProvider(providers),
   })),
   providerDef: new Map([...data.providerDef].map(([key, provider]) => [key, snapshotProvider(provider)] as const)),
   beforeCC: new Set(beforeCC),
@@ -107,6 +106,7 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
   partials?: Array<{ source: object; properties: ReturnType<typeof getStubDescriptors> }>;
   buildConfig: BuilderData['configDef'];
   providerDependencies: Set<unknown>;
+  moduleProviders: Set<object>;
   remappedValues: Map<object, ReturnType<typeof getValueDescriptors>>;
   rootDependencies: RootDependencySettings;
 };
@@ -146,13 +146,15 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
       return false;
     }
   }
+  const matches = createProviderMatches(cached.moduleProviders);
+  const compareProviders = (previous: unknown, current: unknown) => areEqualProviders(previous, current, matches);
   return (
     areEqualMaps(data.defValue, cached.defValue) &&
-    areEqualMaps(data.providerDef, cached.providerDef, areEqualProviders) &&
+    areEqualMaps(data.providerDef, cached.providerDef, compareProviders) &&
     data.moduleImports.length === cached.moduleImports.length &&
     !data.moduleImports.some(({ ngModule, providers }, index) => {
       const entry = cached.moduleImports[index];
-      return entry.ngModule !== ngModule || !areEqualProviders(entry.providers, providers);
+      return entry.ngModule !== ngModule || !compareProviders(entry.providers, providers);
     }) &&
     areEqualMaps(
       getGlobalDefaults(data, cached.buildConfig, cached.providerDependencies),
@@ -185,12 +187,14 @@ const build = (data: BuilderData, beforeCC: BeforeCompile): TestModuleMetadata =
   }
 
   const clone = cloneConfig(data, beforeCC);
-  const { ngModule, resolved, providerDependencies, remappedValues, rootDependencies } = buildModule(data);
+  const { ngModule, resolved, providerDependencies, moduleProviders, remappedValues, rootDependencies } =
+    buildModule(data);
   global.set('builder:config', {
     ...clone,
     ngModule,
     buildConfig: resolved,
     providerDependencies,
+    moduleProviders,
     remappedValues,
     rootDependencies,
     defaults: getGlobalDefaults(clone, resolved, providerDependencies, clone.defaults),
