@@ -5,7 +5,7 @@ const objectsDiffer = (prototype: any, source: any): boolean => {
     return true;
   }
   for (const key of prototypeKeys) {
-    if (prototype[key] !== source[key]) {
+    if (!Object.prototype.hasOwnProperty.call(source, key) || !Object.is(prototype[key], source[key])) {
       return true;
     }
   }

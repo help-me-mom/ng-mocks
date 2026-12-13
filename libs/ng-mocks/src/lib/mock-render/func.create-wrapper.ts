@@ -11,6 +11,7 @@ import ngMocksUniverse from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 
+import captureInitialBinding from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
 
 const generateWrapperOutput =
@@ -62,7 +63,7 @@ const generateWrapperComponent = ({
 }: {
   bindings: undefined | null | unknown[];
   hostSignals: HostSignal[];
-  inputs: string[];
+  inputs: Map<string, number>;
   options: Component;
   signalInputs: Map<string, string>;
   template: Type<unknown> | string;
@@ -90,11 +91,12 @@ const generateWrapperComponent = ({
       });
 
       if (!bindings) {
-        for (const input of inputs) {
+        for (const [input, recipients] of inputs) {
           const hosts = hostSignals.filter(host => host.input === input);
           const field = signalInputs.get(input);
           let initialized = !field && hosts.length === 0;
           const restores = new Set<() => void>();
+          let resetBinding: (() => void) | undefined;
           let value: unknown = null;
           helperDefinePropertyDescriptor(this, input, {
             get: () => {
@@ -125,6 +127,7 @@ const generateWrapperComponent = ({
                   };
                   restores.add(restore);
                   signalNode.transformFn = () => {
+                    resetBinding = captureInitialBinding((angularCore as any).ɵɵgetCurrentView(), value);
                     restore();
 
                     return initial;
@@ -136,9 +139,16 @@ const generateWrapperComponent = ({
                 initialized = true;
               }
 
+              // Ordinary and required inputs sharing this binding must receive null.
+              if (restores.size !== recipients) {
+                value = null;
+              }
+
               return value;
             },
             set: (newValue: unknown) => {
+              resetBinding?.();
+              resetBinding = undefined;
               // An explicit write can replace an initializer read before the first check.
               for (const restore of restores) {
                 restore();
@@ -218,15 +228,21 @@ const checkCache = (caches: Array<Type<any> & Record<'cacheKey', any[]>>, cacheK
   return undefined;
 };
 
-const getPublicNames = (definitions: DirectiveIo[]): string[] => {
+const getPublicNames = (definitions: DirectiveIo[]) => {
   // A single public binding can target the declaration and one or more hosts.
-  const result = new Set<string>();
+  const names: string[] = [];
+  const recipients = new Map<string, number>();
   for (const definition of definitions) {
     const { name, alias } = funcDirectiveIoParse(definition);
-    result.add(alias || name);
+    const key = alias || name;
+    const count = recipients.get(key) || 0;
+    if (!count) {
+      names.push(key);
+    }
+    recipients.set(key, count + 1);
   }
 
-  return [...result];
+  return { names, recipients };
 };
 
 const getSignalInputBindings = (inputs: DirectiveIo[]): Map<string, string> => {
@@ -316,12 +332,12 @@ export default (
     return ctor;
   }
 
-  const inputBindings = getPublicNames(inputs);
+  const { names: inputBindings, recipients } = getPublicNames(inputs);
   const wrapperInputs = getWrapperInputs(inputBindings, bindings);
   const mockTemplate = funcGenerateTemplate(template, {
     selector: meta.selector,
     inputs: wrapperInputs,
-    outputs: getPublicNames(outputs),
+    outputs: getPublicNames(outputs).names,
     bindings,
   });
   const options: Component = {
@@ -342,7 +358,7 @@ export default (
   ctor = generateWrapperComponent({
     bindings,
     hostSignals,
-    inputs: wrapperInputs,
+    inputs: recipients,
     options,
     signalInputs,
     template,

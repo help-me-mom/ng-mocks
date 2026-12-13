@@ -41,7 +41,8 @@ export default (token: unknown): Directive | undefined => {
     const source = getSourceOfMock(provider);
     const declaration = collectDeclarations(source);
     const meta = declaration.Component || declaration.Directive;
-    const hostDirectives = resolveHostDirectives(source);
+    // TestBed applies host overrides to the actual declaration, including generated mocks.
+    const hostDirectives = resolveHostDirectives(provider);
 
     return meta && hostDirectives ? { ...meta, hostDirectives } : meta;
   } catch {

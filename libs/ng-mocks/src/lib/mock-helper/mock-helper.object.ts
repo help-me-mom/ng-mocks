@@ -78,7 +78,8 @@ export default {
   findInstances: mockHelperFindInstances,
   findTemplateRef: mockHelperFindTemplateRef,
   findTemplateRefs: mockHelperFindTemplateRefs,
-  flushTestBed: mockHelperFlushTestBed,
+  // A public flush keeps the module configuration for the next fixture.
+  flushTestBed: () => mockHelperFlushTestBed(true),
   formatHtml: mockHelperFormatHtml,
   formatText: mockHelperFormatText,
   get: mockHelperGet,

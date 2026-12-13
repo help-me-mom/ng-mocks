@@ -19,10 +19,6 @@ const trackReference = (value: unknown) => {
   return value;
 };
 
-const trackRemappedValue = (source: object): void => {
-  ngMocksUniverse.config.get('ngMocksRemappedValues')?.set(source, { ...source });
-};
-
 // String tokens in guards and resolvers can have the same text as ordinary route data.
 const isExcludedReference = (value: unknown) =>
   typeof value !== 'string' && ngMocksUniverse.isExcludedDef(trackReference(value));
@@ -64,7 +60,7 @@ const handleArray = (cache: Map<object, CacheEntry>, value: any[], callback: any
     if (child) {
       child.parents.add(entry);
     } else {
-      updated = updated || mock[mock.length - 1] !== valueItem;
+      updated = updated || !Object.is(mock[mock.length - 1], valueItem);
     }
   }
 
@@ -96,7 +92,7 @@ const handleItem = (
     if (child) {
       child.parents.add(entry);
     } else {
-      updated = updated || mock[key] !== value[key];
+      updated = updated || !Object.is(mock[key], value[key]);
     }
   }
 
@@ -105,7 +101,6 @@ const handleItem = (
     const guards: any[] = handleItemGetGuards(mock, section);
     if (guards && mock[section].length !== guards.length) {
       updated = updated || true;
-      trackRemappedValue(value[section]);
       mock[section] = guards;
       entry.containers.push(guards);
     }
@@ -128,7 +123,6 @@ const handleItem = (
     }
     if (resolveUpdated) {
       updated = updated || true;
-      trackRemappedValue(value.resolve);
       mock.resolve = resolve;
       entry.containers.push(resolve);
     }
@@ -186,14 +180,17 @@ const replaceWithMocksWrapper = (value: any) => {
   }
 
   const replacements = new Map<unknown, unknown>();
+  const snapshots = ngMocksUniverse.config.get('ngMocksRemappedValues');
   for (const [original, entry] of cache) {
+    // An unchanged container can gain a declaration later. Its provisional clone is already a snapshot.
+    snapshots?.set(original, entry.updated ? { ...original } : entry.mock);
     replacements.set(entry.mock, entry.updated ? entry.mock : original);
     if (entry.updated) {
-      trackRemappedValue(original);
       Object.setPrototypeOf(entry.mock, Object.getPrototypeOf(original));
     }
   }
-  for (const entry of updated) {
+  // Restore original references inside snapshots as well as inside the returned value.
+  for (const entry of snapshots ? cache.values() : updated) {
     for (const container of entry.containers) {
       const properties = container as Record<string, unknown>;
       for (const key of Object.keys(properties)) {

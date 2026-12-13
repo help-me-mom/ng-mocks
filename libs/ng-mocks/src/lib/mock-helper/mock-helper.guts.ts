@@ -1,3 +1,4 @@
+import { NgModule } from '@angular/core';
 import { TestModuleMetadata } from '@angular/core/testing';
 
 import CoreDefStack from '../common/core.def-stack';
@@ -19,6 +20,7 @@ type Data = {
   declarations: any[];
   destructured: Set<unknown>;
   exclude: Set<any>;
+  hasWrappers: boolean;
   imports: any[];
   keep: Set<any>;
   mock: any[];
@@ -89,7 +91,10 @@ const includeProvider = ({ provided, exclude }: Data, token: unknown): boolean =
   return !exclude.has(token);
 };
 
-const handleModuleWithProviders = (data: Data, def: any): void => {
+class WrapperModule {}
+NgModule()(WrapperModule);
+
+const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void => {
   if (data.skip.has(def.ngModule) && !def.providers?.length) {
     return;
   }
@@ -98,18 +103,23 @@ const handleModuleWithProviders = (data: Data, def: any): void => {
     return;
   }
 
-  if (data.destructured.has(def.ngModule)) {
-    // Keep the declarations and providers in the scope chosen by the earlier bare module.
-    for (const provider of flatten(def.providers)) {
-      resolveProvider(data, provider);
-    }
-  } else {
-    // A wrapper owns its providers even when its bare module was never listed.
-    const providers = flatten(def.providers || []);
-    const included = providers.filter(provider => includeProvider(data, funcGetType(provider)));
-    const wrapper = providers.length === included.length ? def : { ...def, providers: included };
-    data.imports.push(data.keep.has(def.ngModule) ? wrapper : MockModule(wrapper));
+  // Keep the wrapper in import order without declaring an earlier bare module's contents twice.
+  const ngModule = data.destructured.has(def.ngModule) ? WrapperModule : def.ngModule;
+  const providers = flatten(def.providers || []);
+  const included = providers.filter(provider => includeProvider(data, funcGetType(provider)));
+  const wrapper =
+    ngModule === def.ngModule && providers.length === included.length ? def : { ...def, ngModule, providers: included };
+  const resolved = data.keep.has(def.ngModule) ? wrapper : MockModule(wrapper);
+  if (!nested) {
+    data.imports.push(resolved);
+    return;
   }
+
+  // Angular registers a nested wrapper's providers after its imports and before the parent's own providers.
+  if (ngModule !== WrapperModule) {
+    data.imports.push(resolved.ngModule);
+  }
+  data.providers.push(...(resolved.providers ?? []));
 };
 
 const handleDeclaration = (data: Data, def: any, callback: any, bucket: any[]): void => {
@@ -127,11 +137,18 @@ const handleDestructuring = (data: Data, def: any, callback: any): void => {
 
   data.destructured.add(def);
   const meta = coreReflectModuleResolve(def);
+  // Angular registers module providers before wrapper providers and TestBed providers last.
+  const scope = data.hasWrappers ? { ...data, providers: [] } : data;
   for (const toMock of flatten([meta.declarations, meta.imports])) {
-    callback(data, toMock);
+    callback(scope, toMock);
   }
   for (const toMock of meta.providers ? flatten(meta.providers) : []) {
-    resolveProvider(data, toMock);
+    resolveProvider(scope, toMock);
+  }
+  if (data.hasWrappers && scope.providers.length > 0) {
+    class ProvidersModule {}
+    NgModule({ providers: scope.providers })(ProvidersModule);
+    data.imports.push(ProvidersModule);
   }
 };
 
@@ -155,7 +172,7 @@ const resolveMap: Record<string, any> = {
 
 const resolveHandler = (data: Data, type: string, def: any, skipDestruction: boolean): void => {
   if (type === 'module-with-providers') {
-    handleModuleWithProviders(data, def);
+    handleModuleWithProviders(data, def, skipDestruction);
   } else if (type === 'module-keep') {
     handleDeclaration(data, def, MockModule, data.imports); // MockModule will not be called because the def is kept.
   } else if (type === 'module' && skipDestruction) {
@@ -231,6 +248,14 @@ const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data =
     declarations: [],
     destructured: new Set(),
     exclude,
+    hasWrappers: [...seen].some(
+      def =>
+        isNgModuleDefWithProviders(def) ||
+        (isNgDef(def, 'm') &&
+          !keep.has(def) &&
+          !exclude.has(def) &&
+          flatten(coreReflectModuleResolve(def).imports || []).some(isNgModuleDefWithProviders)),
+    ),
     imports: [],
     keep,
     mock,

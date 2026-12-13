@@ -148,6 +148,10 @@
   queries, and host metadata. Consider aliased and unaliased properties, inheritance, decorators, and signals.
   Check relevant component, directive, pipe, service, and module paths across supported Angular profiles.
   Use the cause to select cases. Unrelated combinations need no tests.
+- For [shared inputs](tests/mock-render-metadata/shared-inputs.spec.ts), compare the first explicit write with
+  native TestBed. Include an initializer value and explicit `null`. Check each recipient and its transform count.
+- For [injected mock declarations](tests/issue-14924), render two siblings after stubbing an unrelated method.
+  Check that generated signals and output events stay local. Verify explicit replacements by identity.
 - Identify existing coverage. Add tests for uncovered cases that could share the defect, including cases that
   already work. Assert preserved behavior and relevant side effects. Follow `Test Style` for placement, coverage,
   and compatibility gates.

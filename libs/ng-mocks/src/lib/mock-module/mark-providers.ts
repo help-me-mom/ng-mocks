@@ -9,7 +9,7 @@ export default (providers?: any[]): void => {
     markExported(instance);
     ngMocksUniverse.config.get('ngMocksNodeProviders')?.delete(instance);
     if (ngMocksUniverse.flags.has('skipMock') && (provider.useClass || provider.useFactory)) {
-      // The injector constructs a kept recipe under its public token.
+      // Track kept class and factory recipes by their public token.
       ngMocksUniverse.config.get('ngMocksModuleServices')?.add(instance);
     }
   }

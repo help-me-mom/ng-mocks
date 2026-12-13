@@ -78,6 +78,7 @@ const getGlobalDefaults = (
 type CachedConfig = ReturnType<typeof cloneConfig> & {
   ngModule: TestModuleMetadata;
   promise?: Promise<IMockBuilderResult>;
+  mockDefaults?: Map<unknown, Set<unknown>>;
   buildConfig: BuilderData['configDef'];
   providerDependencies: Set<unknown>;
   remappedValues: Map<object, object>;
@@ -85,6 +86,14 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
 };
 
 const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: CachedConfig): boolean => {
+  if (cached.mockDefaults) {
+    const defaults = ngMocksUniverse.getOverrides();
+    for (const [def, callbacks] of cached.mockDefaults) {
+      if (!areEqualSets(callbacks, defaults.get(def) ?? new Set())) {
+        return false;
+      }
+    }
+  }
   // Compare options only for declarations the cached module can actually instantiate.
   for (const [def, policy] of cached.rootDependencies) {
     if (policy !== getRootDependencySetting(def, data.configDef)) {
@@ -99,7 +108,7 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
       return false;
     }
   }
-  // Only copied containers can hide in-place changes to a kept value.
+  // Kept values can change in place without changing their provider recipe.
   for (const [source, snapshot] of cached.remappedValues) {
     if (!equalVariables(source, snapshot)) {
       return false;
@@ -181,6 +190,9 @@ export class MockBuilderPerformance extends MockBuilderPromise {
     // A compilation callback can build another module. Only the current build owns this promise.
     const ngModule = this.build();
     const current: CachedConfig = global.get('builder:config');
+    if (global.has('bullet')) {
+      current.mockDefaults = new Map();
+    }
     current.promise = compile(ngModule, this.beforeCC).catch(error => {
       current.promise = undefined;
       throw error;

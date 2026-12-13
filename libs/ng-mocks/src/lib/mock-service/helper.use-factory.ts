@@ -2,7 +2,7 @@ import { FactoryProvider, Injector } from '@angular/core';
 
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import { getDefaultMocks } from '../common/ng-mocks-universe';
 import mockHelperStub from '../mock-helper/mock-helper.stub';
 import mockInstanceApply from '../mock-instance/mock-instance-apply';
 
@@ -48,8 +48,7 @@ export default <D, I>(
     const def = funcExtractForwardRef(provide);
     const instance = init ? init() : MockService(def);
 
-    const configGlobal: Set<any> | undefined = ngMocksUniverse.getOverrides().get(def);
-    const callbacks = configGlobal ? [...configGlobal] : [];
+    const callbacks = getDefaultMocks(def);
     if (overrides) {
       callbacks.push(overrides);
     }
