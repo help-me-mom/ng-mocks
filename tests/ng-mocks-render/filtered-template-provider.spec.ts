@@ -13,7 +13,9 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockComponent, MockRender, ngMocks } from 'ng-mocks';
 
-const SLOT = new InjectionToken<TemplateRef<object>>('slot');
+const SLOT = new InjectionToken<TemplateRef<object> | undefined>(
+  'slot',
+);
 
 @Directive({ selector: '[marker]', standalone: true })
 class MarkerDirective {}
@@ -22,7 +24,7 @@ class MarkerDirective {}
   selector: 'private-slot',
   standalone: true,
   template: '',
-  viewProviders: [{ provide: SLOT, useValue: null }],
+  viewProviders: [{ provide: SLOT, useValue: undefined }],
 })
 class PrivateSlot {}
 
@@ -142,7 +144,7 @@ describe('ng-mocks-render:filtered-template-provider', () => {
           provide: SLOT,
           useFactory: () => {
             calls += 1;
-            return null;
+            return undefined;
           },
         },
       ],
@@ -162,7 +164,7 @@ describe('ng-mocks-render:filtered-template-provider', () => {
     expect(ngMocks.formatText(fixture)).toBe('BEFOREAFTER');
     // A marker without a local provider must not resolve the module's fallback.
     expect(calls).toBe(0);
-    expect(TestBed.inject(SLOT)).toBeNull();
+    expect(TestBed.inject(SLOT)).toBeUndefined();
     expect(calls).toBe(1);
   });
 });

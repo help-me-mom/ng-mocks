@@ -62,7 +62,7 @@ describe('mock-render-metadata:input record overrides', () => {
     );
     const el = ngMocks.find(fixture, 'div');
     expect(ngMocks.get(el, TargetDirective).value).toBe(0);
-    expect(ngMocks.input(el, 'original', null)).toBeNull();
+    expect(ngMocks.input(el, 'original', undefined)).toBeUndefined();
   });
 
   it('retains the input when the transform in the removal record differs', () => {

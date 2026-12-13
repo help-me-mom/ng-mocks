@@ -275,6 +275,8 @@
 - For [string tokens](tests/ng-mocks-find-instance-token/string.spec.ts), specify the result type on
   `ngMocks.get` and `ngMocks.findInstance`. Include the fallback type when supplied, as in
   `ngMocks.get<string, null>(child, 'theme', null)`. Older Jasmine types can infer `Spy<never>` without it.
+  For [string inputs](tests/mock-render-metadata/own-overrides.spec.ts), use `ngMocks.input<string>(el, name, undefined)`
+  when a missing binding should return `undefined`.
 - Prefer static ES imports. For APIs missing in older Angular targets, gate the file in `test-spread.conf` with
   `versions=` or `features=`. Never bypass TypeScript compatibility with dynamic imports or runtime skips.
 - Some root tests only transpile TypeScript. For APIs that require an Angular compiler transform, follow the
@@ -395,6 +397,8 @@
 - Prefer module-level helper functions in the library. Use `protected` only when a class needs the member and
   subclass access preserves the published contract. Preserve required privacy on exported types.
   Specs can use private members when the use case requires them.
+- Prefer `undefined` for absent values. Preserve `null` when Angular or another API uses it.
+  Keep explicit `null` in tests that check that value.
 - Prefer existing library helpers with the required semantics, including in tests. One example is
   `coreDefineProperty` for compatible property definitions.
 - Avoid `any` where possible, including in tests. Prefer inference, concrete types, or narrower object shapes.

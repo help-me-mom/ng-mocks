@@ -53,19 +53,19 @@ describe('mock-render-metadata:own-overrides', () => {
     const el = ngMocks.find(fixture, 'div');
     const target = ngMocks.get(el, TargetDirective);
     expect(target.value).toBe('bound');
-    expect(ngMocks.input(el, 'renamed', null)).toBe('bound');
-    expect(ngMocks.output(el, 'renamedChange', null)).toBe(
-      target.changed,
-    );
-    expect(ngMocks.input(el, 'original', null)).toBeNull();
-    expect(ngMocks.output(el, 'originalChange', null)).toBeNull();
+    expect(ngMocks.input<string>(el, 'renamed')).toBe('bound');
+    expect(ngMocks.output(el, 'renamedChange')).toBe(target.changed);
+    expect(ngMocks.input(el, 'original', undefined)).toBeUndefined();
+    expect(
+      ngMocks.output(el, 'originalChange', undefined),
+    ).toBeUndefined();
     // View Engine applies set after merging decorators. Ivy merges them afterwards.
-    expect(ngMocks.input(el, 'other', null)).toBe(
-      target.other || null,
+    expect(ngMocks.input<string>(el, 'other', undefined)).toBe(
+      target.other || undefined,
     );
     target.otherChange.emit('changed');
-    expect(ngMocks.output(el, 'otherChange', null)).toBe(
-      events.length > 0 ? target.otherChange : null,
+    expect(ngMocks.output(el, 'otherChange', undefined)).toBe(
+      events.length > 0 ? target.otherChange : undefined,
     );
   });
 
@@ -100,9 +100,9 @@ describe('mock-render-metadata:own-overrides', () => {
     const el = ngMocks.find(fixture, 'div');
     const target = ngMocks.get(el, TargetDirective);
     expect(target.value).toBe('initial');
-    expect(ngMocks.input(el, 'original', null)).toBeNull();
-    expect(ngMocks.input(el, 'other', null)).toBe(
-      target.other || null,
+    expect(ngMocks.input(el, 'original', undefined)).toBeUndefined();
+    expect(ngMocks.input<string>(el, 'other', undefined)).toBe(
+      target.other || undefined,
     );
     expect(ngMocks.output(el, 'originalChange')).toBe(target.changed);
   });
@@ -132,14 +132,16 @@ describe('mock-render-metadata:own-overrides', () => {
     expect(ngMocks.output(overridden, 'otherChange')).toBe(
       ngMocks.get(overridden, TargetDirective).otherChange,
     );
-    expect(ngMocks.input(overridden, 'added', null)).toBe('before');
-    expect(ngMocks.output(overridden, 'addedChange', null)).toBe(
+    expect(ngMocks.input<string>(overridden, 'added')).toBe('before');
+    expect(ngMocks.output(overridden, 'addedChange')).toBe(
       ngMocks.get(overridden, TargetDirective).changed,
     );
-    expect(ngMocks.input(overridden, 'original', null)).toBeNull();
     expect(
-      ngMocks.output(overridden, 'originalChange', null),
-    ).toBeNull();
+      ngMocks.input(overridden, 'original', undefined),
+    ).toBeUndefined();
+    expect(
+      ngMocks.output(overridden, 'originalChange', undefined),
+    ).toBeUndefined();
     TestBed.resetTestingModule();
 
     TestBed.configureTestingModule({
@@ -153,8 +155,12 @@ describe('mock-render-metadata:own-overrides', () => {
     expect(ngMocks.output(restored, 'originalChange')).toBe(
       ngMocks.get(restored, TargetDirective).changed,
     );
-    expect(ngMocks.input(restored, 'added', null)).toBeNull();
-    expect(ngMocks.output(restored, 'addedChange', null)).toBeNull();
+    expect(
+      ngMocks.input(restored, 'added', undefined),
+    ).toBeUndefined();
+    expect(
+      ngMocks.output(restored, 'addedChange', undefined),
+    ).toBeUndefined();
   });
 
   it('rebuilds the wrapper when only the component aliases change', () => {
