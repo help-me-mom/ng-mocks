@@ -9,7 +9,7 @@ const viewChildTemplate = (selector: string, key: string): string => {
   return `<ng-template #ngIf_${key}_${selector}>${content}</ng-template>`;
 };
 
-const isTemplateRefQuery = (query: Query): boolean => {
+export const isTemplateRefQuery = (query: Query): boolean => {
   if (query.isViewQuery) {
     return false; // ignoring all internal @ViewChild
   }

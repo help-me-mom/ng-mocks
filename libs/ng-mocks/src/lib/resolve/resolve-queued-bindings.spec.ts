@@ -7,6 +7,26 @@ import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolv
 class TargetDirective {}
 
 describe('resolve-queued-bindings', () => {
+  it('clears only the explicitly undefined list without a compiler resolver', () => {
+    TestBed.overrideDirective(TargetDirective, {
+      set: { inputs: ['value'], outputs: ['changed'] },
+    });
+    TestBed.overrideDirective(TargetDirective, {
+      set: { inputs: undefined },
+    });
+
+    const testBed = getTestBed() as unknown as { _compiler: unknown };
+    const compiler = testBed._compiler;
+    try {
+      testBed._compiler = undefined;
+      const metadata = coreReflectDirectiveResolve(TargetDirective);
+      expect(metadata.inputs).toEqual([]);
+      expect(metadata.outputs).toEqual(['changed']);
+    } finally {
+      testBed._compiler = compiler;
+    }
+  });
+
   it('applies queued class bindings when TestBed exposes no compiler resolver', () => {
     TestBed.overrideDirective(TargetDirective, {
       set: { inputs: ['value: old'], outputs: ['changed'] },

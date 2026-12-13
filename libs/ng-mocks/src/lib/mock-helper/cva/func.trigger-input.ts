@@ -17,6 +17,12 @@ const setNativeNumber = (element: any, value: number): boolean => {
 
 const setNativeValue = (element: any, value: any, valueAccessor?: any): boolean => {
   if (element.tagName === 'SELECT') {
+    if (valueAccessor instanceof coreForm.SelectControlValueAccessor) {
+      valueAccessor.writeValue(value);
+
+      // Angular decodes a string on change. Only unmatched strings need the raw event value.
+      return typeof value !== 'string' || element.selectedIndex !== -1;
+    }
     if (element.multiple && Array.isArray(value)) {
       if (valueAccessor instanceof coreForm.SelectMultipleControlValueAccessor) {
         // Angular maps model values to encoded option values, including ngValue and compareWith.

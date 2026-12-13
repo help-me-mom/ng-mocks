@@ -2,7 +2,7 @@ import { EventEmitter, Injector, Optional, PipeTransform, Self } from '@angular/
 import * as angularCore from '@angular/core';
 
 import { IMockBuilderConfig } from '../mock-builder/types';
-import mockHelperStub from '../mock-helper/mock-helper.stub';
+import { applyPartialMock } from '../mock-helper/mock-helper.stub';
 import mockInstanceApply from '../mock-instance/mock-instance-apply';
 import helperMockService from '../mock-service/helper.mock-service';
 import { rememberBinding } from '../mock-service/helper.replay-instance';
@@ -109,7 +109,7 @@ const applyOverrides = (instance: any, mockOf: any, injector?: Injector): void =
     if (!overrides) {
       continue;
     }
-    mockHelperStub(instance, overrides);
+    applyPartialMock(instance, overrides);
   }
 };
 

@@ -642,18 +642,27 @@ const parse = (def: any): any => {
   parseParameters(def, declaration);
   parseAnnotations(def, declaration);
   parseDecorators(def, declaration);
+  const inheritedOutputs = declaration.outputs.length;
   parsePropDecorators(def, declaration);
   parsePropMetadata(def, declaration);
-  const ownInputs = (
-    [...declaration.inputs, ...(declaration.Component?.inputs ?? declaration.Directive?.inputs ?? [])] as DirectiveIo[]
-  ).map(funcDirectiveIoParse);
+  // Ivy applies own property decorators after the class binding arrays.
+  const metadata = declaration.Component || declaration.Directive;
+  if (metadata) {
+    declaration.classBindings = { inputs: metadata.inputs || [], outputs: metadata.outputs || [] };
+    declaration.propertyBindings = {
+      inputs: declaration.inputs.slice(),
+      outputs: declaration.outputs.slice(inheritedOutputs),
+    };
+  }
+  const ownInputs = ([...declaration.inputs, ...(metadata?.inputs ?? [])] as DirectiveIo[]).map(funcDirectiveIoParse);
   parseNgDef(def, declaration, parentDeclarations.hostDirectives);
   parseReflectComponentType(def, declaration);
   // Collect child metadata before inheritance, preserving the original binding
   // order so multiple aliases on one property keep their decorator precedence.
   const inputs = declaration.inputs;
   declaration.inputs = [...(parentDeclarations.inputs || [])];
-  for (const input of inputs.reverse()) {
+  for (let position = inputs.length - 1; position >= 0; position -= 1) {
+    const input = inputs[position];
     const parsed = funcDirectiveIoParse(input);
     const index = findDirectiveIoIndex(declaration.inputs, input);
     if (index === -1) {
@@ -678,11 +687,6 @@ const parse = (def: any): any => {
     declaration.Service = undefined;
   }
   declaration.queries = { ...parentDeclarations.queries, ...declaration.queries };
-  // Keep the class arrays separate from the decorators merged by buildDeclaration.
-  const metadata = declaration.Component || declaration.Directive;
-  if (metadata) {
-    declaration.classBindings = { inputs: metadata.inputs || [], outputs: metadata.outputs || [] };
-  }
   buildDeclaration(declaration.Directive, declaration);
   buildDeclaration(declaration.Component, declaration);
   buildDeclaration(declaration.Pipe, declaration);
@@ -725,14 +729,17 @@ export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<un
       continue;
     }
     const original: DirectiveIo[] = declaration.classBindings[key];
-    const current = override[key] ?? original;
+    const current: DirectiveIo[] = override[key] ?? [];
     if (current !== original) {
+      const properties: DirectiveIo[] = declaration.propertyBindings[key];
+      const decorated = properties.map(prop => funcDirectiveIoParse(prop).name);
       // The compiled definition may contain either the old or the new aliases.
       result[key] = [
-        ...current,
+        ...current.filter(binding => decorated.indexOf(funcDirectiveIoParse(binding).name) === -1),
         ...metadata[key].filter(
           (binding: DirectiveIo) =>
-            findDirectiveIoIndex(original, binding) === -1 && findDirectiveIoIndex(current, binding) === -1,
+            (findDirectiveIoIndex(original, binding) === -1 && findDirectiveIoIndex(current, binding) === -1) ||
+            findDirectiveIoIndex(properties, binding) !== -1,
         ),
       ];
     }

@@ -9,7 +9,8 @@ import {
 
 import { AnyDeclaration, AnyType } from '../common/core.types';
 import funcImportExists from '../common/func.import-exists';
-import helperUseFactory, { applyPartialMock } from '../mock-service/helper.use-factory';
+import { applyPartialMock } from '../mock-helper/mock-helper.stub';
+import helperUseFactory from '../mock-service/helper.use-factory';
 
 /**
  * MockProviders creates an array of mock providers out of passed as parameters.

@@ -1,13 +1,7 @@
-export default (value: any): boolean => {
-  if (value === null) {
-    return false;
-  }
-  if (typeof value !== 'object') {
-    return false;
-  }
-  if (value.ngMetadataName === 'InjectionToken') {
-    return false;
-  }
+import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 
-  return typeof Object.getPrototypeOf(value) === 'object';
-};
+export default (value: unknown): boolean =>
+  value !== null &&
+  typeof value === 'object' &&
+  !isNgInjectionToken(value) &&
+  typeof Object.getPrototypeOf(value) === 'object';

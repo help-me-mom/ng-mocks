@@ -2,21 +2,11 @@ import { FactoryProvider, Injector } from '@angular/core';
 
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
-import ngMocksUniverse, { getDefaultMocks } from '../common/ng-mocks-universe';
-import mockHelperStub, { getStubDescriptors } from '../mock-helper/mock-helper.stub';
+import { getDefaultMocks } from '../common/ng-mocks-universe';
+import { applyPartialMock } from '../mock-helper/mock-helper.stub';
 import mockInstanceApply from '../mock-instance/mock-instance-apply';
 
 import { MockService } from './mock-service';
-
-export const applyPartialMock = (instance: unknown, overrides: unknown) => {
-  // Each multi entry can copy a different partial. Precise mocks keep the supplied object.
-  const partials = ngMocksUniverse.global.get('builder:config')?.partials;
-  if (partials && overrides && typeof overrides === 'object') {
-    partials.push({ source: overrides, properties: getStubDescriptors(overrides) });
-  }
-
-  return mockHelperStub(instance, overrides);
-};
 
 const applyCallbackToken = (def: any): boolean => isNgInjectionToken(def) || typeof def === 'string';
 
@@ -39,7 +29,7 @@ const applyCallback = (def: any, inst: any, callbacks: any[], injector?: Injecto
     if (token) {
       instance = override;
     } else if (override) {
-      instance = mockHelperStub(instance, override);
+      instance = applyPartialMock(instance, override);
     }
   }
 

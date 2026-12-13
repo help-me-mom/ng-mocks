@@ -6,6 +6,8 @@ import helperCreateClone from '../mock-service/helper.create-clone';
 
 import coreDefineProperty from './core.define-property';
 import { AnyType, DirectiveIo, Type } from './core.types';
+import { funcExtractDeps } from './func.extract-deps';
+import ngMocksUniverse from './ng-mocks-universe';
 
 type OverrideKey = 'overrideComponent' | 'overrideDirective';
 type Override = MetadataOverride<Component>;
@@ -26,9 +28,29 @@ const overrides = new Map<Type<unknown>, OverrideRecord[]>();
 const middleware = new Map<Type<unknown>, Middleware>();
 
 const changesBindings = ([, override]: OverrideRecord): boolean =>
-  [override.set, override.add, override.remove].some(change => !!(change?.inputs || change?.outputs));
+  [override.set, override.add, override.remove].some(change => !!change && ('inputs' in change || 'outputs' in change));
 
 export const hasBindingOverrides = (type: Type<unknown>): boolean => !!overrides.get(type)?.some(changesBindings);
+
+// Generated declarations and their owners embed aliases until the next generation.
+const invalidateBindings = (type: Type<unknown>): void => {
+  const { cacheDeclarations, global } = ngMocksUniverse;
+  if (global.get('builder:config')?.buildConfig.has(type)) {
+    global.delete('builder:config');
+  }
+  if (cacheDeclarations.delete(type)) {
+    const parents: unknown[] = [];
+    for (const def of cacheDeclarations.keys()) {
+      const dependencies = funcExtractDeps(def, new Set(), true, undefined, dep => cacheDeclarations.has(dep));
+      if (dependencies.has(type)) {
+        parents.push(def);
+      }
+    }
+    for (const parent of parents) {
+      cacheDeclarations.delete(parent);
+    }
+  }
+};
 
 // The resolver applies pending overrides before compilation, including Angular's
 // comparison of input records with transforms.
@@ -51,11 +73,10 @@ export const resolveQueuedBindings = (
   const queue = overrides.get(type)!;
   for (let index = 0; index < queue.length; index += 1) {
     const override = queue[index][1];
-    const set = override.set?.[key];
     const remove: DirectiveIo[] | undefined = override.remove?.[key];
     const add = override.add?.[key];
-    if (set) {
-      result = set;
+    if (override.set && key in override.set) {
+      result = override.set[key] ?? [];
     }
     if (remove) {
       result = result.filter(binding => remove.indexOf(binding) === -1);
@@ -116,8 +137,12 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
         helperCreateClone(original[method], undefined, undefined, (source: Type<unknown>, override: Override) => {
           const result = original[method].call(instance, source, override);
           const history = overrides.get(source) ?? [];
-          history.push([method, override]);
+          const entry: OverrideRecord = [method, override];
+          history.push(entry);
           overrides.set(source, history);
+          if (changesBindings(entry)) {
+            invalidateBindings(source);
+          }
           installCompiler(instance);
           const child = middleware.get(source);
           if (child) {
@@ -143,6 +168,11 @@ export const rememberTemplateOverrides = (alias: Middleware): void => {
 };
 
 export const resetTemplateOverrides = (): void => {
+  for (const source of overrides.keys()) {
+    if (hasBindingOverrides(source)) {
+      invalidateBindings(source);
+    }
+  }
   overrides.clear();
   middleware.clear();
 };

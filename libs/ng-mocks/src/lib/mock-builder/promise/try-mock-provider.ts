@@ -1,7 +1,8 @@
 import { isNgDef } from '../../common/func.is-ng-def';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
+import { applyPartialMock } from '../../mock-helper/mock-helper.stub';
 import checkIsClass from '../../mock-service/check.is-class';
-import helperUseFactory, { applyPartialMock } from '../../mock-service/helper.use-factory';
+import helperUseFactory from '../../mock-service/helper.use-factory';
 import mockProvider from '../../mock-service/mock-provider';
 import { IMockBuilderConfigMock } from '../types';
 

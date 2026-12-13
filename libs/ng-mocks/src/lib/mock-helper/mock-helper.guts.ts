@@ -180,7 +180,9 @@ const resolveProvider = (data: Data, def: any): void => {
 
   const providerDef = data.keep.has(token) ? def : mockProvider(def);
   if (providerDef) {
-    data.providers.push(providerDef);
+    data.providers.push(
+      def !== token && def !== providerDef && def.multi ? { ...providerDef, multi: true } : providerDef,
+    );
   }
 };
 
@@ -250,7 +252,11 @@ const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data =
   const mock = [];
   const seen = new Set();
   for (const def of flatten(protoMock || [])) {
-    if (!seen.has(def)) {
+    if (def && typeof def === 'object' && 'provide' in def) {
+      // Each recipe counts. A later bare class can override this recipe again.
+      seen.delete(funcGetType(def));
+      mock.push(def);
+    } else if (!seen.has(def)) {
       seen.add(def);
       mock.push(def);
     } else if (isNgModuleDefWithProviders(def)) {

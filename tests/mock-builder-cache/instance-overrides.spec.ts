@@ -1,4 +1,9 @@
-import { Injectable, InjectionToken } from '@angular/core';
+import {
+  Component,
+  Injectable,
+  InjectionToken,
+  NgModule,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import {
@@ -15,6 +20,21 @@ const UNUSED = new InjectionToken<string>('unused');
 class TargetService {
   public value = 'real';
 }
+
+@Component({
+  selector: 'cache-instance-overrides',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  template: '',
+})
+class TargetComponent {
+  public value = 'real';
+}
+
+@NgModule({
+  declarations: [TargetComponent],
+  providers: [TargetComponent],
+})
+class TargetModule {}
 
 describe('MockBuilder:instance overrides', () => {
   MockInstance.scope();
@@ -84,6 +104,74 @@ describe('MockBuilder:instance overrides', () => {
       await builder;
       expect(ngMocks.get(TargetService).value).toBe('second');
       expect(previous.value).toBe('first');
+    });
+
+    it('copies a changed partial returned by the same MockInstance callback', async () => {
+      const partial = { value: 'first' };
+      MockInstance(TargetService, () => partial);
+      const builder = MockBuilder().mock(TargetService);
+      await builder;
+      const previous = ngMocks.get(TargetService);
+      expect(previous.value).toBe('first');
+      TestBed.resetTestingModule();
+
+      partial.value = 'second';
+      await builder;
+      expect(ngMocks.get(TargetService).value).toBe('second');
+      expect(previous.value).toBe('first');
+    });
+
+    it('copies a changed partial returned by the same defaultMock callback', async () => {
+      const partial = { value: 'first' };
+      ngMocks.defaultMock(TargetService, () => partial);
+      try {
+        const builder = MockBuilder().mock(TargetService);
+        await builder;
+        const previous = ngMocks.get(TargetService);
+        expect(previous.value).toBe('first');
+        TestBed.resetTestingModule();
+
+        partial.value = 'second';
+        await builder;
+        expect(ngMocks.get(TargetService).value).toBe('second');
+        expect(previous.value).toBe('first');
+      } finally {
+        ngMocks.defaultMock(TargetService);
+      }
+    });
+
+    it('refreshes the partial copied onto an injected component', async () => {
+      const partial = { value: 'first' };
+      MockInstance(TargetComponent, () => partial);
+      const builder = MockBuilder().mock(TargetModule);
+      await builder;
+      // The module injector can retain this instance even without a fixture.
+      const previous = ngMocks.get(TargetComponent);
+      expect(previous.value).toBe('first');
+      TestBed.resetTestingModule();
+
+      partial.value = 'second';
+      await builder;
+      expect(ngMocks.get(TargetComponent).value).toBe('second');
+      expect(previous.value).toBe('first');
+    });
+
+    it('reuses an unchanged partial without running the callback again', async () => {
+      let calls = 0;
+      const partial = { value: 'custom' };
+      MockInstance(TargetService, () => {
+        calls += 1;
+        return partial;
+      });
+      const builder = MockBuilder().mock(TargetService);
+      await builder;
+      const previous = ngMocks.get(TargetService);
+      expect(previous.value).toBe('custom');
+      TestBed.resetTestingModule();
+
+      await builder;
+      expect(ngMocks.get(TargetService)).toBe(previous);
+      expect(calls).toBe(1);
     });
 
     it('copies changed overrides from the same MockProvider recipe', async () => {
@@ -161,6 +249,23 @@ describe('MockBuilder:instance overrides', () => {
       MockInstance(TargetService, 'value', 'second');
       await builder;
       expect(ngMocks.get(TargetService).value).toBe('second');
+    });
+
+    it('reuses a customized service when the callback returns the instance', async () => {
+      const builder = MockBuilder().mock(TargetService);
+      MockInstance(TargetService, service => {
+        service.value = 'custom';
+        return service;
+      });
+      await builder;
+      const previous = ngMocks.get(TargetService);
+      expect(previous.value).toBe('custom');
+      previous.value = 'updated';
+      TestBed.resetTestingModule();
+
+      await builder;
+      expect(ngMocks.get(TargetService)).toBe(previous);
+      expect(previous.value).toBe('updated');
     });
 
     it('reuses unchanged overrides without invoking their getters', async () => {

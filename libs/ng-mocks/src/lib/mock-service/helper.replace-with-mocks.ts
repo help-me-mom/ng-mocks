@@ -1,4 +1,5 @@
 import { NG_MOCKS_GUARDS, NG_MOCKS_RESOLVERS } from '../common/core.tokens';
+import { AnyDeclaration } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import ngMocksUniverse from '../common/ng-mocks-universe';
@@ -27,108 +28,105 @@ const isExcludedRouteToken = (value: unknown, group: unknown) =>
   (typeof value === 'string' && ngMocksUniverse.isExcludedDef(trackReference(value))) ||
   (!ngMocksUniverse.isProvidedDef(value) && ngMocksUniverse.isExcludedDef(group));
 
-const handleSection = (section: any[]) => {
-  const guards: any[] = [];
-
-  for (const guard of section) {
-    if (isExcludedRouteToken(guard, NG_MOCKS_GUARDS)) {
-      continue;
-    }
-
-    guards.push(guard);
-    if (!isNgDef(guard)) {
-      ngMocksUniverse.touches.add(guard);
+// Only enumerable data properties are dependency candidates. Accessors belong to the value itself.
+const visitProperties = (source: object, visit: (key: string | symbol, descriptor: PropertyDescriptor) => void) => {
+  const keys = [...Object.keys(source), ...Object.getOwnPropertySymbols(source)];
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(source, key)!;
+    if (descriptor.enumerable) {
+      visit(key, descriptor);
     }
   }
-
-  return guards;
 };
 
-const handleArray = (cache: Map<object, CacheEntry>, value: any[], callback: any): any[] => {
-  const mock: Array<any> = [];
-  const entry: CacheEntry = { containers: [mock], mock, parents: new Set(), updated: false };
-  let updated = false;
-  cache.set(value, entry);
-
-  for (const valueItem of value) {
-    if (isExcludedReference(valueItem)) {
-      updated = updated || true;
-      continue;
-    }
-    mock.push(callback(valueItem, cache));
-    const child = cache.get(valueItem);
-    if (child) {
-      child.parents.add(entry);
-    } else {
-      updated = updated || !Object.is(mock[mock.length - 1], valueItem);
-    }
+export const getValueDescriptors = (source: object) => {
+  const properties = new Map<string | symbol, PropertyDescriptor>();
+  visitProperties(source, (key, descriptor) => properties.set(key, descriptor));
+  if (Array.isArray(source)) {
+    properties.set('length', { value: source.length });
   }
-
-  entry.updated = updated;
-  return mock;
+  return properties;
 };
 
-const handleItemKeys = ['canActivate', 'canActivateChild', 'canDeactivate', 'canMatch', 'canLoad'];
-const handleItemGetGuards = (mock: any, section: string) =>
-  Array.isArray(mock[section]) ? handleSection(mock[section]) : mock[section];
+const omit = {};
 
-const handleItem = (
-  cache: Map<object, CacheEntry>,
-  value: Record<keyof any, any>,
-  callback: any,
-): Record<keyof any, any> => {
-  const mock: Record<keyof any, any> = {};
+const copyValues = <T>(source: object, target: object, transform: (item: T) => unknown) => {
+  let removed = 0;
+  visitProperties(source, (key, descriptor) => {
+    const index =
+      Array.isArray(source) && typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < source.length;
+    if ('value' in descriptor) {
+      descriptor.value = transform(descriptor.value);
+      if (descriptor.value === omit) {
+        if (index) {
+          removed += 1;
+        }
+        return;
+      }
+      // Provisional references may need to be restored after walking the full graph.
+      descriptor.writable = true;
+    }
+    Object.defineProperty(target, index ? Number(key) - removed : key, descriptor);
+  });
+  if (Array.isArray(source) && Array.isArray(target)) {
+    target.length = source.length - removed;
+  }
+};
+
+const sections = ['canActivate', 'canActivateChild', 'canDeactivate', 'canMatch', 'canLoad', 'resolve'];
+
+const filterSection = (entry: CacheEntry, key: string) => {
+  const section = Object.getOwnPropertyDescriptor(entry.mock, key)?.value;
+  const resolve = key === 'resolve';
+  if (resolve ? !section || typeof section !== 'object' : !Array.isArray(section)) {
+    return;
+  }
+
+  let changed = false;
+  const filtered = resolve ? {} : [];
+  copyValues<AnyDeclaration<unknown>>(section, filtered, token => {
+    if (isExcludedRouteToken(token, resolve ? NG_MOCKS_RESOLVERS : NG_MOCKS_GUARDS)) {
+      changed = true;
+      return omit;
+    }
+    if (!isNgDef(token)) {
+      ngMocksUniverse.touches.add(token);
+    }
+    return token;
+  });
+  if (changed) {
+    entry.updated = true;
+    (entry.mock as Record<string, object>)[key] = filtered;
+    entry.containers.push(filtered);
+  }
+};
+
+const handleItem = (cache: Map<object, CacheEntry>, value: object): object => {
+  const mock = Array.isArray(value) ? [] : {};
   const entry: CacheEntry = { containers: [mock], mock, parents: new Set(), updated: false };
-  let updated = false;
   cache.set(value, entry);
 
-  for (const key of Object.keys(value)) {
-    if (isExcludedReference(value[key])) {
-      updated = updated || true;
-      continue;
+  copyValues(value, mock, item => {
+    if (isExcludedReference(item)) {
+      entry.updated = true;
+      return omit;
     }
-    mock[key] = callback(value[key], cache);
-    const child = cache.get(value[key]);
+    const processed = replaceWithMocks(item, cache);
+    const child = typeof item === 'object' && item && cache.get(item);
     if (child) {
       child.parents.add(entry);
-    } else {
-      updated = updated || !Object.is(mock[key], value[key]);
+    } else if (!Object.is(processed, item)) {
+      entry.updated = true;
+    }
+    return processed;
+  });
+
+  if (!Array.isArray(value)) {
+    for (const section of sections) {
+      filterSection(entry, section);
     }
   }
 
-  // Removal of guards.
-  for (const section of handleItemKeys) {
-    const guards: any[] = handleItemGetGuards(mock, section);
-    if (guards && mock[section].length !== guards.length) {
-      updated = updated || true;
-      mock[section] = guards;
-      entry.containers.push(guards);
-    }
-  }
-
-  // Removal of resolvers.
-  if (typeof mock.resolve === 'object' && mock.resolve) {
-    const resolve: any = {};
-    let resolveUpdated = false;
-    for (const key of Object.keys(mock.resolve)) {
-      const resolver = mock.resolve[key];
-      if (isExcludedRouteToken(resolver, NG_MOCKS_RESOLVERS)) {
-        resolveUpdated = resolveUpdated || true;
-        continue;
-      }
-      resolve[key] = resolver;
-      if (!isNgDef(resolver)) {
-        ngMocksUniverse.touches.add(resolver);
-      }
-    }
-    if (resolveUpdated) {
-      updated = updated || true;
-      mock.resolve = resolve;
-      entry.containers.push(resolve);
-    }
-  }
-
-  entry.updated = updated;
   return mock;
 };
 
@@ -152,11 +150,7 @@ const replaceWithMocks = (value: any, cache: Map<object, CacheEntry>): any => {
     return cached.mock;
   }
 
-  if (Array.isArray(value)) {
-    return handleArray(cache, value, replaceWithMocks);
-  }
-
-  return handleItem(cache, value, replaceWithMocks);
+  return handleItem(cache, value);
 };
 
 const replaceWithMocksWrapper = (value: any) => {
@@ -182,22 +176,22 @@ const replaceWithMocksWrapper = (value: any) => {
   const replacements = new Map<unknown, unknown>();
   const snapshots = ngMocksUniverse.config.get('ngMocksRemappedValues');
   for (const [original, entry] of cache) {
-    // An unchanged container can gain a declaration later. Its provisional clone is already a snapshot.
-    snapshots?.set(original, entry.updated ? { ...original } : entry.mock);
-    replacements.set(entry.mock, entry.updated ? entry.mock : original);
+    snapshots?.set(original, getValueDescriptors(original));
     if (entry.updated) {
       Object.setPrototypeOf(entry.mock, Object.getPrototypeOf(original));
+    } else {
+      replacements.set(entry.mock, original);
     }
   }
-  // Restore original references inside snapshots as well as inside the returned value.
-  for (const entry of snapshots ? cache.values() : updated) {
+
+  // Restore references to unchanged children without reading accessors.
+  for (const entry of updated) {
     for (const container of entry.containers) {
-      const properties = container as Record<string, unknown>;
-      for (const key of Object.keys(properties)) {
-        if (replacements.has(properties[key])) {
-          properties[key] = replacements.get(properties[key]);
+      visitProperties(container, (key, descriptor) => {
+        if (replacements.has(descriptor.value)) {
+          Object.defineProperty(container, key, { value: replacements.get(descriptor.value) });
         }
-      }
+      });
     }
   }
   cache.clear();
