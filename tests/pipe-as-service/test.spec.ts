@@ -97,6 +97,18 @@ describe('pipe-as-service', () => {
     });
   });
 
+  it('provides a directly mocked injectable pipe without its module', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(TargetComponent, TargetPipe),
+    );
+    const fixture = MockRender(TargetComponent);
+    const pipe = ngMocks.get(TargetPipe);
+
+    expect(fixture.point.componentInstance.service).toBe(pipe);
+    expect(pipe.echo()).toBeUndefined();
+    expect(fixture.nativeElement.innerHTML).toContain("'pipe:'");
+  });
+
   describe('guts:mock-instance', () => {
     beforeEach(() =>
       TestBed.configureTestingModule(

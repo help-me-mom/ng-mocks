@@ -53,6 +53,30 @@ class Singular {
   @ContentChild(SLOT) public slot!: TemplateRef<object>;
 }
 
+const OWNER = new InjectionToken<object>('owner');
+
+@Component({
+  selector: 'nested-slot',
+  standalone: true,
+  template: '',
+})
+class NestedSlot {
+  @ContentChild(OWNER) public owner!: object;
+  @ContentChild('body') public body!: TemplateRef<object>;
+}
+
+@Component({ selector: 'outer-slot', standalone: true, template: '' })
+class OuterSlot {
+  @ContentChild(NestedSlot) public nested!: NestedSlot;
+}
+
+@Directive({
+  selector: '[slotOwner]',
+  standalone: true,
+  providers: [{ provide: OWNER, useExisting: OuterSlot }],
+})
+class SlotOwnerDirective {}
+
 @Component({
   selector: 'external-slot',
   standalone: true,
@@ -76,6 +100,30 @@ class TrackView implements OnDestroy {
 }
 
 describe('ng-mocks-render:template-provider', () => {
+  it('follows nested queries when a provider points back to the outer mock', () => {
+    TestBed.configureTestingModule({
+      imports: [
+        MockComponent(OuterSlot),
+        MockComponent(NestedSlot),
+        SlotOwnerDirective,
+      ],
+    });
+    const fixture = MockRender(
+      '<outer-slot><nested-slot><span slotOwner></span><ng-template #body>BODY</ng-template></nested-slot></outer-slot>',
+    );
+    const outer = ngMocks.findInstance(fixture, OuterSlot);
+    const body = ngMocks.findTemplateRef(fixture, 'body');
+    // Both mocks remain reachable through the other one's content query.
+    expect(outer.nested.owner).toBe(outer);
+    ngMocks.render(outer, body);
+    expect(ngMocks.formatText(fixture)).toBe('BODY');
+    ngMocks.hide(outer);
+    expect(ngMocks.formatText(fixture)).toBe('');
+    ngMocks.render(outer, body);
+    ngMocks.hide(outer, body);
+    expect(ngMocks.formatText(fixture)).toBe('');
+  });
+
   // The provider is on the span, while the template is declared outside the host.
   it('renders provider-supplied TemplateRef at a ContentChild slot', () => {
     TestBed.configureTestingModule({

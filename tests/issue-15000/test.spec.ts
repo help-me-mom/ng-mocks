@@ -83,6 +83,15 @@ const serviceWrapper = {
   providers: [{ provide: WrappedService, useValue: wrapped }],
 };
 
+@NgModule({ providers: serviceWrapper.providers })
+class SuppliedModule {}
+
+@NgModule({ imports: [SuppliedModule] })
+class ConsumerModule {}
+
+@NgModule({ imports: [BoundaryModule, serviceWrapper] })
+class WrappedConsumerModule {}
+
 const firstWrapper = {
   ngModule: TargetModule,
   providers: [
@@ -166,6 +175,27 @@ describe('issue-15000', () => {
   it('keeps a wrapper value without the bare module', () => {
     TestBed.configureTestingModule(
       ngMocks.guts(WrappedService, serviceWrapper),
+    );
+    expect(ngMocks.get(WrappedService)).toBe(wrapped);
+  });
+
+  it('keeps a service value from the wrapped module itself', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(WrappedService, { ngModule: SuppliedModule }),
+    );
+    expect(ngMocks.get(WrappedService)).toBe(wrapped);
+  });
+
+  it('keeps a service value from a nested module', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(WrappedService, ConsumerModule),
+    );
+    expect(ngMocks.get(WrappedService)).toBe(wrapped);
+  });
+
+  it('uses the nested wrapper recipe when its bare module was already visited', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts([WrappedService, WrappedConsumerModule]),
     );
     expect(ngMocks.get(WrappedService)).toBe(wrapped);
   });

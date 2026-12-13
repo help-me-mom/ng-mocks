@@ -28,7 +28,37 @@ class TargetDirective {
   public value = 0;
 }
 
+@Directive({ standalone: true })
+class HostDirective {}
+
+@Component({
+  selector: 'target-host-record-overrides',
+  standalone: true,
+  template: '{{ count }}',
+})
+class HostOwner {
+  @Input({ transform: Number }) public count = 0;
+}
+
 describe('mock-render-metadata:input record overrides', () => {
+  it('reuses the transformed input wrapper when a host is added before reflection', () => {
+    TestBed.overrideComponent(HostOwner, {
+      set: { hostDirectives: [HostDirective] },
+    });
+    const first = MockRenderFactory(HostOwner, ['count'], {
+      configureTestBed: false,
+    });
+    TestBed.configureTestingModule({ imports: [HostOwner] });
+    const second = MockRenderFactory(HostOwner, ['count']);
+
+    expect(second.declaration).toBe(first.declaration);
+    const fixture = second({ count: '42' });
+    expect(fixture.point.componentInstance.count).toBe(42);
+    expect(
+      ngMocks.findInstance(fixture, HostDirective),
+    ).toBeDefined();
+  });
+
   it('reuses the wrapper for the same transformed input under an output override', () => {
     TestBed.configureTestingModule({
       imports: [TargetComponent],

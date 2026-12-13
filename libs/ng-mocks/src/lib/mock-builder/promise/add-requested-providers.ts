@@ -13,8 +13,8 @@ export default (
   { keepDef, providerDef, mockDef }: BuilderData,
   resolutions: CoreDefStack<any, any>,
 ): void => {
-  // Keep the original multi arrays in TestBed. A forwardRef can now resolve
-  // to a different token than the one used as the providerDef key.
+  // Keep the original multi arrays in TestBed. Track requested recipes
+  // separately from earlier providers for the same token.
   const providers = flatten(ngModule.providers);
   const requestedStart = providers.length;
   for (const provider of providerDef.values()) {

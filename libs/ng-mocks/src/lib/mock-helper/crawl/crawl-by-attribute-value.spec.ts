@@ -1,4 +1,11 @@
-import { Component, Directive, Input, signal } from '@angular/core';
+import {
+  Component,
+  Directive,
+  input,
+  Input,
+  signal,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 import { MockedDebugNode } from '../../mock-render/types';
 
@@ -285,6 +292,35 @@ describe('crawl-by-attribute-value', () => {
         false,
       );
       expect(instance.callback).not.toHaveBeenCalled();
+    });
+
+    it('skips an unset required signal before reading a shared alias', () => {
+      @Directive({ selector: '[requiredInput]', standalone: true })
+      class RequiredDirective {
+        // The root suite needs explicit metadata for signal inputs.
+        @Input({ alias: attribute, isSignal: true } as never)
+        public readonly state = input.required<string>();
+      }
+
+      const required = TestBed.runInInjectionContext(
+        () => new RequiredDirective(),
+      );
+      const node = {
+        injector: {
+          _lView: { 5: required, 6: { current: value } },
+          _tNode: {
+            attrs: [3, attribute],
+            inputs: { [attribute]: [5, 'state', 1, 6, 'current', 0] },
+            directiveStart: 5,
+          },
+        },
+      } as unknown as MockedDebugNode;
+
+      expect(() => required.state()).toThrow();
+      expect(crawlByAttributeValue(attribute, undefined)(node)).toBe(
+        false,
+      );
+      expect(callback(node)).toBe(true);
     });
 
     it('does not interpret input flags as directive indices', () => {

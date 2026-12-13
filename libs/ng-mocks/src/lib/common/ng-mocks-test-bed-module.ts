@@ -1,5 +1,6 @@
 import { TestModuleMetadata } from '@angular/core/testing';
 
+import { getGutsChoices } from '../mock/check-guts-cache';
 import { MockBuilder } from '../mock-builder/mock-builder';
 
 import { flatten } from './core.helpers';
@@ -11,6 +12,7 @@ import { getSourceOfMock } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
 import { isMockNgDef } from './func.is-mock-ng-def';
 import { isNgDef } from './func.is-ng-def';
+import { isNgInjectionToken } from './func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
 import { isStandalone } from './func.is-standalone';
 import orderImports from './func.order-imports';
@@ -100,6 +102,22 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
 
   const selected = selectEntries(entries);
   const builder = keepRealDependencies(selected);
+  // Keep the provider choices of ngMocks.guts when resolving a mixed TestBed again.
+  const choices = getGutsChoices(moduleDef.imports);
+  for (const [def, choice] of choices ?? []) {
+    if (selected.has(def)) {
+      continue;
+    }
+    if (choice === 'keep') {
+      builder.keep(def, { dependency: true });
+    } else if (choice === 'exclude') {
+      builder.exclude(def);
+    } else if (isNgInjectionToken(def)) {
+      // A local mock restores normal recipe handling. It supplies no concrete token value.
+      const options = { dependency: true, __ngMocksUseRecipe: true };
+      builder.mock(def, def, options);
+    }
+  }
   const imports: unknown[] = [];
   for (let index = 0; index < entries.length; index += 1) {
     const { def, entry, isImport, isMock, source } = entries[index];
@@ -110,9 +128,10 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
     if (isImport) {
       imports.push(target);
     }
-    const options = { export: !isNgDef(source, 'm'), exportAll: false, onRoot: true };
+    const module = isNgDef(source, 'm');
+    const options = { export: !module, exportAll: false, onRoot: true };
     if (isMock) {
-      const config = { ...options, __ngMocksMock: def };
+      const config = { ...options, __ngMocksMock: def, __ngMocksUseRecipe: !!choices && module };
       // Injectable declarations interpret a second argument as a provider override.
       builder.mock(target as never, def.prototype.__ngMocksConfig.transform, config);
     } else {

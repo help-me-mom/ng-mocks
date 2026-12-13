@@ -74,6 +74,11 @@ export default (
     for (const provider of flatten(providers)) {
       dependencies.add(funcGetType(provider));
     }
+    // ngMocks.guts has already resolved the wrapper's recipes and multi flags.
+    if (ngMocksUniverse.config.get(ngModule).__ngMocksUseRecipe) {
+      entries.push({ ngModule, providers });
+      continue;
+    }
     if (keepDef.has(ngModule)) {
       ngMocksUniverse.flags.add('skipMock');
     }

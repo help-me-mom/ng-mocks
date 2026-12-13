@@ -11,6 +11,7 @@ class TargetService {
 
 declare module 'ng-mocks' {
   interface IMockBuilderExtended {
+    buildModule(): this;
     customMock(value: string): this;
   }
 }
@@ -37,6 +38,16 @@ describe('issue-5417', () => {
   });
 
   describe('core', () => {
+    it('allows an extension to use the name buildModule', () => {
+      MockBuilder.extend('buildModule', () => undefined);
+      try {
+        const builder = MockBuilder();
+        expect(builder.buildModule()).toBe(builder);
+      } finally {
+        MockBuilder.extend('buildModule');
+      }
+    });
+
     it('throws on existing methods', () => {
       MockBuilder.extend('mock', () => undefined);
       try {

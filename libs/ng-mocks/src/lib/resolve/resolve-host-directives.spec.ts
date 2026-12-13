@@ -2,6 +2,7 @@ import { Directive } from '@angular/core';
 import { getTestBed, TestBed } from '@angular/core/testing';
 
 import coreDefineProperty from '../common/core.define-property';
+import { resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
 
 import resolveHostDirectives from './resolve-host-directives';
 
@@ -18,6 +19,23 @@ describe('resolve-host-directives', () => {
     try {
       testBed._compiler = null;
       expect(resolveHostDirectives(Owner)).toEqual([Host]);
+    } finally {
+      testBed._compiler = compiler;
+    }
+  });
+
+  it('keeps a pending host override separate when the compiler exposes no saved definitions', () => {
+    TestBed.overrideDirective(Owner, { set: { hostDirectives: [] } });
+    const testBed = getTestBed() as unknown as {
+      _compiler: { resolvers: unknown };
+    };
+    const compiler = testBed._compiler;
+    try {
+      testBed._compiler = { resolvers: compiler.resolvers };
+      expect(
+        resolveTemplateOverride(Owner, false, true),
+      ).toBeUndefined();
+      expect(resolveHostDirectives(Owner)).toEqual([]);
     } finally {
       testBed._compiler = compiler;
     }

@@ -6,8 +6,10 @@ import { extendClass } from '../common/core.helpers';
 import coreReflectModuleResolve from '../common/core.reflect.module-resolve';
 import { AnyType, Type } from '../common/core.types';
 import decorateMock from '../common/decorate.mock';
+import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetName from '../common/func.get-name';
 import { getSourceOfMock } from '../common/func.get-source-of-mock';
+import funcGetType from '../common/func.get-type';
 import funcImportExists from '../common/func.import-exists';
 import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import { isNgDef } from '../common/func.is-ng-def';
@@ -19,6 +21,7 @@ import {
   getModuleResolutionStore,
 } from '../common/ng-mocks-module-resolutions';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import checkGutsCache, { reuseGutsSelection } from '../mock/check-guts-cache';
 import returnCachedMock from '../mock/return-cached-mock';
 
 import mockNgDef from './mock-ng-def';
@@ -79,30 +82,6 @@ const postProcessFlags = ({
   if (isRootModule) {
     ngMocksUniverse.flags.delete('hasRootModule');
   }
-};
-
-const extractModuleAndProviders = (
-  module: any,
-): {
-  ngModule: Type<any>;
-  ngModuleProviders: NgModule['providers'];
-} => {
-  let ngModule: Type<any>;
-  let ngModuleProviders: NgModule['providers'];
-
-  if (isNgModuleDefWithProviders(module)) {
-    ngModule = module.ngModule;
-    if (module.providers) {
-      ngModuleProviders = module.providers;
-    }
-  } else {
-    ngModule = module;
-  }
-
-  return {
-    ngModule,
-    ngModuleProviders,
-  };
 };
 
 const reuseModule = (source: Type<unknown>, selected?: Type<unknown>): Type<any> => {
@@ -182,30 +161,27 @@ const getMockProviders = (ngModuleProviders: NgModule['providers']): NgModule['p
   return undefined;
 };
 
-const generateReturn = (
-  module: any,
-  ngModule: AnyType<any>,
-  ngModuleProviders: NgModule['providers'],
-  mockModule: AnyType<any>,
-  mockModuleProviders: NgModule['providers'],
-): any =>
-  mockModule === ngModule && mockModuleProviders === ngModuleProviders
+const generateReturn = (module: any, mockModule: AnyType<any>, mockModuleProviders: NgModule['providers']): any => {
+  if (!isNgModuleDefWithProviders(module)) {
+    return mockModule;
+  }
+  return mockModule === module.ngModule && mockModuleProviders === module.providers
     ? module
-    : isNgModuleDefWithProviders(module)
-      ? { ngModule: mockModule, ...(mockModuleProviders ? { providers: mockModuleProviders } : {}) }
-      : mockModule;
+    : { ngModule: mockModule, ...(mockModuleProviders ? { providers: mockModuleProviders } : {}) };
+};
 
 const resolveModuleClass = (
   ngModule: Type<any>,
   isRootModule: boolean,
   wrapperResolver?: CoreDefStack<any, any>,
 ): Type<any> | undefined => {
-  const resolve = () => detectMockModule(ngModule, getExistingMockModule(ngModule, isRootModule));
+  const resolve = () =>
+    checkGutsCache(ngModule, () => detectMockModule(ngModule, getExistingMockModule(ngModule, isRootModule)));
   if (!wrapperResolver) {
     return resolve();
   }
   if (wrapperResolver.has(ngModule)) {
-    return wrapperResolver.get(ngModule);
+    return reuseGutsSelection(ngModule, wrapperResolver.get(ngModule));
   }
 
   // The bare import owns these dependencies. Each wrapper supplies its own providers below.
@@ -215,10 +191,12 @@ const resolveModuleClass = (
   return mockModule;
 };
 
-export const resolveMockModule = (def: any, wrapperResolver?: CoreDefStack<any, any>): any => {
+export const resolveMockModule = (input: any, wrapperResolver?: CoreDefStack<any, any>): any => {
+  const def = funcExtractForwardRef(input);
   funcImportExists(def, 'MockModule');
 
-  const { ngModule, ngModuleProviders } = extractModuleAndProviders(def);
+  const ngModule = funcGetType(def);
+  const ngModuleProviders = isNgModuleDefWithProviders(def) ? def.providers : undefined;
   const flags = preProcessFlags(ngModule);
   // A top-level ModuleWithProviders must share the module's selections with its providers.
   const ownResolver = ngModuleProviders && !ngMocksUniverse.config.has('mockNgDefResolver');
@@ -239,7 +217,7 @@ export const resolveMockModule = (def: any, wrapperResolver?: CoreDefStack<any, 
     }
     const mockModuleProviders = getMockProviders(ngModuleProviders);
 
-    return generateReturn(def, ngModule, ngModuleProviders, mockModule, mockModuleProviders);
+    return generateReturn(def, mockModule, mockModuleProviders);
   } finally {
     if (ownResolver) {
       ngMocksUniverse.config.delete('mockNgDefResolver');

@@ -12,7 +12,7 @@ import { ngMocksMockConfig } from '../common/mock';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import mockNgDef from '../mock-module/mock-ng-def';
 import helperMockService from '../mock-service/helper.mock-service';
-import collectDeclarations from '../resolve/collect-declarations';
+import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import cloneProviders from './clone-providers';
 import toExistingProvider from './to-existing-provider';
@@ -115,7 +115,7 @@ export default <T extends Component & Directive>(
       }
     }
 
-    const hosts = collectDeclarations(source).hostDirectives;
+    const hosts = resolveHostDirectives(source);
     if (hosts) {
       const [, { hostDirectives }] = mockNgDef({ hostDirectives: hosts, skipExports: true });
       if (hostDirectives?.length) {

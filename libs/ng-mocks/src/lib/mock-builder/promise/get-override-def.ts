@@ -8,6 +8,7 @@ import cloneProviders from '../../mock/clone-providers';
 import toExistingProvider from '../../mock/to-existing-provider';
 import mockNgDef from '../../mock-module/mock-ng-def';
 import collectDeclarations from '../../resolve/collect-declarations';
+import resolveHostDirectives from '../../resolve/resolve-host-directives';
 
 export const getMockOverrideDef = (source: Type<unknown>, mock: Type<unknown>, meta: Component & NgModule) => {
   const declaration = isNgDef(source, 'c') || isNgDef(source, 'd');
@@ -15,7 +16,7 @@ export const getMockOverrideDef = (source: Type<unknown>, mock: Type<unknown>, m
     declaration
       ? {
           ...meta,
-          hostDirectives: collectDeclarations(source).hostDirectives,
+          hostDirectives: resolveHostDirectives(source),
           providers: [],
           viewProviders: [],
           skipExports: true,
@@ -25,6 +26,10 @@ export const getMockOverrideDef = (source: Type<unknown>, mock: Type<unknown>, m
   );
   if (declaration) {
     const resolver = ngMocksUniverse.config.get('mockNgDefResolver');
+    // mockNgDef omits empty lists. Explicitly clear hosts on a previously generated mock.
+    if (!result.hostDirectives && collectDeclarations(mock).hostDirectives?.length) {
+      result.hostDirectives = [];
+    }
     result.providers = [
       ...cloneProviders(source, mock, meta.providers ?? [], resolver).providers,
       toExistingProvider(source, mock),

@@ -4,7 +4,7 @@ import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-provide
 export default (input: any): any => {
   const provider = funcExtractForwardRef(input);
   const type =
-    provider && typeof provider === 'object' && provider.provide
+    provider && typeof provider === 'object' && 'provide' in provider
       ? provider.provide
       : isNgModuleDefWithProviders(provider)
         ? provider.ngModule

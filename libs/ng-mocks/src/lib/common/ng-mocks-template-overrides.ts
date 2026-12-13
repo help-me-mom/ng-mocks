@@ -1,5 +1,5 @@
 import { Component, Directive, ExistingProvider } from '@angular/core';
-import { getTestBed, MetadataOverride, TestBedStatic } from '@angular/core/testing';
+import { getTestBed, MetadataOverride, TestBed, TestBedStatic } from '@angular/core/testing';
 
 import funcInheritDefinition from '../mock-render/func.inherit-definition';
 import helperCreateClone from '../mock-service/helper.create-clone';
@@ -28,14 +28,21 @@ const overrides = new Map<Type<unknown>, OverrideRecord[]>();
 const middleware = new Map<Type<unknown>, Middleware>();
 
 const changesBindings = ([, override]: OverrideRecord): boolean =>
-  [override.set, override.add, override.remove].some(change => !!change && ('inputs' in change || 'outputs' in change));
+  [override.set, override.add, override.remove].some(
+    change => !!change && ('inputs' in change || 'outputs' in change || 'hostDirectives' in change),
+  );
 
 export const hasBindingOverrides = (type: Type<unknown>): boolean => !!overrides.get(type)?.some(changesBindings);
 
 // Generated declarations and their owners embed aliases until the next generation.
-const invalidateBindings = (type: Type<unknown>): void => {
+const invalidateBindings = (type: Type<unknown>, override?: Override): void => {
   const { cacheDeclarations, global } = ngMocksUniverse;
-  if (global.get('builder:config')?.buildConfig.has(type)) {
+  const testBed: typeof TestBed & { ngMocksOverrides?: Map<Type<unknown>, { override: Override }> } = TestBed;
+  // The builder already accounts for the exact override it applies to TestBed.
+  if (
+    global.get('builder:config')?.buildConfig.has(type) &&
+    (!override || testBed.ngMocksOverrides?.get(type)?.override !== override)
+  ) {
     global.delete('builder:config');
   }
   if (cacheDeclarations.delete(type)) {
@@ -54,13 +61,24 @@ const invalidateBindings = (type: Type<unknown>): void => {
 
 // The resolver applies pending overrides before compilation, including Angular's
 // comparison of input records with transforms.
-export const resolveTemplateOverride = (type: AnyType<unknown>, component: boolean): Directive | null | undefined => {
+export const resolveTemplateOverride = (
+  type: AnyType<unknown>,
+  component: boolean,
+  compiledOnly = false,
+): Directive | null | undefined => {
   const testBed = getTestBed() as unknown as {
-    _compiler?: { resolvers?: Record<'component' | 'directive', OverrideResolver> };
+    _compiler?: {
+      initialNgDefs?: Map<unknown, unknown>;
+      resolvers?: Record<'component' | 'directive', OverrideResolver>;
+    };
   };
-  const resolver = testBed._compiler?.resolvers?.[component ? 'component' : 'directive'];
+  const compiler = testBed._compiler ?? {};
+  const resolver = compiler.resolvers?.[component ? 'component' : 'directive'];
 
-  return resolver?.overrides?.has(type) ? resolver.resolve(type) : undefined;
+  // TestBed saves the original definition when it compiles a queued override.
+  return resolver?.overrides?.has(type) && (!compiledOnly || compiler.initialNgDefs?.has(type))
+    ? resolver.resolve(type)
+    : undefined;
 };
 
 // View Engine queues string bindings without exposing a resolver.
@@ -141,7 +159,7 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
           history.push(entry);
           overrides.set(source, history);
           if (changesBindings(entry)) {
-            invalidateBindings(source);
+            invalidateBindings(source, override);
           }
           installCompiler(instance);
           const child = middleware.get(source);

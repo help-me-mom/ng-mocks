@@ -1,7 +1,7 @@
-import { InjectionToken, NgModule } from '@angular/core';
+import { forwardRef, InjectionToken, NgModule } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { ngMocks } from 'ng-mocks';
+import { getMockedNgDefOf, MockModule, ngMocks } from 'ng-mocks';
 
 const CONFIG = new InjectionToken<string>('config');
 const MULTI = new InjectionToken<string[]>('multi');
@@ -43,6 +43,26 @@ const aliases = {
     { provide: MULTI, useExisting: CONFIG, multi: true },
   ],
 };
+
+@NgModule({ providers: aliases.providers })
+class AliasModule {}
+
+@NgModule({
+  providers: [
+    {
+      provide: MULTI,
+      useExisting: forwardRef(() => CONFIG),
+      multi: true,
+    },
+  ],
+})
+class ExternalAliasModule {}
+
+@NgModule({ imports: [aliases] })
+class AliasConsumerModule {}
+
+@NgModule({ imports: [forwardRef(() => first)] })
+class ForwardModule {}
 
 @NgModule({ imports: [first] })
 class ParentModule {}
@@ -162,6 +182,179 @@ describe('issue-15000:guts', () => {
     expect(() => ngMocks.get(MULTI)).toThrow();
   });
 
+  it('excludes a token from both the wrapper and its module', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(
+        MULTI,
+        first,
+        forwardRef(() => CONFIG),
+      ),
+    );
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first']);
+  });
+
+  it('retains the wrapper choices when a real import triggers a TestBed rebuild', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts([OtherModule, MULTI], first, CONFIG),
+    );
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first']);
+  });
+
+  it('mocks wrapper values only once when TestBed also imports a real module', () => {
+    TestBed.configureTestingModule(ngMocks.guts(OtherModule, first));
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(() => ngMocks.get(MULTI)).toThrow();
+  });
+
+  it('applies local choices to a nested wrapper after caching its module', () => {
+    MockModule(BaseModule);
+    TestBed.configureTestingModule(
+      ngMocks.guts(MULTI, ParentModule, CONFIG),
+    );
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first']);
+  });
+
+  it('keeps local choices out of later module mocks', () => {
+    ngMocks.guts(MULTI, first, CONFIG);
+    TestBed.configureTestingModule({
+      imports: [MockModule(BaseModule)],
+    });
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(() => ngMocks.get(MULTI)).toThrow();
+  });
+
+  it('clears local choices when a sibling reused an earlier wrapper', () => {
+    // Both modules import the same wrapper. The second can reuse the first selection.
+    ngMocks.guts(
+      MULTI,
+      [{ ngModule: ParentModule }, { ngModule: ForwardModule }],
+      CONFIG,
+    );
+    TestBed.configureTestingModule({
+      imports: [MockModule(ForwardModule)],
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(() => ngMocks.get(MULTI)).toThrow();
+  });
+
+  it('reuses the cached module when the wrapper uses default mocks', () => {
+    const cached = MockModule(BaseModule);
+    const metadata = ngMocks.guts(undefined, first);
+    expect(metadata.imports![0].ngModule).toBe(cached);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(() => ngMocks.get(MULTI)).toThrow();
+  });
+
+  it('keeps an unrelated cached module available for lookup', () => {
+    const cached = MockModule(OtherModule);
+    const metadata = ngMocks.guts(MULTI, [middle, first], CONFIG);
+    expect(metadata.imports![0].ngModule).toBe(cached);
+    expect(getMockedNgDefOf(OtherModule)).toBe(cached);
+    expect(getMockedNgDefOf(BaseModule)).toBe(
+      metadata.imports![1].ngModule,
+    );
+  });
+
+  it('reuses a generated module while its local choices stay the same', () => {
+    const initial = ngMocks.guts(MULTI, first, CONFIG);
+    const current = ngMocks.guts(MULTI, first, CONFIG);
+    expect(current.imports![0].ngModule).toBe(
+      initial.imports![0].ngModule,
+    );
+  });
+
+  describe('overriding a global keep', () => {
+    beforeEach(() => ngMocks.globalKeep(MULTI));
+    afterEach(() => ngMocks.globalWipe(MULTI));
+
+    it('applies the local mock to a new module', () => {
+      TestBed.configureTestingModule(
+        ngMocks.guts(undefined, [MULTI, { ngModule: BaseModule }]),
+      );
+      expect(() => ngMocks.get(MULTI)).toThrow();
+    });
+
+    it('applies a local mock listed after the module', () => {
+      TestBed.configureTestingModule(
+        ngMocks.guts(undefined, [{ ngModule: BaseModule }, MULTI]),
+      );
+      expect(() => ngMocks.get(MULTI)).toThrow();
+    });
+
+    it('applies the local mock after caching a global keep', () => {
+      MockModule(BaseModule);
+      TestBed.configureTestingModule(
+        ngMocks.guts(undefined, [MULTI, { ngModule: BaseModule }]),
+      );
+      expect(() => ngMocks.get(MULTI)).toThrow();
+    });
+
+    it('restores the global keep after a local mock', () => {
+      ngMocks.guts(undefined, [MULTI, { ngModule: BaseModule }]);
+      TestBed.configureTestingModule({
+        imports: [MockModule(BaseModule)],
+      });
+      expect(ngMocks.get(MULTI)).toEqual(['base']);
+    });
+
+    it('applies the local mock when TestBed mixes the wrapper with a real import', () => {
+      TestBed.configureTestingModule(
+        ngMocks.guts(OtherModule, [MULTI, { ngModule: BaseModule }]),
+      );
+      expect(() => ngMocks.get(MULTI)).toThrow();
+    });
+  });
+
+  it('mocks a globally kept single token from its module recipe in a mixed TestBed', () => {
+    ngMocks.globalKeep(CONFIG);
+    try {
+      TestBed.configureTestingModule(
+        ngMocks.guts(OtherModule, [CONFIG, { ngModule: BaseModule }]),
+      );
+      expect(ngMocks.get(CONFIG)).toBe('');
+    } finally {
+      ngMocks.globalWipe(CONFIG);
+    }
+  });
+
+  it('restores a locally mocked token over a global exclusion in a mixed TestBed', () => {
+    ngMocks.globalExclude(CONFIG);
+    try {
+      TestBed.configureTestingModule(
+        ngMocks.guts(OtherModule, [CONFIG, { ngModule: BaseModule }]),
+      );
+      expect(ngMocks.get(CONFIG)).toBe('');
+    } finally {
+      ngMocks.globalWipe(CONFIG);
+    }
+  });
+
+  it('updates a cached alias when its target is kept outside the module', () => {
+    MockModule(ExternalAliasModule);
+    TestBed.configureTestingModule(
+      ngMocks.guts(CONFIG, [
+        { ngModule: ExternalAliasModule },
+        { provide: CONFIG, useValue: 'external' },
+      ]),
+    );
+    expect(ngMocks.get(MULTI)).toEqual(['external']);
+  });
+
+  it('updates a cached import when only its wrapper provides the kept token', () => {
+    MockModule(AliasConsumerModule);
+    TestBed.configureTestingModule(
+      ngMocks.guts(CONFIG, { ngModule: AliasConsumerModule }),
+    );
+    expect(ngMocks.get(CONFIG)).toBe('configured');
+    expect(ngMocks.get(MULTI)).toEqual(['configured']);
+  });
+
   it('registers module providers before wrapper providers in TestBed', () => {
     TestBed.configureTestingModule({
       imports: [
@@ -198,6 +391,107 @@ describe('issue-15000:guts', () => {
     TestBed.configureTestingModule(ngMocks.guts(CONFIG, aliases));
     expect(ngMocks.get(CONFIG)).toBe('configured');
     expect(ngMocks.get(MULTI)).toEqual(['configured']);
+  });
+
+  it('preserves the receiver and identity of a repeated wrapper factory', () => {
+    const recipe = {
+      provide: forwardRef(() => MULTI),
+      multi: true,
+      label: 'saved',
+      useFactory() {
+        return this && this.label;
+      },
+    };
+    const wrapper = {
+      ngModule: OtherModule,
+      providers: [recipe, recipe],
+    };
+    TestBed.configureTestingModule({ imports: [wrapper] });
+    const expected = ngMocks.get(MULTI);
+    TestBed.resetTestingModule();
+
+    const metadata = ngMocks.guts(MULTI, wrapper);
+    const providers = metadata.imports![0].providers;
+    expect(providers.length).toBe(2);
+    expect(providers[0]).toBe(providers[1]);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(MULTI)).toEqual(expected);
+  });
+
+  it('keeps a direct multi alias to a retained token', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(CONFIG, aliases.providers),
+    );
+    expect(ngMocks.get(CONFIG)).toBe('configured');
+    expect(ngMocks.get(MULTI)).toEqual(['configured']);
+  });
+
+  it('resolves a forwarded provider token once during mock generation', () => {
+    let reads = 0;
+    const token = forwardRef(() => {
+      reads += 1;
+      return CONFIG;
+    });
+    const recipe = { provide: token, useValue: 'real' };
+    const metadata = ngMocks.guts(undefined, recipe);
+    expect(reads).toBe(1);
+    expect(recipe.provide).toBe(token);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(CONFIG)).toBe('');
+  });
+
+  it('uses the same forwarded token when filtering and mocking a wrapper', () => {
+    let reads = 0;
+    const token = forwardRef(() => {
+      reads += 1;
+      return CONFIG;
+    });
+    const recipe = { provide: token, useValue: 'real' };
+    const metadata = ngMocks.guts(undefined, {
+      ngModule: OtherModule,
+      providers: [recipe],
+    });
+    expect(reads).toBe(1);
+    expect(recipe.provide).toBe(token);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(CONFIG)).toBe('');
+  });
+
+  it('keeps a multi alias when unpacking the module', () => {
+    TestBed.configureTestingModule(ngMocks.guts(CONFIG, AliasModule));
+    expect(ngMocks.get(CONFIG)).toBe('configured');
+    expect(ngMocks.get(MULTI)).toEqual(['configured']);
+  });
+
+  it('keeps a forwarded wrapper in its original position', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(
+        [CONFIG, MULTI],
+        [forwardRef(() => first), middle],
+      ),
+    );
+    expect(ngMocks.get(CONFIG)).toBe('middle');
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first', 'middle']);
+  });
+
+  it('resolves a forwarded wrapper in a module import', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts([CONFIG, MULTI], ForwardModule),
+    );
+    expect(ngMocks.get(CONFIG)).toBe('first');
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first']);
+  });
+
+  it('resolves forwarded keep and exclude choices before unpacking a module', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(
+        forwardRef(() => CONFIG),
+        BaseModule,
+        forwardRef(() => MULTI),
+      ),
+    );
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(() => ngMocks.get(MULTI)).toThrow();
   });
 
   it('keeps an alias to a retained token after an earlier bare module', () => {

@@ -118,10 +118,17 @@ const findDeep = (
   entryPoint: object,
   isExpectedTemplate: (tpl: TemplateRef<any>) => boolean,
   callback: (vcr: ViewContainerRef, tpl: TemplateRef<any>) => boolean,
+  visited = new Set<object>(),
 ): boolean => {
   if (!funcIsMock(entryPoint)) {
     throw new Error('Only instances of mock declarations are accepted');
   }
+
+  // A content provider can point back to a mock higher in the same query path.
+  if (visited.has(entryPoint)) {
+    return false;
+  }
+  visited.add(entryPoint);
 
   // structural directive
   if (handleDirective(entryPoint, isExpectedTemplate, callback)) {
@@ -129,7 +136,7 @@ const findDeep = (
   }
 
   for (const [localValue, localVcr] of getValVcr(entryPoint)) {
-    if (funcIsMock(localValue) && findDeep(localValue, isExpectedTemplate, callback)) {
+    if (funcIsMock(localValue) && findDeep(localValue, isExpectedTemplate, callback, visited)) {
       return true;
     }
     if (isRightTemplate(localVcr, localValue, isExpectedTemplate) && callback(localVcr, localValue)) {

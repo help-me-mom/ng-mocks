@@ -6,6 +6,7 @@ import funcGetType from '../common/func.get-type';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import checkGutsCache, { reuseGutsSelection } from '../mock/check-guts-cache';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockDirective } from '../mock-directive/mock-directive';
 import { MockPipe } from '../mock-pipe/mock-pipe';
@@ -21,7 +22,8 @@ const processDefMap: Array<[any, any]> = [
 
 const processDef = (def: any, resolutions: CoreDefStack<any, any>) => {
   if (isNgModuleDefWithProviders(def)) {
-    return resolveMockModule(def, resolutions);
+    // The wrapper owns provider choices in addition to those of its module.
+    return checkGutsCache(def, () => resolveMockModule(def, resolutions));
   }
   if (isNgDef(def, 'm')) {
     return resolveMockModule(def);
@@ -50,7 +52,7 @@ const createResolveExisting = (
   resolutions: CoreDefStack<any, any>,
   change: (flag?: boolean) => void,
 ): any => {
-  const mockDef = resolutions.get(def);
+  const mockDef = reuseGutsSelection(def, resolutions.get(def));
   if (def !== mockDef) {
     change();
   }

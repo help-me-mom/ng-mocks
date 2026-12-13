@@ -18,6 +18,10 @@ interface Declaration {
   hostBindings: Array<[string, string?, ...any[]]>;
   hostListeners: Array<[string, string?, ...any[]]>;
   hostDirectives?: Directive['hostDirectives'];
+  hostParent?: {
+    type: Type<unknown>;
+    inheritedAnnotation?: Directive['hostDirectives'];
+  };
   attributes: string[];
   inputs: Array<DirectiveIo>;
   outputs: Array<DirectiveIo>;
@@ -50,9 +54,10 @@ const createDeclarations = (parent: Partial<Declaration>): Declaration => ({
   host: parent.host ? { ...parent.host } : {},
   hostBindings: parent.hostBindings ? [...parent.hostBindings] : [],
   hostListeners: parent.hostListeners ? [...parent.hostListeners] : [],
+  hostParent: undefined,
   attributes: parent.attributes ? [...parent.attributes] : [],
   inputs: [],
-  outputs: parent.outputs ? [...parent.outputs] : [],
+  outputs: [],
   propDecorators: parent.propDecorators ? { ...parent.propDecorators } : {},
   queries: {},
   decorators: parent.decorators ? [...parent.decorators] : [],
@@ -335,6 +340,37 @@ const parsePropMetadata = (
   }
 };
 
+const parseHostDirectives = (
+  def: object,
+  ngDef: { type: Type<unknown>; hostDirectives?: unknown[] } | undefined,
+  declaration: Declaration,
+  inheritedHosts: Directive['hostDirectives'],
+): void => {
+  const hosts = declaration.Component?.hostDirectives ?? declaration.Directive?.hostDirectives;
+  declaration.hostDirectives = hosts;
+  if (!ngDef || !inheritedHosts?.length) {
+    return;
+  }
+  const compiled = ngDef.hostDirectives;
+  if (!compiled?.length) {
+    return;
+  }
+
+  // Angular prepends inherited hosts to the compiled definition. A lazy
+  // factory represents the entire local list when it contains a forward reference.
+  const override = resolveTemplateOverride(ngDef.type, !!declaration.Component, true);
+  const local = override ? override.hostDirectives : hosts;
+  const localCount = local?.length && typeof compiled[compiled.length - 1] === 'function' ? 1 : (local?.length ?? 0);
+  if (compiled.length > localCount) {
+    declaration.hostParent = {
+      type: Object.getPrototypeOf(def),
+      // TestBed can compile a plain class with the annotation from its base.
+      inheritedAnnotation: declaration.Component || declaration.Directive ? undefined : inheritedHosts,
+    };
+    declaration.hostDirectives = [...inheritedHosts, ...(hosts ?? [])];
+  }
+};
+
 // Angular's compiled InputFlags.SignalBased value, introduced with signal inputs.
 const INPUT_FLAG_SIGNAL_BASED = 1;
 
@@ -348,18 +384,7 @@ const parseNgDef = (
   inheritedHosts: Directive['hostDirectives'],
 ): void => {
   const ngDef = def.ɵcmp ?? def.ɵdir;
-
-  // Angular prepends inherited hosts to the compiled definition. A lazy
-  // factory represents the entire local list when it contains a forward reference.
-  const hosts = declaration.Component?.hostDirectives ?? declaration.Directive?.hostDirectives;
-  const compiled = ngDef?.hostDirectives;
-  declaration.hostDirectives = hosts;
-  if (inheritedHosts?.length && compiled?.length) {
-    const localCount = hosts?.length && typeof compiled[compiled.length - 1] === 'function' ? 1 : (hosts?.length ?? 0);
-    if (compiled.length > localCount) {
-      declaration.hostDirectives = [...inheritedHosts, ...(hosts ?? [])];
-    }
-  }
+  parseHostDirectives(def, ngDef, declaration, inheritedHosts);
 
   if (declaration.standalone === undefined && ngDef?.standalone !== undefined) {
     declaration.standalone = ngDef.standalone;
@@ -577,9 +602,28 @@ const parsePropDecorators = (
   }
 };
 
+// A decorator replaces a different class alias on the same field. Keep matching
+// aliases for the transform and signal metadata merge below.
+const copyBindings = (bindings: DirectiveIo[], properties: DirectiveIo[]): DirectiveIo[] => {
+  const decorated = properties.map(funcDirectiveIoParse);
+  return bindings.filter(binding => {
+    const { name, alias } = funcDirectiveIoParse(binding);
+    const shadowed = decorated.some(prop => prop.name === name && prop.alias !== alias);
+    return !shadowed;
+  });
+};
+
+const appendOutputs = (target: DirectiveIo[], outputs: DirectiveIo[]): void => {
+  for (const output of outputs) {
+    if (findDirectiveIoIndex(target, output) === -1) {
+      target.push(output);
+    }
+  }
+};
+
 const buildDeclaration = (def: any | undefined, declaration: Declaration): void => {
   if (def) {
-    def.inputs = [...(def.inputs || [])];
+    def.inputs = copyBindings(def.inputs || [], declaration.propertyBindings?.inputs ?? []);
     for (const input of declaration.inputs) {
       const parsed = funcDirectiveIoParse(input);
       const index = findDirectiveIoIndex(def.inputs, input);
@@ -605,12 +649,8 @@ const buildDeclaration = (def: any | undefined, declaration: Declaration): void 
 
     // Reflection adds normalized aliases; keep the original annotation array
     // isolated and compare bindings semantically so formatting cannot duplicate them.
-    def.outputs = [...(def.outputs || [])];
-    for (const output of declaration.outputs) {
-      if (findDirectiveIoIndex(def.outputs, output) === -1) {
-        def.outputs.push(output);
-      }
-    }
+    def.outputs = copyBindings(def.outputs || [], declaration.propertyBindings?.outputs ?? []);
+    appendOutputs(def.outputs, declaration.outputs);
 
     def.queries = {
       ...(def.queries || []),
@@ -642,7 +682,6 @@ const parse = (def: any): any => {
   parseParameters(def, declaration);
   parseAnnotations(def, declaration);
   parseDecorators(def, declaration);
-  const inheritedOutputs = declaration.outputs.length;
   parsePropDecorators(def, declaration);
   parsePropMetadata(def, declaration);
   // Ivy applies own property decorators after the class binding arrays.
@@ -651,9 +690,10 @@ const parse = (def: any): any => {
     declaration.classBindings = { inputs: metadata.inputs || [], outputs: metadata.outputs || [] };
     declaration.propertyBindings = {
       inputs: declaration.inputs.slice(),
-      outputs: declaration.outputs.slice(inheritedOutputs),
+      outputs: declaration.outputs.slice(),
     };
   }
+  appendOutputs(declaration.outputs, parentDeclarations.outputs ?? []);
   const ownInputs = ([...declaration.inputs, ...(metadata?.inputs ?? [])] as DirectiveIo[]).map(funcDirectiveIoParse);
   parseNgDef(def, declaration, parentDeclarations.hostDirectives);
   parseReflectComponentType(def, declaration);
@@ -722,6 +762,10 @@ export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<un
 
   const result = { ...metadata };
   const override = resolveTemplateOverride(type, !!declaration.Component);
+  if (override) {
+    // TestBed adds inherited hosts when it recompiles a kept declaration.
+    result.hostDirectives = override.hostDirectives;
+  }
   for (const key of ['inputs', 'outputs'] as const) {
     // View Engine merges property decorators before applying the queued overrides.
     if (!override) {

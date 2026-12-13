@@ -23,17 +23,13 @@ import createNgMocksOverridesToken from './promise/create-ng-mocks-overrides-tok
 import createNgMocksToken from './promise/create-ng-mocks-token';
 import createNgMocksTouchesToken from './promise/create-ng-mocks-touches-token';
 import createRuntimeInjectProvider from './promise/create-runtime-inject-provider';
-import getRootDependencyPolicies, {
-  collectRootDependencySettings,
-  RootDependencySettings,
-} from './promise/get-root-dependency-policies';
+import getRootDependencyPolicies, { collectRootDependencySettings } from './promise/get-root-dependency-policies';
 import handleEntryComponents from './promise/handle-entry-components';
 import handleRootProviders from './promise/handle-root-providers';
 import initNgModules from './promise/init-ng-modules';
 import initUniverse from './promise/init-universe';
 import parseMockArguments, { defaultMock } from './promise/parse-mock-arguments';
-import parseProvider from './promise/parse-provider';
-import { BuilderData } from './promise/types';
+import { BuilderData, BuilderRequest } from './promise/types';
 import {
   IMockBuilder,
   IMockBuilderConfig,
@@ -53,9 +49,6 @@ const normaliseModule = (
     ? { def: funcExtractForwardRef(module.ngModule), providers: module.providers }
     : { def: module, providers: undefined };
 };
-
-const generateProviderValue = (provider: any, existing: any, multi: boolean): any =>
-  multi ? [...(Array.isArray(existing) ? existing : /* istanbul ignore next */ []), provider] : provider;
 
 // Keep the cached request separate from the decisions made during dependency discovery.
 export const cloneBuilderData = (data: BuilderData): BuilderData => ({
@@ -88,7 +81,7 @@ const getBuildParams = (data: BuilderData): BuilderData => {
 };
 
 const setConfigDef = (
-  data: BuilderData,
+  data: BuilderRequest,
   def: Type<unknown> | InjectionToken<unknown> | string,
   config?: IMockBuilderConfig,
 ): void => {
@@ -98,7 +91,7 @@ const setConfigDef = (
 };
 
 const wipe = (
-  data: BuilderData,
+  data: BuilderRequest,
   def: Type<unknown> | InjectionToken<unknown> | string,
   preserveWrappers = false,
 ): void => {
@@ -111,12 +104,14 @@ const wipe = (
   }
   data.defValue.delete(def);
   data.excludeDef.delete(def);
-  data.providerDef.delete(def);
+  if (data.providers.length > 0) {
+    data.providers.push({ remove: def });
+  }
   data.replaceDef.delete(def);
 };
 
 const selectDef = (
-  data: BuilderData,
+  data: BuilderRequest,
   mode: 'keepDef' | 'mockDef',
   { def, providers }: ReturnType<typeof normaliseModule>,
 ) => {
@@ -130,37 +125,94 @@ const selectDef = (
   }
 };
 
+export const buildModule = (data: BuilderData) => {
+  const stash = new MockBuilderStash();
+  stash.backup();
+  const defStack = new CoreDefStack();
+  ngMocksUniverse.config.set('mockNgDefResolver', defStack);
+  ngMocksUniverse.flags.add('hasRootModule');
+
+  try {
+    const params = getBuildParams(data);
+    const providerDependencies = new Set<unknown>();
+    const remappedValues = new Map<object, ReturnType<typeof getValueDescriptors>>();
+    ngMocksUniverse.config.set('ngMocksProviderDependencies', providerDependencies);
+    ngMocksUniverse.config.set('ngMocksRemappedValues', remappedValues);
+    ngMocksUniverse.config.set('ngMocksRequestedProviders', params.providerDef);
+
+    const entriesByModule = initUniverse(params);
+    const ngModule = initNgModules(params, entriesByModule);
+    if (
+      params.moduleImports.length > entriesByModule.size ||
+      (params.moduleImports.length > 1 && params.moduleImports.some(entry => isStandalone(entry.ngModule)))
+    ) {
+      // Keep MockBuilder's precedence between mocked and retained modules.
+      ngModule.imports = orderImports(ngModule.imports, [
+        ...params.moduleImports.filter(entry => params.mockDef.has(entry.ngModule)),
+        ...params.moduleImports.filter(entry => params.keepDef.has(entry.ngModule)),
+      ]);
+    }
+    addRequestedProviders(ngModule, params, defStack);
+    const rootDependencySettings = collectRootDependencySettings(params.configDef);
+    const rootDependencies = getRootDependencyPolicies(rootDependencySettings);
+    handleRootProviders(ngModule, params, defStack, rootDependencies);
+    handleEntryComponents(ngModule);
+    applyPlatformModules();
+
+    const runtimeInjectProvider = createRuntimeInjectProvider(
+      params.keepDef,
+      params.configDef,
+      ngModule.providers,
+      params.configDefault.dependency !== true,
+      rootDependencies,
+      rootDependencySettings.keys(),
+      params.mockDef.has(NG_MOCKS_ROOT_PROVIDERS),
+      params.excludeDef,
+    );
+    if (runtimeInjectProvider) {
+      ngModule.providers.push(runtimeInjectProvider);
+    }
+
+    ngModule.providers.push(
+      createNgMocksToken(),
+      createNgMocksTouchesToken(ngMocksUniverse.touches, params),
+      createNgMocksOverridesToken(params.replaceDef, params.defValue),
+      MockBuilder as never,
+    );
+
+    return {
+      ngModule,
+      resolved: params.configDef,
+      providerDependencies,
+      remappedValues,
+      rootDependencies: rootDependencySettings,
+    };
+  } finally {
+    ngMocksUniverse.flags.delete('hasRootModule');
+    ngMocksUniverse.config.delete('mockNgDefResolver');
+    stash.restore();
+  }
+};
+
 export interface MockBuilderPromise {
   [Symbol.toStringTag]: 'Promise';
 }
 
 export abstract class MockBuilderPromise implements IMockBuilder {
   protected readonly beforeCC: Set<(testBed: TestBedStatic) => void> = new Set();
-  protected readonly buildConfig: {
-    requested: BuilderData;
-    resolved: BuilderData['configDef'];
-    providerDependencies: Set<unknown>;
-    remappedValues: Map<object, ReturnType<typeof getValueDescriptors>>;
-    rootDependencies: RootDependencySettings;
-  };
+  protected readonly buildConfig: BuilderRequest;
 
   public constructor(configDefault: IMockBuilderConfigAll) {
     this.buildConfig = {
-      requested: {
-        configDefault,
-        configDef: new Map(),
-        moduleImports: [],
-        defValue: new Map(),
-        excludeDef: new Set(),
-        keepDef: new Set(),
-        mockDef: new Set(),
-        providerDef: new Map(),
-        replaceDef: new Set(),
-      },
-      resolved: new Map(),
-      providerDependencies: new Set(),
-      remappedValues: new Map(),
-      rootDependencies: new Map(),
+      configDefault,
+      configDef: new Map(),
+      moduleImports: [],
+      defValue: new Map(),
+      excludeDef: new Set(),
+      keepDef: new Set(),
+      mockDef: new Set(),
+      providers: [],
+      replaceDef: new Set(),
     };
     // istanbul ignore else
     if (typeof Symbol !== 'undefined') {
@@ -174,72 +226,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     return this;
   }
 
-  public build(): TestModuleMetadata {
-    const stash = new MockBuilderStash();
-    stash.backup();
-    const defStack = new CoreDefStack();
-    ngMocksUniverse.config.set('mockNgDefResolver', defStack);
-    ngMocksUniverse.flags.add('hasRootModule');
-
-    try {
-      const params = getBuildParams(this.buildConfig.requested);
-      const providerDependencies = new Set<unknown>();
-      const remappedValues = new Map<object, ReturnType<typeof getValueDescriptors>>();
-      ngMocksUniverse.config.set('ngMocksProviderDependencies', providerDependencies);
-      ngMocksUniverse.config.set('ngMocksRemappedValues', remappedValues);
-      ngMocksUniverse.config.set('ngMocksRequestedProviders', params.providerDef);
-
-      const entriesByModule = initUniverse(params);
-      const ngModule = initNgModules(params, entriesByModule);
-      if (
-        params.moduleImports.length > entriesByModule.size ||
-        (params.moduleImports.length > 1 && params.moduleImports.some(entry => isStandalone(entry.ngModule)))
-      ) {
-        // Keep MockBuilder's precedence between mocked and retained modules.
-        ngModule.imports = orderImports(ngModule.imports, [
-          ...params.moduleImports.filter(entry => params.mockDef.has(entry.ngModule)),
-          ...params.moduleImports.filter(entry => params.keepDef.has(entry.ngModule)),
-        ]);
-      }
-      addRequestedProviders(ngModule, params, defStack);
-      const rootDependencySettings = collectRootDependencySettings(params.configDef);
-      const rootDependencies = getRootDependencyPolicies(rootDependencySettings);
-      handleRootProviders(ngModule, params, defStack, rootDependencies);
-      handleEntryComponents(ngModule);
-      applyPlatformModules();
-
-      const runtimeInjectProvider = createRuntimeInjectProvider(
-        params.keepDef,
-        params.configDef,
-        ngModule.providers,
-        params.configDefault.dependency !== true,
-        rootDependencies,
-        rootDependencySettings.keys(),
-        params.mockDef.has(NG_MOCKS_ROOT_PROVIDERS),
-        params.excludeDef,
-      );
-      if (runtimeInjectProvider) {
-        ngModule.providers.push(runtimeInjectProvider);
-      }
-
-      ngModule.providers.push(
-        createNgMocksToken(),
-        createNgMocksTouchesToken(ngMocksUniverse.touches, params),
-        createNgMocksOverridesToken(params.replaceDef, params.defValue),
-        MockBuilder as never,
-      );
-
-      this.buildConfig.resolved = params.configDef;
-      this.buildConfig.providerDependencies = providerDependencies;
-      this.buildConfig.remappedValues = remappedValues;
-      this.buildConfig.rootDependencies = rootDependencySettings;
-      return ngModule;
-    } finally {
-      ngMocksUniverse.flags.delete('hasRootModule');
-      ngMocksUniverse.config.delete('mockNgDefResolver');
-      stash.restore();
-    }
-  }
+  public abstract build(): TestModuleMetadata;
 
   // istanbul ignore next
   public async catch(reject?: ((reason: any) => PromiseLike<never>) | undefined | null): Promise<IMockBuilderResult> {
@@ -248,7 +235,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
 
   public exclude(input: unknown): this {
     const def = funcExtractForwardRef(input);
-    const data = this.buildConfig.requested;
+    const data = this.buildConfig;
     wipe(data, def);
     data.excludeDef.add(def);
     setConfigDef(data, def);
@@ -263,7 +250,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
 
   public keep(input: any, config?: IMockBuilderConfig): this {
     const definition = normaliseModule(input);
-    const data = this.buildConfig.requested;
+    const data = this.buildConfig;
     selectDef(data, 'keepDef', definition);
     setConfigDef(data, definition.def, config);
 
@@ -284,7 +271,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
       );
     }
 
-    const data = this.buildConfig.requested;
+    const data = this.buildConfig;
     selectDef(data, 'mockDef', definition);
 
     if (mock !== defaultMock) {
@@ -296,12 +283,8 @@ export abstract class MockBuilderPromise implements IMockBuilder {
   }
 
   public provide(def: IMockBuilderProvider): this {
-    const { providerDef } = this.buildConfig.requested;
-    for (const input of flatten(def)) {
-      const provider = funcExtractForwardRef(input);
-      const { provide, multi } = parseProvider(provider);
-      const existing = providerDef.has(provide) ? providerDef.get(provide) : [];
-      providerDef.set(provide, generateProviderValue(provider, existing, multi));
+    for (const provider of flatten(def)) {
+      this.buildConfig.providers.push({ provider });
     }
 
     return this;
@@ -310,7 +293,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
   public replace(from: Type<any>, to: Type<any>, config?: IMockBuilderConfig): this {
     const { source, destination } = resolveReplacement(from, to, ', for Providers use `.mock` or `.provide`');
 
-    const data = this.buildConfig.requested;
+    const data = this.buildConfig;
     wipe(data, source);
     data.replaceDef.add(source);
     data.defValue.set(source, destination);
