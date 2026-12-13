@@ -10,27 +10,8 @@ import initKeepDef from './init-keep-def';
 import initMockDeclarations from './init-mock-declarations';
 import initModules from './init-modules';
 import initReplaceDef from './init-replace-def';
+import { createDependencyFilter } from './resolve-providers';
 import { BuilderData } from './types';
-
-type DependencyDefs = Array<any> | Set<any>;
-
-// Collect nested dependencies for the passed declarations / modules.
-// The optional callback lets replacement logic mark discovered tokens for a
-// specific resolution while the graph is traversed only once.
-const addDependencies = (
-  dependencies: Set<any>,
-  defs: DependencyDefs,
-  onDependency?: (dependency: any) => void,
-): void => {
-  const visited = new Set<any>();
-  for (const def of defs) {
-    const extractedDependencies = funcExtractDeps(def, new Set(), true, visited);
-    for (const dependency of extractedDependencies) {
-      dependencies.add(dependency);
-      onDependency?.(dependency);
-    }
-  }
-};
 
 const shouldKeepReplacementDependency = (dependency: any): boolean => {
   const ngType = getNgType(dependency);
@@ -50,35 +31,35 @@ const keepReplacementDependency = (resolutions: Map<any, string>, replacementDep
   }
 };
 
-const addDefinitionsAndDependencies = (dependencies: Set<any>, defs: Set<any>): void => {
-  for (const dependency of defs) {
-    dependencies.add(dependency);
+const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, resolutions: Map<any, string>): void => {
+  const { configDef, defValue, replaceDef } = data;
+  const visited = new Set<AnyDeclaration<unknown>>();
+  const pending = [...dependencies];
+  // Replacement metadata is left intact. Its imports still register providers
+  // even when the builder excludes or replaces the same modules elsewhere.
+  for (let index = 0; index < pending.length; index += 1) {
+    const dependency = pending[index];
+    const local = replaceDef.has(dependency);
+    if (!local && (configDef.has(dependency) || ngMocksUniverse.getResolution(dependency) !== 'replace')) {
+      continue;
+    }
+    const replacement = local ? defValue.get(dependency) : ngMocksUniverse.getBuildDeclaration(dependency);
+    for (const child of funcExtractDeps(replacement, new Set(), true, visited)) {
+      if (!dependencies.has(child)) {
+        dependencies.add(child);
+        pending.push(child);
+      }
+      keepReplacementDependency(resolutions, child);
+    }
   }
-
-  addDependencies(dependencies, defs);
 };
 
-const applyResolution = (
-  dependency: any,
-  configDef: Map<any, any>,
-  defValue: Map<any, any>,
-  excludeDef: Set<any>,
-  keepDef: Set<any>,
-  mockDef: Set<any>,
-  replaceDef: Set<any>,
-  dependencies: Set<any>,
-  resolutions: Map<any, string>,
-): void => {
+const applyResolution = (data: BuilderData, dependency: any): void => {
+  const { configDef, defValue, excludeDef, keepDef, mockDef, replaceDef } = data;
   const resolution = ngMocksUniverse.getResolution(dependency);
   if (resolution === 'replace') {
-    // Store the replacement and scan both sides of the pair immediately so the
-    // final resolution pass sees the replacement-provided dependencies too.
-    const replacement = ngMocksUniverse.getBuildDeclaration(dependency);
     replaceDef.add(dependency);
-    defValue.set(dependency, replacement);
-    addDependencies(dependencies, [dependency, replacement], replacementDependency =>
-      keepReplacementDependency(resolutions, replacementDependency),
-    );
+    defValue.set(dependency, ngMocksUniverse.getBuildDeclaration(dependency));
   } else if (resolution === 'keep') {
     keepDef.add(dependency);
   } else if (resolution === 'exclude') {
@@ -101,15 +82,8 @@ const applyResolution = (
   );
 };
 
-export default ({
-  configDef,
-  moduleImports,
-  defValue,
-  excludeDef,
-  keepDef,
-  mockDef,
-  replaceDef,
-}: BuilderData): ReturnType<typeof initModules> => {
+export default (data: BuilderData): ReturnType<typeof initModules> => {
+  const { configDef, moduleImports, defValue, excludeDef, keepDef, mockDef, replaceDef } = data;
   ngMocksUniverse.flags.add('cachePipe');
 
   // collecting multi flags of providers.
@@ -137,53 +111,32 @@ export default ({
     }
   }
 
-  // Seed the graph from explicit keep/mock inputs and everything they pull in.
+  // Retain excluded and replaced imports for cache invalidation without
+  // resolving the providers of an inactive module.
+  const shouldTraverse = createDependencyFilter(configDef, excludeDef, replaceDef);
+  const visited = new Set<AnyDeclaration<unknown>>();
   for (const defs of [keepDef, mockDef]) {
-    addDefinitionsAndDependencies(dependencies, defs);
-  }
-
-  // Replacement dependencies need a dedicated pass because the replacement side
-  // contributes the real providers / tokens we actually want to keep.
-  for (const dependency of replaceDef) {
-    dependencies.add(dependency);
-    addDependencies(dependencies, [dependency, defValue.get(dependency)], replacementDependency =>
-      keepReplacementDependency(resolutions, replacementDependency),
-    );
-  }
-
-  // Global replace rules are discovered while traversing dependencies, so we need
-  // one more pass to pull replacement dependencies for entries that were not part
-  // of the initial explicit replace set.
-  // eslint-disable-next-line unicorn/no-useless-spread -- addDependencies expands this set during the pass.
-  for (const dependency of [...dependencies]) {
-    if (!configDef.has(dependency) && ngMocksUniverse.getResolution(dependency) === 'replace') {
-      addDependencies(
-        dependencies,
-        [dependency, ngMocksUniverse.getBuildDeclaration(dependency)],
-        replacementDependency => keepReplacementDependency(resolutions, replacementDependency),
-      );
+    for (const dependency of defs) {
+      dependencies.add(dependency);
+    }
+    for (const def of defs) {
+      funcExtractDeps(def, dependencies, true, visited, shouldTraverse);
     }
   }
 
+  for (const dependency of replaceDef) {
+    dependencies.add(dependency);
+  }
+  addReplacementDependencies(data, dependencies, resolutions);
+
   // Once the dependency graph is complete, assign the final keep/mock/exclude/replace
   // behavior for each discovered dependency and persist it into ngMocksUniverse config.
-  // eslint-disable-next-line unicorn/no-useless-spread -- applyResolution can add replacement dependencies to this set.
-  for (const dependency of [...dependencies]) {
+  for (const dependency of dependencies) {
     if (configDef.has(dependency)) {
       continue;
     }
 
-    applyResolution(
-      dependency,
-      configDef,
-      defValue,
-      excludeDef,
-      keepDef,
-      mockDef,
-      replaceDef,
-      dependencies,
-      resolutions,
-    );
+    applyResolution(data, dependency);
   }
 
   // eslint-disable-next-line unicorn/no-useless-spread -- User config getters can change builder definitions during copying.

@@ -34,7 +34,7 @@ export default <T>(
   proto: AnyDeclaration<T>,
   mode: 'all' | 'first' = 'all',
 ): T[] => {
-  funcGetFromNodeInjector(result, node, proto);
+  funcGetFromNodeInjector(result, node, proto, mode);
   // Singular lookups already have their result; view scans only add more instances.
   if (mode === 'first' && result.length > 0) {
     return result;

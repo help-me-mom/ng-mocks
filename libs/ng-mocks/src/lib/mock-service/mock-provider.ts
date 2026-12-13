@@ -29,7 +29,7 @@ const createFactoryProvider = (provider: any, provide: any) =>
     const instance = MockService(provide);
     // Magic below adds missed properties to the instance to
     // fulfill missed abstract methods.
-    if (provide !== provider && Object.keys(provider).indexOf('useClass') !== -1) {
+    if (provide !== provider && 'useClass' in provider) {
       applyMissingClassProperties(instance, funcExtractForwardRef(provider.useClass));
     }
 
@@ -95,13 +95,13 @@ const handleProvider = (provider: any, provide: any, useFactory: boolean) => {
 
   let mockProvider: any;
   // istanbul ignore else
-  if (Object.keys(provider).indexOf('useValue') !== -1) {
+  if ('useValue' in provider) {
     mockProvider = createValueProvider(provider, provide);
-  } else if (Object.keys(provider).indexOf('useExisting') !== -1) {
+  } else if ('useExisting' in provider) {
     mockProvider = provider;
-  } else if (Object.keys(provider).indexOf('useClass') !== -1) {
+  } else if ('useClass' in provider) {
     mockProvider = createClassProvider(provider, provide);
-  } else if (Object.keys(provider).indexOf('useFactory') !== -1) {
+  } else if ('useFactory' in provider) {
     mockProvider = helperUseFactory(provide, () => ({}));
   }
 

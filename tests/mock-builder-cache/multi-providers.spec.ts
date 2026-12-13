@@ -56,6 +56,77 @@ describe('MockBuilder:multi providers', () => {
     expect(reads).toBe(0);
   });
 
+  it('resolves a direct recipe even when an excluded wrapper lists it', () => {
+    let reads = 0;
+    const recipe = {
+      provide: forwardRef(() => {
+        reads += 1;
+        return DIRECT;
+      }),
+      multi: true,
+      useClass: TargetService,
+    };
+    @NgModule({
+      imports: [{ ngModule: TargetModule, providers: [recipe] }],
+    })
+    class ExcludedWrapperModule {}
+
+    const metadata = MockBuilder(ExcludedWrapperModule)
+      .exclude(TargetModule)
+      .provide(recipe)
+      .build();
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(DIRECT).length).toBe(1);
+    expect(reads).toBe(1);
+  });
+
+  it('does not resolve a direct provider inside an excluded module', () => {
+    let reads = 0;
+    const provider = forwardRef(() => {
+      reads += 1;
+      return sharedRecipe;
+    });
+    @NgModule({ providers: [provider] })
+    class ExcludedProvidersModule {}
+    @NgModule({ imports: [ExcludedProvidersModule] })
+    class ProvidersRootModule {}
+
+    MockBuilder(ProvidersRootModule)
+      .exclude(ExcludedProvidersModule)
+      .provide(sharedRecipe)
+      .build();
+    expect(reads).toBe(0);
+  });
+
+  it('respects a global exclusion until the module is kept locally', () => {
+    let reads = 0;
+    const provider = forwardRef(() => {
+      reads += 1;
+      return directRecipe;
+    });
+    @NgModule({ providers: [provider] })
+    class GlobalProvidersModule {}
+    @NgModule({ imports: [GlobalProvidersModule] })
+    class GlobalRootModule {}
+
+    ngMocks.globalExclude(GlobalProvidersModule);
+    try {
+      MockBuilder(GlobalRootModule).build();
+      expect(reads).toBe(0);
+
+      const meta = MockBuilder(GlobalRootModule)
+        .keep(GlobalProvidersModule)
+        .build();
+      TestBed.configureTestingModule(meta);
+      expect(ngMocks.get(DIRECT)[0] instanceof TargetService).toBe(
+        true,
+      );
+    } finally {
+      ngMocks.globalWipe(GlobalProvidersModule);
+    }
+  });
+
   it('does not resolve a nested wrapper inside an excluded parent', () => {
     let reads = 0;
     const provider = forwardRef(() => {
@@ -129,6 +200,33 @@ describe('MockBuilder:multi providers', () => {
     const values = ngMocks.get(SHARED);
     expect(values.length).toBe(2);
     expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+
+  it('preserves the native imports of a replacement with an excluded dependency', async () => {
+    @NgModule({})
+    class ReplacedModule {}
+    TestBed.configureTestingModule({
+      imports: [WrappedModule],
+      providers: [sharedRecipe],
+    });
+    const native = ngMocks.get(SHARED);
+    TestBed.resetTestingModule();
+
+    await MockBuilder()
+      .replace(ReplacedModule, WrappedModule)
+      .exclude(TargetModule)
+      .provide(sharedRecipe);
+    const values = ngMocks.get(SHARED);
+    expect(values.length).toBe(2);
+    expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+
+  it('preserves direct providers alongside a wrapper without providers', async () => {
+    @NgModule({ imports: [{ ngModule: TargetModule }] })
+    class BareWrapperModule {}
+
+    await MockBuilder(BareWrapperModule).provide(sharedRecipe);
+    expect(ngMocks.get(SHARED).length).toBe(1);
   });
 
   it('preserves a registration forwarded by a nested wrapper', async () => {

@@ -22,6 +22,26 @@ class Options {
 const OPTIONS = new InjectionToken<Options>('options');
 
 describe('MockBuilder:kept values', () => {
+  it('retains the inherited provider token when remapping the value', async () => {
+    class Recipe {
+      public readonly useValue = new Options();
+
+      public get provide(): InjectionToken<Options> {
+        return OPTIONS;
+      }
+    }
+
+    const recipe = new Recipe();
+    await MockBuilder()
+      .keep({ ngModule: TargetModule, providers: [recipe] })
+      .mock(PageComponent);
+
+    expect(ngMocks.get(OPTIONS).page).toBe(
+      getMockedNgDefOf(PageComponent, 'c'),
+    );
+    expect(recipe.useValue.page).toBe(PageComponent);
+  });
+
   it('remaps references under symbol keys and preserves shared values', async () => {
     const page = Symbol('page');
     const label = Symbol('label');

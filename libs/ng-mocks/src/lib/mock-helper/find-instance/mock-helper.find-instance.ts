@@ -14,7 +14,7 @@ import funcIsValidFindInstanceSelector from './func.is-valid-find-instance-selec
 const defaultNotFoundValue = {}; // simulating Symbol
 
 export default <T>(...args: any[]): T => {
-  const [el, sel, notFoundValue] = funcParseFindArgs(
+  const [el, sel, fallback] = funcParseFindArgs(
     args,
     // Classes and tokens cannot scope a search. A string can also be a CSS selector.
     value =>
@@ -27,6 +27,7 @@ export default <T>(...args: any[]): T => {
   }
 
   const declaration: Type<T> = getSourceOfMock(sel);
+  let notFoundValue = fallback;
   const result: T[] = [];
   const fixture = funcGetLastFixture();
   if (fixture) {
@@ -34,6 +35,11 @@ export default <T>(...args: any[]): T => {
       mockHelperFind(fixture, el, undefined),
       (node, parent) => {
         funcGetFromNode(result, node, declaration, 'first');
+        // A module-level undefined is a fallback. A child can still supply
+        // a concrete value, for example a form control's NG_VALUE_ACCESSOR.
+        if (result.length > 0 && result[0] === undefined && node.providerTokens.indexOf(declaration) === -1) {
+          notFoundValue = result.pop();
+        }
         if (result.length === 0 && parent && parent.nativeNode.nodeName === '#comment') {
           funcGetFromNode(result, parent, declaration, 'first');
         }

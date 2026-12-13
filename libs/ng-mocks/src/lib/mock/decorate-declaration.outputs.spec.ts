@@ -80,6 +80,44 @@ describe('decorate-declaration:outputs', () => {
     expect(isSignal(instance.label)).toBe(true);
   });
 
+  it('allocates one emitter for both public names of a compiled model field', () => {
+    class TargetComponent {}
+
+    // The root compiler does not generate model metadata from authoring functions.
+    const mock = extendClass(Mock);
+    decorateDeclaration(
+      TargetComponent,
+      mock,
+      {
+        inputs: [
+          { name: 'value', alias: 'current', isSignal: true },
+          { name: 'value', alias: 'base', isSignal: true },
+        ] as never,
+        outputs: ['value:currentChange', 'value:baseChange'],
+        queries: {},
+      },
+      {},
+    );
+    const instance = TestBed.runInInjectionContext(() => new mock());
+    const outputs = collectDeclarations(mock).outputs.map(
+      funcDirectiveIoParse,
+    );
+    expect(outputs.map(output => output.name)).toEqual([
+      'currentChange',
+      'currentChange',
+    ]);
+    expect(
+      outputs.map(output => output.alias || output.name).sort(),
+    ).toEqual(['baseChange', 'currentChange']);
+    expect('value' in instance && isSignal(instance.value)).toBe(
+      true,
+    );
+    expect(
+      'currentChange' in instance &&
+        instance.currentChange instanceof EventEmitter,
+    ).toBe(true);
+  });
+
   it('preserves ordinary property names when an input or output alias ends in Change', () => {
     class TargetComponent {}
 

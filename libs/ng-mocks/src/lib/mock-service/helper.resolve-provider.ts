@@ -101,6 +101,7 @@ const replaceWithMocks = (provider: any, provide: any, mockDef: any) => {
     return useValue === mockDef.useValue
       ? mockDef
       : {
+          provide,
           ...mockDef,
           useValue,
         };

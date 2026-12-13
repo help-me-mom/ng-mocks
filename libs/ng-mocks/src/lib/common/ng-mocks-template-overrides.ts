@@ -15,7 +15,11 @@ type OverrideRecord = [OverrideKey, Override];
 type NativeOverrides = Pick<TestBedStatic, OverrideKey>;
 type CompileTypes = (() => unknown) & { ngMocksTemplateOverridesPatched?: boolean };
 type OverrideTestBed = NativeOverrides & {
-  _compiler?: { compileTypesSync?: CompileTypes } | null;
+  _compiler?: {
+    compileTypesSync?: CompileTypes;
+    pendingComponents?: Set<Type<unknown>>;
+    pendingDirectives?: Set<Type<unknown>>;
+  } | null;
   ngMocksTemplateOverrides?: NativeOverrides;
 };
 type Middleware = ExistingProvider & { provide: Type<unknown>; useExisting: Type<unknown> };
@@ -30,20 +34,37 @@ const middleware = new Map<Type<unknown>, Middleware>();
 const changes = ([, { set, add, remove }]: OverrideRecord, key: keyof Directive): boolean =>
   [set, add, remove].some(change => !!change && key in change);
 
-const changesBindings = (entry: OverrideRecord): boolean =>
-  changes(entry, 'inputs') || changes(entry, 'outputs') || changes(entry, 'hostDirectives');
+const changesAliases = (entry: OverrideRecord): boolean => changes(entry, 'inputs') || changes(entry, 'outputs');
+
+const changesBindings = (entry: OverrideRecord): boolean => changesAliases(entry) || changes(entry, 'hostDirectives');
 
 export const hasBindingOverrides = (type: Type<unknown>): boolean => !!overrides.get(type)?.some(changesBindings);
+
+export const hasInheritedAliasOverrides = (type: Type<unknown>): boolean => {
+  if (overrides.size === 0) {
+    return false;
+  }
+  for (
+    let base = Object.getPrototypeOf(type);
+    base && base !== Function.prototype;
+    base = Object.getPrototypeOf(base)
+  ) {
+    if (overrides.get(base)?.some(changesAliases)) {
+      return true;
+    }
+  }
+  return false;
+};
 
 // Generated declarations and their owners embed aliases until the next generation.
 const invalidateBindings = (type: Type<unknown>, override?: Override): void => {
   const { cacheDeclarations, global } = ngMocksUniverse;
   const testBed: typeof TestBed & { ngMocksOverrides?: Map<Type<unknown>, { override: Override }> } = TestBed;
   const buildConfig = global.get('builder:config')?.buildConfig;
-  // A generated child embeds its inherited hosts even when the base itself
-  // has no mock or entry in the module's dependencies.
+  // Host overrides apply during generation. Inherited aliases change when
+  // Angular recompiles the child. Reset clears both kinds of embedded bindings.
   const affected = [type];
-  if (overrides.get(type)!.some(entry => changes(entry, 'hostDirectives'))) {
+  if (!override || overrides.get(type)!.some(entry => changes(entry, 'hostDirectives'))) {
     const declarations = new Set(cacheDeclarations.keys());
     for (const [def] of buildConfig ?? []) {
       declarations.add(def);
@@ -124,6 +145,12 @@ export const resolveQueuedBindings = (
   return result;
 };
 
+const invalidateInheritedAliases = (type: Type<unknown>): void => {
+  if (hasInheritedAliasOverrides(type)) {
+    invalidateBindings(type);
+  }
+};
+
 const installCompiler = (instance: OverrideTestBed): void => {
   const compiler = instance._compiler;
   if (!compiler?.compileTypesSync || compiler.compileTypesSync.ngMocksTemplateOverridesPatched) {
@@ -131,6 +158,9 @@ const installCompiler = (instance: OverrideTestBed): void => {
   }
   const original = compiler.compileTypesSync;
   const compile: CompileTypes = helperCreateClone(original, undefined, undefined, () => {
+    // TestBed clears these queues when it replaces the compiled definitions.
+    compiler.pendingComponents?.forEach(invalidateInheritedAliases);
+    compiler.pendingDirectives?.forEach(invalidateInheritedAliases);
     const result = original.call(compiler);
     // Native overrides replace Ivy getters before scopes and fixtures use them.
     for (const alias of middleware.values()) {

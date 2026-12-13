@@ -61,6 +61,30 @@ describe('ng-mocks-find-instance-token:local values', () => {
     expect(ngMocks.findInstances(fixture, THEME)).toEqual(['dark']);
   });
 
+  it('counts an ng-container provider once across its children', () => {
+    const fixture = MockRender(
+      '<ng-container themeProvider><span></span><i></i></ng-container>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    // Both elements inherit the token from the same structural parent.
+    expect(child.injector.get(THEME)).toBe('dark');
+    expect(child.providerTokens).not.toContain(THEME);
+    expect(ngMocks.findInstances(fixture, THEME)).toEqual(['dark']);
+    expect(ngMocks.findInstances(child, THEME)).toEqual(['dark']);
+  });
+
+  it('counts an equal string token on a container and a child separately', () => {
+    const fixture = MockRender(
+      '<ng-container themeProvider><span themeProvider></span><i></i></ng-container>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.providerTokens).toContain('theme');
+    expect(ngMocks.findInstances<string>(fixture, 'theme')).toEqual([
+      'dark',
+      'dark',
+    ]);
+  });
+
   it('accepts a function fallback for a missing token', () => {
     const callback = () => 'fallback';
     expect(ngMocks.findInstance(CALLBACK, callback)).toBe(callback);
