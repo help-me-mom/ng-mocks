@@ -34,11 +34,16 @@ const getValVcr = (entryPoint: MockConfig): Array<[any, ViewContainerRef]> => {
     const vcr = unwrapQueryValue((entryPoint as any)[`__ngMocksVcr_${key}`]);
 
     const scanValue = value instanceof QueryList ? value.toArray() : [value];
-    const containers = vcr instanceof QueryList ? getTemplateContainers(vcr) : undefined;
-    for (const item of scanValue) {
+    // A provider can return a template declared elsewhere. Its container is at
+    // the provider's position unless a read query skipped some of the matches.
+    const ordered = vcr instanceof QueryList ? vcr.toArray() : [vcr];
+    const containers =
+      vcr instanceof QueryList && vcr.length !== scanValue.length ? getTemplateContainers(vcr) : undefined;
+    for (let index = 0; index < scanValue.length; index += 1) {
+      const item = scanValue[index];
       result.push([
         item,
-        item instanceof TemplateRef && containers ? containers.get(item.elementRef.nativeElement) : vcr,
+        item instanceof TemplateRef && containers ? containers.get(item.elementRef.nativeElement) : ordered[index],
       ]);
     }
   }

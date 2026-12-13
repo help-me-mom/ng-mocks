@@ -146,9 +146,12 @@ const installInjector = (config: RuntimeInjectConfig, restorers: Array<() => voi
       // Imported services have no TestBed provider to wrap. Let Angular construct
       // the service in its own injector and apply the requested policy to its fields.
       // A scoped keep ends at the direct dependency. Its fields follow the test-wide policy.
+      // Angular resolves each multi entry under its recipe. Look up the public token for that entry.
+      const serviceToken =
+        provide && typeof provide === 'object' && provide.multi === true ? funcGetType(provide) : provide;
       const service =
         usePolicy &&
-        (config.moduleServices.has(provide) ||
+        (config.moduleServices.has(serviceToken) ||
           (config.mockRoots && owner?.policy === 'keep' && coreReflectProvidedIn(provide) === 'root'));
       if (!construction && !factoryOwner && !service) {
         return original.call(this, provide, ...args);

@@ -4,8 +4,11 @@ import funcExtractForwardRef from '../../common/func.extract-forward-ref';
 const recipeKeys = ['useValue', 'useClass', 'useFactory', 'useExisting'];
 const providerSources = new WeakMap<object, object>();
 
-// Snapshot the recipe and injection flags only. Values and factories retain their identity.
-const copyDependencies = (deps: unknown[]): unknown[] => deps.map(dep => (Array.isArray(dep) ? [...dep] : dep));
+// A forward reference can return another token on the next build, including inside injection flags.
+const copyDependency = (input: unknown): unknown => {
+  const dep = funcExtractForwardRef(input);
+  return Array.isArray(dep) ? dep.map(copyDependency) : dep;
+};
 
 export const snapshotProvider = <T>(input: T): T => {
   const provider: T = funcExtractForwardRef(input);
@@ -17,15 +20,22 @@ export const snapshotProvider = <T>(input: T): T => {
   }
   const snapshot = { ...provider };
   snapshot.provide = funcExtractForwardRef(snapshot.provide);
+  if ('useClass' in snapshot) {
+    snapshot.useClass = funcExtractForwardRef(snapshot.useClass);
+  }
+  if ('useExisting' in snapshot) {
+    snapshot.useExisting = funcExtractForwardRef(snapshot.useExisting);
+  }
   if ('deps' in snapshot && Array.isArray(snapshot.deps)) {
-    snapshot.deps = copyDependencies(snapshot.deps);
+    snapshot.deps = snapshot.deps.map(copyDependency);
   }
   providerSources.set(snapshot, provider);
 
   return snapshot;
 };
 
-const areEqualDependencies = (source: unknown, destination: unknown): boolean => {
+const areEqualDependencies = (source: unknown, input: unknown): boolean => {
+  const destination = funcExtractForwardRef(input);
   if (source === destination) {
     return true;
   }
@@ -61,7 +71,10 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
   }
   for (const key of recipeKeys) {
     if (key in sourceDef || key in destinationDef) {
-      return key in sourceDef && key in destinationDef && sourceDef[key] === destinationDef[key];
+      // A function supplied as a value or factory is data, even if it is a forward reference.
+      const current =
+        key === 'useClass' || key === 'useExisting' ? funcExtractForwardRef(destinationDef[key]) : destinationDef[key];
+      return key in sourceDef && key in destinationDef && sourceDef[key] === current;
     }
   }
 

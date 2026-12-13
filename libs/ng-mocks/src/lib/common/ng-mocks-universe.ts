@@ -68,6 +68,17 @@ ngMocksUniverse.getOverrides = globalMap('overrides');
 ngMocksUniverse.getDefaults = globalMap('defaults');
 ngMocksUniverse.getConfigMock = globalMap('configMock');
 
+export const getDefaultMocks = (def: unknown) => {
+  const callbacks = ngMocksUniverse.getOverrides().get(def);
+  // Only an instantiated mock can retain an earlier default in a reused injector.
+  const defaults = ngMocksUniverse.global.get('builder:config')?.mockDefaults;
+  if (defaults && !defaults.has(def)) {
+    defaults.set(def, new Set(callbacks));
+  }
+
+  return callbacks ? [...callbacks] : [];
+};
+
 const getDefaults = (def: any): [] | ['mock' | 'keep' | 'replace' | 'exclude', any?] => {
   {
     const defValue = ngMocksUniverse.getDefaults().get(def);

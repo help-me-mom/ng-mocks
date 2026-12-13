@@ -1,8 +1,7 @@
-import { Injector, Provider } from '@angular/core';
+import { Component, Injector, Provider } from '@angular/core';
 import * as angularCore from '@angular/core';
 
 import helperMockService from '../mock-service/helper.mock-service';
-import collectDeclarations from '../resolve/collect-declarations';
 
 import coreForm from './core.form';
 import { MockControlValueAccessorProxy } from './mock-control-value-accessor-proxy';
@@ -97,11 +96,11 @@ const installValidator = (validators: any[], instance: any) => {
   }
 };
 
-const getProviders = (mock: unknown): Provider[] => {
-  const declaration = collectDeclarations(mock);
-  const meta = declaration.Component || declaration.Directive;
+const getProviders = (mock: { __annotations__: [Component] }): Provider[] => {
+  // TestBed overrides replace the proxy tokens in the generated annotation.
+  const [meta] = mock.__annotations__;
 
-  return [...(meta?.providers || []), ...(meta?.viewProviders || [])];
+  return [...(meta.providers || []), ...(meta.viewProviders || [])];
 };
 
 export default (instance: any, ngControl: any, injector?: Injector | null): void => {
@@ -119,7 +118,13 @@ export default (instance: any, ngControl: any, injector?: Injector | null): void
         for (const value of values) {
           proxies.push(...normalizeProxies(value));
         }
-        if (!providers || providers.some(provider => 'provide' in provider && provider.provide === token)) {
+        if (providers) {
+          for (const provider of providers) {
+            if ('useExisting' in provider && provider.provide === token) {
+              proxies.push(...extractInjectableProxies(injector, provider.useExisting));
+            }
+          }
+        } else {
           proxies.push(...extractInjectableProxies(injector, token));
         }
 

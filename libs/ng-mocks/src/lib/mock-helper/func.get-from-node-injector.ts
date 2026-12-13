@@ -5,6 +5,7 @@ import { AnyDeclaration } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
 
 import { Node } from './func.get-from-node';
+import { getDirectiveTokens } from './func.parse-provider-tokens-directives';
 
 const getParentWithInjector = (node: (DebugNode & Node) | null): Injector | undefined => {
   let parent: DebugNode | null = node;
@@ -39,16 +40,18 @@ export default <T>(result: T[], node: DebugNode & Node, proto: AnyDeclaration<T>
   const primitive = instance === null || (typeof instance !== 'object' && typeof instance !== 'function');
   // View Engine also reports the enclosing element's providers on text nodes.
   const context = node._debugContext;
+  // The directive range identifies actual declarations, unlike arbitrary provider aliases.
+  // Checking the parent for those declarations could instantiate an unrelated lazy provider.
   const local =
-    token &&
-    primitive &&
     (!context || context.nodeDef === context.elDef) &&
     node.providerTokens &&
-    node.providerTokens.indexOf(proto) !== -1;
+    node.providerTokens.indexOf(proto) !== -1 &&
+    ((token && primitive) ||
+      (('_tNode' in node.injector || 'elDef' in node.injector) && getDirectiveTokens(node).indexOf(proto) !== -1));
   const parentInjector = local ? undefined : getParentWithInjector(node.parent);
   const parentInstance = parentInjector ? coreInjector(proto, parentInjector) : undefined;
-  // a way to avoid inherited injections
-  if (parentInstance === instance) {
+  // NaN from a parent registration is still inherited.
+  if (Object.is(parentInstance, instance)) {
     return;
   }
 

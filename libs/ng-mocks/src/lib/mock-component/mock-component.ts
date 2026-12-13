@@ -21,6 +21,7 @@ import { MockConfig } from '../common/mock';
 import { LegacyControlValueAccessor } from '../common/mock-control-value-accessor';
 import decorateDeclaration from '../mock/decorate-declaration';
 import getMock from '../mock/get-mock';
+import { checkFallbackView } from '../mock-helper/render/func.render-fallback';
 
 import generateTemplate from './render/generate-template';
 import getKey from './render/get-key';
@@ -213,6 +214,7 @@ const decorateClass = (component: Type<any>, mock: Type<any>): void => {
   if ('ɵcmp' in component && mock.prototype.__ngMocksConfig.queryScanKeys.length === 0) {
     // Fallback views belong to the projected template, inside the movable host.
     ContentChildren(TemplateRef, { descendants: true, read: ViewContainerRef })(mock.prototype, '__ngMocksTemplates');
+    coreDefineProperty(mock.prototype, 'ngAfterViewChecked', checkFallbackView);
   }
   Component(options)(mock);
 };

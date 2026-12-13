@@ -61,11 +61,6 @@ const processProvider = (
   provider: any,
   resolutions: CoreDefStack<any, any>,
 ): any => {
-  const token = processTokens(sourceType, mockType, provider);
-  if (token) {
-    return token;
-  }
-
   const ownUseExisting = processOwnUseExisting(sourceType, mockType, provider);
   if (ownUseExisting) {
     return ownUseExisting;
@@ -90,6 +85,11 @@ export default (
     const provide = funcGetType(provider);
     if (provide === coreForm.NG_VALUE_ACCESSOR) {
       setControlValueAccessor = false;
+    }
+    const proxies = processTokens(sourceType, mockType, provider);
+    if (proxies) {
+      result.push(...proxies);
+      continue;
     }
     if (resolutions.afterImports && isDeclarationProvider(sourceType, provider)) {
       // An earlier sibling can exclude a class that this module imports. Reserve its position until then.

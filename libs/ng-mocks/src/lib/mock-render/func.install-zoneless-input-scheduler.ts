@@ -27,7 +27,8 @@ const observe = (source: Params, input: string): Set<ChangeDetectorRef> | undefi
   }
 
   const listeners = new Set<ChangeDetectorRef>();
-  let value = descriptor && 'value' in descriptor ? descriptor.value : source[input];
+  // Accessors must stay lazy when the first change detection is deferred.
+  let value: unknown = descriptor?.value;
   const write = descriptor?.set ? descriptor.set.bind(source) : (next: unknown) => (value = next);
   const set = (next: unknown) => {
     write(next);

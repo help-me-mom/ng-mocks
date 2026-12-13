@@ -3,6 +3,7 @@ import { getTestBed, MetadataOverride, TestBed, TestBedStatic, TestModuleMetadat
 import funcExtractTokens from '../mock-builder/func.extract-tokens';
 import { ngMocks } from '../mock-helper/mock-helper';
 import mockHelperFasterInstall from '../mock-helper/mock-helper.faster-install';
+import mockHelperFlushTestBed from '../mock-helper/mock-helper.flush-test-bed';
 
 import coreDefineProperty from './core.define-property';
 import { flatten } from './core.helpers';
@@ -134,7 +135,7 @@ const configureTestingModule =
     const touches = defineTouches(testBed, finalModuleDef, providers.touches);
 
     if (mocks) {
-      ngMocks.flushTestBed();
+      mockHelperFlushTestBed();
     }
 
     // Track mocked source declarations so TestBed.inject / get only replays overrides for mocked

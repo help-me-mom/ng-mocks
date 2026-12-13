@@ -5,6 +5,7 @@ import coreInjector from '../../common/core.injector';
 import { getTemplateContainers } from './func.find-deep';
 
 type FallbackView = {
+  host?: Node;
   template: TemplateRef<any>;
   view: EmbeddedViewRef<any>;
 };
@@ -23,13 +24,23 @@ export type FallbackInstance = {
   __ngMocksRenderFallbackViews?: FallbackView[];
 };
 
-const getFallbackViews = (instance: FallbackInstance): FallbackView[] => {
-  if (!instance.__ngMocksRenderFallbackViews) {
-    instance.__ngMocksRenderFallbackViews = [];
+// Moving a component also moves views from its host container as siblings.
+// Put only the external view back inside the host after Angular checks it.
+export function checkFallbackView(this: FallbackInstance): void {
+  const fallback = this.__ngMocksRenderFallbackViews?.[0];
+  if (!fallback?.host) {
+    return;
   }
-
-  return instance.__ngMocksRenderFallbackViews;
-};
+  const { host, view } = fallback;
+  const nodes = view.rootNodes || [];
+  if (nodes.some(node => node.parentNode !== host)) {
+    for (const node of nodes) {
+      // Keep appendChild to support old node stubs in compatibility tests.
+      // eslint-disable-next-line unicorn/prefer-dom-node-append
+      host.appendChild(node);
+    }
+  }
+}
 
 const detachView = (view: EmbeddedViewRef<any>): void => {
   for (const node of view.rootNodes || []) {
@@ -43,7 +54,7 @@ const detachView = (view: EmbeddedViewRef<any>): void => {
 };
 
 const clearFallbackViews = (instance: FallbackInstance, template?: TemplateRef<any>): boolean => {
-  const fallbackViews = getFallbackViews(instance);
+  const fallbackViews = instance.__ngMocksRenderFallbackViews || [];
   let hasChanges = false;
 
   for (let index = fallbackViews.length - 1; index >= 0; index -= 1) {
@@ -105,7 +116,7 @@ export const fallbackRender = (
   const projected =
     instance.__ngMocksTemplates &&
     getTemplateContainers(instance.__ngMocksTemplates).get(template.elementRef.nativeElement);
-  // An external template has no anchor inside this host.
+  // Keep the view attached for change detection and destruction.
   const container: ViewContainerRef | undefined =
     projected || coreInjector(ViewContainerRef, instance.__ngMocksInjector);
   const view = container?.createEmbeddedView
@@ -113,16 +124,8 @@ export const fallbackRender = (
     : template.createEmbeddedView(context);
   view.detectChanges();
 
-  for (const node of projected ? [] : view.rootNodes || []) {
-    // Keep appendChild to support old node stubs in compatibility tests.
-    // eslint-disable-next-line unicorn/prefer-dom-node-append
-    host.appendChild(node);
-  }
-
-  getFallbackViews(instance).push({
-    template,
-    view,
-  });
+  instance.__ngMocksRenderFallbackViews = [{ host: projected ? undefined : host, template, view }];
+  checkFallbackView.call(instance);
 
   return true;
 };

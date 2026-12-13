@@ -8,6 +8,8 @@ import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 import { environmentInitializer, RootDependencyPolicies } from './get-root-dependency-policies';
 
+const noop = () => undefined;
+
 export default (
   keepDef: Set<any>,
   configDef: Map<any, any>,
@@ -29,9 +31,9 @@ export default (
   const keptDependencies = ngMocksUniverse.config.get('ngMocksDepsSkip');
   const moduleServices = new Set<unknown>(mockRoots ? ngMocksUniverse.config.get('ngMocksModuleServices') : undefined);
   if (mockRoots) {
-    // A module can register a service without a separate .keep(Service).
+    // Kept modules and their services can both request roots during construction.
     for (const def of keptDependencies) {
-      if (typeof def === 'function' && def.ɵprov?.factory) {
+      if (typeof def === 'function' && (def.ɵprov?.factory || isNgDef(def, 'm'))) {
         moduleServices.add(def);
       }
     }
@@ -112,6 +114,11 @@ export default (
     deps: [Injector, NG_MOCKS_TOUCHES],
     multi: true,
     provide: environmentInitializer,
-    useFactory: (injector: Injector, touches: Set<any>) => () => install(injector, touches),
+    useFactory: (injector: Injector, touches: Set<any>) => {
+      // Angular resolves the whole initializer list before running the first module constructor.
+      install(injector, touches);
+
+      return noop;
+    },
   };
 };

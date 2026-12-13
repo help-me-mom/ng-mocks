@@ -36,8 +36,10 @@ const resolveAttribute = (
       if (exposed) {
         // An override can remove the host while keeping a provider for its token.
         const source = getSourceOfMock(funcGetType(host));
-        if (directives.some(candidate => getSourceOfMock(funcGetType(candidate)) === source)) {
-          return resolveAttribute(directives, source, attr, exposed.name);
+        for (const candidate of directives) {
+          if (getSourceOfMock(funcGetType(candidate)) === source) {
+            return resolveAttribute(directives, candidate, attr, exposed.name);
+          }
         }
       }
     }

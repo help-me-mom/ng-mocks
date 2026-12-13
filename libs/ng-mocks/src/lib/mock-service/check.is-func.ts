@@ -1,6 +1,12 @@
-// Check for Angular metadata without running static getters.
+import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
+
+// Ignore empty metadata fields without running static getters.
 const isAngularClass = (value: object): boolean =>
-  'ɵprov' in value || '__annotations__' in value || '__parameters__' in value || 'parameters' in value;
+  ['ɵprov', '__annotations__', '__parameters__', 'parameters'].some(key => {
+    const descriptor = key in value && helperExtractPropertyDescriptor(value, key);
+
+    return !!descriptor && (!!descriptor.get || descriptor.value !== undefined);
+  });
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

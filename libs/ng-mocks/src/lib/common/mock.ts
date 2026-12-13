@@ -5,6 +5,7 @@ import { IMockBuilderConfig } from '../mock-builder/types';
 import mockHelperStub from '../mock-helper/mock-helper.stub';
 import mockInstanceApply from '../mock-instance/mock-instance-apply';
 import helperMockService from '../mock-service/helper.mock-service';
+import { generatedBindings } from '../mock-service/helper.replay-instance';
 
 import coreDefineProperty from './core.define-property';
 import coreForm from './core.form';
@@ -13,19 +14,16 @@ import applyFormProxies from './func.apply-form-proxies';
 import funcDirectiveIoParse from './func.directive-io-parse';
 import funcIsMock from './func.is-mock';
 import { resolveMockDeclaration } from './ng-mocks-injected-declarations';
-import ngMocksUniverse from './ng-mocks-universe';
+import { getDefaultMocks } from './ng-mocks-universe';
 
 const applyOutputs = (instance: MockConfig & Record<keyof any, any>) => {
-  const mockOutputs = [];
   for (const output of instance.__ngMocksConfig.outputs || []) {
-    mockOutputs.push(funcDirectiveIoParse(output).name);
-  }
-
-  for (const output of mockOutputs) {
-    if (instance[output] || Object.getOwnPropertyDescriptor(instance, output)) {
+    const { name } = funcDirectiveIoParse(output);
+    if (instance[name] || Object.getOwnPropertyDescriptor(instance, name)) {
       continue;
     }
-    instance[output] = new EventEmitter<any>();
+    instance[name] = new EventEmitter();
+    generatedBindings.set(instance[name], instance);
   }
 };
 
@@ -48,6 +46,7 @@ const applyInputs = (instance: MockConfig & Record<keyof any, any>) => {
       required && typeof inputFactory.required === 'function'
         ? inputFactory.required(options)
         : inputFactory(undefined, options);
+    generatedBindings.set(instance[name], instance);
   }
 };
 
@@ -55,7 +54,9 @@ const applyPrototype = (instance: Mock, prototype: AnyType<any>) => {
   const properties: Array<string | symbol> = [];
   const methods = helperMockService.extractMethodsFromPrototype(prototype, properties);
   for (const prop of [...methods, ...properties]) {
-    if (prop === '__ngMocksConfig') {
+    // Angular invokes the fallback view hook on the generated prototype.
+    // Keep the declaration's own lifecycle spy local to the instance.
+    if (prop === '__ngMocksConfig' || prop === 'ngAfterViewChecked') {
       continue;
     }
     const descriptor = helperMockService.extractPropertyDescriptor(prototype, prop);
@@ -65,7 +66,7 @@ const applyPrototype = (instance: Mock, prototype: AnyType<any>) => {
 
 const applyMethods = (instance: Mock & Record<keyof any, any>, methods: Array<string | symbol>) => {
   for (const method of methods) {
-    if (instance[method] || Object.getOwnPropertyDescriptor(instance, method)) {
+    if (Object.getOwnPropertyDescriptor(instance, method)) {
       continue;
     }
     helperMockService.mock(instance, method);
@@ -97,8 +98,7 @@ export type ngMocksMockConfig = {
 };
 
 const applyOverrides = (instance: any, mockOf: any, injector?: Injector): void => {
-  const configGlobal: Set<any> | undefined = ngMocksUniverse.getOverrides().get(mockOf);
-  const callbacks = configGlobal ? [...configGlobal] : [];
+  const callbacks = getDefaultMocks(mockOf);
   if (instance.__ngMocksConfig.init) {
     callbacks.push(instance.__ngMocksConfig.init);
   }

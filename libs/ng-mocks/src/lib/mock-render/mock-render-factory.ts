@@ -11,7 +11,6 @@ import ngMocksStack from '../common/ng-mocks-stack';
 import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { ngMocks } from '../mock-helper/mock-helper';
-import mockHelperFlushTestBed from '../mock-helper/mock-helper.flush-test-bed';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import { MockService } from '../mock-service/mock-service';
 
@@ -144,11 +143,8 @@ const flushTestBed = (flags: Record<string, any>): void => {
   const testBed: any = getTestBed();
   // TestBed.get / inject can now intentionally seed mocked declaration instances, so MockRender keeps
   // warning about stale TestBed state when a previous render or manual createComponent already exists.
-  if (flags.reset) {
+  if (flags.reset || (!testBed._instantiated && !testBed._testModuleRef)) {
     ngMocks.flushTestBed();
-  } else if (!testBed._instantiated && !testBed._testModuleRef) {
-    // Drop any precompiled module factory but keep the module's mocked declarations.
-    mockHelperFlushTestBed(true);
   } else if (globalFlags.onTestBedFlushNeed !== 'throw') {
     if (globalFlags.onTestBedFlushNeed === 'warn') {
       console.warn(fixtureMessage);
