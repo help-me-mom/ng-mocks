@@ -70,6 +70,91 @@ describe('ng-mocks-stub:generated accessors', () => {
     expect(source.value).toBe(1);
   });
 
+  it('keeps the original setter paired when a second object gains a getter', () => {
+    const source = { value: 0 };
+    const target = { value: 0 };
+    ngMocks.stub(source, 'value', 'get');
+    const setter = ngMocks.stub(source, 'value', 'set');
+    source.value = 1;
+    ngMocks.stubMember(target, 'value', setter, 'set');
+    expect(ngMocks.stub(target, 'value', 'set')).toBe(setter);
+
+    // Completing a new pair must not redirect writes on the source.
+    ngMocks.stub(target, 'value', 'get');
+    target.value = 2;
+    expect(target.value).toBe(2);
+    expect(source.value).toBe(1);
+    source.value = 3;
+    expect(source.value).toBe(3);
+    expect(target.value).toBe(2);
+  });
+
+  it('keeps a borrowed getter local when a second object gains a setter', () => {
+    const source = { value: 0 };
+    const target = { value: 0 };
+    const getter = ngMocks.stub(source, 'value', 'get');
+    ngMocks.stub(source, 'value', 'set');
+    source.value = 1;
+    ngMocks.stubMember(target, 'value', getter, 'get');
+    expect(ngMocks.stub(target, 'value', 'get')).toBe(getter);
+
+    ngMocks.stub(target, 'value', 'set');
+    expect(target.value).toBe(1);
+    target.value = 2;
+    expect(source.value).toBe(1);
+    source.value = 3;
+    expect(source.value).toBe(3);
+    expect(target.value).toBe(2);
+  });
+
+  it('keeps the source getter local when a borrowed setter is already in use', () => {
+    const source = { value: 0 };
+    const target = { value: 0 };
+    const setter = ngMocks.stub(source, 'value', 'set');
+    ngMocks.stubMember(target, 'value', setter, 'set');
+
+    ngMocks.stub(source, 'value', 'get');
+    source.value = 1;
+    target.value = 2;
+    expect(source.value).toBe(1);
+    expect(ngMocks.stub(target, 'value', 'set')).toBe(setter);
+  });
+
+  it('keeps a borrowed getter unchanged when the source gains a setter', () => {
+    const source = { value: 0 };
+    const target = { value: 0 };
+    const getter = ngMocks.stub(source, 'value', 'get');
+    ngMocks.stubMember(target, 'value', getter, 'get');
+
+    ngMocks.stub(source, 'value', 'set');
+    source.value = 1;
+    expect(source.value).toBe(1);
+    expect(target.value).toBeUndefined();
+    expect(ngMocks.stub(target, 'value', 'get')).toBe(getter);
+  });
+
+  it('keeps an explicitly reinstalled getter when adding a setter', () => {
+    const target = { value: 0 };
+    const getter = ngMocks.stub(target, 'value', 'get');
+    ngMocks.stubMember(target, 'value', getter, 'get');
+
+    ngMocks.stub(target, 'value', 'set');
+    target.value = 1;
+    expect(ngMocks.stub(target, 'value', 'get')).toBe(getter);
+    expect(target.value).toBe(1);
+  });
+
+  it('keeps an explicitly reinstalled setter when adding a getter', () => {
+    const target = { value: 0 };
+    const setter = ngMocks.stub(target, 'value', 'set');
+    ngMocks.stubMember(target, 'value', setter, 'set');
+
+    ngMocks.stub(target, 'value', 'get');
+    target.value = 1;
+    expect(ngMocks.stub(target, 'value', 'set')).toBe(setter);
+    expect(target.value).toBe(1);
+  });
+
   it('keeps the original accessors when stubbing a mock with itself', () => {
     const source = { value: 0 };
     const get = ngMocks.stub(source, 'value', 'get');

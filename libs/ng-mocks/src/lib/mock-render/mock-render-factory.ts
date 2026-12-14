@@ -8,6 +8,7 @@ import funcGetName from '../common/func.get-name';
 import funcImportExists from '../common/func.import-exists';
 import { isNgDef } from '../common/func.is-ng-def';
 import ngMocksStack from '../common/ng-mocks-stack';
+import { getPipeWrappers } from '../common/ng-mocks-template-overrides';
 import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';
@@ -269,8 +270,9 @@ const generateFactory = (
   const renderPipe = result.declaration.tpl && isNgDef(template, 'p');
   result.bindings = bindings && bindings.slice();
   result.configureTestBed = () => {
-    // TestBed can change the selector, public aliases or nested hosts before installation.
-    if (meta.selector !== undefined) {
+    const wrappers = renderPipe ? getPipeWrappers(template) : undefined;
+    // TestBed can change the selector, pipe name, public aliases or nested hosts before installation.
+    if (meta.selector !== undefined || (wrappers && !wrappers.has(result.declaration))) {
       result.declaration = funcCreateWrapper(
         template,
         getTemplateMetadata(template),
@@ -280,6 +282,7 @@ const generateFactory = (
       );
     }
     installFactory(result.declaration, options);
+    wrappers?.add(result.declaration);
   };
 
   return result;

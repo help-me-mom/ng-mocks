@@ -11,7 +11,7 @@ import funcParseFindArgsName from '../func.parse-find-args-name';
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
 import funcGetVca, { getVcaMethod } from './func.get-vca';
-import isNativeControl, { isDisabledControl } from './func.is-native-control';
+import isNativeControl, { hasFormListener, isDisabledControl } from './func.is-native-control';
 import markForNextCheck from './func.mark-for-next-check';
 
 const getKnownTouch = (valueAccessor: any): (() => void) | undefined => {
@@ -25,9 +25,6 @@ const getKnownTouch = (valueAccessor: any): (() => void) | undefined => {
 
   return undefined;
 };
-
-const hasListener = (el: DebugElement): boolean =>
-  el.listeners.some(listener => listener.name === 'focus' || listener.name === 'blur');
 
 const keys = [
   'onTouched',
@@ -77,6 +74,7 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
 
     return;
   }
+  const useListener = hasFormListener(el, ['focus', 'blur'], valueAccessor && methodName);
   let nativeControl = false;
   if (!valueAccessor) {
     const modelControl = funcGetModelControl(el);
@@ -85,11 +83,11 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
 
       return;
     }
-    nativeControl = !hasListener(el) && isNativeControl(el);
-    valueAccessor = funcGetVca(el, hasListener(el) || nativeControl, '__simulateTouch') || {};
+    nativeControl = !useListener && isNativeControl(el);
+    valueAccessor = funcGetVca(el, useListener || nativeControl, '__simulateTouch') || {};
   }
   const touch = getKnownTouch(valueAccessor);
-  if (touch || hasListener(el) || nativeControl) {
+  if (touch || useListener || nativeControl) {
     mockHelperTrigger(el, 'focus');
     if (!isDisabledControl(el)) {
       touch?.();

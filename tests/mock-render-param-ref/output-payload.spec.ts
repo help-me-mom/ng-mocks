@@ -1,0 +1,277 @@
+import { Component, EventEmitter, Output } from '@angular/core';
+import { Subject } from 'rxjs';
+
+import {
+  MockBuilder,
+  MockRender,
+  MockRenderFactory,
+  ngMocks,
+} from 'ng-mocks';
+
+type Payload = string | ((value: string) => void) | Subject<string>;
+
+@Component({
+  selector: 'target-output-payload',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  template: '',
+})
+class TargetComponent {
+  @Output() public readonly changed = new EventEmitter<Payload>();
+}
+
+describe('mock-render-param-ref:output payload', () => {
+  beforeEach(() => MockBuilder(TargetComponent));
+
+  it('stores successive events without invoking a previously emitted function', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const fixture = MockRender(TargetComponent, params);
+    const output = fixture.point.componentInstance.changed;
+
+    output.emit(payload);
+    expect(params.changed).toBe(payload);
+    expect(fixture.componentInstance.changed).toBe(payload);
+
+    output.emit('second');
+    expect(calls).toEqual([]);
+    expect(params.changed).toBe('second');
+  });
+
+  it('replaces ordinary objects without treating their data as callbacks', () => {
+    const params: {
+      changed: string | { emit: string; next: string };
+    } = {
+      changed: { emit: 'first', next: 'second' },
+    };
+    const fixture = MockRender(TargetComponent, params);
+    fixture.point.componentInstance.changed.emit('updated');
+
+    expect(params.changed).toEqual('updated');
+  });
+
+  it('replaces an emitted subject without sending it the next event', () => {
+    const values: string[] = [];
+    const payload = new Subject<string>();
+    payload.subscribe(value => values.push(value));
+    const params: { changed?: Payload } = { changed: undefined };
+    const fixture = MockRender(TargetComponent, params);
+    const output = fixture.point.componentInstance.changed;
+
+    output.emit(payload);
+    expect(params.changed).toBe(payload);
+    output.emit('second');
+    expect(values).toEqual([]);
+    expect(params.changed).toBe('second');
+  });
+
+  it('shares assigned events when two fixtures use the same params', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(params);
+    const second = factory(params);
+
+    first.point.componentInstance.changed.emit(payload);
+    expect(second.componentInstance.changed).toBe(payload);
+    second.point.componentInstance.changed.emit('second');
+    expect(calls).toEqual([]);
+    expect(params.changed).toBe('second');
+  });
+
+  it('assigns the next event when a setter emits again during the write', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    let current: Payload | undefined;
+    const fixture = MockRender(TargetComponent, {
+      get changed(): Payload | undefined {
+        return current;
+      },
+      set changed(value: Payload | undefined) {
+        current = value;
+        if (value === payload) {
+          output.emit('nested');
+        }
+      },
+    });
+
+    const output: EventEmitter<Payload> =
+      fixture.point.componentInstance.changed;
+    output.emit(payload);
+    expect(calls).toEqual([]);
+    expect(current).toBe('nested');
+  });
+
+  it('keeps the outer payload when a setter emits before storing it', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    let current: Payload | undefined;
+    const fixture = MockRender(TargetComponent, {
+      get changed(): Payload | undefined {
+        return current;
+      },
+      set changed(value: Payload | undefined) {
+        if (value === payload) {
+          output.emit('nested');
+        }
+        current = value;
+      },
+    });
+
+    const output: EventEmitter<Payload> =
+      fixture.point.componentInstance.changed;
+    output.emit(payload);
+    expect(fixture.componentInstance.changed).toBe(payload);
+    output.emit('last');
+    expect(calls).toEqual([]);
+    expect(current).toBe('last');
+  });
+
+  it('keeps the previous payload during a nested emission before replacement', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const writes: Array<Payload | undefined> = [];
+    const fixture = MockRender(TargetComponent, {
+      get changed(): Payload | undefined {
+        return writes[writes.length - 1];
+      },
+      set changed(value: Payload | undefined) {
+        if (value === 'second') {
+          output.emit('nested');
+        }
+        writes.push(value);
+      },
+    });
+
+    const output: EventEmitter<Payload> =
+      fixture.point.componentInstance.changed;
+    output.emit(payload);
+    output.emit('second');
+    expect(calls).toEqual([]);
+    expect(writes).toEqual([payload, 'nested', 'second']);
+  });
+
+  it('passes emitted values through a replacement wrapper setter', () => {
+    const params: { changed?: Payload } = { changed: undefined };
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const fixture = factory(params);
+    const other = factory(params);
+    const writes: Payload[] = [];
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const output = fixture.point.componentInstance.changed;
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'changed',
+      (value: Payload) => {
+        writes.push(value);
+      },
+      'set',
+    );
+
+    output.emit('first');
+    expect(writes).toEqual(['first']);
+    expect(params.changed).toBeUndefined();
+
+    // Another fixture can write a function to the shared parameters.
+    other.point.componentInstance.changed.emit(payload);
+    output.emit('second');
+    output.emit('third');
+    expect(writes).toEqual(['first', 'second', 'third']);
+    expect(calls).toEqual([]);
+    expect(params.changed).toBe(payload);
+  });
+
+  it('keeps the previous payload when a setter ignores an event', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    let current: Payload | undefined;
+    const fixture = MockRender(TargetComponent, {
+      get changed(): Payload | undefined {
+        return current;
+      },
+      set changed(value: Payload | undefined) {
+        if (value !== 'ignore') {
+          current = value;
+        }
+      },
+    });
+
+    const output = fixture.point.componentInstance.changed;
+    output.emit(payload);
+    output.emit('ignore');
+    expect(fixture.componentInstance.changed).toBe(payload);
+    output.emit('last');
+    expect(calls).toEqual([]);
+    expect(current).toBe('last');
+  });
+
+  it('replaces a payload when a one-time getter removes itself', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const fixture = MockRender(TargetComponent, params);
+    const output = fixture.point.componentInstance.changed;
+    output.emit(payload);
+    Object.defineProperty(params, 'changed', {
+      configurable: true,
+      get: () => {
+        delete params.changed;
+        return payload;
+      },
+    });
+
+    output.emit('next');
+    expect(calls).toEqual([]);
+    expect(params.changed).toBe('next');
+  });
+
+  it('calls an emitted function after the wrapper explicitly assigns it as a handler', () => {
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const fixture = MockRender(TargetComponent, params);
+    const output = fixture.point.componentInstance.changed;
+
+    output.emit(handler);
+    fixture.componentInstance.changed = undefined;
+    fixture.componentInstance.changed = handler;
+    output.emit('next');
+    expect(calls).toEqual(['next']);
+    expect(params.changed).toBe(handler);
+  });
+
+  it('accepts a former payload as a params callback after a new value', () => {
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const fixture = MockRender(TargetComponent, params);
+    const output = fixture.point.componentInstance.changed;
+
+    output.emit(handler);
+    output.emit('replacement');
+    params.changed = handler;
+    output.emit('next');
+    expect(calls).toEqual(['next']);
+    expect(params.changed).toBe(handler);
+  });
+
+  it('uses the same function as a callback when another fixture supplies it', () => {
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(params);
+    const second = factory({ changed: handler });
+
+    first.point.componentInstance.changed.emit(handler);
+    second.point.componentInstance.changed.emit('other');
+    expect(calls).toEqual(['other']);
+
+    // An explicit replacement on params must still select a new handler.
+    params.changed = value => calls.push('updated:' + value);
+    first.point.componentInstance.changed.emit('first');
+    expect(calls).toEqual(['other', 'updated:first']);
+  });
+});

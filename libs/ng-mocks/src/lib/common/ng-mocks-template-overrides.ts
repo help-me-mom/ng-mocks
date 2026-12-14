@@ -1,16 +1,22 @@
-import { Component, Directive, ExistingProvider } from '@angular/core';
+import { Component, Directive, ExistingProvider, Pipe } from '@angular/core';
 import { getTestBed, MetadataOverride, TestBed, TestBedStatic } from '@angular/core/testing';
 
+import { generatePipeTemplate } from '../mock-render/func.generate-template';
 import funcInheritDefinition from '../mock-render/func.inherit-definition';
 import helperCreateClone from '../mock-service/helper.create-clone';
 
 import coreDefineProperty from './core.define-property';
+import { flatten } from './core.helpers';
+import coreReflectModuleResolve from './core.reflect.module-resolve';
 import { AnyType, DirectiveIo, Type } from './core.types';
 import { funcExtractDeps } from './func.extract-deps';
+import { readMockOf } from './func.get-source-of-mock';
+import funcGetType from './func.get-type';
+import { isNgDef } from './func.is-ng-def';
 import ngMocksUniverse from './ng-mocks-universe';
 
-type OverrideKey = 'overrideComponent' | 'overrideDirective';
-type Override = MetadataOverride<Component>;
+type OverrideKey = 'overrideComponent' | 'overrideDirective' | 'overridePipe';
+type Override = MetadataOverride<Component & Pipe>;
 type OverrideRecord = [OverrideKey, Override];
 type NativeOverrides = Pick<TestBedStatic, OverrideKey>;
 type CompileTypes = (() => unknown) & { ngMocksTemplateOverridesPatched?: boolean };
@@ -32,16 +38,54 @@ interface OverrideResolver {
 
 const overrides = new Map<Type<unknown>, OverrideRecord[]>();
 const middleware = new Map<Type<unknown>, Middleware>();
+const templateDeclarations = new Set<Type<unknown>>();
+const pipeWrappers = new Map<Type<unknown>, Set<Type<unknown>>>();
 
 export const getTemplateMiddleware = (type: Type<unknown>) => middleware.get(type)?.useExisting;
 
-const changes = ([, { set, add, remove }]: OverrideRecord, key: keyof Directive): boolean =>
+export const rememberTemplateDeclaration = (declaration: Type<unknown>): void => {
+  templateDeclarations.add(declaration);
+};
+
+// Only the registered pipe receives its TestBed overrides. Follow public re-exports through the module graph.
+export const getRenderPipe = (source: Type<unknown>): Type<unknown> => {
+  if (overrides.size > 0) {
+    const queue = [...templateDeclarations];
+    const visited = new Set<Type<unknown>>();
+    while (queue.length > 0) {
+      const declaration = queue.shift()!;
+      if (readMockOf(declaration) === source) {
+        return declaration;
+      }
+      if (isNgDef(declaration, 'm') && !visited.has(declaration)) {
+        visited.add(declaration);
+        for (const item of flatten(coreReflectModuleResolve(declaration).exports ?? [])) {
+          queue.push(funcGetType(item));
+        }
+      }
+    }
+  }
+  return source;
+};
+
+export const getPipeWrappers = (pipe: Type<unknown>): Set<Type<unknown>> => {
+  let wrappers = pipeWrappers.get(pipe);
+  if (!wrappers) {
+    wrappers = new Set();
+    pipeWrappers.set(pipe, wrappers);
+  }
+  return wrappers;
+};
+
+const changes = ([, { set, add, remove }]: OverrideRecord, key: keyof Directive | 'name'): boolean =>
   [set, add, remove].some(change => !!change && key in change);
 
 const changesAliases = (entry: OverrideRecord): boolean => changes(entry, 'inputs') || changes(entry, 'outputs');
 
 const changesBindings = (entry: OverrideRecord): boolean =>
-  changesAliases(entry) || changes(entry, 'hostDirectives') || changes(entry, 'selector');
+  entry[0] === 'overridePipe'
+    ? changes(entry, 'name')
+    : changesAliases(entry) || changes(entry, 'hostDirectives') || changes(entry, 'selector');
 
 export const hasBindingOverrides = (type: Type<unknown>): boolean => !!overrides.get(type)?.some(changesBindings);
 
@@ -131,18 +175,22 @@ export const resolveTemplateOverride = (
     : undefined;
 };
 
-// View Engine queues overrides without exposing a resolver.
-export const resolveQueuedSelector = (type: Type<unknown>, original?: string): string | undefined => {
-  let selector = original;
-  for (const [, { set, add, remove }] of overrides.get(type)!) {
+// Generated templates need the effective selector or pipe name before compilation.
+export const resolveQueuedName = (
+  type: Type<unknown>,
+  key: 'selector' | 'name',
+  original?: string,
+): string | undefined => {
+  let value = original;
+  for (const [, { set, add, remove }] of overrides.get(type) ?? []) {
     const change = set ?? add;
-    if (change && 'selector' in change) {
-      selector = change.selector;
-    } else if (remove && remove.selector === selector) {
-      selector = undefined;
+    if (change && key in change) {
+      value = change[key];
+    } else if (remove && remove[key] === value) {
+      value = undefined;
     }
   }
-  return selector;
+  return value;
 };
 
 export const resolveQueuedBindings = (
@@ -218,9 +266,10 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
     const original: NativeOverrides = {
       overrideComponent: instance.overrideComponent,
       overrideDirective: instance.overrideDirective,
+      overridePipe: instance.overridePipe,
     };
     coreDefineProperty(instance, 'ngMocksTemplateOverrides', original);
-    for (const method of ['overrideComponent', 'overrideDirective'] as const) {
+    for (const method of ['overrideComponent', 'overrideDirective', 'overridePipe'] as const) {
       coreDefineProperty(
         instance,
         method,
@@ -230,6 +279,17 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
           const entry: OverrideRecord = [method, override];
           history.push(entry);
           overrides.set(source, history);
+          const name = method === 'overridePipe' && (override.set ?? override.add)?.name;
+          if (name) {
+            // View Engine compiles every registered wrapper, including unused factories.
+            for (const [pipe, wrappers] of pipeWrappers) {
+              if (getRenderPipe(pipe) === source) {
+                for (const wrapper of wrappers) {
+                  original.overrideComponent.call(instance, wrapper, { set: { template: generatePipeTemplate(name) } });
+                }
+              }
+            }
+          }
           if (changesBindings(entry)) {
             invalidateBindings(source, override);
           }
@@ -265,4 +325,6 @@ export const resetTemplateOverrides = (): void => {
   }
   overrides.clear();
   middleware.clear();
+  templateDeclarations.clear();
+  pipeWrappers.clear();
 };

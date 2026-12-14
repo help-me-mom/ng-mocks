@@ -76,6 +76,39 @@ describe('ng-mocks-change:radio-custom', () => {
       .keep(CvaDirective),
   );
 
+  it('keeps native selection when a change callback is named', () => {
+    const control =
+      MockRender(TargetComponent).point.componentInstance.control;
+    const radio = ngMocks.find(CvaDirective);
+    const values: Array<string | null> = [];
+    const subscription = control.valueChanges.subscribe(value =>
+      values.push(value),
+    );
+
+    ngMocks.change(radio, true, 'onChange');
+    subscription.unsubscribe();
+
+    expect(radio.nativeElement.checked).toBe(true);
+    expect(values).toEqual(['option']);
+    expect(control.touched).toBe(true);
+  });
+
+  it('keeps native blur when a touch callback is named', () => {
+    const control =
+      MockRender(TargetComponent).point.componentInstance.control;
+    const radio = ngMocks.find(CvaDirective);
+    let blurs = 0;
+    radio.nativeElement.addEventListener('blur', () => {
+      blurs += 1;
+    });
+
+    ngMocks.touch(radio, 'onTouched');
+
+    expect(blurs).toBe(1);
+    expect(control.touched).toBe(true);
+    expect(control.pristine).toBe(true);
+  });
+
   it('reads the option after focus changes the native value', () => {
     const control =
       MockRender(TargetComponent).point.componentInstance.control;

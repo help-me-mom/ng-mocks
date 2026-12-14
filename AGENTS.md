@@ -208,6 +208,8 @@
   Reuse the same factory after changing input, output or nested host aliases. Check its
   [original provider lists](tests/mock-render-view-providers/test.spec.ts) after TestBed overrides.
   Install two factories before the first fixture to check [provider isolation](tests/issue-14998/test.spec.ts).
+  For [pipe names](tests/mock-render-metadata/pipe-overrides.spec.ts), rename the original and the registered
+  mock separately. Compile two installed factories in View Engine before rendering either.
   Test [plain intermediate classes](tests/mock-render-metadata/inherited-host-directives.spec.ts) before and after
   TestBed compilation. Include Angular 17 or 21 because Angular 22 can hide duplicate host registrations.
 - Check [property names inherited from Object](tests/mock-component/property-names.spec.ts) with Angular 22
@@ -218,18 +220,23 @@
   object's state. Retrieve an explicit stub again after [replay](tests/issue-14924/test.spec.ts).
   After copying [one generated accessor](tests/ng-mocks-stub/generated-accessors.spec.ts), add its counterpart
   separately on the source and on the copy. Check both objects after each write.
+  Reinstall the same accessor on its owner and check its identity after adding the other accessor.
   For [replay](tests/issue-14924/generated-accessors.spec.ts), also check the injected instance and a sibling.
 - Check [event options](tests/ng-mocks-trigger/click.spec.ts) through a parent listener and `preventDefault()`.
   The visible event properties can differ from the flags used by native dispatch.
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
   For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
   Compare the form value with an equivalent input set by the browser.
+  Check [named callbacks](tests/ng-mocks-change/explicit-callbacks.spec.ts) with observing host listeners.
+  Verify native radio selection, option IDs and blur when a callback name is supplied.
   Run the [disabled fieldset cases](tests/ng-mocks-change/native.spec.ts) with `sh test.sh a5es5`.
   Its browser and Jest runners disagree on `:disabled`. Check the first legend and re-enabling the fieldset.
 - Check [symbol parameters](tests/mock-render-factory/property-keys.spec.ts) with explicit and inferred bindings.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
   When an [input and output share an alias](tests/mock-render-factory/shared-alias.spec.ts), check the input
   function by identity and the output receiver after reassignment.
+  For [output payloads](tests/mock-render-param-ref/output-payload.spec.ts), emit a function as data and then
+  emit again. Check shared parameters and setters that emit before or after storing the value.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
@@ -241,6 +248,8 @@
   For [shared multi recipes](tests/mock-builder-cache/multi-providers.spec.ts), register the same object through
   an import and a direct provider. Repeat with a separate recipe. Check that excluded wrappers stay lazy.
   Change a forwarded recipe inside a replacement or standalone import between builds.
+  Repeat with a [node or view provider](tests/mock-builder-cache/node-multi-providers.spec.ts).
+  Check the module token after changing the forward reference between build and injection.
   Use a separate native comparison when TestBed can rewrite an inherited provider list.
   For [module replacements](tests/mock-builder-cache/replacement-providers.spec.ts), register a token from the
   discarded module in a mocked sibling. Check the actual imports of the replacement against native TestBed.

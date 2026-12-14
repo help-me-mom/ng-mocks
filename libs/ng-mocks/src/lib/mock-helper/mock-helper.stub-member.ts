@@ -14,7 +14,8 @@ export default <T extends object>(instance: T, key: any, value: any, encapsulati
     isolateAccessors(def, key);
   }
   Object.defineProperty(instance, key, getMemberDescriptor(def, value, encapsulation));
-  rememberStub(instance, typeof key === 'number' ? String(key) : key, { [encapsulation ?? 'value']: value });
+  const shared = !!encapsulation && def[encapsulation] !== value;
+  rememberStub(instance, typeof key === 'number' ? String(key) : key, { [encapsulation ?? 'value']: value }, shared);
 
   return value;
 };

@@ -18,6 +18,7 @@ describe('ng-mocks-template-overrides', () => {
       _compiler: compiler,
       overrideComponent: TestBed.overrideComponent,
       overrideDirective: TestBed.overrideDirective,
+      overridePipe: TestBed.overridePipe,
     });
     expect(compiler.compileTypesSync()).toBe(result);
     expect(calls).toBe(1);

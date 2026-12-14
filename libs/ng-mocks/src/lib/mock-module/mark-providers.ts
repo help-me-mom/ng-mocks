@@ -34,6 +34,10 @@ export default (providers?: any[]): void => {
     const instance = funcGetType(provider);
     markExported(instance);
     ngMocksUniverse.config.get('ngMocksNodeProviders')?.delete(instance);
+    // Only registrations in the module injector can share a multi instance with TestBed.
+    if (typeof provider === 'object' && 'multi' in provider) {
+      ngMocksUniverse.config.get('ngMocksModuleProviders')?.add(provider);
+    }
     if (ngMocksUniverse.flags.has('skipMock')) {
       markServiceProvider(provider, instance);
     }

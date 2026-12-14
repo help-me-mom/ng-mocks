@@ -38,6 +38,42 @@ describe('ng-mocks-stub:own members', () => {
     expect(reads).toBe(0);
   });
 
+  it('stubs a real method with unrelated "and" and "calls" fields', () => {
+    let reads = 0;
+    let calls = 0;
+    const read = Object.assign(
+      () => {
+        calls += 1;
+        return 'original';
+      },
+      { calls: 0 },
+    );
+    Object.defineProperty(read, 'and', {
+      get: () => {
+        reads += 1;
+        return undefined;
+      },
+    });
+    const target = { read };
+
+    const stub = ngMocks.stub(target, 'read');
+    expect(target.read).toBe(stub);
+    expect(target.read()).toBeUndefined();
+    expect(calls).toBe(0);
+    expect(reads).toBe(0);
+  });
+
+  it('requires a call tracker before keeping a callback with a strategy', () => {
+    const read = Object.assign(() => 'original', {
+      and: { returnValue: () => 'configured' },
+      calls: {},
+    });
+    const target = { read };
+
+    expect(ngMocks.stub(target, 'read')).not.toBe(read);
+    expect(target.read()).toBeUndefined();
+  });
+
   it('leaves locked methods intact', () => {
     const target = Object.freeze({ read: () => 'original' });
     expect(ngMocks.stub(target, 'read')).toBe(target.read);

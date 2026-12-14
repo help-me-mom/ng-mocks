@@ -13,7 +13,7 @@ import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
 import funcGetVca, { getVcaMethod } from './func.get-vca';
-import isNativeControl, { isDisabledControl } from './func.is-native-control';
+import isNativeControl, { hasFormListener, isDisabledControl } from './func.is-native-control';
 import markForNextCheck from './func.mark-for-next-check';
 import triggerInput from './func.trigger-input';
 
@@ -56,9 +56,6 @@ const getKnownChange = (el: DebugElement, valueAccessor: any, value: any): ((cur
 
   return undefined;
 };
-
-const hasListener = (el: DebugElement): boolean =>
-  el.listeners.some(listener => listener.name === 'input' || listener.name === 'change');
 
 const keys = [
   'onChange',
@@ -112,6 +109,7 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
 
     return;
   }
+  const useListener = hasFormListener(el, ['input', 'change'], valueAccessor && methodName);
   let nativeControl = false;
   if (!valueAccessor) {
     const modelControl = funcGetModelControl(el);
@@ -121,11 +119,11 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
 
       return;
     }
-    nativeControl = !hasListener(el) && isNativeControl(el);
-    valueAccessor = funcGetVca(el, hasListener(el) || nativeControl, '__simulateChange') || {};
+    nativeControl = !useListener && isNativeControl(el);
+    valueAccessor = funcGetVca(el, useListener || nativeControl, '__simulateChange') || {};
   }
   const change = getKnownChange(el, valueAccessor, value);
-  if (change || hasListener(el) || nativeControl) {
+  if (change || useListener || nativeControl) {
     triggerInput(el, value, valueAccessor, change);
     markForNextCheck(el);
 
