@@ -1,22 +1,24 @@
-import { trackDependencyList } from '../mock-service/helper.replace-with-mocks';
+import { trackDependencyList, trackValue } from '../mock-service/helper.replace-with-mocks';
 import collectDeclarations from '../resolve/collect-declarations';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import coreConfig from './core.config';
 import { flatten } from './core.helpers';
-import { AnyDeclaration } from './core.types';
+import { AnyDeclaration, Type } from './core.types';
 import funcExtractForwardRef from './func.extract-forward-ref';
 import { getNgType } from './func.get-ng-type';
 import funcGetType from './func.get-type';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
 import ngMocksUniverse from './ng-mocks-universe';
 
-// Kept standalone imports and replacements can register recipes without a MockModule pass.
+// Replacement imports register recipes without a MockModule pass.
 // Inspect only static entries here. Resolving a getter or a forward reference can run user code.
 const rememberModuleProviders = (entry: object, registrations: Set<object>): void => {
   if (isNgModuleDefWithProviders(entry)) {
-    const providers = Object.getOwnPropertyDescriptor(entry, 'providers');
+    const providers = trackValue(entry, ['providers'])!.properties.get('providers');
     if (providers && providers.value) {
+      // A forward reference can switch between distinct and shared registrations on the next build.
+      trackDependencyList(providers.value);
       for (const recipe of flatten(providers.value)) {
         registrations.add(recipe);
       }
@@ -32,6 +34,7 @@ export const funcExtractDeps = (
   recursive: boolean | 'module' = false,
   visited = new Set<AnyDeclaration<any>>(),
   shouldTraverse?: (dependency: AnyDeclaration<any>) => boolean,
+  standaloneModules?: Set<Type<unknown>>,
 ): Set<AnyDeclaration<any>> => {
   const visit = (current: any): void => {
     if (visited.has(current)) {
@@ -81,12 +84,17 @@ export const funcExtractDeps = (
         if (local) {
           ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
         }
-        // Only active imports can share a multi provider with a direct registration.
+        // MockModule records the recipes it keeps after exclusions. Only imports that bypass
+        // MockModule need the original registrations from metadata.
         if (!recursive || (shouldTraverse && !shouldTraverse(itemType))) {
           continue;
         }
+        if (standaloneModules && type === 'Component' && field === 'imports' && getNgType(itemType) === 'NgModule') {
+          standaloneModules.add(itemType);
+        }
         const registrations = ngMocksUniverse.config.get('ngMocksModuleProviders');
         if (
+          recursive === 'module' &&
           registrations &&
           type === 'NgModule' &&
           (field === 'providers' || field === 'imports') &&

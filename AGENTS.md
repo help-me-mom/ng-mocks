@@ -221,10 +221,15 @@
   For [replay](tests/issue-14924/generated-accessors.spec.ts), also check the injected instance and a sibling.
 - Check [event options](tests/ng-mocks-trigger/click.spec.ts) through a parent listener and `preventDefault()`.
   The visible event properties can differ from the flags used by native dispatch.
+  Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
+  For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
+  Compare the form value with an equivalent input set by the browser.
   Run the [disabled fieldset cases](tests/ng-mocks-change/native.spec.ts) with `sh test.sh a5es5`.
   Its browser and Jest runners disagree on `:disabled`. Check the first legend and re-enabling the fieldset.
 - Check [symbol parameters](tests/mock-render-factory/property-keys.spec.ts) with explicit and inferred bindings.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
+  When an [input and output share an alias](tests/mock-render-factory/shared-alias.spec.ts), check the input
+  function by identity and the output receiver after reassignment.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
@@ -235,6 +240,8 @@
   that a factory can read through `this`. Count dependency getter calls on the first build and on reuse.
   For [shared multi recipes](tests/mock-builder-cache/multi-providers.spec.ts), register the same object through
   an import and a direct provider. Repeat with a separate recipe. Check that excluded wrappers stay lazy.
+  Change a forwarded recipe inside a replacement or standalone import between builds.
+  Use a separate native comparison when TestBed can rewrite an inherited provider list.
   For [module replacements](tests/mock-builder-cache/replacement-providers.spec.ts), register a token from the
   discarded module in a mocked sibling. Check the actual imports of the replacement against native TestBed.
   Repeat with a [node provider](tests/mock-builder-cache/replacement-nodes.spec.ts) in the replacement.
@@ -277,6 +284,10 @@
   or style value with the same name. Count getter calls on the field and its alias.
 - For [embedded views](tests/ng-mocks-crawl/embedded-views.spec.ts), render the same template twice.
   Check the order and identity of the results under each root and under their common parent.
+  For [container text](tests/ng-mocks-format-text/test.spec.ts), put separating spaces inside child elements.
+  Compare the nested container with its parent and the individual elements.
+  Check [root text in embedded views](tests/issue-289/test.spec.ts) in View Engine.
+  The injector can point to an element outside the text node's view.
   For [projected templates](tests/mock-component-render/reduced.spec.ts), reorder the query before a partial
   render or hide. Check the surviving view and its context.
   Give two [template references](tests/rerender-rendered-content-child/selectors.spec.ts) names that differ

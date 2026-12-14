@@ -5,7 +5,9 @@ export default (node: any, parent = false) => {
     return undefined;
   }
   const { _tNode, _lView, elDef, view } = node.injector;
-  const definition = parent ? _tNode?.parent || elDef?.parent : _tNode || elDef;
+  // The text injector already belongs to an element. A root text node has no parent
+  // in its own view and must fall back to the embedded view lookup.
+  const definition = parent ? (_tNode || node._debugContext?.nodeDef || elDef)?.parent : _tNode || elDef;
   if (!definition) {
     return undefined;
   }

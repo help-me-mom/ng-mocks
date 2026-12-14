@@ -17,6 +17,8 @@ const setNativeNumber = (element: any, value: number): boolean => {
   return true;
 };
 
+const stringInputs = ['text', 'search', 'tel', 'password', 'email', 'url', 'color'];
+
 const setNativeValue = (element: any, value: any, valueAccessor?: any): boolean => {
   if (element.tagName === 'SELECT') {
     if (valueAccessor instanceof coreForm.SelectControlValueAccessor) {
@@ -112,7 +114,7 @@ const restoreValue = (element: any, value: any, descriptor?: PropertyDescriptor)
   }
 };
 
-export default (el: DebugElement, value: any, valueAccessor?: any, change?: () => void): void => {
+export default (el: DebugElement, value: any, valueAccessor?: any, change?: (current: unknown) => void): void => {
   mockHelperTrigger(el, 'focus');
 
   const element = el.nativeElement;
@@ -120,9 +122,17 @@ export default (el: DebugElement, value: any, valueAccessor?: any, change?: () =
   if (isDisabledControl(el)) {
     return;
   }
-  change?.();
+  // Both mock bindings and native input listeners need the browser's normalized string.
+  const nativeString =
+    typeof value === 'string' &&
+    !Object.prototype.hasOwnProperty.call(element, 'value') &&
+    (element.tagName === 'TEXTAREA' || (element.tagName === 'INPUT' && stringInputs.indexOf(element.type) !== -1));
+  if (nativeString) {
+    element.value = value;
+  }
+  change?.(nativeString ? element.value : value);
   const descriptor = Object.getOwnPropertyDescriptor(element, 'value');
-  const nativeValue = setNativeValue(element, value, valueAccessor);
+  const nativeValue = nativeString || setNativeValue(element, value, valueAccessor);
   if (!nativeValue) {
     // Text and custom controls historically receive the original value, including numbers.
     mockHelperStubMember(element, 'value', value);

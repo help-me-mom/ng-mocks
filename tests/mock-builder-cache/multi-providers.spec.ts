@@ -3,6 +3,7 @@ import {
   Injectable,
   InjectionToken,
   NgModule,
+  Provider,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -202,6 +203,96 @@ describe('MockBuilder:multi providers', () => {
     expect(values[0] === values[1]).toBe(native[0] === native[1]);
   });
 
+  it('preserves a registration forwarded by an import of a replacement', async () => {
+    @NgModule({})
+    class ReplacedForwardedModule {}
+    @NgModule({
+      imports: [
+        {
+          ngModule: TargetModule,
+          providers: [forwardRef(() => sharedRecipe)],
+        },
+      ],
+    })
+    class ForwardedReplacementModule {}
+
+    TestBed.configureTestingModule({
+      imports: [ForwardedReplacementModule],
+      providers: [sharedRecipe],
+    });
+    const native = ngMocks.get(SHARED);
+    TestBed.resetTestingModule();
+
+    await MockBuilder()
+      .replace(ReplacedForwardedModule, ForwardedReplacementModule)
+      .provide(sharedRecipe);
+    const values = ngMocks.get(SHARED);
+    expect(values.length).toBe(2);
+    expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+
+  it('updates a replacement when its wrapper starts forwarding the shared recipe', async () => {
+    let current = sharedRecipe;
+    const provider = forwardRef(() => current);
+    @NgModule({})
+    class ReplacedDynamicModule {}
+    @NgModule({
+      imports: [{ ngModule: TargetModule, providers: [provider] }],
+    })
+    class DynamicReplacementModule {}
+
+    TestBed.configureTestingModule({
+      imports: [DynamicReplacementModule],
+      providers: [sharedRecipe],
+    });
+    const native = ngMocks.get(SHARED);
+    TestBed.resetTestingModule();
+
+    current = { ...sharedRecipe };
+    const builder = MockBuilder()
+      .replace(ReplacedDynamicModule, DynamicReplacementModule)
+      .provide(sharedRecipe);
+    builder.build();
+
+    current = sharedRecipe;
+    await builder;
+    const values = ngMocks.get(SHARED);
+    expect(values.length).toBe(2);
+    expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+
+  it('preserves a registration inherited by an import of a replacement', async () => {
+    // Keep TestBed from writing its overrides onto the inherited wrapper before the build.
+    TestBed.configureTestingModule({
+      imports: [WrappedModule],
+      providers: [sharedRecipe],
+    });
+    const native = ngMocks.get(SHARED);
+    TestBed.resetTestingModule();
+
+    const defaults: { providers?: Provider[] } = {};
+    const wrapper: {
+      ngModule: typeof TargetModule;
+      providers?: Provider[];
+    } = Object.create(defaults);
+    wrapper.ngModule = TargetModule;
+
+    @NgModule({})
+    class ReplacedInheritedModule {}
+    @NgModule({ imports: [wrapper] })
+    class InheritedReplacementModule {}
+
+    const builder = MockBuilder()
+      .replace(ReplacedInheritedModule, InheritedReplacementModule)
+      .provide(sharedRecipe);
+    builder.build();
+    defaults.providers = [forwardRef(() => sharedRecipe)];
+    await builder;
+    const values = ngMocks.get(SHARED);
+    expect(values.length).toBe(2);
+    expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+
   it('preserves the native imports of a replacement with an excluded dependency', async () => {
     @NgModule({})
     class ReplacedModule {}
@@ -227,6 +318,70 @@ describe('MockBuilder:multi providers', () => {
 
     await MockBuilder(BareWrapperModule).provide(sharedRecipe);
     expect(ngMocks.get(SHARED).length).toBe(1);
+  });
+
+  it('keeps the resolved token when the imported recipe was excluded', () => {
+    let token = DIRECT;
+    const recipe = {
+      provide: forwardRef(() => token),
+      multi: true,
+      useClass: TargetService,
+    };
+    @NgModule({
+      imports: [{ ngModule: TargetModule, providers: [recipe] }],
+    })
+    class ExcludedRecipeModule {}
+
+    const metadata = MockBuilder(ExcludedRecipeModule)
+      .exclude(DIRECT)
+      .provide(recipe)
+      .build();
+    token = SHARED;
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(DIRECT).length).toBe(1);
+  });
+
+  it('keeps the resolved token when the imported forward reference was excluded', () => {
+    let token = DIRECT;
+    const recipe = {
+      provide: forwardRef(() => token),
+      multi: true,
+      useClass: TargetService,
+    };
+    @NgModule({
+      imports: [
+        {
+          ngModule: TargetModule,
+          providers: [forwardRef(() => recipe)],
+        },
+      ],
+    })
+    class ExcludedTokenModule {}
+
+    const metadata = MockBuilder(ExcludedTokenModule)
+      .exclude(DIRECT)
+      .provide(recipe)
+      .build();
+    token = SHARED;
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(DIRECT).length).toBe(1);
+  });
+
+  it('resolves a nested wrapper provider only once during a build', () => {
+    let reads = 0;
+    const provider = forwardRef(() => {
+      reads += 1;
+      return directRecipe;
+    });
+    @NgModule({
+      imports: [{ ngModule: TargetModule, providers: [provider] }],
+    })
+    class ForwardedProviderModule {}
+
+    MockBuilder(ForwardedProviderModule)
+      .provide(sharedRecipe)
+      .build();
+    expect(reads).toBe(1);
   });
 
   it('preserves a registration forwarded by a nested wrapper', async () => {

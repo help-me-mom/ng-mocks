@@ -2,7 +2,7 @@ import { Component, NgModule } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 
-import { MockRender, ngMocks } from 'ng-mocks';
+import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
 @Component({
   selector: 'target-ng-mocks-change-native',
@@ -219,6 +219,115 @@ describe('ng-mocks-change:native', () => {
     expect(select.selectedIndex).toBe(0);
   });
 
+  it('updates the native text value before Angular handles the input', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    const input =
+      ngMocks.find<HTMLInputElement>('#text').nativeElement;
+    const native = document.createElement('input');
+    native.value = 'first\r\nsecond';
+    // Read through the DOM getter so a temporary value property cannot hide stale state.
+    const read = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.get!;
+    const values: string[] = [];
+    input.addEventListener('input', () =>
+      values.push(read.call(input)),
+    );
+
+    expect(input.value).toBe('initial');
+    ngMocks.change('#text', 'first\r\nsecond');
+
+    expect(values).toEqual([native.value]);
+    expect(component.text.value).toBe(native.value);
+    expect(input.value).toBe(native.value);
+  });
+
+  it('updates other text input types before the parent sees the edit', () => {
+    MockRender(`
+      <div>
+        <input type="search" />
+        <input type="tel" />
+        <input type="password" />
+        <input type="email" />
+        <input type="url" />
+      </div>
+    `);
+    const read = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.get!;
+    const values: string[] = [];
+    ngMocks
+      .find<HTMLDivElement>('div')
+      .nativeElement.addEventListener('input', (event: Event) =>
+        values.push(read.call(event.target)),
+      );
+
+    ngMocks.change('[type="search"]', 'search term');
+    ngMocks.change('[type="tel"]', '123');
+    ngMocks.change('[type="password"]', 'secret');
+    ngMocks.change('[type="email"]', 'user@example.com');
+    ngMocks.change('[type="url"]', 'https://example.com');
+
+    expect(values).toEqual([
+      'search term',
+      '123',
+      'secret',
+      'user@example.com',
+      'https://example.com',
+    ]);
+  });
+
+  it('uses the browser color value for the form and the input listener', () => {
+    TestBed.configureTestingModule({
+      imports: [ReactiveFormsModule],
+    });
+    const color = new FormControl('#123456');
+    MockRender('<input type="color" [formControl]="color" />', {
+      color,
+    });
+    const input =
+      ngMocks.find<HTMLInputElement>('input').nativeElement;
+    const native = document.createElement('input');
+    native.type = 'color';
+    native.value = '#AABBCC';
+    const values: string[] = [];
+    input.addEventListener('input', () => values.push(input.value));
+
+    ngMocks.change('input', '#AABBCC');
+
+    expect(values).toEqual([native.value]);
+    expect(color.value).toBe(native.value);
+    expect(input.value).toBe(native.value);
+  });
+
+  it('exposes the native textarea value through change and blur', () => {
+    MockRender('<textarea>Initial notes</textarea>');
+    const textarea =
+      ngMocks.find<HTMLTextAreaElement>('textarea').nativeElement;
+    const native = document.createElement('textarea');
+    native.value = 'first\r\nsecond';
+    const read = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )!.get!;
+    const values: string[] = [];
+    textarea.addEventListener('change', () =>
+      values.push(read.call(textarea)),
+    );
+    textarea.addEventListener('blur', () =>
+      values.push(textarea.value),
+    );
+
+    expect(textarea.value).toBe('Initial notes');
+    ngMocks.change('textarea', 'first\r\nsecond');
+
+    expect(values).toEqual([native.value, native.value]);
+    expect(textarea.value).toBe(native.value);
+  });
+
   it('keeps normalized form writes when restoring a custom input setter', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;
@@ -253,6 +362,30 @@ describe('ng-mocks-change:native', () => {
     expect(writes).toEqual(['updated', 'next']);
   });
 
+  it('restores the native setter after a raw edit fails during blur', () => {
+    MockRender('<input />');
+    const input =
+      ngMocks.find<HTMLInputElement>('input').nativeElement;
+    const dispatch = input.dispatchEvent.bind(input);
+    const values: Array<string | number> = [];
+    input.dispatchEvent = (event: Event) => {
+      if (event.type === 'blur') {
+        values.push(input.value);
+        throw new Error('dispatch failed');
+      }
+      return dispatch(event);
+    };
+
+    expect(() => ngMocks.change('input', 123)).toThrow(
+      new Error('dispatch failed'),
+    );
+    expect(values).toEqual([123]);
+    expect(
+      Object.getOwnPropertyDescriptor(input, 'value'),
+    ).toBeUndefined();
+    expect(input.value).toBe('123');
+  });
+
   it('preserves raw text CVA values while retaining the native value setter', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;
@@ -271,5 +404,42 @@ describe('ng-mocks-change:native', () => {
     expect(
       Object.getOwnPropertyDescriptor(input, 'value'),
     ).toBeUndefined();
+  });
+});
+
+describe('ng-mocks-change:native:mock', () => {
+  beforeEach(() => MockBuilder(TargetComponent, TargetModule));
+
+  it('restores a setter installed by the form while processing a raw value', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    const input =
+      ngMocks.find<HTMLInputElement>('#text').nativeElement;
+    const writes: number[] = [];
+    const subscription = component.text.valueChanges.subscribe(() => {
+      Object.defineProperty(input, 'value', {
+        configurable: true,
+        set: (value: number) => writes.push(value),
+      });
+    });
+
+    ngMocks.change('#text', 123);
+    subscription.unsubscribe();
+
+    expect(writes).toEqual([123]);
+  });
+
+  it('passes the normalized input value to the mocked form binding', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    const native = document.createElement('input');
+    native.value = 'first\r\nsecond';
+
+    ngMocks.change('#text', 'first\r\nsecond');
+
+    expect(component.text.value).toBe(native.value);
+    expect(
+      ngMocks.find<HTMLInputElement>('#text').nativeElement.value,
+    ).toBe(native.value);
   });
 });

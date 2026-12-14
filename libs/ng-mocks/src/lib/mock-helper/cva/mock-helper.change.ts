@@ -33,25 +33,25 @@ const getRadioValue = (el: DebugElement, accessor: { instance?: unknown }): unkn
     : el.nativeElement.value;
 };
 
-const getKnownChange = (el: DebugElement, valueAccessor: any, value: any): (() => void) | undefined => {
+const getKnownChange = (el: DebugElement, valueAccessor: any, value: any): ((current: unknown) => void) | undefined => {
   const element = el.nativeElement;
   const radio = element.tagName === 'INPUT' && element.type === 'radio' && typeof value === 'boolean';
   // Only selection writes the option. A focus listener can still change its value.
   if (radio && !value) {
     return () => undefined;
   }
-  const readValue = () => (radio ? getRadioValue(el, valueAccessor) : value);
+  const readValue = (current: unknown) => (radio ? getRadioValue(el, valueAccessor) : current);
 
   if (coreForm && valueAccessor instanceof coreForm.AbstractControl) {
-    return () => valueAccessor.setValue(readValue());
+    return current => valueAccessor.setValue(readValue(current));
   }
 
   if (coreForm && valueAccessor instanceof coreForm.NgModel) {
-    return () => valueAccessor.update.emit(readValue());
+    return current => valueAccessor.update.emit(readValue(current));
   }
 
   if (isMockControlValueAccessor(valueAccessor.instance)) {
-    return () => valueAccessor.instance.__simulateChange(readValue());
+    return current => valueAccessor.instance.__simulateChange(readValue(current));
   }
 
   return undefined;

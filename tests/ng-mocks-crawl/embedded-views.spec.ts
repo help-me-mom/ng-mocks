@@ -21,6 +21,19 @@ class TargetDirective {
 describe('ng-mocks-crawl:embedded-views', () => {
   beforeEach(() => MockBuilder(TargetDirective));
 
+  it('keeps root text with the template that created the embedded view', () => {
+    const fixture = MockRender(
+      '<div><ng-template target #body>inside</ng-template></div>',
+    );
+    const target = ngMocks.findInstance(fixture, TargetDirective);
+    target.viewContainerRef.createEmbeddedView(target.templateRef);
+    fixture.detectChanges();
+
+    expect(ngMocks.formatText(ngMocks.reveal(fixture, '#body'))).toBe(
+      'inside',
+    );
+  });
+
   it('scopes template lookup to the requested instance of a repeated view', () => {
     const fixture = MockRender(`
       <ng-template target>

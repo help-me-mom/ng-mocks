@@ -17,6 +17,22 @@ describe('el-def-get-parent', () => {
     expect(elDefGetParent(node)).toBe(parent);
   });
 
+  it('uses the containing element for a View Engine text node', () => {
+    const container = {};
+    const node = new DebugNode(document.createTextNode('inside'));
+    // View Engine has already walked from the text to its containing element for the injector.
+    const element = { nodeIndex: 1, parent: { nodeIndex: 0 } };
+    coreDefineProperty(node, '_debugContext', {
+      nodeDef: { parent: element },
+    });
+    coreDefineProperty(node, 'injector', {
+      elDef: element,
+      view: { nodes: [{}, container] },
+    });
+
+    expect(elDefGetParent(node)).toBe(container);
+  });
+
   it('reads each embedded view once and selects the smallest root index', () => {
     const node = new DebugElement(document.createElement('span'));
     const parent = new DebugElement(document.createElement('div'));

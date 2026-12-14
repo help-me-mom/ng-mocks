@@ -65,6 +65,65 @@ describe('ng-mocks-trigger:keyup', () => {
     }
   });
 
+  it('delivers both escape names to the same Angular shortcut', () => {
+    const events: KeyboardEvent[] = [];
+    MockRender('<input (keyup.escape)="record($event)" />', {
+      record: (event: KeyboardEvent) => events.push(event),
+    });
+
+    ngMocks.trigger('input', 'keyup.esc');
+    ngMocks.trigger('input', 'keyup.escape');
+
+    expect(events.map(event => event.key)).toEqual([
+      'Escape',
+      'Escape',
+    ]);
+    expect(events[1].code).toBe('Escape');
+    expect(events[1].which).toBe(27);
+  });
+
+  it('matches named keys and modifiers regardless of case', () => {
+    const events: KeyboardEvent[] = [];
+    MockRender('<input (keydown.control.enter)="record($event)" />', {
+      record: (event: KeyboardEvent) => events.push(event),
+    });
+
+    ngMocks.trigger('input', 'keydown.Control.Enter');
+    ngMocks.trigger('input', 'KeyDown.Control.Enter');
+
+    expect(events.length).toBe(2);
+    expect(events[0].ctrlKey).toBe(true);
+    expect(events[0].key).toBe('Enter');
+    expect(events[0].code).toBe('Enter');
+  });
+
+  it('keeps custom event names case sensitive', () => {
+    MockRender('<input />');
+    const input =
+      ngMocks.find<HTMLInputElement>('input').nativeElement;
+    const names: string[] = [];
+    input.addEventListener('customEvent', (event: Event) =>
+      names.push(event.type),
+    );
+    ngMocks.trigger(input, 'customEvent.enter');
+    expect(names).toEqual(['customEvent']);
+  });
+
+  it('delivers a period through the Angular dot shortcut', () => {
+    const events: KeyboardEvent[] = [];
+    MockRender('<input (keyup.control.dot)="record($event)" />', {
+      record: (event: KeyboardEvent) => events.push(event),
+    });
+
+    ngMocks.trigger('input', 'keyup.control.dot');
+
+    expect(events.length).toBe(1);
+    expect(events[0].ctrlKey).toBe(true);
+    expect(events[0].key).toBe('.');
+    expect(events[0].code).toBe('Period');
+    expect(events[0].which).toBe(190);
+  });
+
   it('reports the letter key and keeps both shortcut modifiers', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;
