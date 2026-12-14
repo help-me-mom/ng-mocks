@@ -184,6 +184,114 @@ describe('mock-render-metadata:redeclared-bindings', () => {
     );
   });
 
+  it('keeps the bindings that move from the child to its base during recompilation', async () => {
+    expect(isNgDef(ChildDirective, 'd')).toBe(true);
+    // The base now supplies the exact fields removed from the child lists.
+    TestBed.overrideDirective(BaseDirective, {
+      set: { inputs: ['other'], outputs: ['otherChange'] },
+    });
+    TestBed.overrideDirective(ChildDirective, {
+      set: { inputs: [], outputs: [] },
+    });
+    await TestBed.compileComponents();
+    TestBed.configureTestingModule({
+      declarations: [ChildDirective],
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div redeclaredBindings other="bound" (otherChange)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, ChildDirective);
+    expect(target.other).toBe('bound');
+    target.otherChange.emit('current');
+    expect(events).toEqual(['current']);
+    expect(ngMocks.input<string>(el, 'other', undefined)).toBe(
+      'bound',
+    );
+    expect(ngMocks.output(el, 'otherChange', undefined)).toBe(
+      target.otherChange,
+    );
+    expect(ngMocks.input(el, 'original', undefined)).toBeUndefined();
+    expect(
+      ngMocks.output(el, 'originalChange', undefined),
+    ).toBeUndefined();
+  });
+
+  it('keeps the compiled child bindings when TestBed later clears only the base lists', async () => {
+    expect(isNgDef(ChildDirective, 'd')).toBe(true);
+    TestBed.overrideDirective(ChildDirective, {
+      set: { inputs: [], outputs: [] },
+    });
+    await TestBed.compileComponents();
+    // Read the lazy child definition while it still inherits the original aliases.
+    expect(
+      (ChildDirective as typeof ChildDirective & { ɵdir?: unknown })
+        .ɵdir,
+    ).toBeDefined();
+    expect(isNgDef(ChildDirective, 'd')).toBe(true);
+    TestBed.overrideDirective(BaseDirective, {
+      set: { inputs: [], outputs: [] },
+    });
+    await TestBed.compileComponents();
+    TestBed.configureTestingModule({
+      declarations: [ChildDirective],
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div redeclaredBindings original="bound" (originalChange)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, ChildDirective);
+    expect(target.value).toBe('bound');
+    target.changed.emit('kept');
+    expect(events).toEqual(['kept']);
+    expect(ngMocks.input<string>(el, 'original', undefined)).toBe(
+      'bound',
+    );
+    expect(ngMocks.output(el, 'originalChange', undefined)).toBe(
+      target.changed,
+    );
+  });
+
+  it('does not restore child-only bindings from a previous compilation during a pending override', async () => {
+    TestBed.overrideDirective(BaseDirective, {
+      set: {
+        inputs: ['value: original'],
+        outputs: ['changed: originalChange'],
+      },
+    });
+    TestBed.overrideDirective(ChildDirective, {
+      set: { providers: [] },
+    });
+    await TestBed.compileComponents();
+    expect(
+      (ChildDirective as typeof ChildDirective & { ɵdir?: unknown })
+        .ɵdir,
+    ).toBeDefined();
+
+    // Generate the mock before TestBed compiles the new child lists.
+    TestBed.overrideDirective(ChildDirective, {
+      set: { inputs: [], outputs: [] },
+    });
+    TestBed.configureTestingModule({
+      declarations: [MockDirective(ChildDirective)],
+    });
+    const fixture = MockRender(
+      '<div redeclaredBindings original="bound" other="ignored"></div>',
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, ChildDirective);
+    expect(target.value).toBe('bound');
+    expect(ngMocks.output(el, 'originalChange')).toBe(target.changed);
+    expect(ngMocks.input(el, 'other', undefined)).toBeUndefined();
+    expect(
+      ngMocks.output(el, 'otherChange', undefined),
+    ).toBeUndefined();
+  });
+
   it('reads the inherited bindings when TestBed clears the child lists', async () => {
     expect(isNgDef(ChildDirective, 'd')).toBe(true);
     TestBed.overrideDirective(ChildDirective, {

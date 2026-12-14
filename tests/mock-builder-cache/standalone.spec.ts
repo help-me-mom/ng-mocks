@@ -85,6 +85,96 @@ describe('MockBuilder:standalone multi providers', () => {
   });
 });
 
+describe('MockBuilder:standalone provider tokens', () => {
+  const value = new InjectionToken<string>('value');
+  const supplied = new ChildComponent();
+
+  @NgModule({
+    providers: [{ provide: value, useValue: 'replacement' }],
+  })
+  class ReplacementProvidersModule {}
+
+  @Component({
+    standalone: true,
+    imports: [ReplacementProvidersModule],
+    template: '',
+  })
+  class ReplacementComponent {}
+
+  @NgModule({
+    providers: [{ provide: ChildComponent, useValue: supplied }],
+  })
+  class TokenRegistrationModule {}
+
+  @NgModule({ providers: [{ provide: value, useValue: 'sibling' }] })
+  class SiblingModule {}
+
+  @Component({
+    standalone: true,
+    providers: [ChildComponent],
+    template: '',
+  })
+  class ProviderOwnerComponent {}
+
+  afterEach(() => ngMocks.globalWipe(ChildComponent));
+
+  it('mocks a local class provider in a shallow standalone component', async () => {
+    await MockBuilder(ProviderOwnerComponent);
+    const fixture = MockRender(ProviderOwnerComponent);
+
+    // The local provider is the only registration of ChildComponent.
+    const child = fixture.point.injector.get(ChildComponent);
+    expect(isMockOf(child, ChildComponent)).toBe(true);
+  });
+
+  it('keeps the local class provider when shallow rendering is disabled', async () => {
+    await MockBuilder().keep(ProviderOwnerComponent, {
+      shallow: false,
+    });
+    const fixture = MockRender(ProviderOwnerComponent);
+
+    const child = fixture.point.injector.get(ChildComponent);
+    expect(child instanceof ChildComponent).toBe(true);
+    expect(isMockOf(child, ChildComponent)).toBe(false);
+  });
+
+  it('ignores a global replacement when the component is only a provider token', async () => {
+    ngMocks.globalReplace(ChildComponent, ReplacementComponent);
+    await MockBuilder()
+      .keep(TokenRegistrationModule)
+      .mock(SiblingModule);
+
+    expect(ngMocks.get(ChildComponent)).toBe(supplied);
+    expect(ngMocks.get(value)).toBe('');
+  });
+
+  it('uses the replacement imports when another module imports the same component', async () => {
+    @NgModule({ imports: [ChildComponent] })
+    class ChildImportModule {}
+
+    // The replacement imports its own providers after the sibling.
+    TestBed.configureTestingModule({
+      imports: [
+        SiblingModule,
+        ReplacementComponent,
+        TokenRegistrationModule,
+      ],
+    });
+    const expected = ngMocks.get(value);
+    expect(expected).toBe('replacement');
+    TestBed.resetTestingModule();
+
+    ngMocks.globalReplace(ChildComponent, ReplacementComponent);
+    await MockBuilder()
+      .keep(TokenRegistrationModule)
+      .mock(SiblingModule)
+      .mock(ChildImportModule);
+
+    expect(ngMocks.get(ChildComponent)).toBe(supplied);
+    expect(ngMocks.get(value)).toBe(expected);
+  });
+});
+
 describe('MockBuilder:cache shallow imports', () => {
   afterEach(ngMocks.reset);
 

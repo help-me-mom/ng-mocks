@@ -23,8 +23,7 @@ const getRecipes = (directives: unknown[]) => {
   return { recipes, viewStart };
 };
 
-// Ivy exposes resolved tokens, but the directive still contains forward references.
-// Match a single unambiguous registration without calling user code a second time.
+// Ivy exposes resolved tokens. Match the recipes without evaluating getters or forward references again.
 const getProviders = (tokens: unknown[], directives: unknown[]) => {
   const available = new Set(tokens);
   const tokenCount = available.size;
@@ -32,11 +31,23 @@ const getProviders = (tokens: unknown[], directives: unknown[]) => {
   const regular = new Map<unknown, unknown>();
   const view = new Map<unknown, unknown>();
   const { recipes, viewStart } = getRecipes(directives);
+  const viewCount = recipes.length - viewStart;
+  let ordered = recipes.length === tokens.length;
   const entries = recipes.map((provider, index) => {
-    const key: unknown =
-      provider && typeof provider === 'object' ? helperExtractPropertyDescriptor(provider, 'provide')?.value : provider;
+    // Ivy registers view providers first. Match each slot only when all known keys agree.
+    const privateProvider = index >= viewStart;
+    const slot = tokens[privateProvider ? index - viewStart : viewCount + index];
+    const descriptor: PropertyDescriptor | undefined =
+      provider && typeof provider === 'object'
+        ? helperExtractPropertyDescriptor(provider, 'provide')
+        : { value: provider };
+    const key: unknown = descriptor?.value;
     if (typeof key === 'function' && Object.getOwnPropertyDescriptor(key, '__forward_ref__')?.value === forwardRef) {
+      // A reference to the whole recipe can also return an array.
+      ordered = ordered && provider !== key;
       references.add(key);
+    } else {
+      ordered = ordered && !!descriptor && (!!descriptor.get || key === slot);
     }
     if (key === undefined) {
       // An opaque registration can account for any remaining token.
@@ -44,14 +55,14 @@ const getProviders = (tokens: unknown[], directives: unknown[]) => {
     } else {
       available.delete(key);
     }
-    return { key, provider, registered: index < viewStart ? regular : view };
+    return { key, provider, slot, registered: privateProvider ? view : regular };
   });
 
   const forwarded =
     tokenCount === 1 ? tokens[0] : references.size === 1 && available.size === 1 ? [...available][0] : undefined;
-  for (const { key, provider, registered } of entries) {
-    // A reference to the whole recipe can also return an alias or an array.
-    const token = references.has(key) ? (provider === key ? undefined : forwarded) : key;
+  for (const { key, provider, slot, registered } of entries) {
+    const fallback = references.has(key) ? (provider === key ? undefined : forwarded) : key;
+    const token = ordered ? slot : fallback;
     if (token === undefined) {
       // This recipe can replace an earlier one. Fall back to the parent comparison.
       regular.clear();
@@ -100,7 +111,7 @@ export default (node: DebugNode, token: unknown): boolean => {
     }
     const provider = providers.get(token);
     providers.delete(token);
-    const alias = helperExtractPropertyDescriptor(provider, 'useExisting');
+    const alias = typeof provider !== 'function' && helperExtractPropertyDescriptor(provider, 'useExisting');
     if (!alias || helperExtractPropertyDescriptor(provider, 'multi')?.value) {
       return true;
     }

@@ -37,17 +37,21 @@ export const getInjection = <I>(token: AnyDeclaration<I>): I => {
 };
 
 export const flatten = <T>(values: T | T[] | { ɵproviders: T[] }, result: T[] = []): T[] => {
-  if (Array.isArray(values)) {
-    for (const value of values) {
-      flatten(value, result);
-    }
-  } else if (values !== null && typeof values === 'object' && Array.isArray((values as any).ɵproviders)) {
-    for (const value of (values as any).ɵproviders) {
+  // A recipe can have its own ɵproviders getter. Only unwrap environment provider lists.
+  const entries =
+    values !== null &&
+    typeof values === 'object' &&
+    !Array.isArray(values) &&
+    !('provide' in values) &&
+    'ɵproviders' in values
+      ? values.ɵproviders
+      : values;
+  if (Array.isArray(entries)) {
+    for (const value of entries) {
       flatten(value, result);
     }
   } else {
-    // any is needed to cover ɵproviders
-    result.push(values as any);
+    result.push(values as T);
   }
 
   return result;

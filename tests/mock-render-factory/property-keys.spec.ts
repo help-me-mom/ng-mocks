@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockRenderFactory } from 'ng-mocks';
+import { MockRender, MockRenderFactory } from 'ng-mocks';
 
 const first = Symbol('callback');
 const second = Symbol('callback');
@@ -14,6 +14,38 @@ class TargetService {
 }
 
 describe('mock-render-factory:property-keys', () => {
+  it('discovers own symbol params without an explicit binding list', () => {
+    const params = {
+      [first]() {
+        return this[second];
+      },
+      [second]: 'initial',
+    };
+    const wrapper = MockRender('', params).componentInstance;
+
+    // Both symbols have the same description but represent different fields.
+    expect(wrapper[first]()).toBe('initial');
+    wrapper[second] = 'updated';
+    expect(params[second]).toBe('updated');
+    expect(wrapper[first]()).toBe('updated');
+
+    wrapper[first] = () => 'replacement';
+    expect(params[first]()).toBe('replacement');
+    expect(wrapper[second]).toBe('updated');
+  });
+
+  it('discovers a prototype symbol method on an injected service without params', () => {
+    TestBed.configureTestingModule({ providers: [TargetService] });
+    const fixture = MockRender(TargetService);
+    const wrapper = fixture.componentInstance;
+    const service = fixture.point.componentInstance;
+
+    expect(wrapper[first]()).toBe('default');
+    wrapper[first] = () => 'replacement';
+    expect(service[first]()).toBe('replacement');
+    expect(new TargetService()[first]()).toBe('default');
+  });
+
   it('proxies separate callbacks for symbol keys with the same description', () => {
     let receiver: object | undefined;
     const params = {

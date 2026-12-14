@@ -36,11 +36,21 @@ const createProperty = (
   return { get, set };
 };
 
+const ownParamKeys = (instance: object) => [
+  ...Object.keys(instance),
+  ...Object.getOwnPropertySymbols(instance).filter(key => Object.prototype.propertyIsEnumerable.call(instance, key)),
+];
+
+export const extractParamKeys = (instance: object) => [
+  ...ownParamKeys(instance),
+  ...helperMockService.extractPropertiesFromPrototype(Object.getPrototypeOf(instance)),
+];
+
 const extractAllKeys = (instance: object) => {
   const properties: Array<string | symbol> = [];
   const methods = helperMockService.extractMethodsFromPrototype(Object.getPrototypeOf(instance), properties);
 
-  return [...properties, ...methods, ...Object.keys(instance)].filter((key): key is string => typeof key === 'string');
+  return [...properties, ...methods, ...ownParamKeys(instance)];
 };
 
 const extractOwnKeys = (instance: object) =>
@@ -49,14 +59,13 @@ const extractOwnKeys = (instance: object) =>
 export default (
   reader: Record<keyof any, any>,
   source: Record<keyof any, any> | undefined,
-  extra: Array<keyof any>,
+  extra?: Array<keyof any>,
   force: boolean | string[] = false,
   valueKeys: string[] = [],
 ): void => {
   if (!source) {
     return;
   }
-  coreDefineProperty(reader, '__ngMocks__source', source);
   const exists = extractOwnKeys(reader);
   if (Array.isArray(force)) {
     // Supplied params replace the wrapper's input defaults, but not its internal fields.
@@ -64,12 +73,12 @@ export default (
       exists.delete(key);
     }
   }
-  const fields = [...extractAllKeys(source), ...extra];
+  // A rendered declaration only mirrors string fields. Params and injected services can also use symbols.
+  const fields = new Set([...extractAllKeys(source), ...(extra ?? [])]);
   for (const key of fields) {
-    if (force !== true && exists.has(key)) {
+    if ((!extra && typeof key === 'symbol') || (force !== true && exists.has(key))) {
       continue;
     }
     helperDefinePropertyDescriptor(reader, key, createProperty(key, reader, source, valueKeys));
-    exists.add(key);
   }
 };

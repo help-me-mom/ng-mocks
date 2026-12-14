@@ -15,7 +15,7 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import { MockService } from '../mock-service/mock-service';
 
 import funcCreateWrapper from './func.create-wrapper';
-import funcInstallPropReader from './func.install-prop-reader';
+import funcInstallPropReader, { extractParamKeys } from './func.install-prop-reader';
 import installZonelessInputScheduler from './func.install-zoneless-input-scheduler';
 import funcReflectTemplate from './func.reflect-template';
 import { IMockRenderFactoryOptions, MockedComponentFixture } from './types';
@@ -43,7 +43,7 @@ const renderDeclaration = (fixture: any, template: any, params: any): void => {
       get: () => ngMocks.findInstance(fixture.point, template),
     });
   }
-  tryWhen(!params, () => funcInstallPropReader(fixture.componentInstance, fixture.point.componentInstance, []));
+  tryWhen(!params, () => funcInstallPropReader(fixture.componentInstance, fixture.point.componentInstance));
 };
 
 const renderInjection = (
@@ -194,7 +194,7 @@ const generateFactoryInstall =
 
 const generateFactory = (
   componentCtor: Type<any> & { inputBindings: string[]; tpl?: string },
-  bindings: undefined | null | string[],
+  bindings: undefined | null | Array<keyof any>,
   template: any,
   options: IMockRenderFactoryOptions,
 ) => {
@@ -219,10 +219,10 @@ const generateFactory = (
 
     const source = params ?? {};
     const valueKeys = [...componentCtor.inputBindings, ...(options.valueKeys ?? [])];
-    let inputBindings = componentCtor.inputBindings;
+    let inputBindings: Array<keyof any> = componentCtor.inputBindings;
     if (typeof template === 'string') {
       // Custom templates have no declaration metadata; their params are the binding context.
-      inputBindings = bindings ?? Object.keys(source);
+      inputBindings = bindings ?? extractParamKeys(source);
     } else if (renderPipe) {
       inputBindings = ['$implicit'];
     } else if (bindings) {
@@ -337,7 +337,7 @@ export function MockRenderFactory<MComponent = void, TKeys extends keyof any = k
   options?: IMockRenderFactoryOptions,
 ): MockRenderFactory<MComponent, TKeys>;
 
-export function MockRenderFactory<MComponent, TKeys extends string>(
+export function MockRenderFactory<MComponent, TKeys extends keyof any>(
   template: string | AnyDeclaration<MComponent>,
   bindings?: undefined | null | TKeys[],
   options: IMockRenderFactoryOptions = {},

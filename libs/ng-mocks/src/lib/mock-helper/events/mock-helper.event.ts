@@ -116,40 +116,23 @@ for (let f = 1; f <= 12; f += 1) {
   };
 }
 
-const getCode = (char: string): string => {
-  const code = char.codePointAt(0);
-  // a-z
-  if (code && code >= 97 && code <= 122) {
-    return `Key${char.toUpperCase()}`;
+const getKey = (key: string) => {
+  if (Object.prototype.hasOwnProperty.call(keyMap, key)) {
+    return keyMap[key];
   }
-  // A-Z
-  if (code && code >= 65 && code <= 90) {
-    return `Key${char.toUpperCase()}`;
+  if (key.length !== 1) {
+    throw new Error(`Unknown event part ${key}`);
   }
-  // A-Z
-  if (code && code >= 48 && code <= 57) {
-    return `Digit${char}`;
-  }
-
-  return 'Unknown';
+  // The final key replaces the modifier's location and key number.
+  const upper = key.toUpperCase();
+  const code = /[a-z]/i.test(key) ? `Key${upper}` : /[0-9]/.test(key) ? `Digit${key}` : 'Unknown';
+  return { code, key, location: 0, which: code === 'Unknown' ? 0 : upper.codePointAt(0) };
 };
 
 const applyPayload = (event: Event, payload?: string): void => {
   const keyData: object = {};
   for (const key of payload ? payload.split('.') : []) {
-    let map = keyMap[key];
-    if (!map && key.length === 1) {
-      map = {
-        code: getCode(key),
-        key,
-      };
-    }
-
-    if (!map) {
-      throw new Error(`Unknown event part ${key}`);
-    }
-
-    mockHelperStub(keyData, map);
+    mockHelperStub(keyData, getKey(key));
   }
 
   if (payload) {

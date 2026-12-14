@@ -65,12 +65,13 @@ export const funcExtractDeps = (
       for (const entry of flatten(dependencies)) {
         const item = funcExtractForwardRef(entry);
         const itemType = funcGetType(item);
-        // A module token affects cache reuse without activating its replacement.
-        const moduleToken = provider && getNgType(itemType) === 'NgModule';
-        if (!moduleToken) {
+        // A declaration used as a token affects cache reuse without importing its replacement.
+        const declarationToken =
+          provider && (getNgType(itemType) === 'NgModule' || ngMocksUniverse.getResolution(itemType) === 'replace');
+        if (!declarationToken) {
           result.add(itemType);
         }
-        if (local || moduleToken) {
+        if (local || declarationToken) {
           ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(itemType);
         }
         // A TestBed provider does not replace a declaration's own providers.

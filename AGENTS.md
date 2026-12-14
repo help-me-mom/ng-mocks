@@ -189,12 +189,16 @@
   Generate a [child mock](tests/mock-render-metadata/inherited-overrides.spec.ts)
   while the base override is pending. Compare the child before and after compilation. Include Angular 14 or 15
   because JIT can record the public alias as the declared name for inputs in class metadata.
+  For [repeated overrides](tests/mock-render-metadata/redeclared-bindings.spec.ts), read the lazy Ivy definition
+  before queuing the next override. Test the pending mock and the compiled child separately.
   For [host overrides](tests/ng-mocks-input/host-overrides.spec.ts), check mixed real and mock imports.
   Include a dependency that exists only in the active override. Check inherited hosts and reuse with `ngMocks.faster()`.
   Test [plain intermediate classes](tests/mock-render-metadata/inherited-host-directives.spec.ts) before and after
   TestBed compilation. Include Angular 17 or 21 because Angular 22 can hide duplicate host registrations.
 - Declare a real named function at file scope for [function detection](tests/mock-service/test.spec.ts).
   The detector reads the function source with `Function.prototype.toString.call` and ignores a custom `toString`.
+- Check [symbol parameters](tests/mock-render-factory/property-keys.spec.ts) with explicit and inferred bindings.
+  Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.

@@ -1,6 +1,20 @@
-import { MockService, ngMocks } from 'ng-mocks';
+import { Injectable } from '@angular/core';
+
+import { isMockOf, MockService, ngMocks } from 'ng-mocks';
 
 describe('mock-service:property names', () => {
+  it('retains the mock marker when the original instance has a field with the same name', () => {
+    @Injectable()
+    class Service {
+      public __ngMocks = false;
+    }
+
+    const source = new Service();
+    const mock = MockService<Service>(source);
+    expect(isMockOf(mock, Service, 'i')).toBe(true);
+    expect(source.__ngMocks).toBe(false);
+  });
+
   it('does not use inherited object members as lists of extra methods', () => {
     class NamedService {
       public read(): string {
@@ -151,6 +165,45 @@ describe('mock-service:property names', () => {
     } finally {
       ngMocks.autoSpy('reset');
     }
+  });
+
+  it('keeps object methods hidden behind primitive fields', () => {
+    const source = {
+      toString: 'text',
+      valueOf: false,
+      label: 'data',
+    };
+    const mock = MockService<typeof source>(source);
+
+    expect(mock.toString).toBeUndefined();
+    expect(mock.valueOf).toBeUndefined();
+    // Ordinary primitive fields can still be omitted from the mock.
+    expect(
+      Object.getOwnPropertyDescriptor(mock, 'label'),
+    ).toBeUndefined();
+    expect(Object.getPrototypeOf(mock)).toBe(Object.prototype);
+    expect(source.toString).toBe('text');
+    expect(source.valueOf).toBe(false);
+  });
+
+  it('keeps an inherited method hidden by an explicit undefined', () => {
+    class Service {
+      public read(): string {
+        return 'real';
+      }
+    }
+
+    const source = new Service();
+    Object.defineProperty(source, 'read', {
+      enumerable: true,
+      value: undefined,
+    });
+
+    const mock = MockService<Service>(source);
+    expect(mock instanceof Service).toBe(true);
+    expect(mock.read).toBeUndefined();
+    expect(source.read).toBeUndefined();
+    expect(new Service().read()).toBe('real');
   });
 
   it('preserves an own __proto__ callback without changing the prototype', () => {

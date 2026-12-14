@@ -17,8 +17,10 @@ type CompileTypes = (() => unknown) & { ngMocksTemplateOverridesPatched?: boolea
 type OverrideTestBed = NativeOverrides & {
   _compiler?: {
     compileTypesSync?: CompileTypes;
+    initialNgDefs?: Map<unknown, unknown>;
     pendingComponents?: Set<Type<unknown>>;
     pendingDirectives?: Set<Type<unknown>>;
+    resolvers?: Record<'component' | 'directive', OverrideResolver>;
   } | null;
   ngMocksTemplateOverrides?: NativeOverrides;
 };
@@ -115,17 +117,13 @@ export const resolveTemplateOverride = (
   component: boolean,
   compiledOnly = false,
 ): Directive | null | undefined => {
-  const testBed = getTestBed() as unknown as {
-    _compiler?: {
-      initialNgDefs?: Map<unknown, unknown>;
-      resolvers?: Record<'component' | 'directive', OverrideResolver>;
-    };
-  };
+  const testBed = getTestBed() as unknown as OverrideTestBed;
   const compiler = testBed._compiler ?? {};
   const resolver = compiler.resolvers?.[component ? 'component' : 'directive'];
+  const pending: ReadonlySet<unknown> | undefined = component ? compiler.pendingComponents : compiler.pendingDirectives;
 
-  // TestBed saves the original definition when it compiles a queued override.
-  return resolver?.overrides?.has(type) && (!compiledOnly || compiler.initialNgDefs?.has(type))
+  // TestBed retains the first definition while another override is still pending.
+  return resolver?.overrides?.has(type) && (!compiledOnly || (!pending?.has(type) && compiler.initialNgDefs?.has(type)))
     ? resolver.resolve(type)
     : undefined;
 };

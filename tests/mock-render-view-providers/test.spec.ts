@@ -133,4 +133,68 @@ describe('MockRender.viewProviders', () => {
     expect(reused.declaration).toBe(original.declaration);
     expect(ngMocks.formatText(reused())).toBe('first');
   });
+
+  it('keeps provider getters lazy while copying nested lists', () => {
+    let reads = 0;
+    const recipe = {
+      provide: TargetService,
+      useValue: { name: 'first' },
+      get ɵproviders() {
+        reads += 1;
+        return undefined;
+      },
+    };
+    const factory = MockRenderFactory(TargetComponent, [], {
+      configureTestBed: false,
+      providers: [[recipe]],
+    });
+
+    // Angular can inspect the recipe when it compiles the wrapper.
+    expect(reads).toBe(0);
+    expect(ngMocks.formatText(factory())).toBe('first');
+  });
+
+  it('distinguishes a replacement inside a nested provider list before the first render', () => {
+    const first = {
+      provide: TargetService,
+      useValue: { name: 'first' },
+    };
+    const group = [first];
+    const options = { configureTestBed: false, providers: [group] };
+    const original = MockRenderFactory(TargetComponent, [], options);
+
+    group[0] = {
+      provide: TargetService,
+      useValue: { name: 'second' },
+    };
+    const current = MockRenderFactory(TargetComponent, [], options);
+    expect(current.declaration).not.toBe(original.declaration);
+
+    // Restoring the list must leave the second wrapper's providers intact.
+    group[0] = first;
+    const reused = MockRenderFactory(TargetComponent, [], options);
+    expect(reused.declaration).toBe(original.declaration);
+    expect(ngMocks.formatText(current())).toBe('second');
+  });
+
+  it('keeps the original view provider when a nested list grows before rendering', () => {
+    const group = [
+      { provide: TargetService, useValue: { name: 'first' } },
+    ];
+    const options = {
+      configureTestBed: false,
+      viewProviders: [group],
+    };
+    const original = MockRenderFactory(TargetComponent, [], options);
+
+    group.push({
+      provide: TargetService,
+      useValue: { name: 'second' },
+    });
+    const current = MockRenderFactory(TargetComponent, [], options);
+    const reused = MockRenderFactory(TargetComponent, [], options);
+    expect(current.declaration).not.toBe(original.declaration);
+    expect(reused.declaration).toBe(current.declaration);
+    expect(ngMocks.formatText(original())).toBe('first');
+  });
 });

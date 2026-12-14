@@ -367,6 +367,23 @@ describe('MockBuilder:forwarded providers', () => {
     expect(reads).toBe(initial);
   });
 
+  it('accepts a factory whose proxy hides a dependency descriptor', async () => {
+    const recipe = new Proxy(
+      { provide: FIRST, deps: [], useFactory: () => 'value' },
+      {
+        // The proxy lists deps and allows normal reads, but hides its descriptor.
+        getOwnPropertyDescriptor: (target, key) =>
+          key === 'deps'
+            ? undefined
+            : Object.getOwnPropertyDescriptor(target, key),
+      },
+    );
+    const builder = MockBuilder().provide(recipe);
+    builder.build();
+    await builder;
+    expect(ngMocks.get(FIRST)).toBe('value');
+  });
+
   it('scans dependencies once per cache comparison for a recipe with extra fields', () => {
     let reads = 0;
     const deps = [SECOND];
@@ -442,6 +459,84 @@ describe('MockBuilder:forwarded providers', () => {
 
 describe('MockBuilder:faster forwarded providers', () => {
   ngMocks.faster();
+
+  it('refreshes a factory when its own configuration changes', async () => {
+    let calls = 0;
+    const recipe = {
+      provide: FIRST,
+      label: 'initial',
+      useFactory(): string {
+        calls += 1;
+        // View Engine can invoke the factory without a receiver.
+        return this ? this.label : 'unbound';
+      },
+    };
+    const native = { ...recipe, label: 'current' };
+    TestBed.configureTestingModule({ providers: [native] });
+    const expected = ngMocks.get(FIRST);
+    TestBed.resetTestingModule();
+    calls = 0;
+
+    const builder = MockBuilder().provide(recipe);
+    await builder;
+    const initial = ngMocks.get(FIRST);
+    expect(initial).toBe(
+      expected === 'current' ? 'initial' : expected,
+    );
+    TestBed.resetTestingModule();
+
+    await builder;
+    expect(ngMocks.get(FIRST)).toBe(initial);
+    expect(calls).toBe(1);
+    TestBed.resetTestingModule();
+
+    recipe.label = 'current';
+    await builder;
+    expect(ngMocks.get(FIRST)).toBe(expected);
+    expect(calls).toBe(2);
+    TestBed.resetTestingModule();
+
+    const fresh = { ...recipe, label: 'initial' };
+    await MockBuilder().provide(fresh);
+    expect(ngMocks.get(FIRST)).toBe(initial);
+    expect(calls).toBe(3);
+  });
+
+  it('refreshes a forwarded factory when its symbol property changes', async () => {
+    const label = Symbol('label');
+    let calls = 0;
+    const recipe = {
+      provide: forwardRef(() => FIRST),
+      useFactory(): string {
+        calls += 1;
+        const field =
+          this && Object.getOwnPropertyDescriptor(this, label);
+        return field ? field.value : 'unbound';
+      },
+    };
+    const native = Object.assign(
+      { ...recipe },
+      { [label]: 'current' },
+    );
+    TestBed.configureTestingModule({ providers: [native] });
+    const expected = ngMocks.get(FIRST);
+    TestBed.resetTestingModule();
+    calls = 0;
+
+    Object.assign(recipe, { [label]: 'initial' });
+    const builder = MockBuilder().provide(recipe);
+    await builder;
+    const initial = ngMocks.get(FIRST);
+    expect(initial).toBe(
+      expected === 'current' ? 'initial' : expected,
+    );
+    TestBed.resetTestingModule();
+
+    Object.assign(recipe, { [label]: 'current' });
+    await builder;
+    expect(ngMocks.get(FIRST)).toBe(expected);
+    expect(calls).toBe(2);
+  });
 
   it('refreshes a class recipe when its token becomes a forward reference', async () => {
     let calls = 0;

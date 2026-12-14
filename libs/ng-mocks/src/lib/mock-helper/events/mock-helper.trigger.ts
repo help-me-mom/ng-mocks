@@ -11,20 +11,6 @@ import mockHelperStub from '../mock-helper.stub';
 
 import mockHelperEvent from './mock-helper.event';
 
-/**
- * @see https://developer.mozilla.org/de/docs/Web/Events
- */
-const preventBubble = ['focus', 'blur', 'load', 'unload', 'change', 'reset', 'scroll'];
-
-const toEventObj = (event: string | UIEvent | KeyboardEvent | MouseEvent | TouchEvent | Event): Event => {
-  return typeof event === 'string'
-    ? mockHelperEvent(event, {
-        bubbles: preventBubble.indexOf(event) === -1,
-        cancelable: true,
-      })
-    : event;
-};
-
 const getNativeElement = (
   debugElement: DebugElement | HTMLElement | ComponentFixture<any> | undefined | null,
 ): HTMLElement | undefined => {
@@ -57,12 +43,8 @@ export default (
     return;
   }
 
-  const event = toEventObj(eventName);
-  if (!event.target) {
-    mockHelperStub(event, {
-      target: nativeElement,
-    });
-  }
+  const event = typeof eventName === 'string' ? mockHelperEvent(eventName) : eventName;
+  // Native dispatch updates the target each time the same event is sent.
   if (payload) {
     mockHelperStub(event, payload);
   }

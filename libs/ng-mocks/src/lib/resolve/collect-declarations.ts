@@ -15,7 +15,7 @@ import {
   resolveTemplateOverride,
 } from '../common/ng-mocks-template-overrides';
 
-import { orderBindings } from './resolve-public-bindings';
+import { getCompiledField, orderBindings } from './resolve-public-bindings';
 
 interface ClassBindings {
   type: Type<unknown>;
@@ -915,19 +915,28 @@ export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<un
       const properties: DirectiveIo[] = declaration.propertyBindings[key];
       const decorated = properties.map(prop => funcDirectiveIoParse(prop).name);
       const active = activeBindings(current, current);
+      const inherited = declaration.inheritedBindings.compiled[key];
       // The compiled definition may contain either the old or the new aliases.
       result[key] = orderBindings(
         [
           ...active.filter(binding => decorated.indexOf(funcDirectiveIoParse(binding).name) === -1),
-          ...metadata[key].filter(
-            (binding: DirectiveIo) =>
-              (findDirectiveIoIndex(active, binding) === -1 &&
-                (findDirectiveIoIndex(original, binding) === -1 ||
-                  findDirectiveIoIndex(declaration.inheritedBindings[key], binding) !== -1)) ||
-              findDirectiveIoIndex(properties, binding) !== -1,
-          ),
+          ...metadata[key].filter((binding: DirectiveIo) => {
+            if (findDirectiveIoIndex(properties, binding) !== -1) {
+              return true;
+            }
+            if (findDirectiveIoIndex(active, binding) !== -1) {
+              return false;
+            }
+            // A recompiled base can supply the exact field removed from the child's list.
+            const { name, alias } = funcDirectiveIoParse(binding);
+            return (
+              findDirectiveIoIndex(original, binding) === -1 ||
+              findDirectiveIoIndex(declaration.inheritedBindings[key], binding) !== -1 ||
+              getCompiledField(inherited, alias || name) === name
+            );
+          }),
         ],
-        declaration.inheritedBindings.compiled[key] ?? declaration.compiledBindings[key],
+        inherited ?? declaration.compiledBindings[key],
         current,
         properties,
       );

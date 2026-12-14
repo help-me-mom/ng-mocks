@@ -1,7 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockRender } from 'ng-mocks';
+import { MockRender, ngMocks } from 'ng-mocks';
 
 @Component({
   selector: 'target-param-getters',
@@ -13,6 +13,16 @@ class TargetComponent {
 }
 
 describe('mock-render-factory:param getters', () => {
+  it('proxies a param named __ngMocks__source when stubbing a member', () => {
+    const params = { __ngMocks__source: 'initial' };
+    const wrapper = MockRender('', params).componentInstance;
+
+    expect(wrapper.__ngMocks__source).toBe('initial');
+    ngMocks.stubMember(wrapper, '__ngMocks__source', 'updated');
+    expect(params.__ngMocks__source).toBe('updated');
+    expect(wrapper.__ngMocks__source).toBe('updated');
+  });
+
   it('reads an input getter once for each wrapper read', () => {
     TestBed.configureTestingModule({
       declarations: [TargetComponent],
