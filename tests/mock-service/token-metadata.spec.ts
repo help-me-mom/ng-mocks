@@ -1,8 +1,18 @@
 import { InjectionToken } from '@angular/core';
 
-import { isNgInjectionToken, MockService, ngMocks } from 'ng-mocks';
+import {
+  isNgDef,
+  isNgInjectionToken,
+  MockService,
+  ngMocks,
+} from 'ng-mocks';
 
 describe('mock-service:token metadata', () => {
+  it('returns false for falsy values in both token checks', () => {
+    expect(isNgInjectionToken(0)).toBe(false);
+    expect(isNgDef(undefined, 't')).toBe(false);
+  });
+
   it('recognizes the data field on an Angular token', () => {
     const token = new InjectionToken<string>('value');
 

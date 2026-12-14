@@ -1,3 +1,5 @@
+import getFunctionSource from '../common/func.get-function-source';
+
 export default (prototype: object): boolean => {
   if (prototype === Object.prototype) {
     return true;
@@ -12,6 +14,6 @@ export default (prototype: object): boolean => {
   return (
     typeof constructor === 'function' &&
     Object.getOwnPropertyDescriptor(constructor, 'prototype')?.value === prototype &&
-    Function.prototype.toString.call(constructor) === Function.prototype.toString.call(Object)
+    getFunctionSource(constructor) === getFunctionSource(Object)
   );
 };

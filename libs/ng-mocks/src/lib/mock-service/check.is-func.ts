@@ -1,4 +1,7 @@
+import getFunctionSource from '../common/func.get-function-source';
+
 import checkIsObjectPrototype from './check.is-object-prototype';
+import { getPrototypeKeys } from './helper.extract-methods-from-prototype';
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 
 // Ignore empty metadata fields without running static getters.
@@ -19,13 +22,12 @@ export const guessClass = (name: string, proto: string, value: any): boolean => 
 
   // Ordinary functions have a non-enumerable constructor. ES5 inheritance
   // helpers can assign an enumerable constructor as the only own member.
-  const prototype: object = value.prototype;
+  const prototype: object = Object.getOwnPropertyDescriptor(value, 'prototype')!.value;
   const parent = Object.getPrototypeOf(prototype);
   if (
     (parent && !checkIsObjectPrototype(parent)) ||
-    Object.getOwnPropertyNames(prototype).some(key => key !== 'constructor') ||
-    Object.prototype.propertyIsEnumerable.call(prototype, 'constructor') ||
-    Object.getOwnPropertySymbols(prototype).length > 0
+    getPrototypeKeys(prototype).some(key => key !== 'constructor') ||
+    Object.prototype.propertyIsEnumerable.call(prototype, 'constructor')
   ) {
     return true;
   }
@@ -52,11 +54,11 @@ export default (value: any): boolean => {
   if (isAngularClass(value)) {
     return false;
   }
-  if (!helperExtractPropertyDescriptor(value, 'prototype')?.value) {
+  if (!Object.getOwnPropertyDescriptor(value, 'prototype')?.value) {
     return true;
   }
 
-  const proto = Function.prototype.toString.call(value);
+  const proto = getFunctionSource(value);
 
   // es2015 class
   // istanbul ignore if
@@ -64,13 +66,7 @@ export default (value: any): boolean => {
     return false;
   }
 
-  const cls = /^function\s+([^\s(]+)\(/.exec(proto);
-  if (cls === null) {
-    return true;
-  }
-  if (guessClass(cls[1], proto, value)) {
-    return false;
-  }
-
-  return true;
+  // Anonymous function expressions can also have prototype methods.
+  const cls = /^function(?:\s+([^\s(*]+))?\s*\(/.exec(proto);
+  return !cls || !guessClass(cls[1] ?? '', proto, value);
 };

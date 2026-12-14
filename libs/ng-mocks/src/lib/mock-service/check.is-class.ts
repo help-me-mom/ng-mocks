@@ -1,9 +1,11 @@
 import checkIsFunc from './check.is-func';
 
-export default (value: any): boolean => {
-  if (typeof value !== 'function') {
+export default (value: unknown): boolean => {
+  if (checkIsFunc(value) || typeof value !== 'function') {
     return false;
   }
 
-  return !checkIsFunc(value);
+  // A bound callback can carry Angular metadata without a class prototype.
+  const prototype: unknown = Object.getOwnPropertyDescriptor(value, 'prototype')?.value;
+  return !!prototype && typeof prototype === 'object';
 };

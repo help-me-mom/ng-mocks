@@ -4,7 +4,6 @@ import funcGetName from '../common/func.get-name';
 import mockHelperStub from '../mock-helper/mock-helper.stub';
 
 import checkIsClass from './check.is-class';
-import checkIsFunc from './check.is-func';
 import checkIsInst from './check.is-inst';
 import helperMockService from './helper.mock-service';
 
@@ -14,14 +13,15 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
   [
     checkIsClass,
     (cache, service, prefix) => {
-      const value = helperMockService.createMockFromPrototype(service.prototype, prefix);
+      const prototype = Object.getOwnPropertyDescriptor(service, 'prototype')!.value;
+      const value = helperMockService.createMockFromPrototype(prototype, prefix);
       cache.set(service, value);
 
       return value;
     },
   ],
   [
-    checkIsFunc,
+    value => typeof value === 'function',
     (cache, service, prefix) => {
       const value = helperMockService.mockFunction(`func:${prefix || funcGetName(service)}`);
       cache.set(service, value);

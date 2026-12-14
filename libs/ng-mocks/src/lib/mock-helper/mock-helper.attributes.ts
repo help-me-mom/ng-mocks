@@ -1,6 +1,5 @@
 import { DirectiveIoParsed } from '../common/core.types';
 import { findBinding } from '../common/func.directive-io-parse';
-import { getSourceOfMock } from '../common/func.get-source-of-mock';
 import funcGetType from '../common/func.get-type';
 import funcIsMock from '../common/func.is-mock';
 import { MockedDebugElement } from '../mock-render/types';
@@ -22,7 +21,6 @@ const parseArgs = (args: any[]): [MockedDebugElement | null | undefined, string,
 ];
 
 const resolveAttribute = (
-  directives: unknown[],
   token: unknown,
   attr: 'inputs' | 'outputs',
   selector: string,
@@ -38,13 +36,8 @@ const resolveAttribute = (
     if (typeof host === 'object') {
       const exposed = findBinding(host[attr], selector);
       if (exposed) {
-        // An override can remove the host while keeping a provider for its token.
-        const source = getSourceOfMock(funcGetType(host));
-        for (const candidate of directives) {
-          if (getSourceOfMock(funcGetType(candidate)) === source) {
-            return resolveAttribute(directives, candidate, attr, exposed.name);
-          }
-        }
+        // A real host and its mock can expose different aliases on the same node.
+        return resolveAttribute(funcGetType(host), attr, exposed.name);
       }
     }
   }
@@ -59,19 +52,20 @@ const detectAttribute = (el: MockedDebugElement | null | undefined, attr: 'input
   for (let index = 0; index < directives.length; index += 1) {
     const token = directives[index];
     const direct = !entries || entries.direct.indexOf(entries.start + index) !== -1;
-    const binding = resolveAttribute(directives, token, attr, sel, direct);
+    const binding = resolveAttribute(token, attr, sel, direct);
     if (!binding) {
       continue;
     }
-    // Angular can omit the host registration when the directive also matches directly.
-    if (entries && binding.token !== token) {
+    // A provider for the same token can hide the instance that received the binding.
+    let bound;
+    if (entries) {
       const target = entries.start + directives.indexOf(binding.token);
       if (entries.host.indexOf(target) === -1 && entries.direct.indexOf(target) === -1) {
         continue;
       }
+      bound = entries.instance(target);
     }
-
-    const instance = mockHelperGet(el, binding.token);
+    const instance = bound ?? mockHelperGet(el, binding.token);
     const { parsed } = binding;
     // Mock models keep their emitters separate from the original signal property.
     const output =

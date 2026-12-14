@@ -11,6 +11,12 @@ export default (service: any, prefix?: string): Record<string | symbol, MockedFu
   const properties: Array<string | symbol> = [];
   const methods = helperMockService.extractMethodsFromPrototype(service, properties);
   for (const method of methods) {
+    // Data fields can shadow inherited methods. Abstract sanitizer methods have no descriptor.
+    const descriptor = helperMockService.extractPropertyDescriptor(service, method);
+    if (descriptor && typeof descriptor.value !== 'function') {
+      coreDefineProperty(value, method, undefined, descriptor.enumerable);
+      continue;
+    }
     helperMockService.mock(value, method, undefined, mockName);
   }
 

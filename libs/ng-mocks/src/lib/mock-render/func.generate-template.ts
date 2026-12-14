@@ -3,12 +3,13 @@ import { isNgDef } from '../common/func.is-ng-def';
 
 type TemplateBindings = {
   selector?: string;
+  scope?: number;
   bindings: unknown[] | null | undefined;
   inputs: string[];
   outputs: string[];
 };
 
-export default (declaration: unknown, { selector, bindings, inputs, outputs }: TemplateBindings): string => {
+export default (declaration: unknown, { selector, scope, bindings, inputs, outputs }: TemplateBindings): string => {
   let mockTemplate = '';
 
   if (typeof declaration === 'string') {
@@ -17,14 +18,15 @@ export default (declaration: unknown, { selector, bindings, inputs, outputs }: T
     mockTemplate = `{{ $implicit | ${coreReflectPipeResolve(declaration).name} }}`;
   } else if (selector) {
     mockTemplate += `<${selector}`;
+    if (scope !== undefined) {
+      mockTemplate += ` ng-mocks-scope="${scope}"`;
+    }
     for (const input of inputs) {
       // A dashed input name would be parsed as a subtraction.
       mockTemplate += ` [${input}]="this['${input}']"`;
     }
     for (const output of outputs) {
-      if (bindings && bindings.indexOf(output) !== -1) {
-        mockTemplate += ` (${output})="__ngMocksOutput('${output}', $event)"`;
-      }
+      mockTemplate += ` (${output})="__ngMocksOutput('${output}', $event)"`;
     }
     mockTemplate += `></${selector}>`;
   }

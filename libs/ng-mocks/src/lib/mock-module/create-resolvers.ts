@@ -99,12 +99,13 @@ const createResolve =
 export default (
   change: () => void,
   resolutions: CoreDefStack<any, any>,
+  ngModule?: object,
 ): {
   resolve: (def: any) => any;
   resolveProvider: (def: Provider) => any;
 } => {
   const resolve = createResolve(resolutions, change);
-  const resolveProvider = createResolveProvider(resolutions, change);
+  const resolveProvider = createResolveProvider(resolutions, change, ngModule);
 
   return {
     resolve,

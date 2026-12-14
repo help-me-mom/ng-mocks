@@ -147,9 +147,9 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any
   return ngModule;
 };
 
-const getMockProviders = (ngModuleProviders: NgModule['providers']): NgModule['providers'] => {
+const getMockProviders = (ngModule: Type<unknown>, ngModuleProviders: NgModule['providers']): NgModule['providers'] => {
   if (ngModuleProviders) {
-    const [changed, ngModuleDef] = mockNgDef({ providers: ngModuleProviders, skipExports: true });
+    const [changed, ngModuleDef] = mockNgDef({ providers: ngModuleProviders, skipExports: true }, ngModule);
 
     return changed ? ngModuleDef.providers : ngModuleProviders;
   }
@@ -214,7 +214,7 @@ export const resolveMockModule = (input: any, wrapperResolver?: CoreDefStack<any
     if (ngMocksUniverse.flags.has('skipMock')) {
       ngMocksUniverse.config.get('ngMocksDepsSkip')?.add(mockModule);
     }
-    const mockModuleProviders = getMockProviders(ngModuleProviders);
+    const mockModuleProviders = getMockProviders(ngModule, ngModuleProviders);
 
     return generateReturn(def, mockModule, mockModuleProviders);
   } finally {

@@ -22,12 +22,15 @@ const readBindings = (table: BindingTable | undefined, name: string) =>
   table && Object.prototype.hasOwnProperty.call(table, name) ? (table[name] ?? []) : [];
 
 export const getIvyBindings = (el: MockedDebugNode | null | undefined, attr: 'inputs' | 'outputs', name: string) => {
-  const node = (el?.injector as { _tNode?: BindingNode } | undefined)?._tNode;
-  if (!node) {
+  const injector = el?.injector as
+    { _tNode?: BindingNode; _lView?: Record<number, Record<string, unknown>> } | undefined;
+  if (!injector?._tNode) {
     return undefined;
   }
+  const node = injector._tNode;
   return {
     start: node.directiveStart,
+    instance: (index: number) => injector._lView?.[index],
     direct: readBindings(node[attr], name),
     host: readBindings(attr === 'inputs' ? node.hostDirectiveInputs : node.hostDirectiveOutputs, name),
   };

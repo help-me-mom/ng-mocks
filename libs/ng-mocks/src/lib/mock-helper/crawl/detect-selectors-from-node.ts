@@ -1,4 +1,5 @@
 import funcDirectiveIoParse from '../../common/func.directive-io-parse';
+import stripSelectorExclusions from '../../common/func.strip-selector-exclusions';
 import { MockedDebugNode } from '../../mock-render/types';
 import funcParseProviderTokensDirectives, { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 
@@ -10,8 +11,10 @@ const collectSelectors = (node: MockedDebugNode): string[] => {
 
   for (const token of getDirectiveTokens(node)) {
     const meta = funcParseProviderTokensDirectives(token);
-    if (meta?.selector && selectors.indexOf(meta.selector) === -1) {
-      selectors.push(meta.selector);
+    // Exclusions do not contribute a tag or attribute to the matched directive.
+    const selector = meta?.selector && stripSelectorExclusions(meta.selector);
+    if (selector && selectors.indexOf(selector) === -1) {
+      selectors.push(selector);
     }
   }
 

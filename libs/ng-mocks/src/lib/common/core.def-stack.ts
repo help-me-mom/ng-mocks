@@ -38,6 +38,9 @@ export class DefResolutions<K, V> {
 
 export default class<K, V> {
   public afterImports?: Array<() => void>;
+  public resolveDeclaration?: (def: K) => V | undefined;
+  // Each module and its wrappers share values only within the current resolution.
+  public readonly providerValues = new Map<K, Map<object, object>>();
   protected readonly live = new Map<K, Selection<K, V>>();
   protected current?: DefResolutions<K, V>;
 

@@ -17,7 +17,7 @@ import { MockService } from '../mock-service/mock-service';
 import funcCreateWrapper from './func.create-wrapper';
 import funcInstallPropReader, { extractParamKeys } from './func.install-prop-reader';
 import installZonelessInputScheduler from './func.install-zoneless-input-scheduler';
-import funcReflectTemplate from './func.reflect-template';
+import funcReflectTemplate, { getTemplateMetadata } from './func.reflect-template';
 import { IMockRenderFactoryOptions, MockedComponentFixture } from './types';
 
 export interface MockRenderFactory<C = any, F extends keyof any = keyof C> {
@@ -159,48 +159,61 @@ const flushTestBed = (flags: Record<string, any>): void => {
   }
 };
 
-const generateFactoryInstall =
-  (ctor: AnyType<any> & { providers?: AnyType<any> }, options: IMockRenderFactoryOptions) => () => {
-    const testBed: TestBed & {
-      _compiler?: {
-        declarations?: Array<AnyType<any>>;
-      };
-      _declarations?: Array<AnyType<any>>;
+type RenderWrapper = Type<unknown> & {
+  inputBindings: string[];
+  middleware?: Type<unknown>;
+  tpl?: string;
+  wrapperDirective?: AnyType<unknown>;
+};
+
+const installFactory = (ctor: RenderWrapper, options: IMockRenderFactoryOptions) => {
+  const testBed: TestBed & {
+    _compiler?: {
       declarations?: Array<AnyType<any>>;
-    } = getTestBed();
-    // istanbul ignore next
-    const existing = testBed._compiler?.declarations || testBed.declarations || testBed._declarations;
-    const installed = existing && existing.indexOf(ctor) !== -1;
-    if (!installed || options.reset) {
-      flushTestBed(options);
+    };
+    _declarations?: Array<AnyType<any>>;
+    declarations?: Array<AnyType<any>>;
+  } = getTestBed();
+  // istanbul ignore next
+  const existing = testBed._compiler?.declarations || testBed.declarations || testBed._declarations;
+  const installed = existing && existing.indexOf(ctor) !== -1;
+  if (!installed || options.reset) {
+    flushTestBed(options);
+  }
+  if (!installed) {
+    // TestBed resets discard the generated selector along with the wrapper.
+    if (ctor.middleware) {
+      funcReflectTemplate(ctor.middleware);
     }
-    if (!installed) {
-      try {
-        const declarations: Array<AnyType<any>> = [];
-        if (ctor.providers) {
-          declarations.push(ctor.providers);
-        }
-        declarations.push(ctor);
-        const moduleDef: TestModuleMetadata = {
-          ...getTestModuleOptions(),
-          declarations,
-        };
-        TestBed.configureTestingModule(moduleDef);
-      } catch (error) {
-        handleFixtureError(error);
+    try {
+      const declarations: Array<AnyType<any>> = [];
+      if (ctor.wrapperDirective) {
+        declarations.push(ctor.wrapperDirective);
       }
+      declarations.push(ctor);
+      const moduleDef: TestModuleMetadata = {
+        ...getTestModuleOptions(),
+        declarations,
+      };
+      TestBed.configureTestingModule(moduleDef);
+    } catch (error) {
+      handleFixtureError(error);
     }
-  };
+  }
+};
 
 const generateFactory = (
-  componentCtor: Type<any> & { inputBindings: string[]; tpl?: string },
+  meta: Directive,
   bindings: undefined | null | Array<keyof any>,
   template: any,
   options: IMockRenderFactoryOptions,
 ) => {
-  const renderPipe = componentCtor.tpl && isNgDef(template, 'p');
+  let selector = meta.selector;
+  const createWrapper = (metadata: Directive) =>
+    funcCreateWrapper(template, metadata, bindings, options) as RenderWrapper;
   const result = (params: any, detectChanges?: boolean) => {
     result.configureTestBed();
+    const componentCtor = result.declaration;
     const fixture: any = TestBed.createComponent(componentCtor);
 
     if (fixture.zonelessEnabled) {
@@ -254,9 +267,20 @@ const generateFactory = (
 
     return fixture;
   };
-  result.declaration = componentCtor;
+  result.declaration = createWrapper(meta);
+  const renderPipe = result.declaration.tpl && isNgDef(template, 'p');
   result.bindings = bindings && bindings.slice();
-  result.configureTestBed = generateFactoryInstall(componentCtor, options);
+  result.configureTestBed = () => {
+    // A selector override or reset can change whether Angular matches the original declaration.
+    if (selector !== undefined) {
+      const current = getTemplateMetadata(template);
+      if (current.selector !== selector) {
+        selector = current.selector;
+        result.declaration = createWrapper(current);
+      }
+    }
+    installFactory(result.declaration, options);
+  };
 
   return result;
 };
@@ -344,11 +368,10 @@ export function MockRenderFactory<MComponent, TKeys extends keyof any>(
 ): any {
   funcImportExists(template, 'MockRender');
 
-  const meta: Directive = typeof template === 'string' || isNgDef(template, 't') ? {} : funcReflectTemplate(template);
+  const meta: Directive = typeof template === 'string' || isNgDef(template, 't') ? {} : getTemplateMetadata(template);
   // The generated template and every delayed fixture must use the same keys.
   const keys = bindings && bindings.slice();
-  const componentCtor: any = funcCreateWrapper(template, meta, keys, options);
-  const factory = generateFactory(componentCtor, keys, template, options);
+  const factory = generateFactory(meta, keys, template, options);
   if (ngMocksStack.current().level !== 'root' && options.configureTestBed !== false) {
     factory.configureTestBed();
   }

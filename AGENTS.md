@@ -194,9 +194,13 @@
   For [host overrides](tests/ng-mocks-input/host-overrides.spec.ts), check mixed real and mock imports.
   Include a dependency that exists only in the active override. Check inherited hosts and reuse with `ngMocks.faster()`.
   Compare [private host bindings](tests/ng-mocks-input/host-directives.spec.ts) with the owner's public bindings.
+  When [a provider shares a directive token](tests/ng-mocks-input/directive-instance.spec.ts), use a template
+  reference to identify the binding recipient. Verify that reading bindings leaves the provider lazy.
   When a [host also matches directly](tests/ng-mocks-input/direct-host.spec.ts), check which aliases Angular registered.
   For [selector overrides](tests/mock-render-metadata/own-overrides.spec.ts), verify the rendered element, wrapper
   reuse and the [generated declaration after reset](tests/mock-render-metadata/generated-overrides.spec.ts).
+  Change the selector before installing a [delayed factory](tests/mock-render-metadata/css-selector.spec.ts).
+  Install two factories before the first fixture to check [provider isolation](tests/issue-14998/test.spec.ts).
   Test [plain intermediate classes](tests/mock-render-metadata/inherited-host-directives.spec.ts) before and after
   TestBed compilation. Include Angular 17 or 21 because Angular 22 can hide duplicate host registrations.
 - Declare a real named function at file scope for [function detection](tests/mock-service/test.spec.ts).
@@ -236,6 +240,9 @@
   See [retained imports](tests/issue-15764/test.spec.ts).
   Check [symbol keys and accessors](tests/mock-builder-cache/kept-values.spec.ts) during remapping and cache reuse.
   Verify that neither operation runs getters.
+  Change [a decorated provider and its nested list](tests/mock-builder-cache/declaration-values.spec.ts)
+  independently. Check that [replaced getters and forward references](tests/mock-builder-cache/recipe-reuse.spec.ts)
+  stay idle during cache comparison.
   Check shared references across repeated value providers and between `providers` and `viewProviders`.
   Compare identity with native TestBed and repeat after mutating a nested value.
 - For [attribute lookups](tests/ng-mocks-render/attribute-getters.spec.ts), distinguish a bound input from a CSS class
@@ -336,6 +343,10 @@
 - Some root tests only transpile TypeScript. For APIs that require an Angular compiler transform, follow the
   existing compiler-metadata check pattern. Verify that compiled spread targets execute the actual cases. Keep
   the file's Angular version or feature gate as well.
+- The `features=ivy` gate includes Angular 9–11. These projects share specs between Ivy and View Engine.
+  Some Jest runs also use View Engine in a profile named `ivy-zoned`.
+  For an Ivy-only fixture, check [the declaration metadata](tests/ng-mocks-input/directive-instance.spec.ts)
+  before configuring TestBed. Run `sh test.sh a11` to verify both engines.
 - Use `tests/issue-<number>` for the direct reproducer when it tests the appropriate runtime. Add an in-file
   `@see` issue link near the suite. Explain subtle root causes in a short comment. Put broader related-policy
   tests in the relevant feature suite.

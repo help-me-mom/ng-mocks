@@ -251,6 +251,23 @@ describe('mock-service:property names', () => {
     expect(Service.prototype.value).toBeUndefined();
   });
 
+  it('keeps a method disabled on a child prototype', () => {
+    class Parent {
+      public read(): string {
+        return 'original';
+      }
+    }
+    class Child extends Parent {}
+    Object.defineProperty(Child.prototype, 'read', {
+      value: undefined,
+    });
+
+    expect(MockService(Child).read).toBeUndefined();
+    expect(MockService<Child>(new Child()).read).toBeUndefined();
+    expect(new Child().read).toBeUndefined();
+    expect(new Parent().read()).toBe('original');
+  });
+
   it('keeps an inherited method hidden by an explicit undefined', () => {
     class Service {
       public read(): string {

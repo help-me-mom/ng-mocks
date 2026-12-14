@@ -1,4 +1,5 @@
-import funcGetName from '../common/func.get-name';
+import { Sanitizer } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 
 import checkIsObjectPrototype from './check.is-object-prototype';
 
@@ -11,10 +12,10 @@ const sanitizerMethods = [
   'bypassSecurityTrustResourceUrl',
 ];
 
-const getOwnKeys = (prototype: object): Array<string | symbol> => {
+// Abstract sanitizer methods have no runtime descriptors in some Angular builds.
+export const getPrototypeKeys = (prototype: object): Array<string | symbol> => {
   const result = [...Object.getOwnPropertyNames(prototype), ...Object.getOwnPropertySymbols(prototype)];
-  const name = funcGetName(prototype);
-  if (name === 'DomSanitizer' || name === 'Sanitizer') {
+  if (prototype === DomSanitizer.prototype || prototype === Sanitizer.prototype) {
     result.push(...sanitizerMethods);
   }
 
@@ -29,7 +30,7 @@ export default <T>(service: T, properties?: Array<string | symbol>): Array<strin
 
   let prototype = service;
   while (prototype && !checkIsObjectPrototype(prototype)) {
-    for (const method of getOwnKeys(prototype)) {
+    for (const method of getPrototypeKeys(prototype)) {
       if (method === 'constructor' || seen.has(method)) {
         continue;
       }

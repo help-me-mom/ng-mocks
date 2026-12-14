@@ -4,6 +4,8 @@ import { isNgDef } from '../common/func.is-ng-def';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
+import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
+
 interface CacheEntry {
   containers: object[];
   mock: object;
@@ -42,11 +44,22 @@ const visitProperties = (source: object, visit: (key: string | symbol, descripto
 export const getValueDescriptors = (source: object) => {
   const properties = new Map<string | symbol, PropertyDescriptor>();
   visitProperties(source, (key, descriptor) => properties.set(key, descriptor));
+  // Angular reads inherited and non-enumerable fields on value providers too.
+  if ('provide' in source && 'useValue' in source) {
+    for (const key of ['provide', 'multi', 'useValue']) {
+      if (key in source && !properties.has(key)) {
+        properties.set(key, helperExtractPropertyDescriptor(source, key)!);
+      }
+    }
+  }
   if (Array.isArray(source)) {
     properties.set('length', { value: source.length });
   }
   return properties;
 };
+
+export const trackValue = (source: object) =>
+  ngMocksUniverse.config.get('ngMocksRemappedValues')?.set(source, getValueDescriptors(source));
 
 const omit = {};
 
@@ -135,12 +148,17 @@ const replaceWithMocks = (value: any, cache: Map<object, CacheEntry>, shared: Ma
     return ngMocksUniverse.getBuildDeclaration(value);
   }
   // Retained imports can select a different class from the current cache.
-  const selected = typeof value === 'function' && ngMocksUniverse.config.get('mockNgDefResolver')?.get(value);
+  const resolver = ngMocksUniverse.config.get('mockNgDefResolver');
+  const selected = typeof value === 'function' && resolver?.get(value);
   if (selected) {
     return selected;
   }
   if (ngMocksUniverse.cacheDeclarations.has(value)) {
     return ngMocksUniverse.cacheDeclarations.get(value);
+  }
+  // Kept modules can reference a declaration before the module that declares it.
+  if (typeof value === 'function') {
+    return resolver?.resolveDeclaration?.(value) ?? value;
   }
   if (typeof value !== 'object' || !value || isNgDef(value, 't')) {
     return value;
@@ -169,9 +187,8 @@ const replaceWithMocksWrapper = (value: any, shared = new Map<object, object>())
   }
 
   const replacements = new Map<unknown, unknown>();
-  const snapshots = ngMocksUniverse.config.get('ngMocksRemappedValues');
   for (const [original, entry] of cache) {
-    snapshots?.set(original, getValueDescriptors(original));
+    trackValue(original);
     if (entry.updated) {
       Object.setPrototypeOf(entry.mock, Object.getPrototypeOf(original));
       shared.set(original, entry.mock);
