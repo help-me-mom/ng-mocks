@@ -84,7 +84,7 @@ const initTestBed = () => {
   installTestBedInjection(getTestBed() as never);
   installTemplateOverrides(getTestBed());
   if (!(TestBed as any).ngMocksSelectors) {
-    coreDefineProperty(TestBed, 'ngMocksSelectors', new Map());
+    coreDefineProperty(TestBed, 'ngMocksSelectors', new Set());
   }
   // istanbul ignore else
   if (!(TestBed as any).ngMocksOverrides) {

@@ -8,6 +8,7 @@ import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import helperMockService from './helper.mock-service';
+import { trackValue } from './helper.replace-with-mocks';
 import mockProvider from './mock-provider';
 
 const anyDiffers = (a: any, b: any, ...keys: string[]): boolean => {
@@ -101,10 +102,12 @@ const parseProvider = (
 
 // if the provider is a value, we need to go through the value and to replace all mock instances.
 const replaceWithMocks = (provider: any, provide: any, mockDef: any, shared: Map<object, object>) => {
-  const original = provide !== provider && mockDef && mockDef.useValue;
-  if (original) {
+  if (provide !== provider && mockDef && typeof mockDef === 'object' && 'useValue' in mockDef) {
+    // The recipe can point at a different value without mutating its previous object.
+    trackValue(mockDef);
+    const original = mockDef.useValue;
     const useValue = helperMockService.replaceWithMocks(original, shared);
-    if (useValue !== original) {
+    if (!Object.is(useValue, original)) {
       // Copy only the value recipe. Other enumerable properties can be getters.
       return mockDef.multi ? { provide, useValue, multi: true } : { provide, useValue };
     }
@@ -204,8 +207,11 @@ const isPreconfiguredUseExisting = (provider: any, provide: any): boolean => {
 };
 
 // Providers on one declaration share remapped values. Other modules can select different declarations.
-export const createResolveProvider = (resolutions: CoreDefStack<any, any>, change?: () => void) => {
-  const shared = new Map<object, object>();
+export const createResolveProvider = (resolutions: CoreDefStack<any, any>, change?: () => void, ngModule?: object) => {
+  const shared = resolutions.providerValues.get(ngModule) ?? new Map<object, object>();
+  if (ngModule) {
+    resolutions.providerValues.set(ngModule, shared);
+  }
   return (input: unknown) => helperMockService.resolveProvider(input, resolutions, change, shared);
 };
 

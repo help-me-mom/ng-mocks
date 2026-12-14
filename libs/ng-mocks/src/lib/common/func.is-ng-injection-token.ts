@@ -13,6 +13,6 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
  * ```
  */
 export const isNgInjectionToken = (token: any): token is InjectionToken<any> =>
-  token &&
+  !!token &&
   typeof token === 'object' &&
   helperExtractPropertyDescriptor(token, 'ngMetadataName')?.value === 'InjectionToken';

@@ -46,6 +46,32 @@ describe('issue-14998', () => {
     }),
   );
 
+  it('isolates the providers of factories installed in the same TestBed', () => {
+    const other = new Value();
+    const first = MockRenderFactory(TargetComponent, [], {
+      providers: [provider],
+    });
+    const second = MockRenderFactory(TargetComponent, [], {
+      providers: [{ provide: TOKEN, useValue: other }],
+    });
+    const view = MockRenderFactory(TargetComponent, [], {
+      viewProviders: [provider],
+    });
+    first.configureTestBed();
+    second.configureTestBed();
+    view.configureTestBed();
+
+    const fixture = first();
+    expect(fixture.point.componentInstance.local).toBe(value);
+    expect(
+      fixture.point.nativeElement.hasAttribute('ng-mocks-scope'),
+    ).toBe(false);
+    expect(second().point.componentInstance.local).toBe(other);
+    const target = view().point.componentInstance;
+    expect(target.local).toBeNull();
+    expect(target.parent).toBe(value);
+  });
+
   for (const scope of ['providers', 'viewProviders']) {
     it(`keeps factory provider scopes distinct after warming ${scope}`, () => {
       // Moving the same entry between sections used to produce the same flat cache key.

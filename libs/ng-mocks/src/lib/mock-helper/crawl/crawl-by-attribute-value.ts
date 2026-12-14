@@ -46,7 +46,12 @@ const detectInIvy = (node: MockedDebugNode, attr: string, value: any): boolean =
     return false;
   }
 
-  const { start: directiveStart, direct: nodeInputs, host: hostInputs } = getIvyBindings(node, 'inputs', attr)!;
+  const {
+    start: directiveStart,
+    direct: nodeInputs,
+    host: hostInputs,
+    instance: getInstance,
+  } = getIvyBindings(node, 'inputs', attr)!;
   const inputEntries = [...nodeInputs, ...hostInputs];
   for (let inputIndex = 0; inputIndex < inputEntries.length; inputIndex += 1) {
     const attrIndex = inputEntries[inputIndex];
@@ -59,7 +64,7 @@ const detectInIvy = (node: MockedDebugNode, attr: string, value: any): boolean =
     const mappedName = inputEntries[inputIndex + 1];
     const isPrivateName = inputIndex < nodeInputs.length && typeof mappedName === 'string';
     let inputName = typeof mappedName === 'string' ? mappedName : attr;
-    const instance = (node.injector as { _lView?: Record<number, Record<string, unknown>> })._lView?.[attrIndex];
+    const instance = getInstance(attrIndex);
     let isSignal = false;
     try {
       // A mock has the original prototype, but Angular binds the generated class.

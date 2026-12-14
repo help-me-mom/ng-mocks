@@ -5,7 +5,8 @@ export default (selectors: string[], query: string): boolean => {
     const attributes = selector.replace(regExp, '').split(',');
 
     for (const attribute of attributes) {
-      if (attribute.trim() === query) {
+      const name = attribute.trim();
+      if (name === query || name.split('.', 1)[0] === query) {
         return true;
       }
     }

@@ -15,6 +15,7 @@ import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
 import captureInitialBinding from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
+import { getTemplateSelector } from './func.reflect-template';
 
 const generateWrapperOutput =
   (instance: any) =>
@@ -192,12 +193,13 @@ const generateWrapperComponent = ({
   return MockRenderComponent;
 };
 
-const generateWrapperDirective = ({ selector, options }: any) => {
+const generateWrapperDirective = (selector: string, providers: Directive['providers'], scope?: number) => {
   class MockRenderDirective {}
   Directive({
-    selector,
+    selector: scope === undefined ? selector : `[ng-mocks-scope="${scope}"]`,
+    host: scope === undefined ? undefined : { '[attr.ng-mocks-scope]': 'undefined' },
     standalone: false,
-    providers: options.providers,
+    providers,
   })(MockRenderDirective);
 
   return MockRenderDirective;
@@ -273,12 +275,12 @@ const addHostSignals = (hosts: HostSignal[], directive: Type<unknown>, inputs: s
   }
 };
 
-const getWrapperInputs = (inputBindings: string[], bindings: undefined | null | any[]): string[] => {
+const getWrapperBindings = (names: string[], bindings: undefined | null | any[]): string[] => {
   if (!bindings) {
-    return inputBindings;
+    return names;
   }
 
-  return inputBindings.filter(input => bindings.indexOf(input) !== -1);
+  return names.filter(name => bindings.indexOf(name) !== -1);
 };
 
 export default (
@@ -347,11 +349,19 @@ export default (
   }
 
   const { names: inputBindings, recipients } = getPublicNames(inputs);
-  const wrapperInputs = getWrapperInputs(inputBindings, bindings);
+  const wrapperInputs = getWrapperBindings(inputBindings, bindings);
+  const wrapperOutputs = bindings ? getWrapperBindings(getPublicNames(outputs).names, bindings) : [];
+  const { selector, bound, middleware } = getTemplateSelector(template, meta.selector, [
+    ...wrapperInputs,
+    ...wrapperOutputs,
+  ]);
+  // Multiple factories can install different providers for the same declaration.
+  const scope = selector && !bound && providers?.length ? ngMocksUniverse.index() : undefined;
   const mockTemplate = funcGenerateTemplate(template, {
-    selector: meta.selector,
+    selector,
+    scope,
     inputs: wrapperInputs,
-    outputs: getPublicNames(outputs).names,
+    outputs: wrapperOutputs,
     bindings,
   });
   const options: Component = {
@@ -380,10 +390,11 @@ export default (
   coreDefineProperty(ctor, 'cacheKey', cacheKey);
   coreDefineProperty(ctor, 'inputBindings', inputBindings);
   coreDefineProperty(ctor, 'tpl', mockTemplate);
+  coreDefineProperty(ctor, 'middleware', middleware);
 
-  if (meta.selector && options.providers) {
-    const dir = generateWrapperDirective({ ...meta, bindings, options });
-    coreDefineProperty(ctor, 'providers', dir);
+  // View Engine needs a declaration for the generated tag even when its attributes match.
+  if (selector && (bound || scope !== undefined)) {
+    coreDefineProperty(ctor, 'wrapperDirective', generateWrapperDirective(selector, options.providers, scope));
   }
 
   caches.unshift(ctor as any);

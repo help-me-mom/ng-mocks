@@ -171,7 +171,7 @@ export default <
   };
   try {
     const [mockModuleDef, resolutions] = resolver.capture(() => {
-      const { resolve, resolveProvider } = createResolvers(change, resolver);
+      const { resolve, resolveProvider } = createResolvers(change, resolver, ngModule);
       const definition = processMeta(ngModuleDef, resolve, resolveProvider);
       if (!ngModuleDef.skipExports) {
         addExports(resolve, change, ngModuleDef, definition, ngModule);

@@ -6,9 +6,12 @@ import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolv
 import { AnyType, DirectiveIo, Type } from '../common/core.types';
 import decorateInputs from '../common/decorate.inputs';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
+import funcGetName from '../common/func.get-name';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isStandalone } from '../common/func.is-standalone';
+import stripSelectorExclusions from '../common/func.strip-selector-exclusions';
 import { rememberTemplateOverrides } from '../common/ng-mocks-template-overrides';
+import ngMocksUniverse from '../common/ng-mocks-universe';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import funcInheritDefinition from './func.inherit-definition';
@@ -64,36 +67,60 @@ const registerTemplateMiddleware = (template: Type<unknown>, meta: Directive): v
   });
 };
 
-export default (template: AnyType<any>): Directive => {
+export const getTemplateMetadata = (template: AnyType<unknown>): Directive => {
   if (!isNgDef(template, 'c') && !isNgDef(template, 'd')) {
     return {};
   }
 
   const meta = coreReflectDirectiveResolve(template);
-  const override: Directive = {};
-  for (const key of Object.keys(meta)) {
-    override[key as never] = meta[key as never];
+  // The wrapper binds all exposures. A generated declaration inherits its own hosts.
+  return { ...meta, selector: meta.selector ?? '', hostDirectives: resolveHostDirectives(template) };
+};
+
+const createSelector = (template: Type<unknown>) => `ng-mocks-${funcGetName(template)}-${ngMocksUniverse.index()}`;
+
+// Each class keeps its tag across factories and resets, even when class names coincide.
+const middlewareSelectors = new WeakMap<Type<unknown>, string>();
+const getMiddlewareSelector = (template: Type<unknown>) => {
+  let selector = middlewareSelectors.get(template);
+  if (!selector) {
+    selector = createSelector(template);
+    middlewareSelectors.set(template, selector);
+  }
+  return selector;
+};
+
+const matchesBindings = (selector: string, bindings: string[]) =>
+  selector.split(',').some(part => {
+    // Angular treats an empty attribute value as a presence check.
+    const remaining = part
+      .trim()
+      .replace(/\[([^=\]]+)(?:=(?:""|'')?)?\]/g, (attribute, name: string) =>
+        bindings.indexOf(name) === -1 ? attribute : '',
+      );
+
+    return stripSelectorExclusions(remaining) === '';
+  });
+
+export const getTemplateSelector = (template: Type<unknown>, selector: string | undefined, bindings: string[]) => {
+  if (selector === undefined || (selector && !/[\s,.:[\]]/.test(selector))) {
+    return { selector };
   }
 
-  // Only an element selector can be used as the wrapper's tag name.
-  if (override.selector && /[\s,.:[\]]/.test(override.selector)) {
-    override.selector = '';
+  // A bound attribute selects the original declaration. A clone would match alongside it.
+  if (selector && matchesBindings(selector, bindings)) {
+    return { selector: createSelector(template), bound: true };
   }
 
-  if (!override.selector) {
-    // istanbul ignore next
-    override.selector = (TestBed as any).ngMocksSelectors?.get(template) || '';
-    if (!override.selector) {
-      override.selector = `ng-mocks-${template.name}`;
-      registerTemplateMiddleware(template, override);
-      // istanbul ignore else
-      if ((TestBed as any).ngMocksSelectors) {
-        (TestBed as any).ngMocksSelectors.set(template, override.selector);
-      }
-    }
-  }
+  return { selector: getMiddlewareSelector(template), middleware: template };
+};
 
-  // The wrapper binds all exposures. The cloned class above already inherits its base.
-  override.hostDirectives = resolveHostDirectives(template);
-  return override;
+export default (template: Type<unknown>): Directive => {
+  const testBed: typeof TestBed & { ngMocksSelectors?: Set<Type<unknown>> } = TestBed;
+  const meta = { ...coreReflectDirectiveResolve(template), selector: getMiddlewareSelector(template) };
+  if (!testBed.ngMocksSelectors?.has(template)) {
+    registerTemplateMiddleware(template, meta);
+    testBed.ngMocksSelectors?.add(template);
+  }
+  return meta;
 };

@@ -1,6 +1,11 @@
 import { Injectable } from '@angular/core';
 
-import { isMockOf, MockService } from 'ng-mocks';
+import {
+  isMockControlValueAccessor,
+  isMockOf,
+  isMockValidator,
+  MockService,
+} from 'ng-mocks';
 
 @Injectable()
 class TargetService {
@@ -10,6 +15,22 @@ class TargetService {
 }
 
 describe('isMockOf:injectable', () => {
+  it('returns false for a missing instance', () => {
+    expect(isMockOf(undefined, TargetService, 'i')).toBe(false);
+  });
+
+  it('does not identify a mock service as a form accessor', () => {
+    const instance = MockService(TargetService);
+
+    expect(isMockControlValueAccessor(instance)).toBe(false);
+  });
+
+  it('does not identify a mock service as a validator', () => {
+    const instance = MockService(TargetService);
+
+    expect(isMockValidator(instance)).toBe(false);
+  });
+
   it('recognizes and narrows a mocked injectable', () => {
     const instance: object = MockService(TargetService);
 

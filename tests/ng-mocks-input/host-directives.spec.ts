@@ -113,6 +113,51 @@ describe('ng-mocks-input:host-override', () => {
     });
   });
 
+  it('uses the exposed host instance when its owner provides the same token', () => {
+    const provider = new HostDirective();
+    TestBed.overrideDirective(OwnerDirective, {
+      set: {
+        providers: [{ provide: HostDirective, useValue: provider }],
+      },
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div owner renamed="bound" (renamedChange)="record($event)"></div>',
+      { record: (event: string) => events.push(event) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    expect(ngMocks.input(el, 'renamed')).toBe('bound');
+    ngMocks.output<string>(el, 'renamedChange').emit('sent');
+    expect(events).toEqual(['sent']);
+    expect(el.injector.get(HostDirective)).toBe(provider);
+    expect(provider.value).toBe('default');
+  });
+
+  it('distinguishes exposed aliases of a real host and its mock', () => {
+    TestBed.overrideDirective(OwnerDirective, {
+      set: {
+        hostDirectives: [
+          { directive: HostDirective, inputs: ['original: first'] },
+          {
+            directive: MockDirective(HostDirective),
+            inputs: ['original: second'],
+            outputs: ['originalChange: secondChange'],
+          },
+        ],
+      },
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div owner first="one" second="two" (secondChange)="record($event)"></div>',
+      { record: (event: string) => events.push(event) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    expect(ngMocks.input(el, 'first')).toBe('one');
+    expect(ngMocks.input(el, 'second')).toBe('two');
+    ngMocks.output<string>(el, 'secondChange').emit('sent');
+    expect(events).toEqual(['sent']);
+  });
+
   it('reads the current host input alias', () => {
     const fixture = MockRender(
       '<div owner [renamed]="value"></div>',
