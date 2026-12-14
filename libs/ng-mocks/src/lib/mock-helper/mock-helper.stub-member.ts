@@ -4,7 +4,7 @@ import { getMemberDescriptor, isolateAccessors, rememberStub } from '../mock-ser
 export default <T extends object>(instance: T, key: any, value: any, encapsulation?: 'get' | 'set'): any => {
   const def = helperExtractPropertyDescriptor(instance, key) ?? {};
 
-  if (!encapsulation && def.set && (def.set as any).__ngMocksProxy) {
+  if (!encapsulation && def.set && Object.getOwnPropertyDescriptor(def.set, '__ngMocksProxy')?.value === true) {
     def.set(value);
 
     return value;

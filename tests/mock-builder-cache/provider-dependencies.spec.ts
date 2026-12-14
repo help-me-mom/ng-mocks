@@ -1,4 +1,9 @@
-import { Injectable, InjectionToken, NgModule } from '@angular/core';
+import {
+  forwardRef,
+  Injectable,
+  InjectionToken,
+  NgModule,
+} from '@angular/core';
 
 import { isMockOf, MockBuilder, ngMocks } from 'ng-mocks';
 
@@ -24,6 +29,47 @@ const TARGET = new InjectionToken<FirstService | SecondService>(
 describe('MockBuilder:cached provider dependencies', () => {
   beforeEach(() => {
     constructions = 0;
+  });
+
+  it('mocks a changed dependency of a kept module factory', async () => {
+    const recipe = {
+      provide: TARGET,
+      useFactory: (service: FirstService | SecondService) => service,
+      deps: [FirstService],
+    };
+    @NgModule({ providers: [recipe] })
+    class FactoryModule {}
+
+    const builder = MockBuilder().mock(FactoryModule).keep(TARGET);
+    builder.build();
+    recipe.deps[0] = SecondService;
+    await builder;
+    expect(isMockOf(ngMocks.get(TARGET), SecondService)).toBe(true);
+    expect(constructions).toBe(0);
+  });
+
+  it('follows a forwarded dependency of a kept module factory', async () => {
+    let current = FirstService;
+    @NgModule({
+      providers: [
+        {
+          provide: TARGET,
+          useFactory: (service: FirstService | SecondService) =>
+            service,
+          deps: [forwardRef(() => current)],
+        },
+      ],
+    })
+    class ForwardedDependencyModule {}
+
+    const builder = MockBuilder()
+      .mock(ForwardedDependencyModule)
+      .keep(TARGET);
+    builder.build();
+    current = SecondService;
+    await builder;
+    expect(isMockOf(ngMocks.get(TARGET), SecondService)).toBe(true);
+    expect(constructions).toBe(0);
   });
 
   it('discovers a changed dependency on the same recipe', async () => {

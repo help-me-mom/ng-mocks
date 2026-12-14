@@ -89,6 +89,35 @@ describe('ng-mocks-stub:own members', () => {
     expect(parent.value).toBe(2);
   });
 
+  it('keeps a local setter when stubbing an inherited generated getter', () => {
+    const parent = { value: 0 };
+    ngMocks.stub(parent, 'value', 'get');
+    ngMocks.stub(parent, 'value', 'set');
+    parent.value = 1;
+    const child: typeof parent = Object.create(parent);
+
+    ngMocks.stub(child, 'value', 'get');
+    expect(child.value).toBeUndefined();
+    child.value = 2;
+    expect(child.value).toBe(2);
+    expect(parent.value).toBe(1);
+  });
+
+  it('keeps the inherited value when stubbing a generated setter', () => {
+    const parent = { value: 0 };
+    ngMocks.stub(parent, 'value', 'get');
+    ngMocks.stub(parent, 'value', 'set');
+    parent.value = 1;
+    const child: typeof parent = Object.create(parent);
+
+    ngMocks.stub(child, 'value', 'set');
+    parent.value = 2;
+    expect(child.value).toBe(1);
+    child.value = 3;
+    expect(child.value).toBe(3);
+    expect(parent.value).toBe(2);
+  });
+
   it('preserves a method stub installed as a setter', () => {
     const target = { value: 0 };
     const setter = ngMocks.stub({ write: () => undefined }, 'write');

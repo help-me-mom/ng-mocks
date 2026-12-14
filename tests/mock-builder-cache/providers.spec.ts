@@ -150,6 +150,72 @@ describe('MockBuilder:cache providers', () => {
     expect(second.imports![0]).toBe(first.imports![0]);
   });
 
+  it('ignores a hidden value added to a returned factory', async () => {
+    const builder = MockBuilder().keep({
+      ngModule: TargetModule,
+      providers: [
+        {
+          provide: forwardRef(() => FIRST),
+          useFactory: () => 'current',
+        },
+      ],
+    });
+    const provider = builder.build().imports![0].providers[0];
+    Object.defineProperty(provider, 'useValue', { value: 'edited' });
+    await builder;
+
+    expect(ngMocks.get(FIRST)).toBe('current');
+    expect(provider.useValue).toBe('edited');
+  });
+
+  it('ignores a hidden multi flag added to a returned module recipe', async () => {
+    const builder = MockBuilder().keep({
+      ngModule: TargetModule,
+      providers: [
+        { provide: forwardRef(() => FIRST), useValue: 'current' },
+      ],
+    });
+    const provider = builder.build().imports![0].providers[0];
+    Object.defineProperty(provider, 'multi', { value: true });
+    await builder;
+
+    expect(ngMocks.get(FIRST)).toBe('current');
+    expect(provider.multi).toBe(true);
+  });
+
+  it('isolates a token edit on a returned module recipe', async () => {
+    const builder = MockBuilder().keep({
+      ngModule: TargetModule,
+      providers: [
+        { provide: forwardRef(() => FIRST), useValue: 'current' },
+      ],
+    });
+    const provider = builder.build().imports![0].providers[0];
+    provider.provide = SECOND;
+    await builder;
+
+    expect(ngMocks.get(FIRST)).toBe('current');
+    expect(() => ngMocks.get(SECOND)).toThrow();
+    expect(provider.provide).toBe(SECOND);
+  });
+
+  it('isolates a value edit on a returned module recipe', async () => {
+    const builder = MockBuilder().keep({
+      ngModule: TargetModule,
+      providers: [
+        { provide: forwardRef(() => FIRST), useValue: 'current' },
+      ],
+    });
+    const provider = builder.build().imports![0].providers[0];
+    expect(provider.provide).toBe(FIRST);
+    // The resolved recipe delegates reads to the original until the field is redefined.
+    Object.defineProperty(provider, 'useValue', { value: 'edited' });
+    await builder;
+
+    expect(ngMocks.get(FIRST)).toBe('current');
+    expect(provider.useValue).toBe('edited');
+  });
+
   describe('token defaults', () => {
     beforeEach(() => ngMocks.defaultMock(TARGET, () => true));
     afterEach(() => ngMocks.defaultMock(TARGET));

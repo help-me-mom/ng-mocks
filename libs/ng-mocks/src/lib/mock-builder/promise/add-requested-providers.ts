@@ -1,9 +1,8 @@
 import CoreDefStack from '../../common/core.def-stack';
 import { extractDependency, flatten } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
-import funcGetType from '../../common/func.get-type';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
-import { markServiceProvider } from '../../mock-module/mark-providers';
+import { markServiceProvider, touchProvider } from '../../mock-module/mark-providers';
 import { trackValue } from '../../mock-service/helper.replace-with-mocks';
 import helperResolveProvider from '../../mock-service/helper.resolve-provider';
 
@@ -29,8 +28,7 @@ export default (
 
   for (let index = 0; index < providers.length; index += 1) {
     const provider = providers[index];
-    const provide = funcGetType(provider);
-    ngMocksUniverse.touches.add(provide);
+    const provide = touchProvider(provider);
 
     // Directly kept classes and supplied providers bypass the module provider scan.
     if (index >= requestedStart || (provider === provide && keepDef.has(provide))) {

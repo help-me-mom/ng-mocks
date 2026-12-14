@@ -82,8 +82,8 @@ export const trackValue = (source: object, fields: string[] = []) => {
   return snapshot;
 };
 
-// A nested providers array can lose a recipe without changing that recipe's fields.
-export const trackProviderList = (list: unknown[]): void => {
+// An import or provider can change inside a nested array without changing the outer list.
+export const trackDependencyList = (list: unknown[]): void => {
   const snapshot = trackValue(list);
   if (!snapshot) {
     return;
@@ -94,19 +94,23 @@ export const trackProviderList = (list: unknown[]): void => {
       snapshot.dynamic = true;
       continue;
     }
-    let provider: unknown = field.value;
-    if (isEnvironmentProviders(provider)) {
-      const wrapper = trackValue(provider, ['ɵproviders'])!;
-      provider = wrapper.properties.get('ɵproviders')?.value;
+    let entry: unknown = field.value;
+    if (isEnvironmentProviders(entry)) {
+      const wrapper = trackValue(entry, ['ɵproviders'])!;
+      entry = wrapper.properties.get('ɵproviders')?.value;
     }
-    if (Array.isArray(provider)) {
-      trackProviderList(provider);
-    } else if (provider && typeof provider === 'object' && 'provide' in provider) {
-      // Check the token even when the previous build excluded the recipe.
-      // Explicit builder registrations resolve their own forward references before comparison.
-      const recipe = trackValue(provider, ['provide'])!;
-      if (isForwardReference(recipe.properties.get('provide')?.value)) {
+    if (Array.isArray(entry)) {
+      trackDependencyList(entry);
+    } else if (entry && typeof entry === 'object') {
+      // These references select the module, mock class or alias. Leave excluded providers lazy.
+      const fields = 'provide' in entry ? ['provide', 'multi', 'useClass', 'useExisting', 'deps'] : ['ngModule'];
+      const recipe = trackValue(entry, fields)!;
+      if (fields.some(key => isForwardReference(recipe.properties.get(key)?.value))) {
         snapshot.dynamic = true;
+      }
+      const deps = recipe.properties.get('deps')?.value;
+      if (Array.isArray(deps)) {
+        trackDependencyList(deps);
       }
     }
   }

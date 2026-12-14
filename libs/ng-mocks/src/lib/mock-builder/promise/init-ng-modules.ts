@@ -3,14 +3,13 @@ import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { AnyDeclaration, Type } from '../../common/core.types';
 import errorJestMock from '../../common/error.jest-mock';
 import funcGetName from '../../common/func.get-name';
-import funcGetType from '../../common/func.get-type';
 import { isNgDef } from '../../common/func.is-ng-def';
 import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../../common/func.is-standalone';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import markExported from '../../mock/mark-exported';
-import markProviders from '../../mock-module/mark-providers';
+import markProviders, { touchProvider } from '../../mock-module/mark-providers';
 import { trackValue } from '../../mock-service/helper.replace-with-mocks';
 
 import getRootProviderKeepProvider from './get-root-provider-keep-provider';
@@ -39,7 +38,7 @@ const handleDef = (
         trackValue(entry);
         trackValue(entry.providers);
         for (const provider of flatten(entry.providers)) {
-          ngMocksUniverse.touches.add(funcGetType(provider));
+          touchProvider(provider);
         }
       }
     }

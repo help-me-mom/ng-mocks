@@ -171,6 +171,86 @@ describe('mock-render-metadata:host-signal-bindings', () => {
     });
   });
 
+  it('reads the host initializer without resolving a provider for its token', () => {
+    let calls = 0;
+    TestBed.configureTestingModule({
+      imports: [TargetComponent],
+    }).overrideComponent(TargetComponent, {
+      set: {
+        providers: [
+          {
+            provide: HostDirective,
+            useFactory: () => {
+              calls += 1;
+
+              return new HostDirective();
+            },
+          },
+        ],
+      },
+    });
+
+    const fixture = MockRender(TargetComponent);
+    expect(ngMocks.input(fixture.point, 'publicValue')).toBe(7);
+    expect(transforms).toBe(0);
+    expect(calls).toBe(0);
+
+    fixture.componentRef.setInput('publicValue', '5');
+    fixture.detectChanges();
+    expect(ngMocks.input(fixture.point, 'publicValue')).toBe(10);
+    expect(transforms).toBe(1);
+    // The injector still supplies a separate instance with its own default.
+    expect(fixture.point.injector.get(HostDirective).value()).toBe(7);
+    expect(calls).toBe(1);
+  });
+
+  describe('provider for the owner token', () => {
+    let calls = 0;
+
+    beforeEach(() => {
+      calls = 0;
+      TestBed.configureTestingModule({
+        imports: [OwnerComponent],
+      }).overrideComponent(OwnerComponent, {
+        set: {
+          providers: [
+            {
+              provide: OwnerComponent,
+              useFactory: () => {
+                calls += 1;
+
+                return new OwnerComponent();
+              },
+            },
+          ],
+        },
+      });
+    });
+
+    it('preserves the rendered owner initializer without resolving its provider', () => {
+      const fixture = MockRender(OwnerComponent);
+      const owner = fixture.point.componentInstance;
+
+      expect(owner.shared()).toBe('initial');
+      expect(calls).toBe(0);
+      expect(fixture.point.injector.get(OwnerComponent)).not.toBe(
+        owner,
+      );
+      expect(calls).toBe(1);
+    });
+
+    it('applies an explicit binding without resolving the owner provider', () => {
+      const fixture = MockRender(OwnerComponent, { shared: '5' });
+
+      expect(fixture.point.componentInstance.shared()).toBe('5');
+      expect(
+        ngMocks.findInstance(fixture, HostDirective).value(),
+      ).toBe(10);
+      expect(transforms).toBe(1);
+      expect(calls).toBe(0);
+    });
+  });
+
   describe('removed host', () => {
     let calls = 0;
 

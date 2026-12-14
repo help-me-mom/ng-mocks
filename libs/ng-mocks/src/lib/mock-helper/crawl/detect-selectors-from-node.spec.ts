@@ -1,4 +1,10 @@
-import { Component, DebugElement, Input } from '@angular/core';
+import {
+  Component,
+  DebugElement,
+  DebugNode,
+  Directive,
+  Input,
+} from '@angular/core';
 
 import coreDefineProperty from '../../common/core.define-property';
 
@@ -6,6 +12,67 @@ import detectSelectorsFromNode from './detect-selectors-from-node';
 
 describe('detect-selectors-from-node', () => {
   describe('classic', () => {
+    // The root suite cannot produce View Engine's attribute tuples or anchor records.
+    it('matches the fixed class and attribute of a View Engine element', () => {
+      @Directive({
+        selector: '.action[save],.action[open],.other[save]',
+      })
+      class TargetDirective {}
+
+      const node = new DebugElement(document.createElement('button'));
+      const elDef = {
+        element: {
+          attrs: [
+            [null, 'class', 'primary action'],
+            [null, 'save', ''],
+          ],
+          publicProviders: {},
+        },
+      };
+      elDef.element.publicProviders = {
+        target: {
+          parent: elDef,
+          flags: 16_384,
+          bindings: [],
+          provider: {
+            token: TargetDirective,
+            value: TargetDirective,
+          },
+        },
+      };
+      coreDefineProperty(node, 'injector', { elDef });
+
+      expect(detectSelectorsFromNode(node)).toEqual([
+        ['.action[save]'],
+        [],
+      ]);
+    });
+
+    it('retains the declared alternatives when a template has no attribute metadata', () => {
+      @Directive({ selector: '[row],[cell]' })
+      class TargetDirective {}
+
+      const node = new DebugNode(document.createComment('template'));
+      const elDef = { element: { attrs: null, publicProviders: {} } };
+      elDef.element.publicProviders = {
+        target: {
+          parent: elDef,
+          flags: 16_384,
+          bindings: [],
+          provider: {
+            token: TargetDirective,
+            value: TargetDirective,
+          },
+        },
+      };
+      coreDefineProperty(node, 'injector', { elDef });
+
+      expect(detectSelectorsFromNode(node)).toEqual([
+        ['[row],[cell]'],
+        [],
+      ]);
+    });
+
     it('goes via public providers', () => {
       @Component({
         selector: 'target',

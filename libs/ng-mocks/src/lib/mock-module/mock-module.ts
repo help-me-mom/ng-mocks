@@ -23,7 +23,7 @@ import {
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import checkGutsCache, { reuseGutsSelection } from '../mock/check-guts-cache';
 import returnCachedMock from '../mock/return-cached-mock';
-import { trackProviderList, trackValue } from '../mock-service/helper.replace-with-mocks';
+import { trackDependencyList, trackValue } from '../mock-service/helper.replace-with-mocks';
 
 import mockNgDef from './mock-ng-def';
 
@@ -219,7 +219,7 @@ export const resolveMockModule = (input: any, wrapperResolver?: CoreDefStack<any
     if (wrapper) {
       trackValue(def, ['ngModule', 'providers']);
       if (ngModuleProviders) {
-        trackProviderList(ngModuleProviders);
+        trackDependencyList(ngModuleProviders);
       }
     }
     const mockModuleProviders = getMockProviders(ngModule, ngModuleProviders);

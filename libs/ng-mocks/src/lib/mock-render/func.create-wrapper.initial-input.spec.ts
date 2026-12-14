@@ -1,10 +1,24 @@
-import { Component, Input, input } from '@angular/core';
+import { Component, Directive, Input, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import captureInitialBinding from './func.capture-initial-binding';
 import { MockRender } from './mock-render';
 
 describe('func.create-wrapper:initial binding', () => {
+  it('allows the signal query to miss an undeclared directive', () => {
+    @Directive({ selector: 'div', standalone: true })
+    class AbsentDirective {
+      // Supply the metadata the root runner does not compile from input().
+      @Input({ isSignal: true } as never)
+      public readonly title = input('initial');
+    }
+
+    // The native title property still accepts the generated binding.
+    const fixture = MockRender(AbsentDirective);
+    expect(fixture.point.nativeElement.tagName).toBe('DIV');
+    expect(fixture.componentInstance.title).toBeNull();
+  });
+
   it('applies the last write when the binding returns to its initial value before detection', () => {
     let calls = 0;
     @Component({

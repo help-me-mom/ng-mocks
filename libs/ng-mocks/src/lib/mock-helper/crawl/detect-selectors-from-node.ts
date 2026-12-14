@@ -1,18 +1,58 @@
 import funcDirectiveIoParse from '../../common/func.directive-io-parse';
-import stripSelectorExclusions from '../../common/func.strip-selector-exclusions';
+import stripSelectorExclusions, { selectorExclusion } from '../../common/func.strip-selector-exclusions';
 import { MockedDebugNode } from '../../mock-render/types';
 import funcParseProviderTokensDirectives, { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 
 import funcGetPublicProviderKeys from './func.get-public-provider-keys';
 import funcParseInputsAndRequiresAttributes from './func.parse-inputs-and-requires-attributes';
 
-const collectSelectors = (node: MockedDebugNode): string[] => {
+interface SelectorAttributes {
+  names: Set<string>;
+  values: Map<string, string>;
+  classes: Set<string>;
+  tag?: string;
+}
+
+const matchesSelector = (part: string, attrs: SelectorAttributes): boolean => {
+  let missing = false;
+  const css = part.trim().replace(/\[([^=\]]+)(?:=([^\]]*))?\]/g, (_, name: string, raw?: string) => {
+    const value = raw?.replace(/^['"]|['"]$/g, '');
+    if (!attrs.names.has(name) || (value && attrs.values.get(name) !== value.toLowerCase())) {
+      missing = true;
+    }
+    return '';
+  });
+  const [tag, ...classes] = css.split('.');
+  const missingClass = classes.some(name => !attrs.classes.has(name.toLowerCase()));
+  return !missing && !missingClass && (!tag || tag === attrs.tag);
+};
+
+const selectAlternatives = (selector: string, attrs: SelectorAttributes): string => {
+  if (selector.indexOf(',') === -1) {
+    return stripSelectorExclusions(selector);
+  }
+
+  // Match the static declaration. A later class binding can change the DOM.
+  const matches = selector.split(/,(?![^[\]]*\])/).filter(part => {
+    let excluded = false;
+    const positive = part.replace(selectorExclusion, (_, negative: string) => {
+      excluded ||= matchesSelector(negative, attrs);
+      return '';
+    });
+    return !excluded && matchesSelector(positive, attrs);
+  });
+
+  // View Engine can omit all static attributes from a template anchor.
+  return stripSelectorExclusions(matches.join(',') || selector);
+};
+
+const collectSelectors = (node: MockedDebugNode, attrs: SelectorAttributes): string[] => {
   const selectors: string[] = [];
 
   for (const token of getDirectiveTokens(node)) {
     const meta = funcParseProviderTokensDirectives(token);
     // Exclusions do not contribute a tag or attribute to the matched directive.
-    const selector = meta?.selector && stripSelectorExclusions(meta.selector);
+    const selector = meta?.selector && selectAlternatives(meta.selector, attrs);
     if (selector && selectors.indexOf(selector) === -1) {
       selectors.push(selector);
     }
@@ -48,8 +88,10 @@ const hasStylingInput = (range: number | undefined, data: unknown[] | undefined)
 };
 
 // A static attribute and a binding can refer to the same input.
-export const getIvyAttributeNames = (attrs: Array<string | number>, node: MockedDebugNode): Set<string> => {
+const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) => {
   const names = new Set<string>();
+  const values = new Map<string, string>();
+  const classes = new Set<string>();
   const isElement = node.nativeNode?.nodeType === 1;
   const { _tNode, _lView } = node.injector as {
     _tNode?: { classBindings?: number; styleBindings?: number };
@@ -75,6 +117,8 @@ export const getIvyAttributeNames = (attrs: Array<string | number>, node: Mocked
         // On a shorthand template the preceding names belong to the inner element.
         if (marker === 4 && !isElement) {
           names.clear();
+          values.clear();
+          classes.clear();
         }
         // Angular forwards static styling to class and style inputs on elements.
         // The individual CSS names and values are not input names.
@@ -84,33 +128,51 @@ export const getIvyAttributeNames = (attrs: Array<string | number>, node: Mocked
       }
     } else if (marker === -1) {
       names.add(attr);
+      values.set(attr, String(attrs[index + 1]).toLowerCase());
       index += 1;
+    } else if (marker === 1) {
+      classes.add(attr.toLowerCase());
     } else if (marker === 3 || marker === 4 || marker === 6) {
       // Bindings, template and i18n sections store names without values.
       names.add(attr);
     }
   }
 
-  return names;
+  return { names, values, classes };
 };
 
-const collectAttributesIvy = (node: MockedDebugNode): string[] => {
-  const result: string[] = [];
+export const getIvyAttributeNames = (attrs: Array<string | number>, node: MockedDebugNode): Set<string> =>
+  getIvyAttributes(attrs, node).names;
 
-  const tNode = (
-    node.injector as {
-      _tNode?: {
-        attrs?: Array<string | number>;
-        hostDirectiveInputs?: Record<string, unknown> | null;
-        inputs?: Record<string, unknown> | null;
-      };
-    }
-  )._tNode;
+const collectAttributes = (node: MockedDebugNode) => {
+  const inputs = collectAttributesClassic(node);
+  const { _tNode: tNode, elDef } = node.injector as {
+    elDef?: { element: { name?: string; attrs?: Array<[unknown, string, string]> } };
+    _tNode?: {
+      value?: string;
+      attrs?: Array<string | number>;
+      hostDirectiveInputs?: Record<string, unknown> | null;
+      inputs?: Record<string, unknown> | null;
+    };
+  };
   if (!tNode) {
-    return result;
+    const names = new Set(inputs);
+    const values = new Map<string, string>();
+    const classes = new Set<string>();
+    for (const [, name, value] of elDef?.element.attrs || []) {
+      names.add(name);
+      values.set(name, value.toLowerCase());
+      if (name === 'class') {
+        for (const token of value.split(/\s+/)) {
+          classes.add(token.toLowerCase());
+        }
+      }
+    }
+    return { inputs, names, values, classes, tag: elDef?.element.name };
   }
 
-  for (const attr of getIvyAttributeNames(tNode.attrs || [], node)) {
+  const { names, values, classes } = getIvyAttributes(tNode.attrs || [], node);
+  for (const attr of names) {
     // Angular input tables can inherit Object.prototype; only declared bindings count.
     const input = tNode.inputs && Object.prototype.hasOwnProperty.call(tNode.inputs, attr) && tNode.inputs[attr];
     const hostInput =
@@ -118,16 +180,16 @@ const collectAttributesIvy = (node: MockedDebugNode): string[] => {
       Object.prototype.hasOwnProperty.call(tNode.hostDirectiveInputs, attr) &&
       tNode.hostDirectiveInputs[attr];
     if (input || hostInput) {
-      result.push(attr);
+      inputs.push(attr);
     }
   }
 
-  return result;
+  return { inputs, names, values, classes, tag: tNode.value };
 };
 
-export const getBoundInputs = (node: MockedDebugNode): string[] => [
-  ...collectAttributesClassic(node),
-  ...collectAttributesIvy(node),
-];
+export const getBoundInputs = (node: MockedDebugNode): string[] => collectAttributes(node).inputs;
 
-export default (node: MockedDebugNode): [string[], string[]] => [collectSelectors(node), getBoundInputs(node)];
+export default (node: MockedDebugNode): [string[], string[]] => {
+  const attrs = collectAttributes(node);
+  return [collectSelectors(node, attrs), attrs.inputs];
+};

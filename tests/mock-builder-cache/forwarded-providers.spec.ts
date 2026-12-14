@@ -183,6 +183,34 @@ describe('MockBuilder:forwarded providers', () => {
     expect(second.providers![0]).toBe(first.providers![0]);
   });
 
+  it('isolates a token edit on a returned forward reference', async () => {
+    const builder = MockBuilder().provide({
+      provide: forwardRef(() => FIRST),
+      useValue: 'current',
+    });
+    const providers = builder
+      .build()
+      .providers!.filter(
+        provider =>
+          typeof provider === 'object' &&
+          'provide' in provider &&
+          provider.provide === FIRST,
+      );
+    expect(providers.length).toBe(1);
+    expect(builder.build().providers!.indexOf(providers[0])).not.toBe(
+      -1,
+    );
+
+    // The returned recipe has a resolved token. The request still points to FIRST.
+    const edited = Object.assign(providers[0], { provide: SECOND });
+    expect(builder.build().providers!.indexOf(edited)).toBe(-1);
+    await builder;
+
+    expect(ngMocks.get(FIRST)).toBe('current');
+    expect(() => ngMocks.get(SECOND)).toThrow();
+    expect(edited.provide).toBe(SECOND);
+  });
+
   it('retains a value declared on the provider prototype', async () => {
     class Recipe {
       public provide = forwardRef(() => FIRST);
@@ -459,6 +487,44 @@ describe('MockBuilder:forwarded providers', () => {
 
 describe('MockBuilder:faster forwarded providers', () => {
   ngMocks.faster();
+
+  it('reuses an unchanged forwarded multi factory after reset', async () => {
+    const token = new InjectionToken<string[]>('multi');
+    let calls = 0;
+    const builder = MockBuilder().provide({
+      provide: forwardRef(() => token),
+      multi: true,
+      useFactory: () => {
+        calls += 1;
+        return 'current';
+      },
+    });
+    await builder;
+    expect(ngMocks.get(token)).toEqual(['current']);
+    TestBed.resetTestingModule();
+
+    await builder;
+    expect(ngMocks.get(token)).toEqual(['current']);
+    expect(calls).toBe(1);
+  });
+
+  it('reuses a resolved factory after Angular invokes it', async () => {
+    let calls = 0;
+    const builder = MockBuilder().provide({
+      provide: forwardRef(() => FIRST),
+      useFactory: () => {
+        calls += 1;
+        return 'current';
+      },
+    });
+    await builder;
+    expect(ngMocks.get(FIRST)).toBe('current');
+    TestBed.resetTestingModule();
+
+    await builder;
+    expect(ngMocks.get(FIRST)).toBe('current');
+    expect(calls).toBe(1);
+  });
 
   it('refreshes a factory when its own configuration changes', async () => {
     let calls = 0;

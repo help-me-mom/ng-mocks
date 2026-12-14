@@ -10,8 +10,7 @@ import { isNgDef } from '../common/func.is-ng-def';
 import ngMocksStack from '../common/ng-mocks-stack';
 import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import { getDeclarationIndex } from '../mock-helper/crawl/crawl-by-declaration';
-import { getIvyDirectives } from '../mock-helper/func.parse-provider-tokens-directives';
+import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';
 import { ngMocks } from '../mock-helper/mock-helper';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import { MockService } from '../mock-service/mock-service';
@@ -28,14 +27,6 @@ export interface MockRenderFactory<C = any, F extends keyof any = keyof C> {
   declaration: AnyType<never>;
   <T extends Record<F, any>>(params?: Partial<T>, detectChanges?: boolean): MockedComponentFixture<C, T>;
 }
-
-const getPointDirective = (point: DebugElement, template: AnyType<unknown>) => {
-  // The injector can resolve a provider for the token before the directive that received the bindings.
-  const directives = getIvyDirectives(point);
-  const index = getDeclarationIndex(template)(point);
-
-  return directives && index !== -1 ? directives.instance(directives.node.directiveStart + index) : undefined;
-};
 
 const renderDeclaration = (fixture: any, template: any, params: any): void => {
   fixture.point =

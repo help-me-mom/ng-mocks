@@ -100,6 +100,58 @@ describe('mock-component-render:content-children:real', () => {
 describe('mock-component-render:content-children:mock', () => {
   beforeEach(() => MockBuilder(AppComponent, AppModule));
 
+  it('handles repeated references to the same template independently', () => {
+    const fixture = MockRender(`
+      <app-table-mock-component-render-content-children>
+        <ng-template #cell let-value>{{ value }}</ng-template>
+      </app-table-mock-component-render-content-children>
+    `);
+    const table = ngMocks.findInstance(TableComponent);
+    if (isMockOf(table, TableComponent, 'c')) {
+      // Two query matches can refer to the same anchor.
+      const template = table.idTpls!.first;
+      table.idTpls!.reset([template, template]);
+      table.__render(['idTpls', 1], 'second');
+      table.__hide(['idTpls', 0]);
+      expect(ngMocks.formatText(fixture)).toBe('second');
+      table.__render(['idTpls', 0], 'first');
+    }
+    expect(ngMocks.formatText(fixture)).toBe('firstsecond');
+  });
+
+  it('keeps the previous view intact when another match is not a template', () => {
+    const fixture = MockRender(`
+      <app-table-mock-component-render-content-children>
+        <ng-template #div let-value>{{ value }}</ng-template>
+        <ng-container *ngIf="true"><span #div></span></ng-container>
+      </app-table-mock-component-render-content-children>
+    `);
+    const table = ngMocks.findInstance(TableComponent);
+    if (isMockOf(table, TableComponent, 'c')) {
+      table.__render(['divs', 0], 'original');
+      expect(ngMocks.formatText(fixture)).toBe('original');
+      expect(() => table.__render(['divs'], 'updated')).toThrow(
+        new Error('Cannot find TemplateRef'),
+      );
+      fixture.detectChanges();
+      expect(ngMocks.formatText(fixture)).toBe('original');
+      table.__hide(['divs', 0]);
+    }
+    expect(ngMocks.formatText(fixture)).toBe('');
+  });
+
+  it('can hide after the first render rejected a plain element', () => {
+    const fixture = MockRender(AppComponent);
+    const table = ngMocks.findInstance(fixture, TableComponent);
+    if (isMockOf(table, TableComponent, 'c')) {
+      expect(() => table.__render(['divs'])).toThrow(
+        new Error('Cannot find TemplateRef'),
+      );
+      expect(() => table.__hide(['divs'])).not.toThrow();
+    }
+    expect(ngMocks.formatText(fixture)).toBe('hello here');
+  });
+
   it('renders the desired ContentChildren', () => {
     const fixture = MockRender(AppComponent);
     const table = ngMocks.findInstance(TableComponent);

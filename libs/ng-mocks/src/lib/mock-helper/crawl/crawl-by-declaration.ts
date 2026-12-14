@@ -4,9 +4,9 @@ import { getSourceOfMock, readMockOf } from '../../common/func.get-source-of-moc
 import { isNgDef } from '../../common/func.is-ng-def';
 import { getTemplateMiddleware } from '../../common/ng-mocks-template-overrides';
 import { MockedDebugNode } from '../../mock-render/types';
-import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
+import { getDirectiveTokens, getIvyDirectives } from '../func.parse-provider-tokens-directives';
 
-export const getDeclarationIndex = (declaration: AnyType<unknown>) => {
+const getDeclarationIndex = (declaration: AnyType<unknown>) => {
   const source = getSourceOfMock(declaration);
   const middleware = getTemplateMiddleware(source);
   return (node: MockedDebugNode) => {
@@ -25,6 +25,14 @@ export const getDeclarationIndex = (declaration: AnyType<unknown>) => {
 
     return -1;
   };
+};
+
+// The injector can resolve a provider for the token before the declaration that received the bindings.
+export const getPointDirective = (point: MockedDebugNode, template: AnyType<unknown>) => {
+  const directives = getIvyDirectives(point);
+  const index = getDeclarationIndex(template)(point);
+
+  return directives && index !== -1 ? directives.instance(directives.node.directiveStart + index) : undefined;
 };
 
 // A component or directive can also be a provider on an unrelated node.

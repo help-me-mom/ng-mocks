@@ -1,4 +1,4 @@
-import { trackProviderList } from '../mock-service/helper.replace-with-mocks';
+import { trackDependencyList } from '../mock-service/helper.replace-with-mocks';
 import collectDeclarations from '../resolve/collect-declarations';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 
@@ -63,9 +63,9 @@ export const funcExtractDeps = (
         continue;
       }
 
-      // Imported declarations can supply providers without an explicit builder decision.
-      if (provider) {
-        trackProviderList(dependencies);
+      // Capture imports before filtering. A wrapper can switch from an excluded module to an active one.
+      if (provider || field === 'imports') {
+        trackDependencyList(dependencies);
       }
       for (const entry of flatten(dependencies)) {
         const item = funcExtractForwardRef(entry);
