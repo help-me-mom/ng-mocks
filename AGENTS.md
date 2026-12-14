@@ -201,6 +201,8 @@
   For [forwarded providers](tests/mock-builder-cache/forwarded-providers.spec.ts), change the recipe and its token
   separately between builds. Check registration order, exclusions, and reuse of the same constructor recipe.
   Compare the factory receiver and repeated multi registrations with native TestBed.
+  Switch between direct and forwarded tokens that resolve to the same value. Check the original fields
+  that a factory can read through `this`. Count dependency getter calls on the first build and on reuse.
   For [shared multi recipes](tests/mock-builder-cache/multi-providers.spec.ts), register the same object through
   an import and a direct provider. Repeat with a separate recipe. Check that excluded wrappers stay lazy.
   For [module replacements](tests/mock-builder-cache/replacement-providers.spec.ts), register a token from the
@@ -234,6 +236,8 @@
   an explicit `undefined`. Check the fixture, a container, and its children. Count lazy provider calls.
   Compare a [direct child provider](tests/ng-mocks-find-instance-token/local-providers.spec.ts) with an alias
   to an inherited instance. Check that the direct lookup leaves the parent factory idle.
+  Compare [alias chains](tests/ng-mocks-find-instance-token/aliased-providers.spec.ts) in `providers` and
+  `viewProviders` with the native injector. Check that lookup does not evaluate forward references again.
 
 ## Spec and Documentation Examples
 

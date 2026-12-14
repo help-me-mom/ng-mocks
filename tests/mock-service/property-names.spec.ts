@@ -1,0 +1,171 @@
+import { MockService, ngMocks } from 'ng-mocks';
+
+describe('mock-service:property names', () => {
+  it('does not use inherited object members as lists of extra methods', () => {
+    class NamedService {
+      public read(): string {
+        return 'real';
+      }
+    }
+
+    Object.defineProperty(NamedService, 'name', {
+      value: 'toString',
+    });
+
+    const mock = MockService(NamedService);
+    expect(mock.read()).toBeUndefined();
+    expect(new NamedService().read()).toBe('real');
+  });
+
+  it('does not execute a class name getter to label the mock', () => {
+    let reads = 0;
+    class NamedService {
+      public read(): string {
+        return 'real';
+      }
+    }
+
+    Object.defineProperty(NamedService, 'name', {
+      get: () => {
+        reads += 1;
+        return 'NamedService';
+      },
+    });
+
+    const mock = MockService(NamedService);
+    expect(mock.read()).toBeUndefined();
+    expect(reads).toBe(0);
+  });
+
+  it('does not read a callback name getter to label the mock', () => {
+    let reads = 0;
+    const callback = () => 'real';
+    Object.defineProperty(callback, 'name', {
+      get: () => {
+        reads += 1;
+        return 'namedCallback';
+      },
+    });
+
+    const mock = MockService<typeof callback>(callback);
+    expect(mock()).toBeUndefined();
+    expect(callback()).toBe('real');
+    expect(reads).toBe(0);
+  });
+
+  it('allows a class to use its static name for non-string data', () => {
+    class NamedService {
+      public read(): string {
+        return 'real';
+      }
+    }
+
+    Object.defineProperty(NamedService, 'name', { value: 42 });
+    const mock = MockService(NamedService);
+    expect(mock.read()).toBeUndefined();
+    expect(new NamedService().read()).toBe('real');
+  });
+
+  it('keeps the fallback label for a callback without name metadata', () => {
+    const callback = () => 'real';
+    Reflect.deleteProperty(callback, 'name');
+    Object.setPrototypeOf(callback, null);
+    const names: string[] = [];
+    ngMocks.autoSpy(name => () => names.push(name));
+    try {
+      MockService<typeof callback>(callback)();
+      expect(names).toEqual(['func:arrowFunction']);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('does not read a callback prototype getter during class detection', () => {
+    let reads = 0;
+    // Bound functions have no built-in prototype property, even in ES5.
+    const callback = (() => 'real').bind(undefined);
+    Object.defineProperty(callback, 'prototype', {
+      get: () => {
+        reads += 1;
+        return undefined;
+      },
+    });
+
+    const mock = MockService<typeof callback>(callback);
+    expect(mock()).toBeUndefined();
+    expect(callback()).toBe('real');
+    expect(reads).toBe(0);
+  });
+
+  it('does not read the prototype getter when stubbing a different member', () => {
+    let reads = 0;
+    class Service {
+      public get prototype(): string {
+        reads += 1;
+        return 'real';
+      }
+
+      public read(): string {
+        return 'real';
+      }
+    }
+
+    const instance = new Service();
+    const stub = ngMocks.stub(instance, 'read');
+    expect(instance.read).toBe(stub);
+    expect(instance.read()).toBeUndefined();
+    expect(reads).toBe(0);
+    expect(instance.prototype).toBe('real');
+    expect(reads).toBe(1);
+  });
+
+  it('uses the callable prototype label without invoking its name getter', () => {
+    let reads = 0;
+    class Service {
+      public readonly prototype = () => 'real';
+
+      public read(): string {
+        return 'real';
+      }
+    }
+
+    const named = new Service();
+    Object.defineProperty(named.prototype, 'name', {
+      value: 'custom$',
+    });
+    const accessor = new Service();
+    Object.defineProperty(accessor.prototype, 'name', {
+      get: () => {
+        reads += 1;
+        return 'ignored';
+      },
+    });
+
+    const names: string[] = [];
+    ngMocks.autoSpy(name => () => names.push(name));
+    try {
+      ngMocks.stub(named, 'read')();
+      ngMocks.stub(accessor, 'read')();
+      expect(names).toEqual(['custom$.read', 'arrowFunction.read']);
+      expect(reads).toBe(0);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('preserves an own __proto__ callback without changing the prototype', () => {
+    const source = { read: () => 'real' };
+    // A data property with this name must bypass the inherited prototype setter.
+    Object.defineProperty(source, '__proto__', {
+      enumerable: true,
+      value: source.read,
+    });
+
+    const mock = MockService<typeof source>(source);
+    const own = Object.getOwnPropertyDescriptor(mock, '__proto__');
+    expect(own && own.value).toBe(mock.read);
+    expect(mock.read()).toBeUndefined();
+    expect(Object.getPrototypeOf(mock)).toBe(Object.prototype);
+    expect(source.read()).toBe('real');
+  });
+});

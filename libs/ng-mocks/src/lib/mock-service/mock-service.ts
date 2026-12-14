@@ -1,3 +1,4 @@
+import coreDefineProperty from '../common/core.define-property';
 import { AnyType } from '../common/core.types';
 import funcGetName from '../common/func.get-name';
 import mockHelperStub from '../mock-helper/mock-helper.stub';
@@ -43,11 +44,10 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
         }
         const mock: any = callback(cache, service[property], `${prefix || 'instance'}.${String(property)}`);
         if (mock !== undefined) {
-          value[property] = mock;
+          // Define own data without invoking inherited setters such as __proto__.
+          coreDefineProperty(value, property, mock, true);
         }
       }
-      Object.setPrototypeOf(value, Object.getPrototypeOf(service));
-
       return value;
     },
   ],

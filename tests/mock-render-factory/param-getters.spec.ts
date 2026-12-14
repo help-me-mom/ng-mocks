@@ -53,4 +53,23 @@ describe('mock-render-factory:param getters', () => {
     expect(fixture.componentInstance.callback()).toBe('second');
     expect(reads).toBe(3);
   });
+
+  it('keeps callback cache entries separate from named params', () => {
+    const params = {
+      callback: () => 'initial',
+      __ngMocks_callback: 'label',
+      __ngMocks_callback__origin: 'source',
+    };
+    const fixture = MockRender('{{ callback() }}', params);
+    const wrapper = fixture.componentInstance;
+
+    expect(wrapper.callback()).toBe('initial');
+    expect(wrapper.__ngMocks_callback).toBe('label');
+    expect(wrapper.__ngMocks_callback__origin).toBe('source');
+
+    wrapper.callback = () => 'updated';
+    expect(params.callback()).toBe('updated');
+    expect(wrapper.__ngMocks_callback).toBe('label');
+    expect(wrapper.__ngMocks_callback__origin).toBe('source');
+  });
 });

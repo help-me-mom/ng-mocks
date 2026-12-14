@@ -742,6 +742,12 @@ const parse = (def: any): any => {
   }
   const compiled = inheritedOverride ? (def.ɵcmp ?? def.ɵdir) : undefined;
   declaration.inheritedBindings = {
+    // A recompiled child records the effective base overrides. A pending
+    // override still exposes the old child bindings, so use the parent instead.
+    compiled:
+      compiled && resolveTemplateOverride(def, !!declaration.Component, true)
+        ? compiled
+        : (parentDeclarations.compiledBindings ?? {}),
     inputs: inheritedBindings(parentDeclarations.inputs ?? [], compiled?.inputs),
     outputs: inheritedBindings(parentDeclarations.outputs ?? [], compiled?.outputs),
   };
@@ -921,7 +927,7 @@ export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<un
               findDirectiveIoIndex(properties, binding) !== -1,
           ),
         ],
-        declaration.compiledBindings[key],
+        declaration.inheritedBindings.compiled[key] ?? declaration.compiledBindings[key],
         current,
         properties,
       );

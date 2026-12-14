@@ -1,4 +1,9 @@
-import { Directive, EventEmitter } from '@angular/core';
+import {
+  Directive,
+  EventEmitter,
+  Input,
+  Output,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import {
@@ -30,6 +35,24 @@ class ChildDirective extends BaseDirective {
   public readonly otherChange = new EventEmitter<string>();
 }
 
+@Directive({
+  selector: '[middleBindings]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class MiddleDirective extends BaseDirective {
+  @Input('original') public selected = '';
+  @Output('originalChange') public readonly selectedChange =
+    new EventEmitter<string>();
+}
+
+@Directive({
+  selector: '[leafBindings]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  inputs: ['value: original'],
+  outputs: ['changed: originalChange'],
+})
+class LeafDirective extends MiddleDirective {}
+
 describe('mock-render-metadata:redeclared-bindings', () => {
   // Angular 9-11 also run these specs with View Engine. Ivy merges
   // inherited public names after it compiles the child's own bindings.
@@ -45,6 +68,121 @@ describe('mock-render-metadata:redeclared-bindings', () => {
   }
 
   afterEach(ngMocks.reset);
+
+  it('reads the intermediate fields after TestBed clears the lists on a reflected leaf', async () => {
+    // The leaf restores the base fields until the override exposes the middle fields.
+    expect(isNgDef(LeafDirective, 'd')).toBe(true);
+    TestBed.overrideDirective(LeafDirective, {
+      set: { inputs: [], outputs: [] },
+    });
+    await TestBed.compileComponents();
+    TestBed.configureTestingModule({ declarations: [LeafDirective] });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div leafBindings original="bound" (originalChange)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, LeafDirective);
+    expect(target.value).toBe('');
+    expect(target.selected).toBe('bound');
+    target.changed.emit('base');
+    target.selectedChange.emit('middle');
+    expect(events).toEqual(['middle']);
+    expect(ngMocks.input<string>(el, 'original')).toBe('bound');
+    expect(ngMocks.output(el, 'originalChange')).toBe(
+      target.selectedChange,
+    );
+  });
+
+  it('uses the intermediate fields when mocking a leaf with a pending override', () => {
+    expect(isNgDef(LeafDirective, 'd')).toBe(true);
+    TestBed.overrideDirective(LeafDirective, {
+      set: { inputs: [], outputs: [] },
+    });
+    TestBed.configureTestingModule({
+      declarations: [MockDirective(LeafDirective)],
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div leafBindings original="bound" (originalChange)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, LeafDirective);
+    expect(target.value).toBeUndefined();
+    expect(target.selected).toBe('bound');
+    target.changed.emit('base');
+    target.selectedChange.emit('middle');
+    expect(events).toEqual(['middle']);
+    expect(ngMocks.input<string>(el, 'original')).toBe('bound');
+    expect(ngMocks.output(el, 'originalChange')).toBe(
+      target.selectedChange,
+    );
+  });
+
+  it('keeps the intermediate fields when both base and leaf overrides are pending', () => {
+    expect(isNgDef(LeafDirective, 'd')).toBe(true);
+    TestBed.overrideDirective(BaseDirective, {
+      set: { inputs: [], outputs: [] },
+    });
+    TestBed.overrideDirective(LeafDirective, {
+      set: { inputs: [], outputs: [] },
+    });
+    // The middle directive declares both aliases independently of the two lists.
+    TestBed.configureTestingModule({
+      declarations: [MockDirective(LeafDirective)],
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div leafBindings original="bound" (originalChange)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, LeafDirective);
+    expect(target.value).toBeUndefined();
+    expect(target.selected).toBe('bound');
+    target.selectedChange.emit('middle');
+    expect(events).toEqual(['middle']);
+    expect(ngMocks.input<string>(el, 'original')).toBe('bound');
+    expect(ngMocks.output(el, 'originalChange')).toBe(
+      target.selectedChange,
+    );
+  });
+
+  it('reads the new fields after TestBed recompiles both the base and the child', async () => {
+    expect(isNgDef(ChildDirective, 'd')).toBe(true);
+    // The public names stay the same while the base now selects different fields.
+    TestBed.overrideDirective(BaseDirective, {
+      set: {
+        inputs: ['other: original'],
+        outputs: ['otherChange: originalChange'],
+      },
+    });
+    TestBed.overrideDirective(ChildDirective, {
+      set: { inputs: [], outputs: [] },
+    });
+    await TestBed.compileComponents();
+    TestBed.configureTestingModule({
+      declarations: [ChildDirective],
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div redeclaredBindings original="bound" (originalChange)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const target = ngMocks.get(el, ChildDirective);
+    expect(target.value).toBe('');
+    expect(target.other).toBe('bound');
+    target.changed.emit('old');
+    target.otherChange.emit('new');
+    expect(events).toEqual(['new']);
+    expect(ngMocks.input<string>(el, 'original')).toBe('bound');
+    expect(ngMocks.output(el, 'originalChange')).toBe(
+      target.otherChange,
+    );
+  });
 
   it('reads the inherited bindings when TestBed clears the child lists', async () => {
     expect(isNgDef(ChildDirective, 'd')).toBe(true);

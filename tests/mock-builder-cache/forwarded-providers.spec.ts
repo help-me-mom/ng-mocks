@@ -1,4 +1,8 @@
-import { forwardRef, InjectionToken } from '@angular/core';
+import {
+  FactoryProvider,
+  forwardRef,
+  InjectionToken,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
@@ -261,6 +265,150 @@ describe('MockBuilder:forwarded providers', () => {
     expect(ngMocks.get(FIRST)).toBe(expected);
   });
 
+  it('uses the supplied factory receiver when a token is forwarded after a direct registration', async () => {
+    const first = {
+      provide: FIRST,
+      useFactory(): string {
+        return this && this.provide === FIRST
+          ? 'direct'
+          : 'forwarded';
+      },
+    };
+    const current = { ...first, provide: forwardRef(() => FIRST) };
+    TestBed.configureTestingModule({ providers: [current] });
+    const expected = ngMocks.get(FIRST);
+    TestBed.resetTestingModule();
+
+    // Both registrations resolve to FIRST. The factory can still see the
+    // original token on its receiver when Angular calls it as a method.
+    MockBuilder().provide(first).build();
+    await MockBuilder().provide(current);
+    expect(ngMocks.get(FIRST)).toBe(expected);
+  });
+
+  it('uses the supplied factory receiver when a dependency becomes a forward reference', async () => {
+    const dependency = { provide: SECOND, useValue: 'injected' };
+    const first = {
+      provide: FIRST,
+      deps: [SECOND],
+      useFactory(value: string): string {
+        return this && this.deps && this.deps[0] === SECOND
+          ? 'direct'
+          : value;
+      },
+    };
+    const current = { ...first, deps: [forwardRef(() => SECOND)] };
+    TestBed.configureTestingModule({
+      providers: [dependency, current],
+    });
+    const expected = ngMocks.get(FIRST);
+    TestBed.resetTestingModule();
+
+    MockBuilder().provide([dependency, first]).build();
+    await MockBuilder().provide([dependency, current]);
+    expect(ngMocks.get(FIRST)).toBe(expected);
+  });
+
+  it('reads factory dependencies as often as class dependencies on build and reuse', () => {
+    class Target {}
+    let reads = 0;
+    const deps = [SECOND];
+    Object.defineProperty(deps, 0, {
+      get: () => {
+        reads += 1;
+        return SECOND;
+      },
+    });
+
+    // Both recipes need the same dependency scan and cache comparison.
+    const baseline = MockBuilder().provide({
+      provide: Target,
+      useClass: Target,
+      deps,
+    });
+    baseline.build();
+    const initialReads = reads;
+    reads = 0;
+    baseline.build();
+    const reuseReads = reads;
+
+    reads = 0;
+    const builder = MockBuilder().provide({
+      provide: FIRST,
+      useFactory: (value: string) => value,
+      deps,
+    });
+    const first = builder.build();
+    expect(reads).toBe(initialReads);
+
+    reads = 0;
+    const second = builder.build();
+    expect(reads).toBe(reuseReads);
+    expect(second.providers![0]).toBe(first.providers![0]);
+  });
+
+  it('does not read the previous factory getter while matching a new recipe', () => {
+    let reads = 0;
+    const useFactory = () => 'value';
+    const first = {
+      provide: FIRST,
+      get useFactory() {
+        reads += 1;
+        return useFactory;
+      },
+    };
+    MockBuilder().provide(first).build();
+    const initial = reads;
+
+    const current = { provide: FIRST, useFactory };
+    const metadata = MockBuilder().provide(current).build();
+    expect(metadata.providers!.indexOf(current)).not.toBe(-1);
+    expect(metadata.providers!.indexOf(first)).toBe(-1);
+    expect(reads).toBe(initial);
+  });
+
+  it('scans dependencies once per cache comparison for a recipe with extra fields', () => {
+    let reads = 0;
+    const deps = [SECOND];
+    Object.defineProperty(deps, 0, {
+      get: () => {
+        reads += 1;
+        return SECOND;
+      },
+    });
+    const recipe = {
+      provide: FIRST,
+      deps,
+      useFactory: (value: string) => value,
+      label: 'extra',
+    };
+    const builder = MockBuilder().provide(recipe);
+    const first = builder.build();
+    reads = 0;
+
+    const second = builder.build();
+    expect(second.providers![0]).toBe(first.providers![0]);
+    expect(reads).toBe(1);
+  });
+
+  it('does not read a new factory getter before taking the recipe snapshot', () => {
+    let reads = 0;
+    const useFactory = () => 'value';
+    const current = {
+      provide: FIRST,
+      get useFactory() {
+        reads += 1;
+        return useFactory;
+      },
+    };
+    const first = { provide: FIRST, useFactory };
+    MockBuilder().provide(first).build();
+    const metadata = MockBuilder().provide(current).build();
+    expect(metadata.providers!.indexOf(current)).not.toBe(-1);
+    expect(metadata.providers!.indexOf(first)).toBe(-1);
+    expect(reads).toBe(1);
+  });
+
   it('keeps the identity of a repeated multi provider', () => {
     const recipe = {
       provide: forwardRef(() => FIRST),
@@ -289,5 +437,67 @@ describe('MockBuilder:forwarded providers', () => {
 
     expect(second.providers![0]).not.toBe(first.providers![0]);
     expect(third.providers![0]).not.toBe(second.providers![0]);
+  });
+});
+
+describe('MockBuilder:faster forwarded providers', () => {
+  ngMocks.faster();
+
+  it('refreshes a class recipe when its token becomes a forward reference', async () => {
+    let calls = 0;
+    class Recipe {
+      public provide: FactoryProvider['provide'] = FIRST;
+
+      public useFactory(): string {
+        calls += 1;
+        return this && this.provide === FIRST
+          ? 'direct'
+          : 'forwarded';
+      }
+    }
+
+    const recipe = new Recipe();
+    const builder = MockBuilder().provide(recipe);
+    await builder;
+    const initial = ngMocks.get(FIRST);
+    TestBed.resetTestingModule();
+
+    await builder;
+    expect(ngMocks.get(FIRST)).toBe(initial);
+    expect(calls).toBe(1);
+    TestBed.resetTestingModule();
+
+    recipe.provide = forwardRef(() => FIRST);
+    await builder;
+    expect(ngMocks.get(FIRST)).toBe('forwarded');
+    expect(calls).toBe(2);
+  });
+
+  it('reuses an unchanged factory and refreshes it when the same recipe starts forwarding its token', async () => {
+    let calls = 0;
+    const recipe: FactoryProvider = {
+      provide: FIRST,
+      useFactory(): string {
+        calls += 1;
+        // View Engine can invoke the factory without a receiver.
+        return this && this.provide === FIRST
+          ? 'direct'
+          : 'forwarded';
+      },
+    };
+    const builder = MockBuilder().provide(recipe);
+    await builder;
+    const initial = ngMocks.get(FIRST);
+    TestBed.resetTestingModule();
+
+    await builder;
+    expect(ngMocks.get(FIRST)).toBe(initial);
+    expect(calls).toBe(1);
+    TestBed.resetTestingModule();
+
+    recipe.provide = forwardRef(() => FIRST);
+    await builder;
+    expect(ngMocks.get(FIRST)).toBe('forwarded');
+    expect(calls).toBe(2);
   });
 });

@@ -110,4 +110,40 @@ describe('ng-mocks-find-instance-token:view-providers', () => {
     expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
     expect(calls).toBe(0);
   });
+
+  it('follows a view alias that shadows a directive on the same element', () => {
+    @Directive({
+      selector: '[attached]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    })
+    class AttachedDirective {}
+
+    @Component({
+      selector: 'shadow-alias',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      viewProviders: [
+        { provide: VALUE, useExisting: AttachedDirective },
+        { provide: AttachedDirective, useExisting: Service },
+      ],
+    })
+    class ShadowAliasComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [AttachedDirective, ShadowAliasComponent],
+      providers: [Service, { provide: VALUE, useExisting: Service }],
+    });
+    const fixture = MockRender(
+      '<shadow-alias attached></shadow-alias>',
+    );
+    const child = ngMocks.find(fixture, 'shadow-alias');
+    const inherited = fixture.debugElement.injector.get(VALUE);
+    // Ivy searches provider slots before the attached directive.
+    expect(child.injector.get(AttachedDirective)).toBe(inherited);
+    expect(child.injector.get(VALUE)).toBe(inherited);
+    expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(fixture, VALUE)).toEqual([
+      inherited,
+    ]);
+  });
 });

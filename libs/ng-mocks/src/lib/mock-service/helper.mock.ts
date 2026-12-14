@@ -1,11 +1,13 @@
-import funcGetName from '../common/func.get-name';
+import funcGetName, { getFunctionName } from '../common/func.get-name';
 
+import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import helperMockService from './helper.mock-service';
 import { MockedFunction } from './types';
 
-// istanbul ignore next
-const createName = (name: string | symbol, mockName?: string, instance?: any, accessType = '') =>
-  `${mockName ?? (typeof instance.prototype === 'function' ? instance.prototype.name : funcGetName(instance))}.${String(name)}${accessType}`;
+const getMockName = (instance: object) => {
+  const prototype: unknown = helperExtractPropertyDescriptor(instance, 'prototype')?.value;
+  return typeof prototype === 'function' ? (getFunctionName(prototype) ?? 'arrowFunction') : funcGetName(instance);
+};
 
 const generateMockDef = (def: any, mock: any, accessType?: string): PropertyDescriptor => ({
   ...(accessType === 'get' && def && def.set
@@ -40,7 +42,7 @@ export default <T = MockedFunction>(instance: any, name: string | symbol, ...arg
     return def[accessType || 'value'];
   }
 
-  const detectedMockName = createName(name, mockName, instance, accessType);
+  const detectedMockName = `${mockName ?? getMockName(instance)}.${String(name)}${accessType ?? ''}`;
   const mock: any = helperMockService.mockFunction(detectedMockName, !!accessType);
 
   const mockDef = generateMockDef(def, mock, accessType);

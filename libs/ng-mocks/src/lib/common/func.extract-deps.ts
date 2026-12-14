@@ -47,7 +47,8 @@ export const funcExtractDeps = (
 
     const decorator = meta[type];
     for (const field of coreConfig.dependencies) {
-      const local = type !== 'NgModule' && (field === 'providers' || field === 'viewProviders');
+      const provider = field === 'providers' || field === 'viewProviders';
+      const local = type !== 'NgModule' && provider;
       // A real declaration keeps its own injector. Its local tokens must not
       // select providers for a sibling module in the same TestBed.
       if (local && recursive === 'module') {
@@ -64,10 +65,16 @@ export const funcExtractDeps = (
       for (const entry of flatten(dependencies)) {
         const item = funcExtractForwardRef(entry);
         const itemType = funcGetType(item);
-        result.add(itemType);
+        // A module token affects cache reuse without activating its replacement.
+        const moduleToken = provider && getNgType(itemType) === 'NgModule';
+        if (!moduleToken) {
+          result.add(itemType);
+        }
+        if (local || moduleToken) {
+          ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(itemType);
+        }
         // A TestBed provider does not replace a declaration's own providers.
         if (local) {
-          ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(itemType);
           ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
         }
         // Only active imports can share a multi provider with a direct registration.
@@ -83,7 +90,11 @@ export const funcExtractDeps = (
         ) {
           rememberModuleProviders(item, registrations);
         }
-        visit(itemType);
+        // A provider token can itself be a module. Only an import brings in
+        // that module's dependencies. Leave it unvisited for a later import.
+        if (!provider) {
+          visit(itemType);
+        }
       }
     }
   };

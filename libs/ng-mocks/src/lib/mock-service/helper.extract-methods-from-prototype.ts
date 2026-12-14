@@ -11,15 +11,11 @@ const sanitizerMethods = [
   'bypassSecurityTrustResourceUrl',
 ];
 
-const extraMethods: Record<string, undefined | string[]> = {
-  DomSanitizer: sanitizerMethods,
-  Sanitizer: sanitizerMethods,
-};
-
 const getOwnKeys = (prototype: object): Array<string | symbol> => {
   const result = [...Object.getOwnPropertyNames(prototype), ...Object.getOwnPropertySymbols(prototype)];
-  for (const method of extraMethods[funcGetName(prototype)] ?? []) {
-    result.push(method);
+  const name = funcGetName(prototype);
+  if (name === 'DomSanitizer' || name === 'Sanitizer') {
+    result.push(...sanitizerMethods);
   }
 
   return result;
