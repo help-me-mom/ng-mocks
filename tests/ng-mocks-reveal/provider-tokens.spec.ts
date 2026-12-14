@@ -31,6 +31,32 @@ describe('ng-mocks-reveal:provider tokens', () => {
     calls = 0;
   });
 
+  it('does not read static accessors on the queried directive', () => {
+    @Directive({
+      selector: '[queried]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    })
+    class QueriedDirective {}
+    TestBed.configureTestingModule({
+      declarations: [QueriedDirective, TargetDirective],
+    });
+    const fixture = MockRender(
+      '<div attached></div><span queried></span>',
+    );
+    let reads = 0;
+    Object.defineProperty(QueriedDirective, 'mockOf', {
+      get: () => {
+        reads += 1;
+        return TargetDirective;
+      },
+    });
+
+    const span = ngMocks.find(fixture, 'span');
+    expect(ngMocks.find(fixture, QueriedDirective)).toBe(span);
+    expect(ngMocks.reveal(fixture, QueriedDirective)).toBe(span);
+    expect(reads).toBe(0);
+  });
+
   it('does not read static accessors on unrelated directives', () => {
     @Directive({
       selector: '[unrelated]',

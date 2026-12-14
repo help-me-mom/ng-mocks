@@ -1,10 +1,20 @@
-import helperExtractPropertyDescriptor from '../../mock-service/helper.extract-property-descriptor';
-import mockHelperStub from '../mock-helper.stub';
+import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
 
 /**
  * @see https://developer.mozilla.org/de/docs/Web/Events
  */
-const preventBubble = ['focus', 'blur', 'load', 'unload', 'scroll'];
+const preventBubble = [
+  'focus',
+  'blur',
+  'load',
+  'unload',
+  'scroll',
+  'mouseenter',
+  'mouseleave',
+  'pointerenter',
+  'pointerleave',
+];
+const dispatchFlags = ['bubbles', 'cancelable', 'composed'] as const;
 
 // istanbul ignore next
 const customEvent = (event: string, params?: EventInit) => {
@@ -141,21 +151,19 @@ const applyPayload = (event: Event, payload?: string): void => {
   }
 };
 
-const createEvent = (event: string, init?: EventInit, overrides?: EventInit): CustomEvent => {
+const createEvent = (event: string, init?: CustomEventInit, overrides?: EventInit): CustomEvent => {
   const dot = event.indexOf('.');
   const [eventName, eventPayload] = dot === -1 ? [event] : [event.slice(0, Math.max(0, dot)), event.slice(dot + 1)];
-  const options: EventInit = {
+  const options: CustomEventInit = {
     bubbles: preventBubble.indexOf(eventName) === -1,
     cancelable: true,
-    ...init,
+    detail: init?.detail,
   };
   // Dispatch uses the flags set at construction. Leave payload getters lazy.
-  if (overrides) {
-    for (const key of ['bubbles', 'cancelable', 'composed'] as const) {
-      const value: unknown = helperExtractPropertyDescriptor(overrides, key)?.value;
-      if (typeof value === 'boolean') {
-        options[key] = value;
-      }
+  for (const key of dispatchFlags) {
+    const value = overrides?.[key] ?? init?.[key];
+    if (typeof value === 'boolean') {
+      options[key] = value;
     }
   }
   const eventObj = eventCtor(eventName, options);
@@ -171,7 +179,8 @@ export default (
 ): Event => {
   const eventObj = typeof event === 'string' ? createEvent(event, init, overrides) : event;
   if (overrides) {
-    mockHelperStub(eventObj, overrides);
+    // Do not shadow the native flags with a second read of a payload getter.
+    applyStubOverrides(eventObj, overrides, dispatchFlags);
   }
 
   return eventObj;

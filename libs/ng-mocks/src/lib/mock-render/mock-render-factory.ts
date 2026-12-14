@@ -10,6 +10,8 @@ import { isNgDef } from '../common/func.is-ng-def';
 import ngMocksStack from '../common/ng-mocks-stack';
 import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { getDeclarationIndex } from '../mock-helper/crawl/crawl-by-declaration';
+import { getIvyDirectives } from '../mock-helper/func.parse-provider-tokens-directives';
 import { ngMocks } from '../mock-helper/mock-helper';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import { MockService } from '../mock-service/mock-service';
@@ -27,6 +29,14 @@ export interface MockRenderFactory<C = any, F extends keyof any = keyof C> {
   <T extends Record<F, any>>(params?: Partial<T>, detectChanges?: boolean): MockedComponentFixture<C, T>;
 }
 
+const getPointDirective = (point: DebugElement, template: AnyType<unknown>) => {
+  // The injector can resolve a provider for the token before the directive that received the bindings.
+  const directives = getIvyDirectives(point);
+  const index = getDeclarationIndex(template)(point);
+
+  return directives && index !== -1 ? directives.instance(directives.node.directiveStart + index) : undefined;
+};
+
 const renderDeclaration = (fixture: any, template: any, params: any): void => {
   fixture.point =
     fixture.debugElement.children[0] &&
@@ -35,8 +45,9 @@ const renderDeclaration = (fixture: any, template: any, params: any): void => {
       ? fixture.debugElement.children[0]
       : fixture.debugElement;
   if (isNgDef(template, 'd')) {
+    const directive = getPointDirective(fixture.point, template);
     helperDefinePropertyDescriptor(fixture.point, 'componentInstance', {
-      get: () => ngMocks.get(fixture.point, template),
+      get: () => directive ?? ngMocks.get(fixture.point, template),
     });
   } else if (isNgDef(template, 'p')) {
     helperDefinePropertyDescriptor(fixture.point, 'componentInstance', {

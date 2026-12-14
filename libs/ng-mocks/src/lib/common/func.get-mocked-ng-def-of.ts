@@ -7,6 +7,7 @@ import coreInjector from './core.injector';
 import { NG_MOCKS } from './core.tokens';
 import { AnyType, Type } from './core.types';
 import funcGetName from './func.get-name';
+import { getSourceOfMock } from './func.get-source-of-mock';
 import { isMockedNgDefOf } from './func.is-mocked-ng-def-of';
 import ngMocksUniverse from './ng-mocks-universe';
 
@@ -101,7 +102,7 @@ export function getMockedNgDefOf<T>(declaration: AnyType<T>, type: 'p'): Type<Mo
 export function getMockedNgDefOf<T>(declaration: AnyType<T>): Type<T>;
 
 export function getMockedNgDefOf(declaration: any, type?: any): any {
-  const source = declaration.mockOf ?? declaration;
+  const source = getSourceOfMock(declaration);
   const mocks = coreInjector(NG_MOCKS);
 
   const mock = getMock(declaration, source, mocks);

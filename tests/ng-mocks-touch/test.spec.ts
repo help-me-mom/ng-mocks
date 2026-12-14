@@ -93,6 +93,34 @@ describe('ng-mocks-touch:mock', () => {
       .mock(DefaultValueAccessor),
   );
 
+  it('skips the mocked accessor until the input is enabled', () => {
+    const control =
+      MockRender(TargetComponent).point.componentInstance.myControl;
+    const input = ngMocks.find<HTMLInputElement>('input');
+    input.nativeElement.disabled = true;
+
+    ngMocks.touch(input);
+    expect(control.untouched).toBe(true);
+
+    input.nativeElement.disabled = false;
+    ngMocks.touch(input);
+    expect(control.touched).toBe(true);
+    expect(control.pristine).toBe(true);
+  });
+
+  it('skips the mocked touch when focus disables the input', () => {
+    const control =
+      MockRender(TargetComponent).point.componentInstance.myControl;
+    const input = ngMocks.find<HTMLInputElement>('input');
+    input.nativeElement.addEventListener('focus', () => {
+      input.nativeElement.disabled = true;
+    });
+
+    ngMocks.touch(input);
+    expect(input.nativeElement.disabled).toBe(true);
+    expect(control.untouched).toBe(true);
+  });
+
   it('correctly touches CVA', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;

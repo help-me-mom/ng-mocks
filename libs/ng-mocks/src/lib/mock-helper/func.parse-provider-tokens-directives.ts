@@ -21,16 +21,27 @@ interface BindingNode {
 const readBindings = (table: BindingTable | undefined, name: string) =>
   table && Object.prototype.hasOwnProperty.call(table, name) ? (table[name] ?? []) : [];
 
-export const getIvyBindings = (el: MockedDebugNode | null | undefined, attr: 'inputs' | 'outputs', name: string) => {
+export const getIvyDirectives = (el: MockedDebugNode | null | undefined) => {
   const injector = el?.injector as
     { _tNode?: BindingNode; _lView?: Record<number, Record<string, unknown>> } | undefined;
   if (!injector?._tNode) {
     return undefined;
   }
-  const node = injector._tNode;
+  return {
+    node: injector._tNode,
+    instance: (index: number) => injector._lView?.[index],
+  };
+};
+
+export const getIvyBindings = (el: MockedDebugNode | null | undefined, attr: 'inputs' | 'outputs', name: string) => {
+  const directives = getIvyDirectives(el);
+  if (!directives) {
+    return undefined;
+  }
+  const { node, instance } = directives;
   return {
     start: node.directiveStart,
-    instance: (index: number) => injector._lView?.[index],
+    instance,
     direct: readBindings(node[attr], name),
     host: readBindings(attr === 'inputs' ? node.hostDirectiveInputs : node.hostDirectiveOutputs, name),
   };

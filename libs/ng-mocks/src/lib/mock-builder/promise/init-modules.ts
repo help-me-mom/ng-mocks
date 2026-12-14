@@ -10,7 +10,6 @@ import { getProviderSource } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { MockModule } from '../../mock-module/mock-module';
 import mockNgDef from '../../mock-module/mock-ng-def';
-import { trackProviderList } from '../../mock-service/helper.replace-with-mocks';
 import collectDeclarations from '../../resolve/collect-declarations';
 
 import { getMockOverrideDef } from './get-override-def';
@@ -61,16 +60,6 @@ export default (
       continue;
     }
     const meta = collectDeclarations(def);
-    for (const list of [
-      meta.NgModule?.providers,
-      meta.Component?.providers,
-      meta.Component?.viewProviders,
-      meta.Directive?.providers,
-    ]) {
-      if (list) {
-        trackProviderList(list);
-      }
-    }
     const providers = [...(meta.Component?.providers ?? []), ...(meta.Directive?.providers ?? [])];
 
     const deleteTouch = !ngMocksUniverse.touches.has(def);

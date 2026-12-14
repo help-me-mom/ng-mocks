@@ -65,6 +65,28 @@ describe('ng-mocks-input:private host bindings', () => {
     });
   });
 
+  it('renders the public directive when its mock is a private host', () => {
+    @Directive({ selector: '[target]', standalone: true })
+    class TargetDirective {
+      @Input() public target = '';
+    }
+
+    @Directive({
+      selector: '[target]',
+      standalone: true,
+      hostDirectives: [MockDirective(TargetDirective)],
+    })
+    class SiblingDirective {}
+
+    TestBed.configureTestingModule({
+      imports: [SiblingDirective, TargetDirective],
+    });
+    const fixture = MockRender(TargetDirective, { target: 'bound' });
+
+    expect(ngMocks.input(fixture.point, 'target')).toBe('bound');
+    expect(fixture.point.componentInstance.target).toBe('bound');
+  });
+
   it('reads the public input when a host has a private input with the same name', () => {
     const fixture = MockRender(
       '<div privateOwner [original]="value"></div>',

@@ -1,25 +1,39 @@
 import coreInjector from '../../common/core.injector';
 import { AnyType, Type } from '../../common/core.types';
-import { getSourceOfMock } from '../../common/func.get-source-of-mock';
+import { getSourceOfMock, readMockOf } from '../../common/func.get-source-of-mock';
 import { isNgDef } from '../../common/func.is-ng-def';
 import { getTemplateMiddleware } from '../../common/ng-mocks-template-overrides';
 import { MockedDebugNode } from '../../mock-render/types';
-import helperExtractPropertyDescriptor from '../../mock-service/helper.extract-property-descriptor';
 import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
+
+export const getDeclarationIndex = (declaration: AnyType<unknown>) => {
+  const source = getSourceOfMock(declaration);
+  const middleware = getTemplateMiddleware(source);
+  return (node: MockedDebugNode) => {
+    const tokens = getDirectiveTokens(node);
+    // A private host mock and its real declaration can share a node.
+    const direct = tokens.indexOf(declaration);
+    if (direct !== -1) {
+      return direct;
+    }
+    for (let index = 0; index < tokens.length; index += 1) {
+      const token = tokens[index];
+      if (token === source || token === middleware || readMockOf(token) === source) {
+        return index;
+      }
+    }
+
+    return -1;
+  };
+};
 
 // A component or directive can also be a provider on an unrelated node.
 export const matchDeclaration = (source: Type<unknown>) => {
   if (!isNgDef(source, 'c') && !isNgDef(source, 'd')) {
     return undefined;
   }
-  const middleware = getTemplateMiddleware(source);
-  return (node: MockedDebugNode) =>
-    getDirectiveTokens(node).some(
-      token =>
-        token === source ||
-        token === middleware ||
-        (typeof token === 'function' && helperExtractPropertyDescriptor(token, 'mockOf')?.value === source),
-    );
+  const indexOf = getDeclarationIndex(source);
+  return (node: MockedDebugNode) => indexOf(node) !== -1;
 };
 
 export default (declaration: AnyType<any>): ((node: MockedDebugNode) => boolean) => {

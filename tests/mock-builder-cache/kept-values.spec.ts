@@ -1,4 +1,9 @@
-import { Component, InjectionToken, NgModule } from '@angular/core';
+import {
+  Component,
+  forwardRef,
+  InjectionToken,
+  NgModule,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import {
@@ -170,6 +175,31 @@ describe('MockBuilder:kept values', () => {
     expect(recipe.useValue.page).toBe(PageComponent);
   });
 
+  it('ignores symbol keys hidden by a proxy during remapping', async () => {
+    const hidden = Symbol('hidden');
+    const source = new Proxy(
+      Object.assign(new Options(), { [hidden]: 'private' }),
+      {
+        getOwnPropertyDescriptor: (target, key) =>
+          key === hidden
+            ? undefined
+            : Object.getOwnPropertyDescriptor(target, key),
+      },
+    );
+
+    await MockBuilder()
+      .keep({
+        ngModule: TargetModule,
+        providers: [{ provide: OPTIONS, useValue: source }],
+      })
+      .mock(PageComponent);
+
+    const value = ngMocks.get(OPTIONS);
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(Object.getOwnPropertySymbols(value)).not.toContain(hidden);
+    expect(source[hidden]).toBe('private');
+  });
+
   it('remaps references under symbol keys and preserves shared values', async () => {
     const page = Symbol('page');
     const label = Symbol('label');
@@ -222,6 +252,44 @@ describe('MockBuilder:kept values', () => {
     expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
     expect(recipe.useValue.label).toBe('edited');
     expect(source.page).toBe(PageComponent);
+  });
+
+  it('reuses a wrapper with an unchanged forwarded provider token', () => {
+    const recipe = {
+      provide: forwardRef(() => OPTIONS),
+      useValue: new Options(),
+    };
+    const builder = MockBuilder()
+      .keep({ ngModule: TargetModule, providers: [recipe] })
+      .mock(PageComponent);
+    const first = builder.build().imports![0];
+
+    expect(builder.build().imports![0] === first).toBe(true);
+  });
+
+  it('isolates edits inside a returned remapped value', async () => {
+    const source = { options: new Options() };
+    const config = new InjectionToken<typeof source>('config');
+    const builder = MockBuilder()
+      .keep({
+        ngModule: TargetModule,
+        providers: [{ provide: config, useValue: source }],
+      })
+      .mock(PageComponent);
+    const first = builder.build().imports![0];
+    expect(builder.build().imports![0] === first).toBe(true);
+
+    // Neither the recipe nor its value changes identity.
+    const edited = first.providers[0].useValue.options;
+    edited.label = 'edited';
+    await builder;
+
+    const value = ngMocks.get(config).options;
+    expect(value.label).toBe('initial');
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(edited.label).toBe('edited');
+    expect(source.options.label).toBe('initial');
+    expect(source.options.page).toBe(PageComponent);
   });
 
   it('refreshes the prototype of a remapped value', async () => {

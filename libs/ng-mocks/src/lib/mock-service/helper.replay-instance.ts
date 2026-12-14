@@ -1,7 +1,5 @@
-import helperDefinePropertyDescriptor from './helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
-import { rememberStub } from './helper.mock';
-import helperMockService from './helper.mock-service';
+import { copyStub } from './helper.mock';
 
 // An emitter can be an explicit replacement for another output on the same mock.
 const generatedBindings = new WeakMap<object, Map<string | symbol, unknown>>();
@@ -41,19 +39,6 @@ export default (seed: any, target: any): void => {
       continue;
     }
 
-    const getter = descriptor.get as ((() => unknown) & { __ngMocksGet?: unknown }) | undefined;
-    const setter = descriptor.set as (((value: unknown) => void) & { __ngMocksSet?: unknown }) | undefined;
-    if (typeof getter?.__ngMocksGet === 'function' && typeof setter?.__ngMocksSet === 'function') {
-      // Generated accessors keep their value in a closure. Replay its current value into a fresh
-      // pair, while deliberately replaced getters or setters retain their exact function identity.
-      const accessors = {};
-      descriptor.get = helperMockService.mock(accessors, String(key), 'get');
-      descriptor.set = helperMockService.mock(accessors, String(key), 'set');
-      descriptor.set!(getter!());
-    }
-
-    if (helperDefinePropertyDescriptor(target, key, descriptor)) {
-      rememberStub(target, key, descriptor);
-    }
+    copyStub(target, key, descriptor, true);
   }
 };

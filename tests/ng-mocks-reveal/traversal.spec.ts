@@ -11,6 +11,38 @@ class TargetDirective {}
 describe('ng-mocks-reveal:traversal', () => {
   beforeEach(() => MockBuilder(TargetDirective));
 
+  it('allows an empty string fallback for a reference', () => {
+    const fixture = MockRender(
+      '<ng-container #match></ng-container>',
+    );
+
+    expect(ngMocks.reveal<object, string>('#missing', '')).toBe('');
+    expect(ngMocks.reveal('#match', '')).toBe(
+      ngMocks.reveal(fixture, '#match'),
+    );
+  });
+
+  it('returns a list fallback that is too long to be a selector', () => {
+    MockRender('<ng-container #other></ng-container>');
+    const fallback = ['one', 'two', 'three'];
+
+    expect(ngMocks.reveal('#missing', fallback)).toBe(fallback);
+  });
+
+  it('returns a string fallback when the directive is missing', () => {
+    MockRender('<ng-container #other></ng-container>');
+
+    expect(ngMocks.reveal(TargetDirective, '#other')).toBe('#other');
+  });
+
+  it('finds the directive when the fallback looks like a selector', () => {
+    MockRender('<ng-container target #actual></ng-container>');
+
+    expect(ngMocks.reveal(TargetDirective, ['missing'])).toBe(
+      ngMocks.reveal('#actual'),
+    );
+  });
+
   it('stops before inspecting later matches', () => {
     const fixture = MockRender(`
       <ng-container #match></ng-container>

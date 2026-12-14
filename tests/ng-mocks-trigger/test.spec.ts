@@ -69,6 +69,44 @@ class TargetModule {}
 describe('ng-mocks-trigger:test', () => {
   beforeEach(() => MockBuilder(TargetComponent).keep(TargetModule));
 
+  it('keeps mouse entry and exit on the target by default', () => {
+    const events: string[] = [];
+    MockRender(
+      `
+      <div (mouseenter)="record('enter')" (mouseleave)="record('leave')">
+        <span></span>
+      </div>
+    `,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('span', 'mouseenter');
+    ngMocks.trigger('span', 'mouseleave');
+    expect(events).toEqual([]);
+
+    ngMocks.trigger('span', 'mouseleave', { bubbles: true });
+    expect(events).toEqual(['leave']);
+  });
+
+  it('keeps pointer entry and exit on the target by default', () => {
+    const events: string[] = [];
+    MockRender(
+      `
+      <div (pointerenter)="record('enter')" (pointerleave)="record('leave')">
+        <span></span>
+      </div>
+    `,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('span', 'pointerenter');
+    ngMocks.trigger('span', 'pointerleave');
+    expect(events).toEqual([]);
+
+    ngMocks.trigger('span', 'pointerenter', { bubbles: true });
+    expect(events).toEqual(['enter']);
+  });
+
   it('delivers a reset event to the parent of the form', () => {
     const targets: Array<EventTarget | null> = [];
     const fixture = MockRender(

@@ -37,7 +37,6 @@ interface Declaration {
   attributes: string[];
   inputs: Array<DirectiveIo>;
   outputs: Array<DirectiveIo>;
-  propDecorators: Record<string, any[]>;
   queries: Record<string, any>;
   decorators: Array<'Injectable' | 'Pipe' | 'Directive' | 'Component' | 'NgModule'>;
   standalone?: boolean;
@@ -70,8 +69,8 @@ const createDeclarations = (parent: Partial<Declaration>): Declaration => ({
   attributes: parent.attributes ? [...parent.attributes] : [],
   inputs: [],
   outputs: [],
-  propDecorators: parent.propDecorators ? { ...parent.propDecorators } : {},
-  queries: {},
+  // Query names can shadow inherited Object methods.
+  queries: Object.create(null),
   decorators: parent.decorators ? [...parent.decorators] : [],
 });
 
@@ -598,26 +597,19 @@ const parsePropDecoratorsMap: any = {
   ViewChildren: parsePropDecoratorsParserView,
 };
 
+interface PropDecorator {
+  args: unknown;
+  type?: { prototype?: { ngMetadataName?: string } };
+}
+
 const parsePropDecorators = (
-  def: {
-    propDecorators?: Record<
-      string,
-      Array<{
-        args: any;
-        type?: {
-          prototype?: {
-            ngMetadataName?: string;
-          };
-        };
-      }>
-    >;
-  },
+  def: { propDecorators?: Record<string, PropDecorator[]> },
   declaration: Declaration,
 ): void => {
   if (Object.prototype.hasOwnProperty.call(def, 'propDecorators') && def.propDecorators) {
     for (const prop of Object.keys(def.propDecorators)) {
-      declaration.propDecorators[prop] = [...(declaration.propDecorators[prop] || []), ...def.propDecorators[prop]];
-      for (const decorator of def.propDecorators[prop]) {
+      const decorators: PropDecorator[] = def.propDecorators[prop];
+      for (const decorator of decorators) {
         const ngMetadataName = decorator?.type?.prototype?.ngMetadataName;
         if (!ngMetadataName) {
           continue;

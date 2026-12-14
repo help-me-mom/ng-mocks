@@ -30,6 +30,7 @@ export default (queries?: Record<keyof any, any>): string => {
     return parts.join('');
   }
 
+  const selectors = new Set<string>();
   for (const key of Object.keys(queries)) {
     const query: Query & { isSignal?: boolean } = queries[key];
     if (key.indexOf('__mock') === 0) {
@@ -48,7 +49,11 @@ export default (queries?: Record<keyof any, any>): string => {
       queries[`__trIf_key_${selector}`] = new ViewChild(`ngIf_key_${selector}`, trArgs);
       queries[`__mockView_key_${selector}`] = new ViewChild(`key_${selector}`, vcrArgs);
       queries[`__mockTpl_key_${selector}`] = query;
-      parts.push(viewChildTemplate(selector, 'key'));
+      // ContentChild and ContentChildren can share a selector. View Engine requires unique references.
+      if (!selectors.has(selector)) {
+        selectors.add(selector);
+        parts.push(viewChildTemplate(selector, 'key'));
+      }
     }
     queries[`__vcrIf_prop_${key}`] = new ViewChild(`ngIf_prop_${key}`, vcrArgs);
     queries[`__trIf_prop_${key}`] = new ViewChild(`ngIf_prop_${key}`, trArgs);

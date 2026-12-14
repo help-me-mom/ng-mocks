@@ -19,11 +19,12 @@ import { getDefaultMocks } from './ng-mocks-universe';
 const applyOutputs = (instance: MockConfig & Record<keyof any, any>) => {
   for (const output of instance.__ngMocksConfig.outputs || []) {
     const { name } = funcDirectiveIoParse(output);
-    if (instance[name] || Object.getOwnPropertyDescriptor(instance, name)) {
+    if (Object.getOwnPropertyDescriptor(instance, name)) {
       continue;
     }
-    instance[name] = new EventEmitter();
-    rememberBinding(instance, name, instance[name]);
+    const emitter = new EventEmitter();
+    coreDefineProperty(instance, name, emitter, true);
+    rememberBinding(instance, name, emitter);
   }
 };
 
@@ -75,7 +76,7 @@ const applyMethods = (instance: Mock & Record<keyof any, any>, methods: Array<st
 
 const applyProps = (instance: Mock & Record<keyof any, any>, properties: Array<string | symbol>) => {
   for (const prop of properties) {
-    if (instance[prop] || Object.getOwnPropertyDescriptor(instance, prop)) {
+    if (Object.getOwnPropertyDescriptor(instance, prop)) {
       continue;
     }
     helperMockService.mock(instance, prop, 'get');

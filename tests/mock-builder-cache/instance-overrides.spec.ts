@@ -106,6 +106,46 @@ describe('MockBuilder:instance overrides', () => {
       expect(previous.value).toBe('first');
     });
 
+    it('refreshes copied generated accessors only when their value changes', async () => {
+      const partial = { value: '' };
+      ngMocks.stub(partial, 'value', 'get');
+      ngMocks.stub(partial, 'value', 'set');
+      partial.value = 'first';
+      const builder = MockBuilder().mock(TargetService, partial);
+      await builder;
+      const previous = ngMocks.get(TargetService);
+      expect(previous.value).toBe('first');
+      TestBed.resetTestingModule();
+
+      await builder;
+      expect(ngMocks.get(TargetService)).toBe(previous);
+      TestBed.resetTestingModule();
+
+      // The generated getter and setter stay the same after a write.
+      partial.value = 'second';
+      await builder;
+      expect(ngMocks.get(TargetService).value).toBe('second');
+      expect(previous.value).toBe('first');
+    });
+
+    it('refreshes copied properties on a callable MockInstance partial', async () => {
+      const partial = Object.assign(() => 'called', {
+        value: 'first',
+      });
+      MockInstance(TargetService, () => partial);
+      const builder = MockBuilder().mock(TargetService);
+      await builder;
+      const previous = ngMocks.get(TargetService);
+      expect(typeof previous).toBe('function');
+      expect(previous.value).toBe('first');
+      TestBed.resetTestingModule();
+
+      partial.value = 'second';
+      await builder;
+      expect(ngMocks.get(TargetService).value).toBe('second');
+      expect(previous.value).toBe('first');
+    });
+
     it('copies a changed partial returned by the same MockInstance callback', async () => {
       const partial = { value: 'first' };
       MockInstance(TargetService, () => partial);

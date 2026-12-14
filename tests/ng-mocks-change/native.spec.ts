@@ -37,6 +37,33 @@ describe('ng-mocks-change:native', () => {
     TestBed.configureTestingModule({ imports: [TargetModule] }),
   );
 
+  it('keeps a checkbox in sync while its fieldset is disabled', () => {
+    MockRender(`
+      <fieldset disabled>
+        <target-ng-mocks-change-native></target-ng-mocks-change-native>
+      </fieldset>
+    `);
+    const control =
+      ngMocks.find(TargetComponent).componentInstance.enabled;
+    const checkbox =
+      ngMocks.find<HTMLInputElement>('#checkbox').nativeElement;
+    // The disabled property only reflects the checkbox's own attribute.
+    expect(checkbox.disabled).toBe(false);
+
+    ngMocks.change('#checkbox', true);
+    expect(checkbox.checked).toBe(false);
+    expect(control.value).toBe(false);
+    expect(control.pristine).toBe(true);
+    expect(control.untouched).toBe(true);
+
+    ngMocks.find<HTMLFieldSetElement>(
+      'fieldset',
+    ).nativeElement.disabled = false;
+    ngMocks.change('#checkbox', true);
+    expect(checkbox.checked).toBe(true);
+    expect(control.value).toBe(true);
+  });
+
   it('keeps a disabled checkbox in sync with its control', () => {
     const fixture = MockRender(TargetComponent);
     const control = fixture.point.componentInstance.enabled;

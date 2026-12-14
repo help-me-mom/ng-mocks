@@ -76,6 +76,22 @@ describe('ng-mocks-change:reactive-forms:mock', () => {
       .mock(DefaultValueAccessor),
   );
 
+  it('focuses before updating the mocked accessor', () => {
+    const control =
+      MockRender(TargetComponent).point.componentInstance.myControl;
+    const input = ngMocks.find<HTMLInputElement>('input');
+    input.nativeElement.addEventListener('focus', () => {
+      input.nativeElement.disabled = true;
+    });
+
+    ngMocks.change(input, 'changed');
+
+    expect(input.nativeElement.disabled).toBe(true);
+    expect(input.nativeElement.value).toBe('');
+    expect(control.value).toBeNull();
+    expect(control.pristine).toBe(true);
+  });
+
   it('correctly changes CVA', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;
