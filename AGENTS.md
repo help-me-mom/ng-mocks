@@ -294,6 +294,9 @@
   Compare [alias chains](tests/ng-mocks-find-instance-token/aliased-providers.spec.ts) in `providers` and
   `viewProviders` with the native injector. Check that lookup does not evaluate forward references again.
   Resolve an unrelated child token with the same object as the parent before looking up a forwarded alias.
+  Run `sh test.sh a9` for [private provider visibility](tests/ng-mocks-render/private-view-provider.spec.ts).
+  Check both content queries and [local aliases](tests/ng-mocks-find-instance-token/view-providers.spec.ts).
+  Ivy stores the provider count at different bit offsets. Read visibility from the provider factories.
 
 ## Spec and Documentation Examples
 

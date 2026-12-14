@@ -5,6 +5,7 @@ import funcExtractForwardRef from '../../common/func.extract-forward-ref';
 import funcIsMock from '../../common/func.is-mock';
 import { MockConfig } from '../../common/mock';
 import { isTemplateRefQuery } from '../../mock-component/render/generate-template';
+import { getIvyDirectives } from '../func.parse-provider-tokens-directives';
 
 const unwrapQueryValue = (value: any): any => {
   if (typeof value !== 'function') {
@@ -33,10 +34,9 @@ export const getTemplateContainers = (query: QueryList<ViewContainerRef>): Map<u
 // view providers first, which content queries cannot read.
 const hasPublicProvider = (container: ViewContainerRef, token: unknown) => {
   const node = getDebugNode(container.element.nativeElement);
-  const { _tNode } = container.injector as { _tNode?: { providerIndexes: number } };
-  const privateCount = _tNode && _tNode.providerIndexes >>> 20;
-
-  return node && node.providerTokens.indexOf(token, privateCount) !== -1;
+  const tokens = node && node.providerTokens;
+  const ivy = getIvyDirectives(node);
+  return tokens && tokens.indexOf(token, ivy && ivy.viewProviderCount(tokens.length)) !== -1;
 };
 
 const getValVcr = (entryPoint: MockConfig): Array<[any, ViewContainerRef]> => {

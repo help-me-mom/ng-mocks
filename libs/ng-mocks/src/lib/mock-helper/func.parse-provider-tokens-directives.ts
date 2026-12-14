@@ -1,4 +1,4 @@
-import { Directive } from '@angular/core';
+import { Directive, Injector } from '@angular/core';
 
 import funcGetType from '../common/func.get-type';
 import { MockedDebugNode } from '../mock-render/types';
@@ -11,11 +11,18 @@ type BindingTable = Record<string, Array<number | string> | undefined>;
 
 interface BindingNode {
   directiveStart: number;
-  providerIndexes: number;
+  directiveEnd: number;
   inputs?: BindingTable;
   outputs?: BindingTable;
   hostDirectiveInputs?: BindingTable;
   hostDirectiveOutputs?: BindingTable;
+}
+
+interface NodeInjector extends Injector {
+  _tNode?: BindingNode;
+  _lView?: Record<number, Record<string, unknown>> & {
+    1: { blueprint: Array<{ canSeeViewProviders: boolean }> };
+  };
 }
 
 // Only own entries in Angular's binding tables represent public names on this element.
@@ -23,14 +30,24 @@ const readBindings = (table: BindingTable | undefined, name: string) =>
   table && Object.prototype.hasOwnProperty.call(table, name) ? (table[name] ?? []) : [];
 
 export const getIvyDirectives = (el: MockedDebugNode | null | undefined) => {
-  const injector = el?.injector as
-    { _tNode?: BindingNode; _lView?: Record<number, Record<string, unknown>> } | undefined;
+  const injector: NodeInjector | undefined = el?.injector;
   if (!injector?._tNode) {
     return undefined;
   }
+  const { _tNode: node, _lView: view } = injector;
   return {
-    node: injector._tNode,
-    instance: (index: number) => injector._lView?.[index],
+    node,
+    instance: (index: number) => view?.[index],
+    // Ivy lists private providers, public providers and then directives. The blueprint
+    // retains the factory's visibility after injection. The layout of providerIndexes varies.
+    viewProviderCount: (tokenCount: number) => {
+      const start = node.directiveEnd - tokenCount;
+      let count = 0;
+      while (view && start + count < node.directiveStart && view[1].blueprint[start + count].canSeeViewProviders) {
+        count += 1;
+      }
+      return count;
+    },
   };
 };
 

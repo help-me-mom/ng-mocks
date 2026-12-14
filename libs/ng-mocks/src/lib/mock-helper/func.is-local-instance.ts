@@ -134,7 +134,7 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean => 
     token = alias.value;
     if (alias.get || isForwardReference(token)) {
       // Ivy has already resolved the alias. Inspect visible slots without running user code again.
-      const privateCount = ivy.node.providerIndexes >>> 20;
+      const privateCount = ivy.viewProviderCount(all.length);
       const start = ivy.node.directiveStart - tokens.length;
       return all.some((key, index) => {
         const owners = index < privateCount ? view : regular;
