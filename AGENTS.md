@@ -196,6 +196,8 @@
   Compare [private host bindings](tests/ng-mocks-input/host-directives.spec.ts) with the owner's public bindings.
   When [a provider shares a directive token](tests/ng-mocks-input/directive-instance.spec.ts), use a template
   reference to identify the binding recipient. Verify that reading bindings leaves the provider lazy.
+  For [signal inputs](tests/mock-render-metadata/host-signal-bindings.spec.ts), count factory and transform
+  calls for both the owner and its host directive. Check implicit defaults and explicit values.
   When a [host also matches directly](tests/ng-mocks-input/direct-host.spec.ts), check which aliases Angular registered.
   For [selector overrides](tests/mock-render-metadata/own-overrides.spec.ts), verify the rendered element, wrapper
   reuse and the [generated declaration after reset](tests/mock-render-metadata/generated-overrides.spec.ts).
@@ -213,6 +215,7 @@
   object's state. Retrieve an explicit stub again after [replay](tests/issue-14924/test.spec.ts).
   After copying [one generated accessor](tests/ng-mocks-stub/generated-accessors.spec.ts), add its counterpart
   separately on the source and on the copy. Check both objects after each write.
+  For [replay](tests/issue-14924/generated-accessors.spec.ts), also check the injected instance and a sibling.
 - Check [event options](tests/ng-mocks-trigger/click.spec.ts) through a parent listener and `preventDefault()`.
   The visible event properties can differ from the flags used by native dispatch.
   Run the [disabled fieldset cases](tests/ng-mocks-change/native.spec.ts) with `sh test.sh a5es5`.
@@ -259,6 +262,8 @@
   Check recipes that also appear as ordinary data.
   Change a [module provider token](tests/mock-builder-cache/module-provider-changes.spec.ts) into and out of
   an exclusion. Check reuse of [explicit wrappers](tests/mock-builder-cache/kept-values.spec.ts) independently.
+  Change a [decorated import](tests/mock-builder-cache/module-imports.spec.ts) or a
+  [factory dependency](tests/mock-builder-cache/provider-dependencies.spec.ts) between builds. Count real constructions.
   Check shared references across repeated value providers and between `providers` and `viewProviders`.
   Compare identity with native TestBed and repeat after mutating a nested value.
 - For [class queries](tests/ng-mocks-reveal/provider-tokens.spec.ts), put a provider for the directive token
@@ -269,6 +274,12 @@
   or style value with the same name. Count getter calls on the field and its alias.
 - For [embedded views](tests/ng-mocks-crawl/embedded-views.spec.ts), render the same template twice.
   Check the order and identity of the results under each root and under their common parent.
+  For [projected templates](tests/mock-component-render/reduced.spec.ts), reorder the query before a partial
+  render or hide. Check the surviving view and its context.
+  For [selector alternatives](tests/ng-mocks-reveal/compound-selectors.spec.ts), put different matches in one fixture.
+  Distinguish the static selector from classes added by a binding.
+  Run `sh test.sh a10` for [tag matches](tests/ng-mocks-reveal-all/317.spec.ts).
+  Early Ivy stores the tag in `tagName`. Later records use `value`.
   For [token lookups](tests/ng-mocks-find-instance-token/fallback.spec.ts), distinguish a missing token from
   an explicit `undefined`. Check the fixture, a container, and its children. Count lazy provider calls.
   Compare a [direct child provider](tests/ng-mocks-find-instance-token/local-providers.spec.ts) with an alias

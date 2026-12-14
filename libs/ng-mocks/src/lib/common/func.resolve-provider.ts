@@ -1,11 +1,10 @@
 import helperCreateClone from '../mock-service/helper.create-clone';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 
-import coreDefineProperty from './core.define-property';
 import funcExtractForwardRef from './func.extract-forward-ref';
 
 export const recipeKeys = ['useValue', 'useClass', 'useFactory', 'useExisting'];
-const providerKeys = ['multi', 'deps', ...recipeKeys];
+export const providerKeys = ['multi', 'deps', ...recipeKeys];
 const sources = new WeakMap<object, object>();
 
 export const getProviderSource = (provider: object) => sources.get(provider);
@@ -30,6 +29,7 @@ export const snapshotRecipe = (provider: { provide: unknown }) => {
 // Keep the resolved token stable without reading values of excluded or superseded recipes.
 const resolveRecipe = (provider: Record<string, unknown>, provide: unknown) => {
   const copy = { provide };
+  let factory: unknown;
   for (const key of providerKeys) {
     if (!(key in provider)) {
       continue;
@@ -40,9 +40,8 @@ const resolveRecipe = (provider: Record<string, unknown>, provide: unknown) => {
         if (key !== 'useFactory') {
           return provider[key];
         }
-        // Ivy invokes a factory as a method. Preserve the receiver on the supplied recipe.
-        const factory = helperCreateClone(provider[key], copy, provider);
-        coreDefineProperty(copy, key, factory, true);
+        // Keep the receiver and the descriptor stable when Angular first reads the factory.
+        factory ??= helperCreateClone(provider[key], copy, provider);
         return factory;
       },
     });

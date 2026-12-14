@@ -45,128 +45,102 @@ const mixRenderPrepareVcr = (
   return instance[`__mockView_${type}_${selector}`];
 };
 
-const mixRenderReorderViews = (
-  viewContainer: ViewContainerRef,
-  views: Array<EmbeddedViewRef<any>>,
-  index: number,
-): void => {
-  for (const view of views.splice(index + 1)) {
-    view.destroy();
-  }
+type RenderContext = Record<string, unknown>;
+type RenderedViews = Map<unknown, Array<EmbeddedViewRef<RenderContext> | undefined>>;
 
-  let viewIndex = 0;
-  for (const view of views) {
-    if (!view) {
-      continue;
-    }
-    viewContainer.move(view, viewIndex);
-    viewIndex += 1;
+const applyContext = (view: EmbeddedViewRef<RenderContext>, context: RenderContext): void => {
+  for (const key of Object.keys(view.context)) {
+    view.context[key] = undefined;
   }
-};
-
-const mixRenderApplyContext = (view: EmbeddedViewRef<any>, context: Record<keyof any, any>): void => {
-  for (const contextKey of Object.keys(view.context)) {
-    view.context[contextKey] = undefined;
-  }
-  for (const contextKey of Object.keys(context)) {
-    view.context[contextKey] = (context as any)[contextKey];
+  for (const key of Object.keys(context)) {
+    view.context[key] = context[key];
   }
   view.markForCheck();
 };
 
-const mixRenderHandleViews = (
+const updateViews = (
   vcr: ViewContainerRef,
-  cdr: ChangeDetectorRef,
-  templates: any[],
-  views: Array<EmbeddedViewRef<any>>,
-  indices: undefined | number[],
-  context: Record<keyof any, any>,
-): number => {
-  let index = -1;
+  templates: unknown[],
+  previous: RenderedViews,
+  indices: number[] | undefined,
+  context?: RenderContext,
+): RenderedViews => {
+  const selected = (index: number) => !indices || indices.indexOf(index) !== -1;
+  // Validate the entire selection before changing a view or its context.
+  if (
+    context &&
+    templates.some((template, index) => selected(index) && !!template && !(template instanceof TemplateRef))
+  ) {
+    throw new Error('Cannot find TemplateRef');
+  }
 
-  for (const templateRef of templates) {
-    index += 1;
-    views[index] = views[index] || undefined;
-    if ((indices && indices.indexOf(index) === -1) || !templateRef) {
+  const current: RenderedViews = new Map();
+  let position = 0;
+  for (let index = 0; index < templates.length; index += 1) {
+    const template = templates[index];
+    if (!(template instanceof TemplateRef)) {
       continue;
     }
-    if (!(templateRef instanceof TemplateRef)) {
-      throw new Error(`Cannot find TemplateRef`);
+    // Query positions can change. Match each occurrence by its anchor, including hidden slots.
+    const anchor = template.elementRef.nativeElement;
+    const entries = current.get(anchor) ?? [];
+    let view = previous.get(anchor)?.shift();
+    if (selected(index)) {
+      if (context) {
+        view = view ?? vcr.createEmbeddedView(template, {});
+        applyContext(view, context);
+      } else {
+        view?.destroy();
+        view = undefined;
+      }
     }
-    if (!views[index]) {
-      views[index] = vcr.createEmbeddedView(templateRef, {});
+    if (view) {
+      vcr.move(view, position);
+      position += 1;
     }
-    mixRenderApplyContext(views[index], context);
+    entries.push(view);
+    current.set(anchor, entries);
   }
-  cdr.detectChanges();
-
-  return index;
+  for (const entries of previous.values()) {
+    for (const view of entries) {
+      view?.destroy();
+    }
+  }
+  return current;
 };
 
 const mixRender = (instance: MockConfig & Record<keyof any, any>, cdr: ChangeDetectorRef | null): void => {
-  // Providing a method to render any @ContentChild based on its selector.
-  coreDefineProperty(
-    instance,
-    '__render',
-    (contentChildSelector: string | [string, ...number[]], $implicit?: any, variables?: Record<keyof any, any>) => {
-      // A mock injected by a module has no view.
-      if (!cdr) {
-        return;
-      }
-      const [type, key, selector, indices] = getKey(contentChildSelector);
-
-      const vcr = mixRenderPrepareVcr(instance, type, selector, cdr);
-      if (!vcr) {
-        return;
-      }
-
-      const property: any = instance[key];
-      const templates = property instanceof QueryList ? property.toArray() : [property];
-
-      const views = instance[`ngMocksRender_${type}_${selector}_views`] || [];
-      const index = mixRenderHandleViews(vcr, cdr, templates, views, indices, { ...variables, $implicit });
-
-      mixRenderReorderViews(vcr, views, index);
-      instance[`ngMocksRender_${type}_${selector}_views`] = views;
-      cdr.detectChanges();
-    },
-  );
-};
-
-const mixHideHandler = (
-  instance: MockConfig & Record<keyof any, any>,
-  type: string,
-  selector: string,
-  indices: undefined | number[],
-) => {
-  const views = instance[`ngMocksRender_${type}_${selector}_views`];
-  let index = -1;
-  for (const view of views) {
-    index += 1;
-    if ((indices && indices.indexOf(index) === -1) || !view) {
-      continue;
-    }
-    view.destroy();
-    views[index] = undefined;
-  }
-};
-
-const mixHide = (instance: MockConfig & Record<keyof any, any>, changeDetector: ChangeDetectorRef | null): void => {
-  // Providing method to hide any @ContentChild based on its selector.
-  coreDefineProperty(instance, '__hide', (contentChildSelector: string | [string, ...number[]]) => {
-    const [type, , selector, indices] = getKey(contentChildSelector);
-
-    if (!changeDetector || !instance[`ngMocksRender_${type}_${selector}`]) {
+  type TemplateSelector = string | [string, ...number[]];
+  const update = (query: TemplateSelector, context?: RenderContext): void => {
+    const [type, key, selector, indices] = getKey(query);
+    const block = `ngMocksRender_${type}_${selector}`;
+    const views = `ngMocksRender_views_${type}_${selector}`;
+    // A mock injected by a module has no view. Hiding must never create a block.
+    if (!cdr || (!context && !instance[block])) {
       return;
     }
-    mixHideHandler(instance, type, selector, indices);
-
-    if (!indices) {
-      (instance[`ngMocksRender_${type}_${selector}`] as EmbeddedViewRef<never>).destroy();
-      instance[`ngMocksRender_${type}_${selector}`] = undefined;
+    if (!context && !indices) {
+      instance[block].destroy();
+      instance[block] = undefined;
+      instance[views] = undefined;
+      cdr.detectChanges();
+      return;
     }
-    changeDetector.detectChanges();
-  });
+
+    const vcr = mixRenderPrepareVcr(instance, type, selector, cdr);
+    if (!vcr) {
+      return;
+    }
+    const property = instance[key];
+    const templates = property instanceof QueryList ? property.toArray() : [property];
+    instance[views] = updateViews(vcr, templates, instance[views] ?? new Map(), indices, context);
+    cdr.detectChanges();
+  };
+
+  coreDefineProperty(instance, '__render', (query: TemplateSelector, $implicit?: unknown, variables?: RenderContext) =>
+    update(query, { ...variables, $implicit }),
+  );
+  coreDefineProperty(instance, '__hide', (query: TemplateSelector) => update(query));
 };
 
 class ComponentMockBase extends LegacyControlValueAccessor implements AfterViewInit {
@@ -179,7 +153,6 @@ class ComponentMockBase extends LegacyControlValueAccessor implements AfterViewI
     super(injector, ngControl);
     if (funcIsMock(this)) {
       mixRender(this, changeDetector);
-      mixHide(this, changeDetector);
     }
   }
 

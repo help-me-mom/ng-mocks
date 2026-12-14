@@ -98,6 +98,39 @@ describe('mock-component-render:content-child:real', () => {
 describe('mock-component-render:content-child:mock', () => {
   beforeEach(() => MockBuilder(AppComponent, AppModule));
 
+  it('keeps a rendered block when hiding an unrelated name ending in _views', () => {
+    const fixture = MockRender(AppComponent);
+    const table = ngMocks.findInstance(fixture, TableComponent);
+    if (isMockOf(table, TableComponent, 'c')) {
+      table.__render('cell', { data: 3 });
+      table.__hide('cell_views');
+    }
+    expect(ngMocks.formatText(fixture)).toContain('Data: 3');
+  });
+
+  it('removes a rendered template when the single query becomes empty', () => {
+    const params = { visible: true };
+    const fixture = MockRender(
+      `
+      <app-table-mock-component-render-content-child>
+        <ng-container *ngIf="visible">
+          <ng-template appCell>Visible</ng-template>
+        </ng-container>
+      </app-table-mock-component-render-content-child>`,
+      params,
+    );
+    const table = ngMocks.findInstance(TableComponent);
+    if (isMockOf(table, TableComponent, 'c')) {
+      table.__render(['declarationTpl']);
+      expect(ngMocks.formatText(fixture)).toBe('Visible');
+
+      params.visible = false;
+      fixture.detectChanges();
+      table.__render(['declarationTpl']);
+    }
+    expect(ngMocks.formatText(fixture)).toBe('');
+  });
+
   it('renders the desired ContentChild', () => {
     const fixture = MockRender(AppComponent);
     const table = ngMocks.findInstance(TableComponent);

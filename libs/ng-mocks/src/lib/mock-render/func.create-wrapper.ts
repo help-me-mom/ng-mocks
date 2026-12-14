@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Directive, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Directive, ElementRef, getDebugNode, ViewChild } from '@angular/core';
 import * as angularCore from '@angular/core';
 
 import coreConfig from '../common/core.config';
@@ -8,6 +8,7 @@ import { DirectiveIo, Type } from '../common/core.types';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcGetType from '../common/func.get-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 import resolvePublicBindings from '../resolve/resolve-public-bindings';
@@ -75,6 +76,17 @@ const generateWrapperComponent = ({
   class MockRenderComponent {
     protected __ngMocksPoint?: Record<string, unknown>;
     [query: HostSignal['query']]: Record<string, unknown> | undefined;
+
+    // A provider can share the input owner's token. Read the actual bindings on the queried element.
+    protected set __ngMocksSignalTarget(element: ElementRef | undefined) {
+      const point = element && getDebugNode(element.nativeElement);
+      if (point && typeof template !== 'string') {
+        this.__ngMocksPoint = getPointDirective(point, template);
+        for (const { directive, query } of hostSignals) {
+          this[query] = getPointDirective(point, directive);
+        }
+      }
+    }
 
     public constructor() {
       // Angular assigns the query result later; keep it out of fixture snapshots.
@@ -178,11 +190,8 @@ const generateWrapperComponent = ({
     }
   }
 
-  if (signalInputs.size > 0) {
-    ViewChild(template, { static: true })(MockRenderComponent.prototype, '__ngMocksPoint');
-  }
-  for (const { directive, query } of hostSignals) {
-    ViewChild(directive, { static: true })(MockRenderComponent.prototype, query);
+  if (!bindings && (signalInputs.size > 0 || hostSignals.length > 0)) {
+    ViewChild(template, { static: true, read: ElementRef })(MockRenderComponent.prototype, '__ngMocksSignalTarget');
   }
 
   // A16: adding unique property.

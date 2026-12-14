@@ -82,13 +82,20 @@ export const rememberStub = (instance: object, key: string | symbol, descriptor:
   replacements.set(instance, members);
 };
 
+// A replayed getter or setter can later gain its counterpart on the seed or a rendered instance.
+const sharedAccessors = new WeakMap<object, true>();
+
 export const copyStub = (target: object, key: string | symbol, def?: PropertyDescriptor, replay = false): void => {
   if (def) {
     // Replay preserves an explicitly removed accessor and the remaining function's identity.
-    if (!replay || (def.get && def.set)) {
+    const shared = replay && (!def.get || !def.set) && (def.get ?? def.set);
+    if (!shared) {
       isolateAccessors(def, key);
     }
     if (helperMockService.definePropertyDescriptor(target, key, def)) {
+      if (shared) {
+        sharedAccessors.set(shared, true);
+      }
       rememberStub(target, key, def);
     }
   }
@@ -115,11 +122,12 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
 
   // Replacing one accessor must preserve the other, even on a prototype.
   const def = own ?? (accessType && helperExtractPropertyDescriptor(instance, name));
-  // Pairing a child's accessor with a generated parent accessor would share their closure.
-  if (!own && def) {
+  if (def && accessType) {
     const other = accessType === 'get' ? def.set : def.get;
-    if (other && '__ngMocksSet' in other) {
-      return createMock(instance, name, undefined, accessType);
+    if (other && (!own || sharedAccessors.has(other))) {
+      // Only the retained accessor needs a local copy before pairing.
+      def[accessType] = undefined;
+      isolateAccessors(def, name);
     }
   }
   return createMock(instance, name, def, accessType);
