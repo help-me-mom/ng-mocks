@@ -216,6 +216,10 @@ const getCache = () => {
   return caches;
 };
 
+export const trimWrapperCache = (caches = getCache()): void => {
+  caches.splice(ngMocksUniverse.global.get('mockRenderCacheSize') ?? coreConfig.mockRenderCacheSize);
+};
+
 const getPublicNames = (definitions: DirectiveIo[]) => {
   // A single public binding can target the declaration and one or more hosts.
   const names: string[] = [];
@@ -400,7 +404,7 @@ export default (
   }
 
   caches.unshift(ctor);
-  caches.splice(ngMocksUniverse.global.get('mockRenderCacheSize') ?? coreConfig.mockRenderCacheSize);
+  trimWrapperCache(caches);
 
   return ctor;
 };

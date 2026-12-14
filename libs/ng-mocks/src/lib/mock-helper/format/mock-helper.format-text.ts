@@ -1,3 +1,5 @@
+import readNative from '../func.read-native';
+
 import formatHandler from './format-handler';
 import handleText from './handle-text';
 import isHtmlElement from './is-html-element';
@@ -13,7 +15,7 @@ const handlePrimitives = (format: any, value: any, outer: boolean, inContainer: 
     return outer ? result : result.trim();
   }
   if (isHtmlElement(value)) {
-    return format(value.textContent ?? '', inContainer);
+    return format(readNative(value, 'textContent') ?? '', inContainer);
   }
   if (isText(value)) {
     return format(handleText(value), outer);

@@ -5,7 +5,7 @@ import { getGlobalState } from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
-import { clearOutputValue } from './func.output-binding';
+import { clearOutputValue, getBindingSource } from './func.output-binding';
 
 type Params = Record<keyof any, unknown>;
 
@@ -35,7 +35,9 @@ const observe = (source: Params, input: keyof any): Set<ChangeDetectorRef> | und
   const listeners = new Set<ChangeDetectorRef>();
   // Accessors must stay lazy when the first change detection is deferred.
   let value: unknown = descriptor?.value;
-  const write = descriptor?.set ? descriptor.set.bind(source) : (next: unknown) => (value = next);
+  const write = descriptor?.set
+    ? Function.prototype.bind.call(descriptor.set, source)
+    : (next: unknown) => (value = next);
   const set = (next: unknown) => {
     // A scheduled input can share its alias with an output. An explicit write can install a handler.
     clearOutputValue(source, input, next);
@@ -47,7 +49,7 @@ const observe = (source: Params, input: keyof any): Set<ChangeDetectorRef> | und
   };
   helperDefinePropertyDescriptor(source, input, {
     enumerable: descriptor?.enumerable ?? true,
-    get: descriptor?.get ? descriptor.get.bind(source) : () => value,
+    get: descriptor?.get ? Function.prototype.bind.call(descriptor.get, source) : () => value,
     set,
   });
   subscribers.set(set, listeners);
@@ -55,16 +57,11 @@ const observe = (source: Params, input: keyof any): Set<ChangeDetectorRef> | und
   return listeners;
 };
 
-export default (
-  fixture: ComponentFixture<Params>,
-  params: Params | undefined,
-  inputs: Array<keyof any>,
-  implicit: boolean,
-): void => {
+export default (fixture: ComponentFixture<Params>, inputs: Array<keyof any>): void => {
   const { changeDetectorRef, componentRef } = fixture;
   for (const input of inputs) {
-    // Implicit bindings keep the wrapper's defaults for omitted params.
-    const source = params && (!implicit || input in params) ? params : fixture.componentInstance;
+    // Only installed proxies forward writes to params. Other inputs keep the wrapper's defaults.
+    const source = getBindingSource(fixture.componentInstance, input) ?? fixture.componentInstance;
     const listeners = observe(source, input);
     if (listeners) {
       listeners.add(changeDetectorRef);

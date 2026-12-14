@@ -2,6 +2,7 @@ import coreConfig from '../common/core.config';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 export default (): void => {
+  ngMocksUniverse.global.delete('builder:config');
   ngMocksUniverse.builtDeclarations = new Map();
   ngMocksUniverse.builtProviders = new Map();
   ngMocksUniverse.cacheDeclarations = new Map();

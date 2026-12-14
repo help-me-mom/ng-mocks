@@ -1,5 +1,6 @@
 import coreConfig from '../common/core.config';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { trimWrapperCache } from '../mock-render/func.create-wrapper';
 
 import mockHelperCrawl from './crawl/mock-helper.crawl';
 import mockHelperReveal from './crawl/mock-helper.reveal';
@@ -61,10 +62,13 @@ export default {
         flags[flag] = config[flag];
       }
     }
-    if (config.mockRenderCacheSize === null) {
-      ngMocksUniverse.global.delete('mockRenderCacheSize');
-    } else if (config.mockRenderCacheSize !== undefined) {
-      ngMocksUniverse.global.set('mockRenderCacheSize', config.mockRenderCacheSize);
+    if (config.mockRenderCacheSize !== undefined) {
+      if (config.mockRenderCacheSize === null) {
+        ngMocksUniverse.global.delete('mockRenderCacheSize');
+      } else {
+        ngMocksUniverse.global.set('mockRenderCacheSize', config.mockRenderCacheSize);
+      }
+      trimWrapperCache();
     }
   },
   crawl: mockHelperCrawl,

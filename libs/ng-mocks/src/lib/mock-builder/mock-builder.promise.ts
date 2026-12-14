@@ -143,7 +143,7 @@ export const buildModule = (data: BuilderData) => {
     ngMocksUniverse.config.set('ngMocksRequestedProviders', params.providerDef);
 
     const entriesByModule = initUniverse(params);
-    const ngModule = initNgModules(params, entriesByModule);
+    const { missingDependencyPolicy, ...ngModule } = initNgModules(params, entriesByModule);
     if (
       params.moduleImports.length > entriesByModule.size ||
       (params.moduleImports.length > 1 && params.moduleImports.some(entry => isStandalone(entry.ngModule)))
@@ -184,6 +184,7 @@ export const buildModule = (data: BuilderData) => {
 
     return {
       ngModule,
+      missingDependencyPolicy,
       resolved: params.configDef,
       providerDependencies,
       moduleProviders,
