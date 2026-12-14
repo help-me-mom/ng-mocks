@@ -38,7 +38,8 @@ const changes = ([, { set, add, remove }]: OverrideRecord, key: keyof Directive)
 
 const changesAliases = (entry: OverrideRecord): boolean => changes(entry, 'inputs') || changes(entry, 'outputs');
 
-const changesBindings = (entry: OverrideRecord): boolean => changesAliases(entry) || changes(entry, 'hostDirectives');
+const changesBindings = (entry: OverrideRecord): boolean =>
+  changesAliases(entry) || changes(entry, 'hostDirectives') || changes(entry, 'selector');
 
 export const hasBindingOverrides = (type: Type<unknown>): boolean => !!overrides.get(type)?.some(changesBindings);
 
@@ -128,7 +129,20 @@ export const resolveTemplateOverride = (
     : undefined;
 };
 
-// View Engine queues string bindings without exposing a resolver.
+// View Engine queues overrides without exposing a resolver.
+export const resolveQueuedSelector = (type: Type<unknown>, original?: string): string | undefined => {
+  let selector = original;
+  for (const [, { set, add, remove }] of overrides.get(type)!) {
+    const change = set ?? add;
+    if (change && 'selector' in change) {
+      selector = change.selector;
+    } else if (remove && remove.selector === selector) {
+      selector = undefined;
+    }
+  }
+  return selector;
+};
+
 export const resolveQueuedBindings = (
   type: Type<unknown>,
   key: 'inputs' | 'outputs',

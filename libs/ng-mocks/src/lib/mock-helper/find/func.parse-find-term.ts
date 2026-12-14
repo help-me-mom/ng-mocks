@@ -4,10 +4,21 @@ import { By } from '@angular/platform-browser';
 import { AnyType } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 
-export default (selector: string | AnyType<any> | [string] | [string, any]): Predicate<DebugElement> => {
-  return Array.isArray(selector)
-    ? By.css(selector.length === 1 ? `[${selector[0]}]` : `[${selector[0]}="${selector[1]}"]`)
-    : typeof selector === 'string'
-      ? By.css(selector)
-      : By.directive(getSourceOfMock(selector));
+export default (selector: string | AnyType<any> | [string] | [string, string | number]): Predicate<DebugElement> => {
+  if (!Array.isArray(selector)) {
+    return typeof selector === 'string' ? By.css(selector) : By.directive(getSourceOfMock(selector));
+  }
+  const [name, value] = selector;
+  // Some valid HTML attribute names are not CSS identifiers.
+  if (!/^[a-z_][\w-]*$/i.test(name)) {
+    return selector.length === 1
+      ? el => el.nativeElement.hasAttribute(name)
+      : el => el.nativeElement.getAttribute(name) === String(value);
+  }
+  if (selector.length === 1) {
+    return By.css(`[${name}]`);
+  }
+  // Tuple values are literals inside a quoted CSS string.
+  const escaped = String(value).replace(/["\\\n\r\f]/g, char => `\\${char.codePointAt(0)!.toString(16)} `);
+  return By.css(`[${name}="${escaped}"]`);
 };

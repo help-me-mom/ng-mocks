@@ -36,21 +36,15 @@ const createProperty = (
   return { get, set };
 };
 
-const ownParamKeys = (instance: object) => [
-  ...Object.keys(instance),
-  ...Object.getOwnPropertySymbols(instance).filter(key => Object.prototype.propertyIsEnumerable.call(instance, key)),
-];
-
-export const extractParamKeys = (instance: object) => [
-  ...ownParamKeys(instance),
-  ...helperMockService.extractPropertiesFromPrototype(Object.getPrototypeOf(instance)),
-];
-
-const extractAllKeys = (instance: object) => {
+// Inferred template bindings and the wrapper proxy must see the same members.
+export const extractParamKeys = (instance: object, extra: Array<keyof any> = []) => {
   const properties: Array<string | symbol> = [];
   const methods = helperMockService.extractMethodsFromPrototype(Object.getPrototypeOf(instance), properties);
+  const symbols = Object.getOwnPropertySymbols(instance).filter(key =>
+    Object.prototype.propertyIsEnumerable.call(instance, key),
+  );
 
-  return [...properties, ...methods, ...ownParamKeys(instance)];
+  return [...new Set([...Object.keys(instance), ...symbols, ...properties, ...methods, ...extra])];
 };
 
 const extractOwnKeys = (instance: object) =>
@@ -74,8 +68,7 @@ export default (
     }
   }
   // A rendered declaration only mirrors string fields. Params and injected services can also use symbols.
-  const fields = new Set([...extractAllKeys(source), ...(extra ?? [])]);
-  for (const key of fields) {
+  for (const key of extractParamKeys(source, extra)) {
     if ((!extra && typeof key === 'symbol') || (force !== true && exists.has(key))) {
       continue;
     }

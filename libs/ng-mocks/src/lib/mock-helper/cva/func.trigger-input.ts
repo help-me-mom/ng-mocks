@@ -91,8 +91,9 @@ const setNativeValue = (element: any, value: any, valueAccessor?: any): boolean 
 
 const restoreValue = (element: any, value: any, descriptor?: PropertyDescriptor): void => {
   if (descriptor) {
+    const updatedValue = element.value;
     helperDefinePropertyDescriptor(element, 'value', descriptor);
-    element.value = value;
+    element.value = updatedValue;
   } else if (
     (element.tagName === 'INPUT' && element.type !== 'file') ||
     element.tagName === 'TEXTAREA' ||

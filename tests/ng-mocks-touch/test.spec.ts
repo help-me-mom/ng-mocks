@@ -50,6 +50,26 @@ class TargetModule {}
 describe('ng-mocks-touch:real', () => {
   beforeEach(() => MockBuilder(TargetComponent).keep(TargetModule));
 
+  it('touches a native input with listeners registered outside Angular', () => {
+    MockRender('<input value="initial" />');
+    const input = ngMocks.find<HTMLInputElement>('input');
+    const events: string[] = [];
+    input.nativeElement.addEventListener('focus', () =>
+      events.push('focus'),
+    );
+    input.nativeElement.addEventListener('input', () =>
+      events.push('input'),
+    );
+    input.nativeElement.addEventListener('blur', () =>
+      events.push('blur'),
+    );
+
+    ngMocks.touch(input);
+
+    expect(events).toEqual(['focus', 'blur']);
+    expect(input.nativeElement.value).toBe('initial');
+  });
+
   it('correctly touches CVA', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;

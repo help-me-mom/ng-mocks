@@ -47,6 +47,55 @@ class OwnerDirective {}
 })
 class DerivedDirective extends OwnerDirective {}
 
+@Directive({
+  hostDirectives: [HostDirective],
+  selector: '[privateOwner]',
+  standalone: true,
+})
+class PrivateOwnerDirective {
+  @Input('original') public value = '';
+  @Output('originalChange') public changed =
+    new EventEmitter<string>();
+}
+
+describe('ng-mocks-input:private host bindings', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [PrivateOwnerDirective],
+    });
+  });
+
+  it('reads the public input when a host has a private input with the same name', () => {
+    const fixture = MockRender(
+      '<div privateOwner [original]="value"></div>',
+      { value: 'public' },
+    );
+    const el = ngMocks.find(fixture, 'div');
+
+    expect(ngMocks.get(el, HostDirective).value).toBe('default');
+    expect(ngMocks.get(el, PrivateOwnerDirective).value).toBe(
+      'public',
+    );
+    expect(ngMocks.input(el, 'original')).toBe('public');
+  });
+
+  it('returns the emitter Angular subscribed to on the owner', () => {
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div privateOwner (originalChange)="record($event)"></div>',
+      { record: (event: string) => events.push(event) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const output = ngMocks.output<string>(el, 'originalChange');
+
+    expect(output).toBe(
+      ngMocks.get(el, PrivateOwnerDirective).changed,
+    );
+    output.emit('sent');
+    expect(events).toEqual(['sent']);
+  });
+});
+
 describe('ng-mocks-input:host-override', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -104,6 +153,17 @@ describe('ng-mocks-input:host-directives', () => {
     expect(ngMocks.output(el, 'exposedChange')).toBe(
       ngMocks.get(el, HostDirective).changed,
     );
+  });
+
+  it('hides the original names after the owner renames the bindings', () => {
+    const fixture = MockRender('<div owner exposed="bound"></div>');
+    const el = ngMocks.find(fixture, 'div');
+
+    expect(ngMocks.get(el, HostDirective).value).toBe('bound');
+    expect(ngMocks.input(el, 'original', undefined)).toBeUndefined();
+    expect(
+      ngMocks.output(el, 'originalChange', undefined),
+    ).toBeUndefined();
   });
 
   it('returns the fallback for a missing host binding', () => {

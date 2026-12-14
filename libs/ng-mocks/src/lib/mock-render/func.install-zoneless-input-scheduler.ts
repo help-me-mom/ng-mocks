@@ -19,7 +19,7 @@ const observe = (source: Params, input: keyof any): Set<ChangeDetectorRef> | und
   const descriptor = own ?? helperExtractPropertyDescriptor(source, input);
   if (
     (!own && !Object.isExtensible(source)) ||
-    descriptor?.configurable === false ||
+    own?.configurable === false ||
     (descriptor && 'value' in descriptor && descriptor.writable === false) ||
     (descriptor && !('value' in descriptor) && !descriptor.set)
   ) {

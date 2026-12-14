@@ -14,7 +14,7 @@ export default (instance: any, prop: keyof any, desc?: PropertyDescriptor): bool
     Object.defineProperty(instance, prop, {
       ...desc,
       configurable: true,
-      ...((desc.get === undefined && desc.set === undefined) || desc.writable === false ? { writable: true } : {}),
+      ...('get' in desc || 'set' in desc ? {} : { writable: true }),
     });
   } else {
     instance[prop] = desc.value;

@@ -46,6 +46,28 @@ class TargetComponent {}
 })
 class TargetModule {}
 
+describe('ng-mocks-change:optional directive input', () => {
+  beforeEach(() =>
+    TestBed.configureTestingModule({
+      declarations: [ProvidedControlDirective],
+    }),
+  );
+
+  it('changes the native value when the directive input is unbound', () => {
+    // The title contains the input name but does not bind it.
+    MockRender(
+      '<input providedControl title="formField" value="initial" />',
+    );
+    const input = ngMocks.find('input');
+    const directive = ngMocks.get(input, ProvidedControlDirective);
+
+    ngMocks.change(input, 'updated');
+
+    expect(input.nativeElement.value).toBe('updated');
+    expect(directive.formField).toBe('unrelated');
+  });
+});
+
 describe('ng-mocks-change:native-provider', () => {
   beforeEach(() => {
     factoryCalls = 0;

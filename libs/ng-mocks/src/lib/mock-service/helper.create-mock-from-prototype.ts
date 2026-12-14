@@ -7,7 +7,6 @@ import { MockedFunction } from './types';
 export default (service: any, prefix?: string): Record<string | symbol, MockedFunction> => {
   const mockName = prefix || funcGetName(service);
   const value: any = {};
-  coreDefineProperty(value, '__ngMocks', true);
 
   const properties: Array<string | symbol> = [];
   const methods = helperMockService.extractMethodsFromPrototype(service, properties);
@@ -19,6 +18,8 @@ export default (service: any, prefix?: string): Record<string | symbol, MockedFu
     helperMockService.mock(value, property, 'get', mockName);
     helperMockService.mock(value, property, 'set', mockName);
   }
+  // A prototype accessor with this name must not hide the mock marker.
+  coreDefineProperty(value, '__ngMocks', true);
   Object.setPrototypeOf(value, service);
 
   return value;

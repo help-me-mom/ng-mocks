@@ -1,4 +1,4 @@
-import { Provider } from '@angular/core';
+import { Component, Provider } from '@angular/core';
 
 import CoreDefStack from '../common/core.def-stack';
 import coreForm from '../common/core.form';
@@ -12,7 +12,7 @@ import {
   MockControlValueAccessorProxy,
   MockValidatorProxy,
 } from '../common/mock-control-value-accessor-proxy';
-import helperMockService from '../mock-service/helper.mock-service';
+import { createResolveProvider } from '../mock-service/helper.resolve-provider';
 
 import toExistingProvider from './to-existing-provider';
 import toFactoryProvider from './to-factory-provider';
@@ -55,25 +55,12 @@ const processOwnUseExisting = (sourceType: AnyType<any>, mockType: AnyType<any>,
   return undefined;
 };
 
-const processProvider = (
+const cloneList = (
   sourceType: AnyType<any>,
   mockType: AnyType<any>,
-  provider: any,
-  resolutions: CoreDefStack<any, any>,
-): any => {
-  const ownUseExisting = processOwnUseExisting(sourceType, mockType, provider);
-  if (ownUseExisting) {
-    return ownUseExisting;
-  }
-
-  return helperMockService.resolveProvider(provider, resolutions);
-};
-
-export default (
-  sourceType: AnyType<any>,
-  mockType: AnyType<any>,
-  providers: any[],
-  resolutions: CoreDefStack<any, any>,
+  providers: Provider[],
+  resolveProvider: ReturnType<typeof createResolveProvider>,
+  afterImports?: Array<() => void>,
 ): {
   providers: Provider[];
   setControlValueAccessor?: boolean;
@@ -81,7 +68,7 @@ export default (
   const result: Provider[] = [];
   let setControlValueAccessor: boolean | undefined;
 
-  for (const provider of flatten(providers || /* istanbul ignore next */ [])) {
+  for (const provider of flatten(providers)) {
     const provide = funcGetType(provider);
     if (provide === coreForm.NG_VALUE_ACCESSOR) {
       setControlValueAccessor = false;
@@ -91,16 +78,16 @@ export default (
       result.push(...proxies);
       continue;
     }
-    if (resolutions.afterImports && isDeclarationProvider(sourceType, provider)) {
+    if (afterImports && isDeclarationProvider(sourceType, provider)) {
       // An earlier sibling can exclude a class that this module imports. Reserve its position until then.
       const index = result.length;
       result.push([]);
-      resolutions.afterImports.push(() => {
-        result[index] = helperMockService.resolveProvider(provider, resolutions) ?? [];
+      afterImports.push(() => {
+        result[index] = resolveProvider(provider) ?? [];
       });
       continue;
     }
-    const mock = processProvider(sourceType, mockType, provider, resolutions);
+    const mock = processOwnUseExisting(sourceType, mockType, provider) ?? resolveProvider(provider);
     if (mock) {
       result.push(mock);
     }
@@ -110,4 +97,17 @@ export default (
     providers: result,
     setControlValueAccessor,
   };
+};
+
+export default (
+  source: AnyType<unknown>,
+  mock: AnyType<unknown>,
+  meta: Pick<Component, 'providers' | 'viewProviders'>,
+  resolutions: CoreDefStack<any, any>,
+) => {
+  const resolve = createResolveProvider(resolutions);
+  const local = cloneList(source, mock, meta.providers ?? [], resolve, resolutions.afterImports);
+  local.providers.push(toExistingProvider(source, mock));
+  const view = cloneList(source, mock, meta.viewProviders ?? [], resolve, resolutions.afterImports);
+  return { ...local, viewProviders: view.providers };
 };

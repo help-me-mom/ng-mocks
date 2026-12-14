@@ -1,14 +1,14 @@
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import helperExtractMethodsFromPrototype from '../mock-service/helper.extract-methods-from-prototype';
-import helperExtractPropertiesFromPrototype from '../mock-service/helper.extract-properties-from-prototype';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 import helperMockService from '../mock-service/helper.mock-service';
 import { MockedFunction } from '../mock-service/types';
 
-const getStubKeys = (source: object) => [
-  ...helperExtractMethodsFromPrototype(source),
-  ...helperExtractPropertiesFromPrototype(source),
-];
+const getStubKeys = (source: object) => {
+  const properties: Array<string | symbol> = [];
+  const methods = helperExtractMethodsFromPrototype(source, properties);
+  return [...methods, ...properties];
+};
 
 // Use the same keys as stub without evaluating accessors on the partial mock.
 export const getStubDescriptors = (source: object) =>

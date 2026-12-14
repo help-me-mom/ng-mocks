@@ -1,7 +1,12 @@
 import { Component, InjectionToken, NgModule } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { getMockedNgDefOf, MockBuilder, ngMocks } from 'ng-mocks';
+import {
+  getMockedNgDefOf,
+  MockBuilder,
+  MockRender,
+  ngMocks,
+} from 'ng-mocks';
 
 @Component({
   selector: 'kept-value-page',
@@ -22,6 +27,129 @@ class Options {
 const OPTIONS = new InjectionToken<Options>('options');
 
 describe('MockBuilder:kept values', () => {
+  it('shares a kept value between component and view providers', async () => {
+    const view = new InjectionToken<Options>('view');
+    const source = new Options();
+    @Component({
+      selector: 'kept-value-host',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      providers: [{ provide: OPTIONS, useValue: source }],
+      viewProviders: [{ provide: view, useValue: source }],
+    })
+    class HostComponent {}
+
+    await MockBuilder()
+      .mock(PageComponent)
+      .mock(HostComponent)
+      .keep(OPTIONS)
+      .keep(view);
+    const el = MockRender(HostComponent).point;
+    const value = el.injector.get(OPTIONS);
+    expect(el.injector.get(view)).toBe(value);
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(source.page).toBe(PageComponent);
+  });
+
+  it('keeps a shared nested value local to the current provider list', async () => {
+    const config = new InjectionToken<{ pageOptions: Options }>(
+      'config',
+    );
+    const source = new Options();
+    const builder = MockBuilder()
+      .keep({
+        ngModule: TargetModule,
+        providers: [
+          { provide: config, useValue: { pageOptions: source } },
+          { provide: OPTIONS, useValue: source },
+        ],
+      })
+      .mock(PageComponent);
+    builder.build();
+    source.label = 'updated';
+    await builder;
+
+    const value = ngMocks.get(OPTIONS);
+    expect(ngMocks.get(config).pageOptions).toBe(value);
+    expect(value.label).toBe('updated');
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(source.page).toBe(PageComponent);
+  });
+
+  it('shares one remapped value across repeated and distinct multi recipes', async () => {
+    const pages = new InjectionToken<Options[]>('pages');
+    const source = new Options();
+    const recipe = { provide: pages, useValue: source, multi: true };
+    const providers = [recipe, recipe, { ...recipe }];
+    TestBed.configureTestingModule({ providers });
+    const native = ngMocks.get(pages);
+    expect(native[0]).toBe(source);
+    expect(native[1]).toBe(source);
+    expect(native[2]).toBe(source);
+    TestBed.resetTestingModule();
+
+    const builder = MockBuilder()
+      .keep({ ngModule: TargetModule, providers })
+      .mock(PageComponent);
+    builder.build();
+    await builder;
+    const values = ngMocks.get(pages);
+    expect(values.length).toBe(3);
+    expect(values[0].page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(values[1]).toBe(values[0]);
+    expect(values[2]).toBe(values[0]);
+    expect(source.page).toBe(PageComponent);
+  });
+
+  it('preserves the multi flag and order when remapping kept values', async () => {
+    const pages = new InjectionToken<Options[]>('pages');
+    const first = new Options();
+    const second = new Options();
+    second.label = 'next';
+    await MockBuilder()
+      .keep({
+        ngModule: TargetModule,
+        providers: [
+          { provide: pages, useValue: first, multi: true },
+          { provide: pages, useValue: second, multi: true },
+        ],
+      })
+      .mock(PageComponent);
+
+    const values = ngMocks.get(pages);
+    expect(values.map(value => value.label)).toEqual([
+      'initial',
+      'next',
+    ]);
+    const mock = getMockedNgDefOf(PageComponent, 'c');
+    expect(values.map(value => value.page)).toEqual([mock, mock]);
+    expect(first.page).toBe(PageComponent);
+    expect(second.page).toBe(PageComponent);
+  });
+
+  it('leaves unrelated recipe getters idle while remapping its value', async () => {
+    let reads = 0;
+    const recipe = {
+      provide: OPTIONS,
+      useValue: new Options(),
+      get label() {
+        reads += 1;
+        return 'unused';
+      },
+    };
+    const builder = MockBuilder()
+      .keep({ ngModule: TargetModule, providers: [recipe] })
+      .mock(PageComponent);
+    builder.build();
+    await builder;
+
+    expect(ngMocks.get(OPTIONS).page).toBe(
+      getMockedNgDefOf(PageComponent, 'c'),
+    );
+    expect(recipe.useValue.page).toBe(PageComponent);
+    expect(reads).toBe(0);
+  });
+
   it('retains the inherited provider token when remapping the value', async () => {
     class Recipe {
       public readonly useValue = new Options();

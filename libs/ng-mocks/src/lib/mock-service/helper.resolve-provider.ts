@@ -20,7 +20,13 @@ const anyDiffers = (a: any, b: any, ...keys: string[]): boolean => {
   return false;
 };
 
-const createFromResolution = (provider: any, provide: any, resolutions: CoreDefStack<any, any>, change: () => void) => {
+const createFromResolution = (
+  provider: any,
+  provide: any,
+  resolutions: CoreDefStack<any, any>,
+  change: () => void,
+  shared: Map<object, object>,
+) => {
   const configured = ngMocksUniverse.builtProviders.get(provide);
   // MockBuilder revisits generated providers. An explicit useClass recipe can have the same fields.
   const bare = provider === provide || provider.__ngMocksBare;
@@ -33,7 +39,7 @@ const createFromResolution = (provider: any, provide: any, resolutions: CoreDefS
     typeof mockDef === 'function' &&
     (mockDef === provide || provider.deps || funcExtractForwardRef(provider.useClass) !== provide)
   ) {
-    return createMockProvider(provider, provide, change);
+    return createMockProvider(provider, provide, change, shared);
   }
   if (mockDef !== provide) {
     change();
@@ -94,17 +100,14 @@ const parseProvider = (
 };
 
 // if the provider is a value, we need to go through the value and to replace all mock instances.
-const replaceWithMocks = (provider: any, provide: any, mockDef: any) => {
-  if (provide !== provider && mockDef && mockDef.useValue) {
-    const useValue = helperMockService.replaceWithMocks(mockDef.useValue);
-
-    return useValue === mockDef.useValue
-      ? mockDef
-      : {
-          provide,
-          ...mockDef,
-          useValue,
-        };
+const replaceWithMocks = (provider: any, provide: any, mockDef: any, shared: Map<object, object>) => {
+  const original = provide !== provider && mockDef && mockDef.useValue;
+  if (original) {
+    const useValue = helperMockService.replaceWithMocks(original, shared);
+    if (useValue !== original) {
+      // Copy only the value recipe. Other enumerable properties can be getters.
+      return mockDef.multi ? { provide, useValue, multi: true } : { provide, useValue };
+    }
   }
 
   return mockDef;
@@ -124,7 +127,7 @@ const createPredefinedMockProvider = (provider: any, provide: any): any => {
   return undefined;
 };
 
-const createMockProvider = (provider: any, provide: any, change: () => void) => {
+const createMockProvider = (provider: any, provide: any, change: () => void, shared: Map<object, object>) => {
   let mockDef = createPredefinedMockProvider(provider, provide);
   const resolution = ngMocksUniverse.getResolution(provide);
   const skipMock = ngMocksUniverse.flags.has('skipMock');
@@ -139,7 +142,7 @@ const createMockProvider = (provider: any, provide: any, change: () => void) => 
     mockDef = mockProvider(provider);
   }
 
-  mockDef = replaceWithMocks(provider, provide, mockDef);
+  mockDef = replaceWithMocks(provider, provide, mockDef, shared);
   if (!areEqualDefs(mockDef, provider, provide)) {
     change();
   }
@@ -200,8 +203,18 @@ const isPreconfiguredUseExisting = (provider: any, provide: any): boolean => {
   return resolution === 'keep' || (ngMocksUniverse.flags.has('skipMock') && resolution !== 'mock');
 };
 
-// tries to resolve a provider based on current universe state.
-export default (input: unknown, resolutions: CoreDefStack<any, any>, changed?: () => void) => {
+// Providers on one declaration share remapped values. Other modules can select different declarations.
+export const createResolveProvider = (resolutions: CoreDefStack<any, any>, change?: () => void) => {
+  const shared = new Map<object, object>();
+  return (input: unknown) => helperMockService.resolveProvider(input, resolutions, change, shared);
+};
+
+export default (
+  input: unknown,
+  resolutions: CoreDefStack<any, any>,
+  changed?: () => void,
+  shared = new Map<object, object>(),
+) => {
   const provider = funcExtractForwardRef(input);
   const { provide, multi, change } = parseProvider(provider, changed);
   if (isPreconfiguredDependency(provider, provide)) {
@@ -218,8 +231,8 @@ export default (input: unknown, resolutions: CoreDefStack<any, any>, changed?: (
     provider !== provide && (resolution === 'keep' || (!resolution && ngMocksUniverse.flags.has('skipMock')));
   const mockDef =
     resolutions.has(provide) && !keepRecipe
-      ? createFromResolution(provider, provide, resolutions, change)
-      : createMockProvider(provider, provide, change);
+      ? createFromResolution(provider, provide, resolutions, change, shared)
+      : createMockProvider(provider, provide, change, shared);
 
   // Angular keys multi instances by recipe and invokes a factory on that same object.
   // Record the result here so discovery never needs to invoke a wrapper's forward reference.

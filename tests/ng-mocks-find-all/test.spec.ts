@@ -1,6 +1,16 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-find-all', () => {
+  it('keeps literal backslashes distinct from CSS escapes', () => {
+    const fixture = MockRender(
+      '<div data-key="xY"></div><span data-key="x\\59"></span>',
+    );
+
+    expect(ngMocks.findAll(fixture, ['data-key', 'x\\59'])).toEqual([
+      ngMocks.find(fixture, 'span'),
+    ]);
+  });
+
   it('find attributes', () => {
     const fixture = MockRender(
       '<div data-1="1" data-2="test" data-3></div>',

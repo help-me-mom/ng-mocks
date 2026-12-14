@@ -296,6 +296,7 @@ export default (
   // Section lengths keep identical entries in different scopes distinct.
   const cacheKey = [
     template,
+    meta.selector,
     bindings?.length,
     providers?.length,
     viewProviders?.length,

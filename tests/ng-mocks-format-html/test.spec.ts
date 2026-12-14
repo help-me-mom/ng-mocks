@@ -1,6 +1,19 @@
+import { ElementRef } from '@angular/core';
+
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-format-html', () => {
+  it('formats the native element of an ElementRef in both modes', () => {
+    const element = document.createElement('div');
+    element.textContent = 'a & b';
+    const ref = new ElementRef(element);
+
+    expect(ngMocks.formatHtml(ref)).toBe('a &amp; b');
+    expect(ngMocks.formatHtml(ref, true)).toBe(
+      '<div>a &amp; b</div>',
+    );
+  });
+
   it('formats nodes', () => {
     const fixture = MockRender(`
       <ng-container><!-- --> &lt; <!-- --></ng-container>

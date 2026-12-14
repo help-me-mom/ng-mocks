@@ -1,8 +1,14 @@
 import { DebugNode } from '@angular/core';
 
 import { AnyType } from '../common/core.types';
+import funcGetGlobal from '../common/func.get-global';
 
-const detectGatherFlag = (gather: boolean, el: DebugNode | null, node: any): boolean => {
+const detectGatherFlag = (
+  gather: boolean,
+  el: DebugNode | null,
+  node: any,
+  nodeType: typeof Node | undefined,
+): boolean => {
   // A container can select pipes only when it belongs to this comment node.
   // Check the array first to avoid reading the DOM for every scanned value.
   if (Array.isArray(node)) {
@@ -11,13 +17,11 @@ const detectGatherFlag = (gather: boolean, el: DebugNode | null, node: any): boo
     return !!nativeNode && node[0] === nativeNode && nativeNode.nodeName === '#comment';
   }
 
-  if (!el) {
+  // The same view also contains user instances with arbitrary getters.
+  if (!el || !nodeType || !(node instanceof nodeType)) {
     return gather;
   }
   const nodeName = node.nodeName;
-  if (!nodeName) {
-    return gather;
-  }
 
   // checking if a commentNode belongs to the current element.
   // it comes from structural directives.
@@ -55,6 +59,7 @@ const scan = <T>(
   scanned: Set<any> = new Set(),
 ): void => {
   scanned.add(nodes);
+  const nodeType = (el?.nativeNode?.ownerDocument?.defaultView ?? funcGetGlobal()).Node;
   let gather = gatherDefault;
 
   let nodesLength = nodes.length;
@@ -72,7 +77,7 @@ const scan = <T>(
       scan({ result, el, nodes: node, normalize, proto }, gather, scanned);
     }
 
-    gather = detectGatherFlag(gather, el, node);
+    gather = detectGatherFlag(gather, el, node, nodeType);
     if (!gather) {
       continue;
     }

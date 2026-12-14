@@ -101,7 +101,7 @@ const filterSection = (entry: CacheEntry, key: string) => {
   }
 };
 
-const handleItem = (cache: Map<object, CacheEntry>, value: object): object => {
+const handleItem = (cache: Map<object, CacheEntry>, value: object, shared: Map<object, object>): object => {
   const mock = Array.isArray(value) ? [] : {};
   const entry: CacheEntry = { containers: [mock], mock, parents: new Set(), updated: false };
   cache.set(value, entry);
@@ -111,7 +111,7 @@ const handleItem = (cache: Map<object, CacheEntry>, value: object): object => {
       entry.updated = true;
       return omit;
     }
-    const processed = replaceWithMocks(item, cache);
+    const processed = replaceWithMocks(item, cache, shared);
     const child = typeof item === 'object' && item && cache.get(item);
     if (child) {
       child.parents.add(entry);
@@ -130,7 +130,7 @@ const handleItem = (cache: Map<object, CacheEntry>, value: object): object => {
   return mock;
 };
 
-const replaceWithMocks = (value: any, cache: Map<object, CacheEntry>): any => {
+const replaceWithMocks = (value: any, cache: Map<object, CacheEntry>, shared: Map<object, object>): any => {
   if (ngMocksUniverse.getResolution(value) === 'replace') {
     return ngMocksUniverse.getBuildDeclaration(value);
   }
@@ -145,17 +145,12 @@ const replaceWithMocks = (value: any, cache: Map<object, CacheEntry>): any => {
   if (typeof value !== 'object' || !value || isNgDef(value, 't')) {
     return value;
   }
-  const cached = cache.get(value);
-  if (cached) {
-    return cached.mock;
-  }
-
-  return handleItem(cache, value);
+  return shared.get(value) ?? cache.get(value)?.mock ?? handleItem(cache, value, shared);
 };
 
-const replaceWithMocksWrapper = (value: any) => {
+const replaceWithMocksWrapper = (value: any, shared = new Map<object, object>()) => {
   const cache = new Map<object, CacheEntry>();
-  const result = replaceWithMocks(trackReference(value), cache);
+  const result = replaceWithMocks(trackReference(value), cache, shared);
   const updated: CacheEntry[] = [];
   for (const entry of cache.values()) {
     if (entry.updated) {
@@ -179,6 +174,7 @@ const replaceWithMocksWrapper = (value: any) => {
     snapshots?.set(original, getValueDescriptors(original));
     if (entry.updated) {
       Object.setPrototypeOf(entry.mock, Object.getPrototypeOf(original));
+      shared.set(original, entry.mock);
     } else {
       replacements.set(entry.mock, original);
     }

@@ -19,11 +19,14 @@ export default (handlePrimitives: any) =>
         return result;
       }
 
-      if (isDebugNode(value) && value.nativeNode.nodeName === '#comment') {
+      if (!isDebugNode(value)) {
+        return '';
+      }
+      if (value.nativeNode?.nodeName === '#comment') {
         return format(nestedCheckChildren(value), true);
       }
 
-      return isDebugNode(value) ? format(value.nativeNode, innerOuter) : '';
+      return format(value.nativeNode ?? value.nativeElement, innerOuter);
     };
 
     return Array.isArray(html) ? html.map((item: any) => format(item, outer)) : format(html, outer);

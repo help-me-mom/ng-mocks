@@ -38,6 +38,8 @@ const isRealField = (instance: unknown): boolean => {
 export const hasBoundFormField = (el: DebugNode): boolean =>
   !!funcFindBoundFormField(el, instance => isRealField(instance) || undefined);
 
-// Angular 22.2.3 registers native field listeners outside DebugElement.listeners.
-export default (el: DebugElement): boolean =>
-  ['INPUT', 'TEXTAREA', 'SELECT'].indexOf(el.nativeElement?.tagName) !== -1 && hasBoundFormField(el);
+export const isNativeFormElement = (el: DebugElement): boolean =>
+  ['INPUT', 'TEXTAREA', 'SELECT'].indexOf(el.nativeElement?.tagName) !== -1;
+
+// Angular can register native field listeners outside DebugElement.listeners.
+export default (el: DebugElement): boolean => isNativeFormElement(el) && hasBoundFormField(el);

@@ -44,4 +44,21 @@ describe('ng-mocks-stub:property-keys', () => {
     target[0] = 'updated';
     expect(target[0]).toBe('updated');
   });
+
+  it('can shadow an inherited accessor with both accessors disabled', () => {
+    const target = new Target();
+    const overrides: Partial<Target> = {};
+    Object.defineProperty(overrides, 0, {
+      configurable: true,
+      get: undefined,
+      set: undefined,
+    });
+
+    ngMocks.stub(target, overrides);
+    expect(target[0]).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(target, 0)).toEqual(
+      Object.getOwnPropertyDescriptor(overrides, 0),
+    );
+    expect(new Target()[0]).toBe('original');
+  });
 });

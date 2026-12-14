@@ -3,6 +3,18 @@ import { Injectable } from '@angular/core';
 import { isMockOf, MockService, ngMocks } from 'ng-mocks';
 
 describe('mock-service:property names', () => {
+  it('keeps the mock marker when the prototype declares a getter with that name', () => {
+    @Injectable()
+    class Service {
+      public get __ngMocks(): boolean {
+        return false;
+      }
+    }
+
+    expect(isMockOf(MockService(Service), Service, 'i')).toBe(true);
+    expect(new Service().__ngMocks).toBe(false);
+  });
+
   it('retains the mock marker when the original instance has a field with the same name', () => {
     @Injectable()
     class Service {
@@ -184,6 +196,59 @@ describe('mock-service:property names', () => {
     expect(Object.getPrototypeOf(mock)).toBe(Object.prototype);
     expect(source.toString).toBe('text');
     expect(source.valueOf).toBe(false);
+  });
+
+  it('mocks a non-enumerable own method shared with an ordinary field', () => {
+    const read = () => 'real';
+    const source = { read, load: read };
+    Object.defineProperty(source, 'load', { enumerable: false });
+
+    const mock = MockService<typeof source>(source);
+    expect(Object.keys(mock)).not.toContain('load');
+    expect(mock.load).toBe(mock.read);
+    expect(mock.load()).toBeUndefined();
+    expect(source.load()).toBe('real');
+  });
+
+  it('keeps a method hidden by a non-enumerable own getter without reading it', () => {
+    let reads = 0;
+    class Service {
+      public read(): string {
+        return 'original';
+      }
+    }
+
+    const source = new Service();
+    Object.defineProperty(source, 'read', {
+      get: () => {
+        reads += 1;
+        return 'real';
+      },
+    });
+
+    const mock = MockService<{ read: string }>(source);
+    expect(Object.keys(mock)).not.toContain('read');
+    expect(mock.read).toBeUndefined();
+    mock.read = 'mock';
+    expect(mock.read).toBe('mock');
+    expect(reads).toBe(0);
+    expect(new Service().read()).toBe('original');
+  });
+
+  it('keeps an accessor with both halves disabled as a mock property', () => {
+    class Service {
+      public value?: string;
+    }
+    Object.defineProperty(Service.prototype, 'value', {
+      get: undefined,
+      set: undefined,
+    });
+
+    const mock = MockService(Service);
+    expect(mock.value).toBeUndefined();
+    mock.value = 'updated';
+    expect(mock.value).toBe('updated');
+    expect(Service.prototype.value).toBeUndefined();
   });
 
   it('keeps an inherited method hidden by an explicit undefined', () => {
