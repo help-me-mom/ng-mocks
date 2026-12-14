@@ -19,6 +19,19 @@ class BoundDirective {
 }
 
 describe('ng-mocks-input:directive instance', () => {
+  // Angular 9–11 also run View Engine. Its compiler cannot register
+  // a directive and a separate provider for its token on the same node.
+  if (
+    !(BoundDirective as typeof BoundDirective & { ɵdir?: unknown })
+      .ɵdir
+  ) {
+    it('needs Ivy directive metadata', () => {
+      expect('ɵdir' in BoundDirective).toBe(false);
+    });
+
+    return;
+  }
+
   it('reads the bound directive without resolving a provider for its token', () => {
     let calls = 0;
     @Directive({

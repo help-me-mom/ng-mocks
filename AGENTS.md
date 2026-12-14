@@ -343,6 +343,10 @@
 - Some root tests only transpile TypeScript. For APIs that require an Angular compiler transform, follow the
   existing compiler-metadata check pattern. Verify that compiled spread targets execute the actual cases. Keep
   the file's Angular version or feature gate as well.
+- The `features=ivy` gate includes Angular 9–11. These projects share specs between Ivy and View Engine.
+  Some Jest runs also use View Engine in a profile named `ivy-zoned`.
+  For an Ivy-only fixture, check [the declaration metadata](tests/ng-mocks-input/directive-instance.spec.ts)
+  before configuring TestBed. Run `sh test.sh a11` to verify both engines.
 - Use `tests/issue-<number>` for the direct reproducer when it tests the appropriate runtime. Add an in-file
   `@see` issue link near the suite. Explain subtle root causes in a short comment. Put broader related-policy
   tests in the relevant feature suite.
