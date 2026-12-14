@@ -7,6 +7,32 @@ import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import funcGetPublicProviderKeys from './crawl/func.get-public-provider-keys';
 
+type BindingTable = Record<string, Array<number | string> | undefined>;
+
+interface BindingNode {
+  directiveStart: number;
+  inputs?: BindingTable;
+  outputs?: BindingTable;
+  hostDirectiveInputs?: BindingTable;
+  hostDirectiveOutputs?: BindingTable;
+}
+
+// Only own entries in Angular's binding tables represent public names on this element.
+const readBindings = (table: BindingTable | undefined, name: string) =>
+  table && Object.prototype.hasOwnProperty.call(table, name) ? (table[name] ?? []) : [];
+
+export const getIvyBindings = (el: MockedDebugNode | null | undefined, attr: 'inputs' | 'outputs', name: string) => {
+  const node = (el?.injector as { _tNode?: BindingNode } | undefined)?._tNode;
+  if (!node) {
+    return undefined;
+  }
+  return {
+    start: node.directiveStart,
+    direct: readBindings(node[attr], name),
+    host: readBindings(attr === 'inputs' ? node.hostDirectiveInputs : node.hostDirectiveOutputs, name),
+  };
+};
+
 // A directive class can also be a DI token without being attached to the element.
 export const getDirectiveTokens = (node: MockedDebugNode | null | undefined): unknown[] => {
   if (!node) {

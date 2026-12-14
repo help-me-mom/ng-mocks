@@ -7,6 +7,30 @@ import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolv
 class TargetDirective {}
 
 describe('resolve-queued-bindings', () => {
+  it('applies queued selector changes without a compiler resolver', () => {
+    // View Engine queues the selector separately from the input and output lists.
+    TestBed.overrideDirective(TargetDirective, {
+      set: { selector: '[first]' },
+    });
+    TestBed.overrideDirective(TargetDirective, {
+      remove: { selector: '[first]' },
+    });
+    TestBed.overrideDirective(TargetDirective, {
+      add: { selector: '[second]' },
+    });
+
+    const testBed = getTestBed() as unknown as { _compiler: unknown };
+    const compiler = testBed._compiler;
+    try {
+      testBed._compiler = undefined;
+      expect(
+        coreReflectDirectiveResolve(TargetDirective).selector,
+      ).toBe('[second]');
+    } finally {
+      testBed._compiler = compiler;
+    }
+  });
+
   it('clears only the explicitly undefined list without a compiler resolver', () => {
     TestBed.overrideDirective(TargetDirective, {
       set: { inputs: ['value'], outputs: ['changed'] },

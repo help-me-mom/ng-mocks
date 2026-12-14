@@ -38,6 +38,50 @@ describe('mock-render-factory:zoneless', () => {
     });
   });
 
+  it('schedules replacement of an inferred prototype callback', async () => {
+    class Params {
+      public label(): string {
+        return 'initial';
+      }
+    }
+
+    const params = new Params();
+    const factory = MockRenderFactory('{{ label() }}');
+    const fixture = factory(params);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+
+    params.label = () => 'updated';
+    await fixture.whenStable();
+    expect(fixture.componentInstance.label()).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('observes writes through an accessor on a sealed prototype', async () => {
+    let value = 'initial';
+    class Params {
+      public get value(): string {
+        return value;
+      }
+
+      public set value(next: string) {
+        value = next;
+      }
+    }
+
+    // The prototype is locked, but the instance can still wrap its setter.
+    Object.seal(Params.prototype);
+    const params = new Params();
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+
+    fixture.componentInstance.value = 'updated';
+    await fixture.whenStable();
+    expect(value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
   it('schedules a template update when a symbol parameter changes', async () => {
     const key = Symbol('value');
     const params = { key, [key]: 'initial' };

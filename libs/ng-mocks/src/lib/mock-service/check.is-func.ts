@@ -1,3 +1,4 @@
+import checkIsObjectPrototype from './check.is-object-prototype';
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 
 // Ignore empty metadata fields without running static getters.
@@ -19,7 +20,9 @@ export const guessClass = (name: string, proto: string, value: any): boolean => 
   // Ordinary functions have a non-enumerable constructor. ES5 inheritance
   // helpers can assign an enumerable constructor as the only own member.
   const prototype: object = value.prototype;
+  const parent = Object.getPrototypeOf(prototype);
   if (
+    (parent && !checkIsObjectPrototype(parent)) ||
     Object.getOwnPropertyNames(prototype).some(key => key !== 'constructor') ||
     Object.prototype.propertyIsEnumerable.call(prototype, 'constructor') ||
     Object.getOwnPropertySymbols(prototype).length > 0

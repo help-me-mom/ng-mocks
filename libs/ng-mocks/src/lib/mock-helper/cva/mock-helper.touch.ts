@@ -11,8 +11,7 @@ import funcParseFindArgsName from '../func.parse-find-args-name';
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
 import funcGetVca, { getVcaMethod } from './func.get-vca';
-import funcHasMockNativeAccessor from './func.has-mock-native-accessor';
-import funcHasNativeFormField from './func.has-native-form-field';
+import isNativeControl from './func.is-native-control';
 import markForNextCheck from './func.mark-for-next-check';
 
 // default html behavior
@@ -92,7 +91,7 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
 
       return;
     }
-    nativeControl = funcHasMockNativeAccessor(el) || funcHasNativeFormField(el);
+    nativeControl = !hasListener(el) && isNativeControl(el);
     valueAccessor = funcGetVca(el, hasListener(el) || nativeControl, '__simulateTouch') || {};
   }
   if (handleKnown(valueAccessor) || hasListener(el) || nativeControl) {

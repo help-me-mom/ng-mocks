@@ -21,6 +21,7 @@ import { MockConfig } from '../common/mock';
 import { LegacyControlValueAccessor } from '../common/mock-control-value-accessor';
 import decorateDeclaration from '../mock/decorate-declaration';
 import getMock from '../mock/get-mock';
+import { IMockBuilderConfigComponent } from '../mock-builder/types';
 import { checkFallbackView } from '../mock-helper/render/func.render-fallback';
 
 import generateTemplate from './render/generate-template';
@@ -183,17 +184,14 @@ class ComponentMockBase extends LegacyControlValueAccessor implements AfterViewI
   }
 
   public ngAfterViewInit(): void {
-    const config = (this.__ngMocksConfig as any).config;
+    const config = this.__ngMocksConfig.config as IMockBuilderConfigComponent | undefined;
     if (!(this as any).__rendered && config && config.render) {
       for (const block of Object.keys(config.render)) {
-        const { $implicit, variables } =
-          config.render[block] === true
-            ? {
-                $implicit: undefined,
-                variables: {},
-              }
-            : config.render[block];
-        (this as any).__render(block, $implicit, variables);
+        const render = config.render[block];
+        if (render) {
+          const { $implicit, variables } = render === true ? {} : render;
+          (this as any).__render(block, $implicit, variables);
+        }
       }
       (this as any).__rendered = true;
     }

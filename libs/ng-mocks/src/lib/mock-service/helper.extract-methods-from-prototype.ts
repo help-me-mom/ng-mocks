@@ -36,8 +36,7 @@ export default <T>(service: T, properties?: Array<string | symbol>): Array<strin
 
       seen.add(method);
       const descriptor = Object.getOwnPropertyDescriptor(prototype, method);
-      const isGetterSetter = descriptor && (descriptor.get || descriptor.set);
-      if (isGetterSetter) {
+      if (descriptor && !('value' in descriptor)) {
         if (properties && accessors && !accessors.has(method)) {
           accessors.add(method);
           properties.push(method);

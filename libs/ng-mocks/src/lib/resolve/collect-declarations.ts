@@ -12,6 +12,7 @@ import {
   hasBindingOverrides,
   hasInheritedBindingOverrides,
   resolveQueuedBindings,
+  resolveQueuedSelector,
   resolveTemplateOverride,
 } from '../common/ng-mocks-template-overrides';
 
@@ -898,6 +899,7 @@ export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<un
   }
   const result = { ...metadata, inputs, outputs };
   const override = resolveTemplateOverride(type, !!declaration.Component);
+  result.selector = override ? override.selector : resolveQueuedSelector(type, metadata.selector);
   if (override) {
     // TestBed adds inherited hosts when it recompiles a kept declaration.
     result.hostDirectives = override.hostDirectives;

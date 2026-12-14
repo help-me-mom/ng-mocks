@@ -1,13 +1,10 @@
 import { DebugElement } from '@angular/core';
 
 import coreForm from '../../common/core.form';
-import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
 import { DebugNodeSelector, Type } from '../../common/core.types';
-import funcDirectiveIoParse from '../../common/func.directive-io-parse';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import { isMockControlValueAccessor } from '../../common/func.is-mock-control-value-accessor';
 import { isNgDef } from '../../common/func.is-ng-def';
-import funcGetPublicProviderKeys from '../crawl/func.get-public-provider-keys';
 import mockHelperFind from '../find/mock-helper.find';
 import funcGetLastFixture from '../func.get-last-fixture';
 import funcParseFindArgsName from '../func.parse-find-args-name';
@@ -16,8 +13,7 @@ import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
 import funcGetVca, { getVcaMethod } from './func.get-vca';
-import funcHasMockNativeAccessor from './func.has-mock-native-accessor';
-import funcHasNativeFormField from './func.has-native-form-field';
+import isNativeControl from './func.is-native-control';
 import markForNextCheck from './func.mark-for-next-check';
 import triggerInput from './func.trigger-input';
 
@@ -70,42 +66,6 @@ const handleKnown = (el: DebugElement, valueAccessor: any, value: any): boolean 
 
 const hasListener = (el: DebugElement): boolean =>
   el.listeners.some(listener => listener.name === 'input' || listener.name === 'change');
-
-const formInputs = ['ngModel', 'formControl', 'formControlName', 'formField'];
-
-const isUnboundNativeControl = (el: DebugElement): boolean => {
-  if (['INPUT', 'TEXTAREA', 'SELECT'].indexOf(el.nativeNode.tagName) === -1) {
-    return false;
-  }
-
-  // Inspect attached input bindings without constructing unrelated DI providers.
-  const injector = el.injector as any;
-  const node = injector._tNode;
-  if (node) {
-    for (const input of formInputs) {
-      if (node.inputs?.[input] || node.hostDirectiveInputs?.[input]) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  return !funcGetPublicProviderKeys(el).some(key => {
-    const config = injector.elDef.element.publicProviders[key];
-    if (config.bindings.length === 0) {
-      return false;
-    }
-    const bindings = config.bindings.map(
-      (binding: { name: string; nonMinifiedName?: string }) => binding.nonMinifiedName || binding.name,
-    );
-    return coreReflectDirectiveResolve(config.provider.value).inputs!.some(input => {
-      const { name, alias } = funcDirectiveIoParse(input);
-
-      return bindings.indexOf(name) !== -1 && formInputs.indexOf(alias || name) !== -1;
-    });
-  });
-};
 
 const keys = [
   'onChange',
@@ -163,8 +123,7 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
 
       return;
     }
-    nativeControl =
-      !hasListener(el) && (isUnboundNativeControl(el) || funcHasMockNativeAccessor(el) || funcHasNativeFormField(el));
+    nativeControl = !hasListener(el) && isNativeControl(el);
     valueAccessor = funcGetVca(el, hasListener(el) || nativeControl, '__simulateChange') || {};
   }
   if (handleKnown(el, valueAccessor, value) || hasListener(el) || nativeControl) {

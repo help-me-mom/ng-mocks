@@ -5,7 +5,6 @@ import { isNgDef } from '../../common/func.is-ng-def';
 import { getModuleResolutionScope } from '../../common/ng-mocks-module-resolutions';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import cloneProviders from '../../mock/clone-providers';
-import toExistingProvider from '../../mock/to-existing-provider';
 import mockNgDef from '../../mock-module/mock-ng-def';
 import collectDeclarations from '../../resolve/collect-declarations';
 import resolveHostDirectives from '../../resolve/resolve-host-directives';
@@ -30,11 +29,9 @@ export const getMockOverrideDef = (source: Type<unknown>, mock: Type<unknown>, m
     if (!result.hostDirectives && collectDeclarations(mock).hostDirectives?.length) {
       result.hostDirectives = [];
     }
-    result.providers = [
-      ...cloneProviders(source, mock, meta.providers ?? [], resolver).providers,
-      toExistingProvider(source, mock),
-    ];
-    result.viewProviders = cloneProviders(source, mock, meta.viewProviders ?? [], resolver).providers;
+    const { providers, viewProviders } = cloneProviders(source, mock, meta, resolver);
+    result.providers = providers;
+    result.viewProviders = viewProviders;
   } else {
     getModuleResolutionScope(ngMocksUniverse.cacheDeclarations).set(mock, resolutions);
     // A cached exportAll artifact can have exports absent from the current source.

@@ -1,6 +1,34 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-find', () => {
+  it('uses the literal attribute name for presence and value lookups', () => {
+    const fixture = MockRender('<div></div><span></span>');
+    const span = ngMocks.find(fixture, 'span').nativeElement;
+    span.dataset['user.id'] = 'first';
+
+    expect(ngMocks.find(['data-user.id']).nativeElement).toBe(span);
+    expect(
+      ngMocks.find(['data-user.id', 'first']).nativeElement,
+    ).toBe(span);
+  });
+
+  it('matches double quotes in an attribute value literally', () => {
+    const fixture = MockRender(
+      '<div data-key="other"></div><span data-key="say &quot;hello&quot;"></span>',
+    );
+
+    const element = ngMocks.find(fixture, [
+      'data-key',
+      'say "hello"',
+    ]);
+    expect(element.nativeElement).toBe(
+      ngMocks.find(fixture, 'span').nativeElement,
+    );
+    expect(
+      ngMocks.find(['data-key', '"missing"'], undefined),
+    ).toBeUndefined();
+  });
+
   it('find attributes', () => {
     const fixture = MockRender(
       '<div data-1="1" data-2="test" data-3></div>',

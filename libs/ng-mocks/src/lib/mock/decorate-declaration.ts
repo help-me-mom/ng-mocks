@@ -16,7 +16,6 @@ import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import cloneProviders from './clone-providers';
 import getMockBindings, { reserveProperty } from './get-mock-bindings';
-import toExistingProvider from './to-existing-provider';
 
 const buildConfig = (
   source: AnyType<any>,
@@ -120,21 +119,13 @@ export default <T extends Component & Directive>(
       }
     }
 
-    const { setControlValueAccessor, providers } = cloneProviders(
+    const { setControlValueAccessor, providers, viewProviders } = cloneProviders(
       source,
       mock,
-      meta.providers || [],
+      meta,
       ngMocksUniverse.config.get('mockNgDefResolver'),
     );
-    providers.push(toExistingProvider(source, mock));
     options.providers = providers;
-
-    const { providers: viewProviders } = cloneProviders(
-      source,
-      mock,
-      meta.viewProviders || [],
-      ngMocksUniverse.config.get('mockNgDefResolver'),
-    );
     if (viewProviders.length > 0) {
       options.viewProviders = viewProviders;
     }

@@ -11,6 +11,8 @@ function MethodService() {}
 
 function ChildService() {}
 
+function DerivedService() {}
+
 describe('mock-service', () => {
   it('shares an empty array only within the same mock graph', () => {
     const rows = ['real'];
@@ -105,6 +107,18 @@ describe('mock-service', () => {
 
     const mock = MockService<typeof parent>(ChildService);
     expect(mock instanceof ChildService).toBe(true);
+    expect(mock.read()).toBeUndefined();
+    expect(parent.read()).toBe('real');
+  });
+
+  it('keeps inherited methods when the downleveled constructor is non-enumerable', () => {
+    const parent = { read: () => 'real' };
+    DerivedService.prototype = Object.create(parent, {
+      constructor: { value: DerivedService },
+    });
+
+    const mock = MockService<typeof parent>(DerivedService);
+    expect(mock instanceof DerivedService).toBe(true);
     expect(mock.read()).toBeUndefined();
     expect(parent.read()).toBe('real');
   });

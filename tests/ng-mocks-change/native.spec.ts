@@ -139,6 +139,40 @@ describe('ng-mocks-change:native', () => {
     expect(select.selectedIndex).toBe(0);
   });
 
+  it('keeps normalized form writes when restoring a custom input setter', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    const input =
+      ngMocks.find<HTMLInputElement>('#text').nativeElement;
+    let current = input.value;
+    const writes: string[] = [];
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get: () => current,
+      set: (value: string) => {
+        current = value;
+        writes.push(value);
+      },
+    });
+
+    // Angular writes the trimmed value back during the input event.
+    const subscription = component.text.valueChanges.subscribe(
+      value =>
+        component.text.setValue((value || '').trim(), {
+          emitEvent: false,
+        }),
+    );
+    ngMocks.change('#text', ' updated ');
+    subscription.unsubscribe();
+
+    expect(component.text.value).toBe('updated');
+    expect(input.value).toBe('updated');
+    expect(writes).toEqual(['updated']);
+
+    component.text.setValue('next');
+    expect(writes).toEqual(['updated', 'next']);
+  });
+
   it('preserves raw text CVA values while retaining the native value setter', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;

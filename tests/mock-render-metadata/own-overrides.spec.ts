@@ -238,6 +238,33 @@ describe('mock-render-metadata:own-overrides', () => {
     ).toBeUndefined();
   });
 
+  it('rebuilds the wrapper when only the component selector changes', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+    });
+    const original = MockRenderFactory(
+      TargetComponent,
+      ['original'],
+      {
+        configureTestBed: false,
+      },
+    );
+    TestBed.overrideComponent(TargetComponent, {
+      set: { selector: 'renamed-target' },
+    });
+
+    const current = MockRenderFactory(TargetComponent, ['original']);
+    expect(current.declaration).not.toBe(original.declaration);
+    expect(
+      MockRenderFactory(TargetComponent, ['original']).declaration,
+    ).toBe(current.declaration);
+    const fixture = current({ original: 'bound' });
+    expect(fixture.point.nativeElement.localName).toBe(
+      'renamed-target',
+    );
+    expect(ngMocks.formatText(fixture)).toBe('bound');
+  });
+
   it('rebuilds the wrapper when only the component aliases change', () => {
     TestBed.configureTestingModule({
       declarations: [TargetComponent],

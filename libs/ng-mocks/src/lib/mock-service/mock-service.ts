@@ -44,18 +44,24 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
       const prototype = Object.getPrototypeOf(service);
       const value = helperMockService.createMockFromPrototype(prototype, prefix);
       cache.set(service, value);
-      for (const property of [...Object.keys(service), ...Object.getOwnPropertySymbols(service)]) {
-        const { get, set } = helperMockService.extractPropertyDescriptor(service, property) as PropertyDescriptor;
-        if (get || set) {
-          helperMockService.mock(value, property, 'get', prefix || 'instance');
-          helperMockService.mock(value, property, 'set', prefix || 'instance');
+      for (const property of [...Object.getOwnPropertyNames(service), ...Object.getOwnPropertySymbols(service)]) {
+        const descriptor = Object.getOwnPropertyDescriptor(service, property);
+        if (!descriptor || property === '__ngMocks') {
           continue;
         }
-        const mock: any = callback(cache, service[property], `${prefix || 'instance'}.${String(property)}`);
+        if (!('value' in descriptor)) {
+          helperMockService.mock(value, property, 'get', prefix || 'instance');
+          helperMockService.mock(value, property, 'set', prefix || 'instance');
+          if (!descriptor.enumerable) {
+            Object.defineProperty(value, property, { enumerable: false });
+          }
+          continue;
+        }
+        const mock: any = callback(cache, descriptor.value, `${prefix || 'instance'}.${String(property)}`);
         // Omit empty fields unless they hide an inherited member. Define the
         // value directly to avoid inherited setters such as __proto__.
         if (mock !== undefined || (prototype && property in prototype)) {
-          coreDefineProperty(value, property, mock, true);
+          coreDefineProperty(value, property, mock, descriptor.enumerable);
         }
       }
       return value;

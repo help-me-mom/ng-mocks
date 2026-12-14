@@ -49,6 +49,35 @@ class ParentModule {}
 describe('mock-render-metadata:generated-overrides', () => {
   afterEach(ngMocks.reset);
 
+  it('uses the overridden directive selector only until TestBed resets', () => {
+    const original = MockDirective(TargetDirective);
+    TestBed.overrideDirective(TargetDirective, {
+      set: { selector: '[renamedDirective]' },
+    });
+    const active = MockDirective(TargetDirective);
+    expect(active).not.toBe(original);
+    expect(MockDirective(TargetDirective)).toBe(active);
+
+    TestBed.configureTestingModule({ declarations: [active] });
+    const first = MockRender(
+      '<div renamedDirective original="before"></div>',
+    );
+    expect(ngMocks.findInstance(first, TargetDirective).value).toBe(
+      'before',
+    );
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      declarations: [MockDirective(TargetDirective)],
+    });
+    const second = MockRender(
+      '<div generatedOverrides original="after"></div>',
+    );
+    expect(ngMocks.findInstance(second, TargetDirective).value).toBe(
+      'after',
+    );
+  });
+
   it('reads the aliases used to generate a mock directive and restores them after reset', () => {
     TestBed.overrideDirective(TargetDirective, {
       set: {

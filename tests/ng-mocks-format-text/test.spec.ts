@@ -1,6 +1,20 @@
+import { ElementRef } from '@angular/core';
+
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-format-text', () => {
+  it('formats native text and comment nodes in ElementRefs', () => {
+    const text = new ElementRef(
+      document.createTextNode('  a   & b  '),
+    );
+    const comment = new ElementRef(document.createComment('hidden'));
+
+    expect(ngMocks.formatText([text, comment])).toEqual([
+      'a & b',
+      '',
+    ]);
+  });
+
   it('formats nodes', () => {
     const fixture = MockRender(`
       <ng-container><!-- --> &lt; <!-- --></ng-container>

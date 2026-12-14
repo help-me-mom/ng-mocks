@@ -1,6 +1,7 @@
 import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
 import funcDirectiveIoParse from '../../common/func.directive-io-parse';
 import { MockedDebugNode } from '../../mock-render/types';
+import { getIvyBindings } from '../func.parse-provider-tokens-directives';
 
 import { getIvyAttributeNames } from './detect-selectors-from-node';
 import funcGetPublicProviderKeys from './func.get-public-provider-keys';
@@ -45,22 +46,7 @@ const detectInIvy = (node: MockedDebugNode, attr: string, value: any): boolean =
     return false;
   }
 
-  const { directiveStart, inputs, hostDirectiveInputs } = (
-    node.injector as unknown as {
-      _tNode: {
-        directiveStart: number;
-        inputs?: Record<string, Array<number | string>>;
-        hostDirectiveInputs?: Record<string, Array<number | string>>;
-      };
-    }
-  )._tNode;
-  // Only own entries in Angular's input maps describe declared bindings.
-  const nodeInputs = (inputs && Object.prototype.hasOwnProperty.call(inputs, attr) && inputs[attr]) || [];
-  const hostInputs =
-    (hostDirectiveInputs &&
-      Object.prototype.hasOwnProperty.call(hostDirectiveInputs, attr) &&
-      hostDirectiveInputs[attr]) ||
-    [];
+  const { start: directiveStart, direct: nodeInputs, host: hostInputs } = getIvyBindings(node, 'inputs', attr)!;
   const inputEntries = [...nodeInputs, ...hostInputs];
   for (let inputIndex = 0; inputIndex < inputEntries.length; inputIndex += 1) {
     const attrIndex = inputEntries[inputIndex];

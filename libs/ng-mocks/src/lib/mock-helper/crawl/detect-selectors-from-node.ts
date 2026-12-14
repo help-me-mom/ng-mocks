@@ -122,9 +122,9 @@ const collectAttributesIvy = (node: MockedDebugNode): string[] => {
   return result;
 };
 
-export default (node: MockedDebugNode): [string[], string[]] => {
-  const selectors = collectSelectors(node);
-  const attributes = [...collectAttributesClassic(node), ...collectAttributesIvy(node)];
+export const getBoundInputs = (node: MockedDebugNode): string[] => [
+  ...collectAttributesClassic(node),
+  ...collectAttributesIvy(node),
+];
 
-  return [selectors, attributes];
-};
+export default (node: MockedDebugNode): [string[], string[]] => [collectSelectors(node), getBoundInputs(node)];

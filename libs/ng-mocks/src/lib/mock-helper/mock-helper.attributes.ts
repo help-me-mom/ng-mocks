@@ -7,7 +7,10 @@ import { MockedDebugElement } from '../mock-render/types';
 
 import mockHelperFind from './find/mock-helper.find';
 import funcGetLastFixture from './func.get-last-fixture';
-import funcParseProviderTokensDirectives, { getDirectiveTokens } from './func.parse-provider-tokens-directives';
+import funcParseProviderTokensDirectives, {
+  getDirectiveTokens,
+  getIvyBindings,
+} from './func.parse-provider-tokens-directives';
 import mockHelperGet from './mock-helper.get';
 
 const defaultNotFoundValue = {}; // simulating Symbol
@@ -23,9 +26,10 @@ const resolveAttribute = (
   token: unknown,
   attr: 'inputs' | 'outputs',
   selector: string,
+  direct = true,
 ): { token: unknown; parsed: DirectiveIoParsed } | undefined => {
   const meta = funcParseProviderTokensDirectives(token);
-  const parsed = findBinding(meta?.[attr], selector);
+  const parsed = direct && findBinding(meta?.[attr], selector);
   if (parsed) {
     return { token, parsed };
   }
@@ -50,10 +54,21 @@ const resolveAttribute = (
 
 const detectAttribute = (el: MockedDebugElement | null | undefined, attr: 'inputs' | 'outputs', sel: string) => {
   const directives = getDirectiveTokens(el);
-  for (const token of directives) {
-    const binding = resolveAttribute(directives, token, attr, sel);
+  const entries = getIvyBindings(el, attr, sel);
+  // A host directive can precede its owner and have a private binding with the same name.
+  for (let index = 0; index < directives.length; index += 1) {
+    const token = directives[index];
+    const direct = !entries || entries.direct.indexOf(entries.start + index) !== -1;
+    const binding = resolveAttribute(directives, token, attr, sel, direct);
     if (!binding) {
       continue;
+    }
+    // Angular can omit the host registration when the directive also matches directly.
+    if (entries && binding.token !== token) {
+      const target = entries.start + directives.indexOf(binding.token);
+      if (entries.host.indexOf(target) === -1 && entries.direct.indexOf(target) === -1) {
+        continue;
+      }
     }
 
     const instance = mockHelperGet(el, binding.token);

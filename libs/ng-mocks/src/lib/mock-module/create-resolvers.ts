@@ -10,7 +10,7 @@ import checkGutsCache, { reuseGutsSelection } from '../mock/check-guts-cache';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockDirective } from '../mock-directive/mock-directive';
 import { MockPipe } from '../mock-pipe/mock-pipe';
-import helperMockService from '../mock-service/helper.mock-service';
+import { createResolveProvider } from '../mock-service/helper.resolve-provider';
 
 import { resolveMockModule } from './mock-module';
 
@@ -40,12 +40,6 @@ const processDef = (def: any, resolutions: CoreDefStack<any, any>) => {
     }
   }
 };
-
-// resolveProvider is a special case because of the def structure.
-const createResolveProvider =
-  (resolutions: CoreDefStack<any, any>, change: () => void): ((def: Provider) => any) =>
-  (def: Provider) =>
-    helperMockService.resolveProvider(def, resolutions, change);
 
 const createResolveExisting = (
   def: any,
