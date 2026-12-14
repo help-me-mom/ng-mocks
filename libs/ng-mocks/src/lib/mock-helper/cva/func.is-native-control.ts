@@ -3,11 +3,14 @@ import { DebugElement } from '@angular/core';
 import { isMockControlValueAccessor } from '../../common/func.is-mock-control-value-accessor';
 import { MockControlValueAccessorProxy } from '../../common/mock-control-value-accessor-proxy';
 import { getBoundInputs } from '../crawl/detect-selectors-from-node';
+import isDisabled from '../events/func.is-disabled';
 
 import funcGetVca from './func.get-vca';
 import funcHasNativeFormField, { isNativeFormElement } from './func.has-native-form-field';
 
 const formInputs = ['ngModel', 'formControl', 'formControlName', 'formField'];
+
+export const isDisabledControl = (el: DebugElement): boolean => isNativeFormElement(el) && isDisabled(el.nativeElement);
 
 export default (el: DebugElement): boolean => {
   if (!isNativeFormElement(el)) {

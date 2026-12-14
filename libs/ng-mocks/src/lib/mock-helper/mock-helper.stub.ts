@@ -1,8 +1,8 @@
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { cloneWithDescriptors } from '../mock-service/helper.create-clone';
 import helperExtractMethodsFromPrototype from '../mock-service/helper.extract-methods-from-prototype';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
-import { rememberStub, stubMember } from '../mock-service/helper.mock';
-import helperMockService from '../mock-service/helper.mock-service';
+import { copyStub, getGeneratedGetter, stubMember } from '../mock-service/helper.mock';
 import { MockedFunction } from '../mock-service/types';
 
 const getStubKeys = (source: object) => {
@@ -11,9 +11,34 @@ const getStubKeys = (source: object) => {
   return [...methods, ...properties];
 };
 
-// Use the same keys as stub without evaluating accessors on the partial mock.
+// Only generated getters hold a copied value. User-defined getters must stay lazy.
 export const getStubDescriptors = (source: object) =>
-  new Map(getStubKeys(source).map(key => [key, helperExtractPropertyDescriptor(source, key)] as const));
+  new Map(
+    getStubKeys(source).map(key => {
+      const def = helperExtractPropertyDescriptor(source, key);
+      return [key, def && getGeneratedGetter(def) ? { ...def, current: def.get!() } : def] as const;
+    }),
+  );
+
+export const applyStubOverrides = (
+  instance: object,
+  source: object,
+  skipProps: ReadonlyArray<string | symbol>,
+): void => {
+  if (source === instance) {
+    return;
+  }
+  for (const key of getStubKeys(source)) {
+    const desc =
+      key !== '__zone_symbol__unconfigurables' && skipProps.indexOf(key) === -1
+        ? helperExtractPropertyDescriptor(source, key)
+        : undefined;
+    if (desc && Object.prototype.hasOwnProperty.call(desc, 'value') && desc.value === undefined) {
+      continue;
+    }
+    copyStub(instance, key, desc);
+  }
+};
 
 const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?: 'get' | 'set'): T => {
   if (typeof override === 'string' || typeof override === 'symbol' || typeof override === 'number') {
@@ -24,30 +49,26 @@ const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?
   // so in the end the function can be called, but it also has all desired properties.
   let correctInstance = instance;
   let applyOverrides = override;
-  const skipProps: Array<string | symbol> = ['__zone_symbol__unconfigurables'];
+  const skipProps: Array<string | symbol> = [];
   if (typeof override === 'function') {
-    correctInstance = helperMockService.createClone(override);
+    correctInstance = cloneWithDescriptors(override, copyStub);
     applyOverrides = instance;
     skipProps.push(...Object.getOwnPropertyNames(correctInstance), ...Object.getOwnPropertySymbols(correctInstance));
   }
 
-  for (const key of getStubKeys(applyOverrides)) {
-    const desc = skipProps.indexOf(key) === -1 ? helperExtractPropertyDescriptor(applyOverrides, key) : undefined;
-    if (desc && Object.prototype.hasOwnProperty.call(desc, 'value') && desc.value === undefined) {
-      continue;
-    }
-    if (desc && helperMockService.definePropertyDescriptor(correctInstance, key, desc)) {
-      rememberStub(correctInstance, key, desc);
-    }
-  }
-
+  applyStubOverrides(correctInstance, applyOverrides, skipProps);
   return correctInstance;
 };
 
 // Each copied partial can change independently before a cached injector is reused.
 export const applyPartialMock = (instance: unknown, overrides: unknown) => {
   const partials = ngMocksUniverse.global.get('builder:config')?.partials;
-  if (partials && overrides !== instance && overrides && typeof overrides === 'object') {
+  if (
+    partials &&
+    overrides !== instance &&
+    overrides &&
+    (typeof overrides === 'object' || typeof overrides === 'function')
+  ) {
     partials.push({ source: overrides, properties: getStubDescriptors(overrides) });
   }
 

@@ -76,6 +76,20 @@ describe('ng-mocks-change:radio-custom', () => {
       .keep(CvaDirective),
   );
 
+  it('reads the option after focus changes the native value', () => {
+    const control =
+      MockRender(TargetComponent).point.componentInstance.control;
+    const radio = ngMocks.find(CvaDirective);
+    radio.nativeElement.addEventListener('focus', () => {
+      radio.nativeElement.value = 'updated';
+    });
+
+    ngMocks.change(radio, true);
+
+    expect(control.value).toBe('updated');
+    expect(radio.nativeElement.value).toBe('updated');
+  });
+
   it('uses the native option instead of a custom accessor current value', () => {
     const fixture = MockRender(TargetComponent);
     const component = fixture.point.componentInstance;
@@ -121,6 +135,20 @@ describe('ng-mocks-change:radio-custom:mock', () => {
       .keep(ReactiveFormsModule)
       .mock(CvaDirective),
   );
+
+  it('passes the current option to the mock after focus', () => {
+    const control =
+      MockRender(TargetComponent).point.componentInstance.control;
+    const radio = ngMocks.find(CvaDirective);
+    radio.nativeElement.addEventListener('focus', () => {
+      radio.nativeElement.value = 'updated';
+    });
+
+    ngMocks.change(radio, true);
+
+    expect(control.value).toBe('updated');
+    expect(radio.nativeElement.value).toBe('updated');
+  });
 
   it('passes the native option to the mock once', () => {
     const fixture = MockRender(TargetComponent);

@@ -78,6 +78,42 @@ class TargetModule {}
 describe('ng-mocks-find-template-ref', () => {
   beforeEach(() => MockBuilder(TestComponent, TargetModule));
 
+  it('allows an empty string fallback for a template reference', () => {
+    const fixture = MockRender(TestComponent);
+
+    expect(
+      ngMocks.findTemplateRef<object, string>('missing', ''),
+    ).toBe('');
+    expect(ngMocks.findTemplateRef('id1', '')).toEqual(
+      ngMocks.findTemplateRef(fixture, 'id1'),
+    );
+  });
+
+  it('returns a list fallback that is too long to be a selector', () => {
+    MockRender(TestComponent);
+    const fallback = ['one', 'two', 'three'];
+
+    expect(ngMocks.findTemplateRef('missing', fallback)).toBe(
+      fallback,
+    );
+  });
+
+  it('returns a string fallback when the directive is missing', () => {
+    MockRender(TestComponent);
+
+    expect(ngMocks.findTemplateRef(UnusedDirective, 'id1')).toBe(
+      'id1',
+    );
+  });
+
+  it('finds the template when the fallback is another directive', () => {
+    MockRender(TestComponent);
+
+    expect(
+      ngMocks.findTemplateRef(TargetDirective, UnusedDirective),
+    ).toEqual(ngMocks.findTemplateRef(['target', '1']));
+  });
+
   it('finds the template based on id', () => {
     const fixture = MockRender(TestComponent);
 

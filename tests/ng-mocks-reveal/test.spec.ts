@@ -187,6 +187,22 @@ describe('ng-mocks-reveal:test', () => {
       )),
   );
 
+  it('finds an object input when a string fallback is supplied', () => {
+    expect(ngMocks.reveal(['data', data], 'missing')).toBe(
+      ngMocks.reveal(TplDirective),
+    );
+    expect(ngMocks.reveal(['data', {}], 'missing')).toBe('missing');
+  });
+
+  it('finds a template by object input with a string fallback', () => {
+    expect(
+      ngMocks.findTemplateRef(['data', data], 'missing'),
+    ).toEqual(ngMocks.findTemplateRef(TplDirective));
+    expect(ngMocks.findTemplateRef(['data', {}], 'missing')).toBe(
+      'missing',
+    );
+  });
+
   it('crawls blocks, templates and directives', () => {
     const el = ngMocks.reveal(MockComponent);
     expect(el).toBeDefined();

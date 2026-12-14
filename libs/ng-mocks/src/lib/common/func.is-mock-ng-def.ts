@@ -4,6 +4,7 @@ import { MockedModule } from '../mock-module/types';
 import { MockedPipe } from '../mock-pipe/types';
 
 import { AnyType, Type } from './core.types';
+import { readMockOf } from './func.get-source-of-mock';
 import { isNgDef } from './func.is-ng-def';
 
 /**
@@ -72,15 +73,16 @@ export function isMockNgDef<T>(module: AnyType<T>, ngType: 'm'): module is Type<
 export function isMockNgDef<T>(module: Type<T>): module is Type<T>;
 
 export function isMockNgDef<TComponent>(
-  component: AnyType<TComponent> & { mockOf?: any },
+  component: AnyType<TComponent>,
   type?: 'c' | 'd' | 'p' | 'm',
 ): component is Type<TComponent> {
-  if (!(component as any).mockOf) {
+  const source = readMockOf(component);
+  if (!source) {
     return false;
   }
   if (!type) {
     return true;
   }
 
-  return isNgDef(component.mockOf, type as never);
+  return isNgDef(source, type as never);
 }

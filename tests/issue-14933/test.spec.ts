@@ -191,6 +191,26 @@ describe('issue-14933', () => {
     expect(reads).toBe(1);
   });
 
+  it('refreshes an environment list hidden behind a proxy', async () => {
+    const token = new InjectionToken<string>('value');
+    const providers = [{ provide: token, useValue: 'first' }];
+    const wrapper = new Proxy(makeEnvironmentProviders(providers), {
+      getOwnPropertyDescriptor: (target, key) =>
+        key === 'ɵproviders'
+          ? undefined
+          : Object.getOwnPropertyDescriptor(target, key),
+    });
+    @NgModule({ providers: [wrapper] })
+    class EnvironmentModule {}
+
+    const builder = MockBuilder().keep(EnvironmentModule);
+    builder.build();
+    providers[0] = { provide: token, useValue: 'second' };
+    await builder;
+
+    expect(ngMocks.get(token)).toBe('second');
+  });
+
   it('refreshes a replaced entry inside a nested environment provider', async () => {
     @Component({
       selector: 'environment-page',

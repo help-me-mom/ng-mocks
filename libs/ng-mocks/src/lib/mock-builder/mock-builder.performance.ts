@@ -145,6 +145,7 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
     const current = getValueDescriptors(source, snapshot.fields);
     if (
       snapshot.dynamic ||
+      current.dynamic ||
       snapshot.prototype !== current.prototype ||
       !areEqualMaps(snapshot.properties, current.properties, equalVariables)
     ) {

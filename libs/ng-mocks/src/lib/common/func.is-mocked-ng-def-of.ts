@@ -6,6 +6,7 @@ import { MockedModule } from '../mock-module/types';
 import { MockedPipe } from '../mock-pipe/types';
 
 import { Type } from './core.types';
+import { readMockOf } from './func.get-source-of-mock';
 import { isNgDef } from './func.is-ng-def';
 
 /**
@@ -86,5 +87,5 @@ export function isMockedNgDefOf<T extends PipeTransform>(
 export function isMockedNgDefOf<T>(declaration: any, type: Type<T>): declaration is Type<T>;
 
 export function isMockedNgDefOf<T>(declaration: any, type: Type<T>, ngType?: any): declaration is Type<T> {
-  return typeof declaration === 'function' && declaration.mockOf === type && (!ngType || isNgDef(declaration, ngType));
+  return readMockOf(declaration) === type && (!ngType || isNgDef(declaration, ngType));
 }

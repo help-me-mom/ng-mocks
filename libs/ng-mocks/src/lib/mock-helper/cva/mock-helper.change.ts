@@ -13,8 +13,7 @@ import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
 import funcGetVca, { getVcaMethod } from './func.get-vca';
-import { isNativeFormElement } from './func.has-native-form-field';
-import isNativeControl from './func.is-native-control';
+import isNativeControl, { isDisabledControl } from './func.is-native-control';
 import markForNextCheck from './func.mark-for-next-check';
 import triggerInput from './func.trigger-input';
 
@@ -34,35 +33,28 @@ const getRadioValue = (el: DebugElement, accessor: { instance?: unknown }): unkn
     : el.nativeElement.value;
 };
 
-const handleKnown = (el: DebugElement, valueAccessor: any, value: any): boolean => {
+const getKnownChange = (el: DebugElement, valueAccessor: any, value: any): (() => void) | undefined => {
   const element = el.nativeElement;
-  if (element.tagName === 'INPUT' && element.type === 'radio' && typeof value === 'boolean') {
-    // A boolean controls the checked state. Only selection writes the option to the model.
-    if (!value) {
-      return true;
-    }
-    value = getRadioValue(el, valueAccessor);
+  const radio = element.tagName === 'INPUT' && element.type === 'radio' && typeof value === 'boolean';
+  // Only selection writes the option. A focus listener can still change its value.
+  if (radio && !value) {
+    return () => undefined;
   }
+  const readValue = () => (radio ? getRadioValue(el, valueAccessor) : value);
 
   if (coreForm && valueAccessor instanceof coreForm.AbstractControl) {
-    valueAccessor.setValue(value);
-
-    return true;
+    return () => valueAccessor.setValue(readValue());
   }
 
   if (coreForm && valueAccessor instanceof coreForm.NgModel) {
-    valueAccessor.update.emit(value);
-
-    return true;
+    return () => valueAccessor.update.emit(readValue());
   }
 
   if (isMockControlValueAccessor(valueAccessor.instance)) {
-    valueAccessor.instance.__simulateChange(value);
-
-    return true;
+    return () => valueAccessor.instance.__simulateChange(readValue());
   }
 
-  return false;
+  return undefined;
 };
 
 const hasListener = (el: DebugElement): boolean =>
@@ -108,7 +100,7 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
   }
 
   // Disabled native controls receive no events. Leave their DOM value in sync with the model.
-  if (isNativeFormElement(el) && el.nativeElement.disabled) {
+  if (isDisabledControl(el)) {
     return;
   }
 
@@ -132,8 +124,9 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
     nativeControl = !hasListener(el) && isNativeControl(el);
     valueAccessor = funcGetVca(el, hasListener(el) || nativeControl, '__simulateChange') || {};
   }
-  if (handleKnown(el, valueAccessor, value) || hasListener(el) || nativeControl) {
-    triggerInput(el, value, valueAccessor);
+  const change = getKnownChange(el, valueAccessor, value);
+  if (change || hasListener(el) || nativeControl) {
+    triggerInput(el, value, valueAccessor, change);
     markForNextCheck(el);
 
     return;

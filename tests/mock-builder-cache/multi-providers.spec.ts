@@ -387,6 +387,21 @@ describe('MockBuilder:multi providers', () => {
     expect(values[0] === values[1]).toBe(native[0] === native[1]);
   });
 
+  it('separates a multi registration previously shared with a module', async () => {
+    @NgModule({ providers: [directRecipe] })
+    class DirectModule {}
+
+    // The provider list stays fixed. Only the direct registration changes identity.
+    const builder = MockBuilder(DirectModule).provide(directRecipe);
+    const first = builder.build();
+    expect(builder.build().providers![0]).toBe(first.providers![0]);
+
+    await MockBuilder(DirectModule).provide({ ...directRecipe });
+    const values = ngMocks.get(DIRECT);
+    expect(values.length).toBe(2);
+    expect(values[0]).not.toBe(values[1]);
+  });
+
   it('updates separate multi registrations when the next build shares a module recipe', async () => {
     TestBed.configureTestingModule({
       imports: [SharedModule],

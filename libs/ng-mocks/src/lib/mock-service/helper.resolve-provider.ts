@@ -3,6 +3,7 @@ import coreDefineProperty from '../common/core.define-property';
 import { extractDependency } from '../common/core.helpers';
 import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
+import { readMockOf } from '../common/func.get-source-of-mock';
 import funcGetType from '../common/func.get-type';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import { originalProvider } from '../common/func.resolve-provider';
@@ -193,7 +194,7 @@ const isPreconfiguredUseExisting = (provider: any, provide: any): boolean => {
   if (!provider || typeof provider !== 'object' || !provider.useExisting) {
     return false;
   }
-  if (provider.useExisting.mockOf) {
+  if (readMockOf(provider.useExisting)) {
     return true;
   }
 

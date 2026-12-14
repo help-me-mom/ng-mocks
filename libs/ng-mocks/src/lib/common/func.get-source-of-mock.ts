@@ -2,8 +2,13 @@ import { MockedComponent } from '../mock-component/types';
 import { MockedDirective } from '../mock-directive/types';
 import { MockedModule } from '../mock-module/types';
 import { MockedPipe } from '../mock-pipe/types';
+import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { AnyType, Type } from './core.types';
+
+// decorateMock installs a data property. A static accessor belongs to the application.
+export const readMockOf = (declaration: unknown) =>
+  typeof declaration === 'function' ? helperExtractPropertyDescriptor(declaration, 'mockOf')?.value : undefined;
 
 /**
  * Returns the original class of a mock module class.
@@ -66,5 +71,5 @@ export function getSourceOfMock<T>(declaration: AnyType<MockedPipe<T>>): Type<T>
 export function getSourceOfMock<T>(declaration: AnyType<T>): Type<T>;
 
 export function getSourceOfMock<T>(declaration: any): Type<T> {
-  return typeof declaration === 'function' && declaration.mockOf ? declaration.mockOf : declaration;
+  return readMockOf(declaration) || declaration;
 }

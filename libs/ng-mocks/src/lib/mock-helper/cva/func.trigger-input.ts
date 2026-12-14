@@ -5,7 +5,7 @@ import helperDefinePropertyDescriptor from '../../mock-service/helper.define-pro
 import mockHelperTrigger from '../events/mock-helper.trigger';
 import mockHelperStubMember from '../mock-helper.stub-member';
 
-import { isNativeFormElement } from './func.has-native-form-field';
+import { isDisabledControl } from './func.is-native-control';
 
 const setNativeNumber = (element: any, value: number): boolean => {
   // Older DOM test environments do not implement numeric input accessors.
@@ -112,14 +112,15 @@ const restoreValue = (element: any, value: any, descriptor?: PropertyDescriptor)
   }
 };
 
-export default (el: DebugElement, value: any, valueAccessor?: any): void => {
+export default (el: DebugElement, value: any, valueAccessor?: any, change?: () => void): void => {
   mockHelperTrigger(el, 'focus');
 
   const element = el.nativeElement;
   // A focus listener can disable the control before the first input event.
-  if (isNativeFormElement(el) && element.disabled) {
+  if (isDisabledControl(el)) {
     return;
   }
+  change?.();
   const descriptor = Object.getOwnPropertyDescriptor(element, 'value');
   const nativeValue = setNativeValue(element, value, valueAccessor);
   if (!nativeValue) {

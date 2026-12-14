@@ -8,6 +8,7 @@ import isFixture from '../format/is-fixture';
 import isHtmlElement from '../format/is-html-element';
 import funcGetLastFixture from '../func.get-last-fixture';
 
+import isDisabled from './func.is-disabled';
 import mockHelperEvent from './mock-helper.event';
 
 const getNativeElement = (
@@ -38,7 +39,7 @@ export default (
   }
 
   // nothing to emit on disabled elements
-  if ((nativeElement as HTMLInputElement).disabled) {
+  if (isDisabled(nativeElement)) {
     return;
   }
 

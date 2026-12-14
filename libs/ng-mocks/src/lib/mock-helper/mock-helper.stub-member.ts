@@ -1,5 +1,5 @@
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
-import { getMemberDescriptor, rememberStub } from '../mock-service/helper.mock';
+import { getMemberDescriptor, isolateAccessors, rememberStub } from '../mock-service/helper.mock';
 
 export default <T extends object>(instance: T, key: any, value: any, encapsulation?: 'get' | 'set'): any => {
   const def = helperExtractPropertyDescriptor(instance, key) ?? {};
@@ -10,6 +10,9 @@ export default <T extends object>(instance: T, key: any, value: any, encapsulati
     return value;
   }
 
+  if (encapsulation && !Object.prototype.hasOwnProperty.call(instance, key)) {
+    isolateAccessors(def, key);
+  }
   Object.defineProperty(instance, key, getMemberDescriptor(def, value, encapsulation));
   rememberStub(instance, typeof key === 'number' ? String(key) : key, { [encapsulation ?? 'value']: value });
 

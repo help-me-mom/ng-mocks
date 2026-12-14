@@ -73,6 +73,70 @@ const assertion: any =
 describe('ng-mocks-trigger:click', () => {
   beforeEach(() => MockBuilder(TargetComponent).keep(TargetModule));
 
+  it('allows clicks in the first legend of a disabled fieldset', () => {
+    const clicks: string[] = [];
+    MockRender(
+      `
+      <fieldset disabled>
+        <span (click)="record('span')"></span>
+        <legend><button (click)="record('legend')"></button></legend>
+        <legend><button id="second" (click)="record('second')"></button></legend>
+        <button id="outside" (click)="record('outside')"></button>
+      </fieldset>
+    `,
+      { record: (name: string) => clicks.push(name) },
+    );
+
+    ngMocks.click('legend button');
+    ngMocks.click('#second');
+    ngMocks.click('#outside');
+    ngMocks.click('span');
+
+    expect(clicks).toEqual(['legend', 'span']);
+
+    ngMocks.find<HTMLFieldSetElement>(
+      'fieldset',
+    ).nativeElement.disabled = false;
+    ngMocks.click('#outside');
+    expect(clicks).toEqual(['legend', 'span', 'outside']);
+  });
+
+  it('respects inherited event settings and keeps the custom detail', () => {
+    class Settings {
+      public readonly detail = 'payload';
+
+      public get bubbles(): boolean {
+        return false;
+      }
+    }
+
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    const event = ngMocks.event('click', new Settings());
+    ngMocks.trigger('div', event);
+
+    expect(component.clickListener).toBeUndefined();
+    expect(component.clickTag).toBe(event);
+    expect(component.clickTag.detail).toBe('payload');
+  });
+
+  it('reads the bubbling option once before native dispatch', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    let reads = 0;
+    ngMocks.click('div', {
+      get bubbles() {
+        reads += 1;
+        return false;
+      },
+    });
+
+    expect(component.clickListener).toBeUndefined();
+    expect(reads).toBe(1);
+    expect(component.clickTag.bubbles).toBe(false);
+    expect(reads).toBe(1);
+  });
+
   it('keeps a non-bubbling click on the child and leaves payload getters lazy', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;

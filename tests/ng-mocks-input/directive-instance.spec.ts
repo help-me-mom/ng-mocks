@@ -32,6 +32,58 @@ describe('ng-mocks-input:directive instance', () => {
     return;
   }
 
+  it('exposes the bound directive on the render point when its token is also provided', () => {
+    TestBed.configureTestingModule({
+      declarations: [BoundDirective],
+    }).overrideDirective(BoundDirective, {
+      set: { selector: '[value]' },
+    });
+    let calls = 0;
+    const fixture = MockRender(
+      BoundDirective,
+      { value: 'bound' },
+      {
+        providers: [
+          {
+            provide: BoundDirective,
+            useFactory: () => {
+              calls += 1;
+              return new BoundDirective();
+            },
+          },
+        ],
+      },
+    );
+
+    const actual = fixture.point.componentInstance;
+    expect(ngMocks.input(fixture.point, 'value')).toBe('bound');
+    expect(actual.value).toBe('bound');
+    expect(calls).toBe(0);
+    expect(fixture.point.injector.get(BoundDirective)).not.toBe(
+      actual,
+    );
+    expect(calls).toBe(1);
+  });
+
+  it('keeps the provider fallback when the directive is absent', () => {
+    @Directive({
+      selector: 'div',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    })
+    class ProvidedDirective {}
+
+    // The test module only provides the token. It does not declare the directive.
+    const provided = new ProvidedDirective();
+    const fixture = MockRender(ProvidedDirective, null, {
+      providers: [{ provide: ProvidedDirective, useValue: provided }],
+    });
+
+    expect(fixture.point.componentInstance).toBe(provided);
+    expect(
+      ngMocks.find(fixture, ProvidedDirective, undefined),
+    ).toBeUndefined();
+  });
+
   it('reads the bound directive without resolving a provider for its token', () => {
     let calls = 0;
     @Directive({

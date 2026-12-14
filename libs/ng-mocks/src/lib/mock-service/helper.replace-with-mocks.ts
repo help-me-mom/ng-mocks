@@ -35,25 +35,28 @@ const isExcludedRouteToken = (value: unknown, group: unknown) =>
 const visitProperties = (source: object, visit: (key: string | symbol, descriptor: PropertyDescriptor) => void) => {
   const keys = [...Object.keys(source), ...Object.getOwnPropertySymbols(source)];
   for (const key of keys) {
-    const descriptor = Object.getOwnPropertyDescriptor(source, key)!;
-    if (descriptor.enumerable) {
+    const descriptor = Object.getOwnPropertyDescriptor(source, key);
+    if (descriptor?.enumerable) {
       visit(key, descriptor);
     }
   }
 };
 
-export const getValueDescriptors = (source: object, fields: string[] = []) => {
+const isForwardReference = (value: unknown) => typeof value === 'function' && '__forward_ref__' in value;
+
+export const getValueDescriptors = (source: object, fields: string[]) => {
   const properties = new Map<string | symbol, PropertyDescriptor>();
   visitProperties(source, (key, descriptor) => properties.set(key, descriptor));
   // Angular also reads inherited or hidden recipe and module wrapper fields.
   let dynamic = false;
   for (const key of fields) {
     if (key in source) {
-      const descriptor = properties.get(key) ?? helperExtractPropertyDescriptor(source, key)!;
-      properties.set(key, descriptor);
-      // The same getter can return a different recipe value on the next build.
-      if (descriptor.get) {
+      const descriptor = properties.get(key) ?? helperExtractPropertyDescriptor(source, key);
+      // A proxy can expose a field without a descriptor. Neither it nor a getter supplies a stable snapshot.
+      if (!descriptor || descriptor.get) {
         dynamic = true;
+      } else {
+        properties.set(key, descriptor);
       }
     }
   }
@@ -63,17 +66,18 @@ export const getValueDescriptors = (source: object, fields: string[] = []) => {
   return { properties, prototype: Object.getPrototypeOf(source), fields, dynamic };
 };
 
-export const trackValue = (source: object, fields?: string[]) => {
+export const trackValue = (source: object, fields: string[] = []) => {
   const values = ngMocksUniverse.config.get('ngMocksRemappedValues');
   if (!values) {
     return undefined;
   }
   // A recipe can also appear in ordinary data. Preserve its additional tracked fields.
   const previous: ReturnType<typeof getValueDescriptors> | undefined = values.get(source);
-  if (previous && !fields) {
+  const hasNewFields = previous && fields.some(key => previous.fields.indexOf(key) === -1);
+  if (previous && !hasNewFields) {
     return previous;
   }
-  const snapshot = getValueDescriptors(source, fields);
+  const snapshot = getValueDescriptors(source, previous ? [...new Set([...previous.fields, ...fields])] : fields);
   values.set(source, snapshot);
   return snapshot;
 };
@@ -86,17 +90,24 @@ export const trackProviderList = (list: unknown[]): void => {
   }
   for (let index = 0; index < list.length; index += 1) {
     const field = snapshot.properties.get(String(index));
-    if (!field || field.get) {
+    if (!field || field.get || isForwardReference(field.value)) {
       snapshot.dynamic = true;
       continue;
     }
     let provider: unknown = field.value;
     if (isEnvironmentProviders(provider)) {
       const wrapper = trackValue(provider, ['ɵproviders'])!;
-      provider = wrapper.properties.get('ɵproviders')!.value;
+      provider = wrapper.properties.get('ɵproviders')?.value;
     }
     if (Array.isArray(provider)) {
       trackProviderList(provider);
+    } else if (provider && typeof provider === 'object' && 'provide' in provider) {
+      // Check the token even when the previous build excluded the recipe.
+      // Explicit builder registrations resolve their own forward references before comparison.
+      const recipe = trackValue(provider, ['provide'])!;
+      if (isForwardReference(recipe.properties.get('provide')?.value)) {
+        snapshot.dynamic = true;
+      }
     }
   }
 };
@@ -245,6 +256,8 @@ const replaceWithMocksWrapper = (value: any, shared = new Map<object, object>())
           Object.defineProperty(container, key, { value: replacements.get(descriptor.value) });
         }
       });
+      // A caller can edit a remapped value without changing the source or its recipe.
+      trackValue(container);
     }
   }
   cache.clear();

@@ -11,29 +11,19 @@ import funcParseFindArgsName from '../func.parse-find-args-name';
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
 import funcGetVca, { getVcaMethod } from './func.get-vca';
-import isNativeControl from './func.is-native-control';
+import isNativeControl, { isDisabledControl } from './func.is-native-control';
 import markForNextCheck from './func.mark-for-next-check';
 
-// default html behavior
-const triggerTouch = (el: DebugElement): void => {
-  mockHelperTrigger(el, 'focus');
-  mockHelperTrigger(el, 'blur');
-};
-
-const handleKnown = (valueAccessor: any): boolean => {
+const getKnownTouch = (valueAccessor: any): (() => void) | undefined => {
   if (coreForm && valueAccessor instanceof coreForm.AbstractControl) {
-    valueAccessor.markAsTouched();
-
-    return true;
+    return () => valueAccessor.markAsTouched();
   }
 
   if (isMockControlValueAccessor(valueAccessor.instance)) {
-    valueAccessor.instance.__simulateTouch();
-
-    return true;
+    return () => valueAccessor.instance.__simulateTouch();
   }
 
-  return false;
+  return undefined;
 };
 
 const hasListener = (el: DebugElement): boolean =>
@@ -76,6 +66,10 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
     throw new Error(`Cannot find an element via ngMocks.touch(${funcParseFindArgsName(sel)})`);
   }
 
+  if (isDisabledControl(el)) {
+    return;
+  }
+
   let valueAccessor = funcGetVca(el, true, '__simulateTouch');
   const mockField = funcGetMockFormField(el, valueAccessor, methodName);
   if (mockField) {
@@ -94,8 +88,13 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
     nativeControl = !hasListener(el) && isNativeControl(el);
     valueAccessor = funcGetVca(el, hasListener(el) || nativeControl, '__simulateTouch') || {};
   }
-  if (handleKnown(valueAccessor) || hasListener(el) || nativeControl) {
-    triggerTouch(el);
+  const touch = getKnownTouch(valueAccessor);
+  if (touch || hasListener(el) || nativeControl) {
+    mockHelperTrigger(el, 'focus');
+    if (!isDisabledControl(el)) {
+      touch?.();
+      mockHelperTrigger(el, 'blur');
+    }
 
     return;
   }

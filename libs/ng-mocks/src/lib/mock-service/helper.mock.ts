@@ -19,6 +19,35 @@ export const getMemberDescriptor = (
   enumerable: true,
 });
 
+export const getGeneratedGetter = (def: PropertyDescriptor) => {
+  const getter: unknown = def.get && Object.getOwnPropertyDescriptor(def.get, '__ngMocksGet')?.value;
+  return typeof getter === 'function' ? getter : undefined;
+};
+
+const getGeneratedSetter = (def: PropertyDescriptor) => {
+  const setter: unknown = def.set && Object.getOwnPropertyDescriptor(def.set, '__ngMocksSet')?.value;
+  return typeof setter === 'function' ? setter : undefined;
+};
+
+// Generated accessors share a closure. Copy its current value without calling user accessors.
+export const isolateAccessors = (def: PropertyDescriptor, key: string | symbol): void => {
+  const getter = getGeneratedGetter(def);
+  const setter = getGeneratedSetter(def);
+  if (!getter && !setter) {
+    return;
+  }
+  // Either object can gain the missing accessor later.
+  const accessors = {};
+  if (getter) {
+    const value = def.get!();
+    def.get = helperMockService.mock(accessors, key, 'get');
+    getGeneratedGetter(def)!(value);
+  }
+  if (setter) {
+    def.set = helperMockService.mock(accessors, key, 'set');
+  }
+};
+
 const createMock = <T>(
   instance: object,
   name: string | symbol,
@@ -30,9 +59,9 @@ const createMock = <T>(
   const mock: any = helperMockService.mockFunction(detectedMockName, !!accessType);
 
   const mockDef = getMemberDescriptor(def, mock, accessType);
-  const getter = mockDef.get && Object.getOwnPropertyDescriptor(mockDef.get, '__ngMocksGet')?.value;
-  const setter = mockDef.set && Object.getOwnPropertyDescriptor(mockDef.set, '__ngMocksSet')?.value;
-  if (typeof getter === 'function' && typeof setter === 'function') {
+  const getter = getGeneratedGetter(mockDef);
+  const setter = getGeneratedSetter(mockDef);
+  if (getter && setter) {
     setter(getter);
   }
 
@@ -51,6 +80,18 @@ export const rememberStub = (instance: object, key: string | symbol, descriptor:
   const members = replacements.get(instance) ?? new Map();
   members.set(key, { ...members.get(key), ...descriptor });
   replacements.set(instance, members);
+};
+
+export const copyStub = (target: object, key: string | symbol, def?: PropertyDescriptor, replay = false): void => {
+  if (def) {
+    // Replay preserves an explicitly removed accessor and the remaining function's identity.
+    if (!replay || (def.get && def.set)) {
+      isolateAccessors(def, key);
+    }
+    if (helperMockService.definePropertyDescriptor(target, key, def)) {
+      rememberStub(target, key, def);
+    }
+  }
 };
 
 const isStub = (value: unknown) =>
