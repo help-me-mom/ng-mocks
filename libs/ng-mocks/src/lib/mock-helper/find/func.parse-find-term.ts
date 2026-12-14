@@ -3,10 +3,15 @@ import { By } from '@angular/platform-browser';
 
 import { AnyType } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
+import { matchDeclaration } from '../crawl/crawl-by-declaration';
 
 export default (selector: string | AnyType<any> | [string] | [string, string | number]): Predicate<DebugElement> => {
   if (!Array.isArray(selector)) {
-    return typeof selector === 'string' ? By.css(selector) : By.directive(getSourceOfMock(selector));
+    if (typeof selector === 'string') {
+      return By.css(selector);
+    }
+    const source = getSourceOfMock(selector);
+    return matchDeclaration(source) ?? By.directive(source);
   }
   const [name, value] = selector;
   // Some valid HTML attribute names are not CSS identifiers.

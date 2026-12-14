@@ -9,48 +9,84 @@ const getMockName = (instance: object) => {
   return typeof prototype === 'function' ? (getFunctionName(prototype) ?? 'arrowFunction') : funcGetName(instance);
 };
 
-const generateMockDef = (def: any, mock: any, accessType?: string): PropertyDescriptor => ({
-  ...(accessType === 'get' && def && def.set
-    ? {
-        set: def.set,
-      }
-    : {}),
-
-  ...(accessType === 'set' && def && def.get
-    ? {
-        get: def.get,
-      }
-    : {}),
-
-  ...(accessType
-    ? {}
-    : {
-        writable: true,
-      }),
-
-  [accessType || 'value']: mock,
+export const getMemberDescriptor = (
+  def: PropertyDescriptor | undefined,
+  value: unknown,
+  accessType?: 'get' | 'set',
+): PropertyDescriptor => ({
+  ...(accessType ? { get: def?.get, set: def?.set, [accessType]: value } : { writable: true, value }),
   configurable: true,
   enumerable: true,
 });
 
-export default <T = MockedFunction>(instance: any, name: string | symbol, ...args: Array<string | undefined>): T => {
-  const accessType = args[0] === 'get' || args[0] === 'set' ? args[0] : undefined;
-  const mockName = accessType || args.length > 1 ? args[1] : args[0];
-
-  const def = Object.getOwnPropertyDescriptor(instance, name);
-  if (def && def[accessType || 'value']) {
-    return def[accessType || 'value'];
-  }
-
+const createMock = <T>(
+  instance: object,
+  name: string | symbol,
+  def?: PropertyDescriptor,
+  accessType?: 'get' | 'set',
+  mockName?: string,
+): T => {
   const detectedMockName = `${mockName ?? getMockName(instance)}.${String(name)}${accessType ?? ''}`;
   const mock: any = helperMockService.mockFunction(detectedMockName, !!accessType);
 
-  const mockDef = generateMockDef(def, mock, accessType);
-  if (mockDef.get && mockDef.set && (mockDef.get as any).__ngMocks && (mockDef.set as any).__ngMocks) {
-    (mockDef.set as any).__ngMocksSet((val: any) => (mockDef.get as any).__ngMocksGet(val));
+  const mockDef = getMemberDescriptor(def, mock, accessType);
+  const getter = mockDef.get && Object.getOwnPropertyDescriptor(mockDef.get, '__ngMocksGet')?.value;
+  const setter = mockDef.set && Object.getOwnPropertyDescriptor(mockDef.set, '__ngMocksSet')?.value;
+  if (typeof getter === 'function' && typeof setter === 'function') {
+    setter(getter);
   }
 
   Object.defineProperty(instance, name, mockDef);
 
   return mock;
+};
+
+// A callback supplied as a stub can still be a real method on another object.
+const replacements = new WeakMap<object, Map<string | symbol, PropertyDescriptor>>();
+
+export const rememberStub = (instance: object, key: string | symbol, descriptor: PropertyDescriptor): void => {
+  if (!descriptor.get && !descriptor.set && typeof descriptor.value !== 'function') {
+    return;
+  }
+  const members = replacements.get(instance) ?? new Map();
+  members.set(key, { ...members.get(key), ...descriptor });
+  replacements.set(instance, members);
+};
+
+const isStub = (value: unknown) =>
+  typeof value === 'function' &&
+  (Object.getOwnPropertyDescriptor(value, '__ngMocks')?.value === true ||
+    Object.getOwnPropertyDescriptor(value, '_isMockFunction')?.value === true ||
+    ('and' in value && 'calls' in value));
+
+export const stubMember = <T>(instance: object, name: string | symbol, accessType?: 'get' | 'set'): T => {
+  const own = Object.getOwnPropertyDescriptor(instance, name);
+  const field = accessType ?? 'value';
+  const existing = own?.[field];
+  if (
+    own &&
+    (!own.configurable ||
+      isStub(existing) ||
+      (typeof existing === 'function' && replacements.get(instance)?.get(name)?.[field] === existing))
+  ) {
+    return existing;
+  }
+
+  // Replacing one accessor must preserve the other, even on a prototype.
+  const def = own ?? (accessType && helperExtractPropertyDescriptor(instance, name));
+  // Pairing a child's accessor with a generated parent accessor would share their closure.
+  if (!own && def) {
+    const other = accessType === 'get' ? def.set : def.get;
+    if (other && '__ngMocksSet' in other) {
+      return createMock(instance, name, undefined, accessType);
+    }
+  }
+  return createMock(instance, name, def, accessType);
+};
+
+export default <T = MockedFunction>(instance: any, name: string | symbol, ...args: Array<string | undefined>): T => {
+  const accessType = args[0] === 'get' || args[0] === 'set' ? args[0] : undefined;
+  const mockName = accessType || args.length > 1 ? args[1] : args[0];
+  const def = Object.getOwnPropertyDescriptor(instance, name);
+  return def?.[accessType ?? 'value'] || createMock(instance, name, def, accessType, mockName);
 };

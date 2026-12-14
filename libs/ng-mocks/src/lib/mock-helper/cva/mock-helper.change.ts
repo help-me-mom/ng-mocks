@@ -13,6 +13,7 @@ import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
 import funcGetVca, { getVcaMethod } from './func.get-vca';
+import { isNativeFormElement } from './func.has-native-form-field';
 import isNativeControl from './func.is-native-control';
 import markForNextCheck from './func.mark-for-next-check';
 import triggerInput from './func.trigger-input';
@@ -104,6 +105,11 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
   const el = mockHelperFind(funcGetLastFixture(), selector, undefined);
   if (!el) {
     throw new Error(`Cannot find an element via ngMocks.change(${funcParseFindArgsName(selector)})`);
+  }
+
+  // Disabled native controls receive no events. Leave their DOM value in sync with the model.
+  if (isNativeFormElement(el) && el.nativeElement.disabled) {
+    return;
   }
 
   let valueAccessor = funcGetVca(el, true, '__simulateChange');

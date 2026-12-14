@@ -1,6 +1,7 @@
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import helperExtractMethodsFromPrototype from '../mock-service/helper.extract-methods-from-prototype';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
+import { rememberStub, stubMember } from '../mock-service/helper.mock';
 import helperMockService from '../mock-service/helper.mock-service';
 import { MockedFunction } from '../mock-service/types';
 
@@ -16,7 +17,7 @@ export const getStubDescriptors = (source: object) =>
 
 const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?: 'get' | 'set'): T => {
   if (typeof override === 'string' || typeof override === 'symbol' || typeof override === 'number') {
-    return helperMockService.mock(instance, typeof override === 'number' ? String(override) : override, style);
+    return stubMember(instance, typeof override === 'number' ? String(override) : override, style);
   }
 
   // if someone is giving us a function, then we should swap instance and overrides.
@@ -35,7 +36,9 @@ const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?
     if (desc && Object.prototype.hasOwnProperty.call(desc, 'value') && desc.value === undefined) {
       continue;
     }
-    helperMockService.definePropertyDescriptor(correctInstance, key, desc);
+    if (desc && helperMockService.definePropertyDescriptor(correctInstance, key, desc)) {
+      rememberStub(correctInstance, key, desc);
+    }
   }
 
   return correctInstance;

@@ -33,6 +33,8 @@ interface OverrideResolver {
 const overrides = new Map<Type<unknown>, OverrideRecord[]>();
 const middleware = new Map<Type<unknown>, Middleware>();
 
+export const getTemplateMiddleware = (type: Type<unknown>) => middleware.get(type)?.useExisting;
+
 const changes = ([, { set, add, remove }]: OverrideRecord, key: keyof Directive): boolean =>
   [set, add, remove].some(change => !!change && key in change);
 

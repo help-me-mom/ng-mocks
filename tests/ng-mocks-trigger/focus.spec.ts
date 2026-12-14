@@ -80,6 +80,15 @@ const assertion: any =
 describe('ng-mocks-trigger:focus', () => {
   beforeEach(() => MockBuilder(TargetComponent).keep(TargetModule));
 
+  it('delivers an explicitly bubbling focus event to the host', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    ngMocks.trigger('input', 'focus', { bubbles: true });
+
+    expect(component.focusTag.bubbles).toBe(true);
+    expect(component.focusListener).toBe(component.focusTag);
+  });
+
   it('is able to focus for all subscribers via ngMocks.trigger with string', () => {
     const fixture = MockRender(TargetComponent);
     const component = fixture.point.componentInstance;

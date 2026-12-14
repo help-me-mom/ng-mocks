@@ -23,6 +23,7 @@ import {
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import checkGutsCache, { reuseGutsSelection } from '../mock/check-guts-cache';
 import returnCachedMock from '../mock/return-cached-mock';
+import { trackProviderList, trackValue } from '../mock-service/helper.replace-with-mocks';
 
 import mockNgDef from './mock-ng-def';
 
@@ -195,7 +196,8 @@ export const resolveMockModule = (input: any, wrapperResolver?: CoreDefStack<any
   funcImportExists(def, 'MockModule');
 
   const ngModule = funcGetType(def);
-  const ngModuleProviders = isNgModuleDefWithProviders(def) ? def.providers : undefined;
+  const wrapper = isNgModuleDefWithProviders(def);
+  const ngModuleProviders = wrapper ? def.providers : undefined;
   const flags = preProcessFlags(ngModule);
   // A top-level ModuleWithProviders must share the module's selections with its providers.
   const ownResolver = ngModuleProviders && !ngMocksUniverse.config.has('mockNgDefResolver');
@@ -213,6 +215,12 @@ export const resolveMockModule = (input: any, wrapperResolver?: CoreDefStack<any
     }
     if (ngMocksUniverse.flags.has('skipMock')) {
       ngMocksUniverse.config.get('ngMocksDepsSkip')?.add(mockModule);
+    }
+    if (wrapper) {
+      trackValue(def, ['ngModule', 'providers']);
+      if (ngModuleProviders) {
+        trackProviderList(ngModuleProviders);
+      }
     }
     const mockModuleProviders = getMockProviders(ngModule, ngModuleProviders);
 

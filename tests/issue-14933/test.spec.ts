@@ -1,4 +1,5 @@
 import {
+  Component,
   ENVIRONMENT_INITIALIZER,
   importProvidersFrom,
   inject,
@@ -10,7 +11,13 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { isMockOf, MockBuilder, MockModule, ngMocks } from 'ng-mocks';
+import {
+  getMockedNgDefOf,
+  isMockOf,
+  MockBuilder,
+  MockModule,
+  ngMocks,
+} from 'ng-mocks';
 
 class Value {
   public constructor(public readonly label: string) {}
@@ -182,6 +189,47 @@ describe('issue-14933', () => {
     await MockBuilder().provide(wrapper);
     expect(ngMocks.get(token)).toBe('first');
     expect(reads).toBe(1);
+  });
+
+  it('refreshes a replaced entry inside a nested environment provider', async () => {
+    @Component({
+      selector: 'environment-page',
+      standalone: false,
+      template: '',
+    })
+    class PageComponent {}
+
+    const token = new InjectionToken<{
+      page: typeof PageComponent;
+      enabled: boolean;
+    }>('page');
+    const providers = [
+      {
+        provide: token,
+        useValue: { page: PageComponent, enabled: true },
+      },
+    ];
+    const inner = makeEnvironmentProviders(providers);
+    @NgModule({
+      declarations: [PageComponent],
+      providers: [makeEnvironmentProviders([inner])],
+    })
+    class EnvironmentModule {}
+
+    const builder = MockBuilder()
+      .keep(EnvironmentModule)
+      .mock(PageComponent);
+    builder.build();
+    providers[0] = {
+      provide: token,
+      useValue: { page: PageComponent, enabled: false },
+    };
+    await builder;
+
+    const value = ngMocks.get(token);
+    expect(value.enabled).toBe(false);
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(providers[0].useValue.page).toBe(PageComponent);
   });
 
   it('updates dependencies in a reused environment provider', async () => {

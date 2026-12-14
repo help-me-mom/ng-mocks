@@ -73,6 +73,38 @@ const assertion: any =
 describe('ng-mocks-trigger:click', () => {
   beforeEach(() => MockBuilder(TargetComponent).keep(TargetModule));
 
+  it('keeps a non-bubbling click on the child and leaves payload getters lazy', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    let reads = 0;
+    ngMocks.click('div', {
+      bubbles: false,
+      get x() {
+        reads += 1;
+        return 12;
+      },
+    });
+
+    expect(component.clickTag.bubbles).toBe(false);
+    expect(component.clickListener).toBeUndefined();
+    expect(reads).toBe(0);
+    expect(component.clickTag.x).toBe(12);
+    expect(reads).toBe(1);
+  });
+
+  it('applies the cancelable override to native cancellation', () => {
+    const event = ngMocks.event(
+      'click',
+      { cancelable: true },
+      { cancelable: false },
+    );
+
+    // A shadow property alone leaves the native event cancelable.
+    event.preventDefault();
+    expect(event.cancelable).toBe(false);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
   it('is able to click for all subscribers via ngMocks.click', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;

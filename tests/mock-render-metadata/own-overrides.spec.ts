@@ -238,6 +238,90 @@ describe('mock-render-metadata:own-overrides', () => {
     ).toBeUndefined();
   });
 
+  it('binds a delayed factory to the active aliases before and after reset', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+    });
+    const render = MockRenderFactory(
+      TargetComponent,
+      ['original', 'originalChange', 'renamed', 'renamedChange'],
+      { configureTestBed: false },
+    );
+    TestBed.overrideComponent(TargetComponent, {
+      set: {
+        inputs: ['value: renamed'],
+        outputs: ['changed: renamedChange'],
+      },
+    });
+
+    const events: string[] = [];
+    const first = render({
+      renamed: 'bound',
+      renamedChange: (value: string) => events.push(value),
+    });
+    expect(ngMocks.formatText(first)).toBe('bound');
+    first.point.componentInstance.changed.emit('first');
+    expect(events).toEqual(['first']);
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+    });
+    const second = render({
+      original: 'restored',
+      originalChange: (value: string) => events.push(value),
+    });
+    expect(ngMocks.formatText(second)).toBe('restored');
+    second.point.componentInstance.changed.emit('second');
+    expect(events).toEqual(['first', 'second']);
+  });
+
+  it('updates a delayed directive factory when only the output changes', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetDirective],
+    });
+    const render = MockRenderFactory(
+      TargetDirective,
+      ['original', 'sent'],
+      {
+        configureTestBed: false,
+      },
+    );
+    TestBed.overrideDirective(TargetDirective, {
+      set: { outputs: ['changed: sent'] },
+    });
+
+    const events: string[] = [];
+    const fixture = render({
+      original: 'bound',
+      sent: (value: string) => events.push(value),
+    });
+    expect(fixture.point.componentInstance.value).toBe('bound');
+    fixture.point.componentInstance.changed.emit('sent');
+    expect(events).toEqual(['sent']);
+  });
+
+  it('retains the installed declaration when the global wrapper cache is disabled', () => {
+    ngMocks.config({ mockRenderCacheSize: 0 });
+    try {
+      TestBed.configureTestingModule({
+        declarations: [TargetComponent],
+      });
+      const render = MockRenderFactory(TargetComponent, ['original']);
+      const installed = render.declaration;
+
+      expect(ngMocks.formatText(render({ original: 'first' }))).toBe(
+        'first',
+      );
+      expect(ngMocks.formatText(render({ original: 'second' }))).toBe(
+        'second',
+      );
+      expect(render.declaration).toBe(installed);
+    } finally {
+      ngMocks.config({ mockRenderCacheSize: null });
+    }
+  });
+
   it('rebuilds the wrapper when only the component selector changes', () => {
     TestBed.configureTestingModule({
       declarations: [TargetComponent],

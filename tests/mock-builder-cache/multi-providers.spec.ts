@@ -299,6 +299,32 @@ describe('MockBuilder:multi providers', () => {
     expect(values[0]).not.toBe(values[1]);
   });
 
+  it('keeps additions to a returned multi provider list local to that build', async () => {
+    const builder = MockBuilder().provide(directRecipe);
+    const first = builder.build();
+    const groups = first.providers!.filter(Array.isArray);
+    expect(groups.length).toBe(1);
+    groups[0].push({ ...directRecipe });
+
+    await builder;
+    expect(ngMocks.get(DIRECT).length).toBe(1);
+    expect(groups[0].length).toBe(2);
+  });
+
+  it('keeps additions to a returned module provider list local to that build', async () => {
+    const builder = MockBuilder().keep({
+      ngModule: TargetModule,
+      providers: [directRecipe],
+    });
+    const first = builder.build();
+    const providers = first.imports![0].providers;
+    providers.push({ ...directRecipe });
+
+    await builder;
+    expect(ngMocks.get(DIRECT).length).toBe(1);
+    expect(providers.length).toBe(2);
+  });
+
   it('reuses equivalent class recipes shared with an import', () => {
     const token = new InjectionToken<TargetService[]>('multi');
     const recipe = {

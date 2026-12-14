@@ -36,16 +36,16 @@ export const getInjection = <I>(token: AnyDeclaration<I>): I => {
   return testBed.inject ? testBed.inject(token) : (testBed as any).get(token);
 };
 
+// A recipe can have its own ɵproviders getter. Only unwrap environment provider lists.
+export const isEnvironmentProviders = <T>(value: T | T[] | { ɵproviders: T[] }): value is { ɵproviders: T[] } =>
+  value !== null &&
+  typeof value === 'object' &&
+  !Array.isArray(value) &&
+  !('provide' in value) &&
+  'ɵproviders' in value;
+
 export const flatten = <T>(values: T | T[] | { ɵproviders: T[] }, result: T[] = []): T[] => {
-  // A recipe can have its own ɵproviders getter. Only unwrap environment provider lists.
-  const entries =
-    values !== null &&
-    typeof values === 'object' &&
-    !Array.isArray(values) &&
-    !('provide' in values) &&
-    'ɵproviders' in values
-      ? values.ɵproviders
-      : values;
+  const entries = isEnvironmentProviders(values) ? values.ɵproviders : values;
   if (Array.isArray(entries)) {
     for (const value of entries) {
       flatten(value, result);

@@ -149,6 +149,28 @@ describe('MockBuilder:declaration values', () => {
     expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
   });
 
+  it('refreshes a provider list entry supplied by a getter', async () => {
+    let recipe = { provide: OPTIONS, useValue: new Options() };
+    const providers = [recipe];
+    Object.defineProperty(providers, 0, {
+      get: () => recipe,
+    });
+    @NgModule({ declarations: [PageComponent], providers })
+    class GetterEntryModule {}
+
+    const builder = MockBuilder()
+      .keep(GetterEntryModule)
+      .mock(PageComponent);
+    builder.build();
+    recipe = { provide: OPTIONS, useValue: new Options() };
+    recipe.useValue.label = '';
+    await builder;
+
+    const value = ngMocks.get(OPTIONS);
+    expect(value.label).toBe('');
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+  });
+
   it('tracks replacements inside nested provider lists', async () => {
     const providers = [{ provide: OPTIONS, useValue: new Options() }];
     @NgModule({
@@ -166,6 +188,48 @@ describe('MockBuilder:declaration values', () => {
     await builder;
     const value = ngMocks.get(OPTIONS);
     expect(value.label).toBe('nested');
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+  });
+
+  it('refreshes a replaced entry in a nested module wrapper', async () => {
+    const providers = [{ provide: OPTIONS, useValue: new Options() }];
+    @NgModule({
+      imports: [{ ngModule: TargetModule, providers }],
+    })
+    class WrapperParentModule {}
+
+    const builder = MockBuilder()
+      .keep(WrapperParentModule)
+      .mock(PageComponent);
+    builder.build();
+    providers[0] = { provide: OPTIONS, useValue: new Options() };
+    providers[0].useValue.label = 'current';
+    await builder;
+
+    const value = ngMocks.get(OPTIONS);
+    expect(value.label).toBe('current');
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+  });
+
+  it('refreshes a nested wrapper after its whole provider list changes', async () => {
+    const wrapper = {
+      ngModule: TargetModule,
+      providers: [{ provide: OPTIONS, useValue: new Options() }],
+    };
+    @NgModule({ imports: [wrapper] })
+    class ChangedWrapperModule {}
+
+    const builder = MockBuilder()
+      .keep(ChangedWrapperModule)
+      .mock(PageComponent);
+    builder.build();
+    const current = new Options();
+    current.label = 'current';
+    wrapper.providers = [{ provide: OPTIONS, useValue: current }];
+    await builder;
+
+    const value = ngMocks.get(OPTIONS);
+    expect(value.label).toBe('current');
     expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
   });
 
@@ -189,6 +253,55 @@ describe('MockBuilder:declaration values', () => {
     expect(ngMocks.get(OPTIONS).page).toBe(
       getMockedNgDefOf(PageComponent, 'c'),
     );
+  });
+
+  it('remaps the current result of a module provider getter', async () => {
+    let current = new Options();
+    const recipe = {
+      provide: OPTIONS,
+      get useValue() {
+        return current;
+      },
+    };
+    @NgModule({ declarations: [PageComponent], providers: [recipe] })
+    class GetterValueModule {}
+
+    const builder = MockBuilder()
+      .keep(GetterValueModule)
+      .mock(PageComponent);
+    builder.build();
+    current = new Options();
+    current.label = 'current';
+    await builder;
+
+    const value = ngMocks.get(OPTIONS);
+    expect(value.label).toBe('current');
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(current.page).toBe(PageComponent);
+  });
+
+  it('tracks inherited fields when a recipe also appears as data', async () => {
+    const data = new InjectionToken<object>('data');
+    const parent = { useValue: new Options() };
+    const recipe: typeof parent & { provide: typeof OPTIONS } =
+      Object.create(parent);
+    recipe.provide = OPTIONS;
+    @NgModule({
+      declarations: [PageComponent],
+      providers: [recipe, { provide: data, useValue: { recipe } }],
+    })
+    class RecipeDataModule {}
+
+    const builder = MockBuilder()
+      .keep(RecipeDataModule)
+      .mock(PageComponent);
+    builder.build();
+    parent.useValue = new Options();
+    parent.useValue.label = 'updated';
+    await builder;
+    const value = ngMocks.get(OPTIONS);
+    expect(value.label).toBe('updated');
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
   });
 
   it('refreshes an inherited provider value', async () => {

@@ -10,7 +10,7 @@ import { getProviderSource } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { MockModule } from '../../mock-module/mock-module';
 import mockNgDef from '../../mock-module/mock-ng-def';
-import { trackValue } from '../../mock-service/helper.replace-with-mocks';
+import { trackProviderList } from '../../mock-service/helper.replace-with-mocks';
 import collectDeclarations from '../../resolve/collect-declarations';
 
 import { getMockOverrideDef } from './get-override-def';
@@ -19,16 +19,6 @@ import { BuilderData } from './types';
 
 const isMultiRecipe = (source: object): source is Provider =>
   'provide' in source && 'multi' in source && !!source.multi && !('useValue' in source) && !('useExisting' in source);
-
-// A nested providers array can lose a recipe without changing that recipe's fields.
-const trackProviderList = (list: unknown[]): void => {
-  trackValue(list);
-  for (const provider of list) {
-    if (Array.isArray(provider)) {
-      trackProviderList(provider);
-    }
-  }
-};
 
 const resolveMockMetadata = (def: Type<unknown>): void => {
   const mock = ngMocksUniverse.config.get(def).__ngMocksMock;

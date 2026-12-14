@@ -11,6 +11,7 @@ import { isStandalone } from '../../common/func.is-standalone';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import markExported from '../../mock/mark-exported';
 import markProviders from '../../mock-module/mark-providers';
+import { trackValue } from '../../mock-service/helper.replace-with-mocks';
 
 import getRootProviderKeepProvider from './get-root-provider-keep-provider';
 import initModule from './init-module';
@@ -34,6 +35,9 @@ const handleDef = (
     for (const entry of initModule(def, entriesByModule)) {
       imports.push(entry);
       if (isNgModuleDefWithProviders(entry) && entry.providers) {
+        // A caller can edit the returned wrapper without changing the original request.
+        trackValue(entry);
+        trackValue(entry.providers);
         for (const provider of flatten(entry.providers)) {
           ngMocksUniverse.touches.add(funcGetType(provider));
         }

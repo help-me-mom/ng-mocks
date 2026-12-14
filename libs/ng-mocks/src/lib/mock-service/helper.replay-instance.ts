@@ -1,5 +1,6 @@
 import helperDefinePropertyDescriptor from './helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
+import { rememberStub } from './helper.mock';
 import helperMockService from './helper.mock-service';
 
 // An emitter can be an explicit replacement for another output on the same mock.
@@ -51,6 +52,8 @@ export default (seed: any, target: any): void => {
       descriptor.set!(getter!());
     }
 
-    helperDefinePropertyDescriptor(target, key, descriptor);
+    if (helperDefinePropertyDescriptor(target, key, descriptor)) {
+      rememberStub(target, key, descriptor);
+    }
   }
 };
