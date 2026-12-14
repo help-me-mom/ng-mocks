@@ -1,21 +1,20 @@
-import coreReflectPipeResolve from '../common/core.reflect.pipe-resolve';
-import { isNgDef } from '../common/func.is-ng-def';
-
 type TemplateBindings = {
   selector?: string;
   scope?: number;
-  bindings: unknown[] | null | undefined;
+  pipeName?: string;
   inputs: string[];
   outputs: string[];
 };
 
-export default (declaration: unknown, { selector, scope, bindings, inputs, outputs }: TemplateBindings): string => {
+export const generatePipeTemplate = (name: string): string => `{{ $implicit | ${name} }}`;
+
+export default (declaration: unknown, { selector, scope, pipeName, inputs, outputs }: TemplateBindings): string => {
   let mockTemplate = '';
 
   if (typeof declaration === 'string') {
     mockTemplate = declaration;
-  } else if (isNgDef(declaration, 'p') && bindings && bindings.indexOf('$implicit') !== -1) {
-    mockTemplate = `{{ $implicit | ${coreReflectPipeResolve(declaration).name} }}`;
+  } else if (pipeName) {
+    mockTemplate = generatePipeTemplate(pipeName);
   } else if (selector) {
     mockTemplate += `<${selector}`;
     if (scope !== undefined) {

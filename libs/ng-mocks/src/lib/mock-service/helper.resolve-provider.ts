@@ -244,11 +244,5 @@ export default (
       ? createFromResolution(provider, provide, resolutions, change, shared)
       : createMockProvider(provider, provide, change, shared);
 
-  // Angular keys multi instances by recipe and invokes a factory on that same object.
-  // Record the result here so discovery never needs to invoke a wrapper's forward reference.
-  const moduleProviders = ngMocksUniverse.config.get('ngMocksModuleProviders');
-  if (moduleProviders && multi && mockDef === provider) {
-    moduleProviders.add(provider);
-  }
   return multi && mockDef && typeof mockDef === 'object' && !mockDef.multi ? { ...mockDef, multi } : mockDef;
 };

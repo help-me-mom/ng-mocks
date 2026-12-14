@@ -85,6 +85,20 @@ describe('ng-mocks-change:single-select', () => {
     expect(component.selected.untouched).toBe(true);
   });
 
+  it('uses the native option ID for a named change callback', () => {
+    const fixture = MockRender(TargetComponent);
+    const component = fixture.point.componentInstance;
+    const select = ngMocks.reveal(['formControl', component.choice]);
+
+    component.choice.setValue('1');
+    ngMocks.change(select, '0', 'onChange');
+    fixture.detectChanges();
+
+    expect(component.choice.value).toBe('0');
+    expect(select.nativeNode.selectedIndex).toBe(1);
+    expect(component.choice.touched).toBe(true);
+  });
+
   it('returns the option instance matched by compareWith', () => {
     const fixture = MockRender(TargetComponent);
     const component = fixture.point.componentInstance;

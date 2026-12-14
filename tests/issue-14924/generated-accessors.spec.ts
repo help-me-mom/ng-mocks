@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockComponent, ngMocks } from 'ng-mocks';
+import { MockComponent, MockInstance, ngMocks } from 'ng-mocks';
 
 @Component({
   selector: 'target-14924-child',
@@ -28,6 +28,29 @@ describe('issue-14924:generated accessors', () => {
       declarations: [Parent, child],
       providers: [{ provide: Child, useClass: child }],
     });
+  });
+
+  it('keeps a new getter local when MockInstance supplied the same setter to siblings', () => {
+    MockInstance.remember();
+    try {
+      const source = { value: 0 };
+      const setter = ngMocks.stub(source, 'value', 'set');
+      MockInstance(Child, 'value', setter, 'set');
+      const fixture = TestBed.createComponent(Parent);
+      fixture.detectChanges();
+      const children = ngMocks
+        .findAll(fixture, Child)
+        .map(node => ngMocks.get(node, Child));
+
+      ngMocks.stub(children[0], 'value', 'get');
+      children[0].value = 1;
+      children[1].value = 2;
+      source.value = 3;
+      expect(children[0].value).toBe(1);
+      expect(ngMocks.stub(children[1], 'value', 'set')).toBe(setter);
+    } finally {
+      MockInstance.restore();
+    }
   });
 
   it('keeps a new setter local after replaying a getter', () => {

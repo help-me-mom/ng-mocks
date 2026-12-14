@@ -4,9 +4,12 @@ import * as angularCore from '@angular/core';
 import coreConfig from '../common/core.config';
 import coreDefineProperty from '../common/core.define-property';
 import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolve';
+import coreReflectPipeResolve from '../common/core.reflect.pipe-resolve';
 import { DirectiveIo, Type } from '../common/core.types';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcGetType from '../common/func.get-type';
+import { isNgDef } from '../common/func.is-ng-def';
+import { getRenderPipe } from '../common/ng-mocks-template-overrides';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
@@ -15,26 +18,8 @@ import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
 import captureInitialBinding from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
-import { getOutputReceiver } from './func.install-prop-reader';
+import generateWrapperOutput from './func.output-binding';
 import { getTemplateSelector } from './func.reflect-template';
-
-const generateWrapperOutput =
-  (instance: any) =>
-  (prop: keyof any, event: any): void => {
-    let receiver = getOutputReceiver(instance, prop);
-    let handler = instance[prop];
-    if (handler && typeof handler === 'object') {
-      receiver = handler;
-      const emit = handler.emit;
-      handler = typeof emit === 'function' ? emit : handler.next;
-    }
-    if (typeof handler === 'function') {
-      // The callback can have its own property named call.
-      return Function.prototype.call.call(handler, receiver, event);
-    }
-
-    instance[prop] = event;
-  };
 
 const getInputSignalNode = (value: any): any => {
   for (const symbol of Object.getOwnPropertySymbols(value)) {
@@ -288,11 +273,16 @@ export default (
   current?: RenderWrapper,
 ): RenderWrapper => {
   const caches = getCache();
+  const pipeName =
+    bindings && bindings.indexOf('$implicit') !== -1 && isNgDef(template, 'p')
+      ? coreReflectPipeResolve(getRenderPipe(template)).name
+      : undefined;
 
   // Section lengths keep identical entries in different scopes distinct.
   const cacheKey = [
     template,
     meta.selector,
+    pipeName,
     bindings?.length,
     providers?.length,
     viewProviders?.length,
@@ -372,7 +362,7 @@ export default (
     scope,
     inputs: wrapperInputs,
     outputs: wrapperOutputs,
-    bindings,
+    pipeName,
   });
   const options: Component = {
     // The MockRender wrapper is driven by fixture.detectChanges(), so it must stay

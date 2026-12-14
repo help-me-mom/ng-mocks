@@ -2,14 +2,7 @@ import coreDefineProperty from '../common/core.define-property';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperMockService from '../mock-service/helper.mock-service';
 
-// Callable inputs keep their identity. A matching output still needs the params as its receiver.
-const valueSources = new WeakMap<() => unknown, object>();
-
-export const getOutputReceiver = (reader: object, key: keyof any) => {
-  const get = Object.getOwnPropertyDescriptor(reader, key)?.get;
-
-  return (get && valueSources.get(get)) ?? reader;
-};
+import { bindingSources, clearOutputValue, isOutputValue } from './func.output-binding';
 
 const createProperty = (
   key: keyof any,
@@ -23,7 +16,7 @@ const createProperty = (
   const isValue = valueKeys.indexOf(key) !== -1;
   const get = () => {
     const value = source[key];
-    if (typeof value === 'function' && !isValue) {
+    if (typeof value === 'function' && !isValue && !isOutputValue(source, key, value)) {
       if (original !== value) {
         clone = helperMockService.createClone(value, reader, source);
         original = value;
@@ -35,14 +28,13 @@ const createProperty = (
     return value;
   };
   const set = (newValue: unknown) => {
+    clearOutputValue(source, key);
     original = undefined;
     clone = undefined;
     // Use the current setter so every fixture sharing params receives its notification.
     source[key] = newValue;
   };
-  if (isValue) {
-    valueSources.set(get, source);
-  }
+  bindingSources.set(get, source);
   coreDefineProperty(set, '__ngMocksProxy', true);
 
   return { get, set };

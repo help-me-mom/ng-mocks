@@ -12,6 +12,10 @@ const formInputs = ['ngModel', 'formControl', 'formControlName', 'formField'];
 
 export const isDisabledControl = (el: DebugElement): boolean => isNativeFormElement(el) && isDisabled(el.nativeElement);
 
+// Observers on custom controls can ignore the named callback. Native controls need their DOM events.
+export const hasFormListener = (el: DebugElement, events: string[], methodName?: string): boolean =>
+  (!methodName || isNativeFormElement(el)) && el.listeners.some(listener => events.indexOf(listener.name) !== -1);
+
 export default (el: DebugElement): boolean => {
   if (!isNativeFormElement(el)) {
     return false;

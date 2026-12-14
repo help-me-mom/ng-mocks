@@ -73,39 +73,51 @@ const createMock = <T>(
 // A callback supplied as a stub can still be a real method on another object.
 const replacements = new WeakMap<object, Map<string | symbol, PropertyDescriptor>>();
 
-export const rememberStub = (instance: object, key: string | symbol, descriptor: PropertyDescriptor): void => {
-  if (!descriptor.get && !descriptor.set && typeof descriptor.value !== 'function') {
+// A replayed or explicitly supplied accessor can gain its counterpart on either object.
+const sharedAccessors = new WeakMap<object, true>();
+
+export const rememberStub = (
+  instance: object,
+  key: string | symbol,
+  descriptor: PropertyDescriptor,
+  shared: boolean,
+): void => {
+  const accessor = descriptor.get ?? descriptor.set;
+  if (!accessor && typeof descriptor.value !== 'function') {
     return;
+  }
+  if (shared && accessor) {
+    sharedAccessors.set(accessor, true);
   }
   const members = replacements.get(instance) ?? new Map();
   members.set(key, { ...members.get(key), ...descriptor });
   replacements.set(instance, members);
 };
 
-// A replayed getter or setter can later gain its counterpart on the seed or a rendered instance.
-const sharedAccessors = new WeakMap<object, true>();
-
 export const copyStub = (target: object, key: string | symbol, def?: PropertyDescriptor, replay = false): void => {
   if (def) {
     // Replay preserves an explicitly removed accessor and the remaining function's identity.
-    const shared = replay && (!def.get || !def.set) && (def.get ?? def.set);
+    const shared = replay && (!def.get || !def.set);
     if (!shared) {
       isolateAccessors(def, key);
     }
     if (helperMockService.definePropertyDescriptor(target, key, def)) {
-      if (shared) {
-        sharedAccessors.set(shared, true);
-      }
-      rememberStub(target, key, def);
+      rememberStub(target, key, def, shared);
     }
   }
+};
+
+// Check the spy API without reading user getters on the callback or its metadata.
+const hasSpyMethod = (value: object, field: string, method: string): boolean => {
+  const member: unknown = Object.getOwnPropertyDescriptor(value, field)?.value;
+  return typeof member === 'object' && typeof helperExtractPropertyDescriptor(member, method)?.value === 'function';
 };
 
 const isStub = (value: unknown) =>
   typeof value === 'function' &&
   (Object.getOwnPropertyDescriptor(value, '__ngMocks')?.value === true ||
     Object.getOwnPropertyDescriptor(value, '_isMockFunction')?.value === true ||
-    ('and' in value && 'calls' in value));
+    (hasSpyMethod(value, 'and', 'returnValue') && hasSpyMethod(value, 'calls', 'count')));
 
 export const stubMember = <T>(instance: object, name: string | symbol, accessType?: 'get' | 'set'): T => {
   const own = Object.getOwnPropertyDescriptor(instance, name);

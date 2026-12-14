@@ -16,7 +16,11 @@ import { resetDeclarationFactories } from './ng-mocks-declaration-factories';
 import { rememberMockDeclarations, resetInjectedDeclarations } from './ng-mocks-injected-declarations';
 import { applyPlatformOverrides, defineTouches } from './ng-mocks-platform-overrides';
 import { resetRuntimeInject } from './ng-mocks-runtime-inject';
-import { installTemplateOverrides, resetTemplateOverrides } from './ng-mocks-template-overrides';
+import {
+  installTemplateOverrides,
+  rememberTemplateDeclaration,
+  resetTemplateOverrides,
+} from './ng-mocks-template-overrides';
 import { installTestBedInjection } from './ng-mocks-test-bed-injection';
 import resolveTestBedModule from './ng-mocks-test-bed-module';
 import { rememberTestModuleOptions, resetTestModuleOptions } from './ng-mocks-test-module-metadata';
@@ -98,6 +102,7 @@ const collectMockDeclarations = (moduleDef: TestModuleMetadata, mocks?: Map<any,
   for (const key of ['imports', 'declarations'] as const) {
     for (const declaration of flatten(moduleDef[key] || [])) {
       const def = funcGetType(declaration);
+      rememberTemplateDeclaration(def);
       if (isMockNgDef(def, 'c') || isMockNgDef(def, 'd') || isMockNgDef(def, 'p')) {
         const source = getSourceOfMock(def);
         if (result?.get(source) === def) {
