@@ -14,10 +14,11 @@ import funcGetType from './func.get-type';
 import { isNeverMockProvider } from './func.is-never-mock-provider';
 import { isNgInjectionToken } from './func.is-ng-injection-token';
 import withDeclarationInjector from './ng-mocks-runtime-inject-declaration';
-import ngMocksUniverse from './ng-mocks-universe';
+import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
 interface RuntimeInjectConfig {
   aliases: Map<unknown, unknown>;
+  declarations: Set<unknown>;
   injector: any;
   mockRoots: boolean;
   moduleServices: Set<unknown>;
@@ -27,6 +28,7 @@ interface RuntimeInjectConfig {
   overrides: Map<unknown, unknown>;
   construction?: Construction;
   factoryOwner?: Construction;
+  restoreDeclarations: () => void;
   restore: () => void;
   touches: Set<any>;
 }
@@ -37,7 +39,8 @@ interface Construction {
   request?: unknown;
 }
 
-const installed = new Map<any, RuntimeInjectConfig>();
+// The entry that installed the TestBed reset hook must restore all active injectors.
+const installed = getGlobalState('inject:runtime', () => new Map<Injector, RuntimeInjectConfig>());
 
 const shouldMock = (provide: any, config: RuntimeInjectConfig, policy?: 'keep' | 'mock'): boolean => {
   if (
@@ -115,7 +118,7 @@ const resolveRootAlias = (provide: unknown, aliases: Map<unknown, unknown>): unk
   return coreReflectProvidedIn(target) === 'root' ? target : provide;
 };
 
-const installInjector = (config: RuntimeInjectConfig, restorers: Array<() => void>): void => {
+const installInjector = (config: RuntimeInjectConfig): (() => void) => {
   const injector = config.injector;
   const ownDescriptor = Object.getOwnPropertyDescriptor(injector, 'get');
   const original = injector.get;
@@ -176,13 +179,13 @@ const installInjector = (config: RuntimeInjectConfig, restorers: Array<() => voi
     true,
   );
 
-  restorers.push(() => {
+  return () => {
     if (ownDescriptor) {
       Object.defineProperty(injector, 'get', ownDescriptor);
     } else {
       delete injector.get;
     }
-  });
+  };
 };
 
 const installDeclaration = (declaration: any, config: RuntimeInjectConfig, restorers: Array<() => void>): void => {
@@ -245,6 +248,14 @@ export const installRuntimeInject = (
     return;
   }
 
+  // A flush can retain the previous injector. Transfer this module's shared
+  // factories and views only when its replacement takes over.
+  for (const previous of installed.values()) {
+    if (previous.declarations === declarations) {
+      previous.restoreDeclarations();
+    }
+  }
+
   const restorers: Array<() => void> = [];
   const { compiler } = getTestBed() as unknown as {
     compiler: { testModuleType: unknown; providerOverridesByToken: Map<unknown, unknown> };
@@ -252,6 +263,7 @@ export const installRuntimeInject = (
   const roots = decisions ? new Set(decisions) : touches;
   const config: RuntimeInjectConfig = {
     aliases: decisions ? collectRootProviders(compiler.testModuleType, roots) : new Map(),
+    declarations,
     injector,
     mockRoots,
     moduleServices,
@@ -260,17 +272,22 @@ export const installRuntimeInject = (
     policies,
     // TestBed records user overrides and ngMocks.globalMock overrides here before creating the environment injector.
     overrides: compiler.providerOverridesByToken,
-    restore: () => {
+    restoreDeclarations: () => {
       while (restorers.length > 0) {
         restorers.pop()!();
       }
-      installed.delete(injector);
+    },
+    restore: () => {
+      config.restoreDeclarations();
+      if (installed.delete(injector)) {
+        restoreInjector();
+      }
     },
     touches: roots,
   };
 
   installed.set(injector, config);
-  installInjector(config, restorers);
+  const restoreInjector = installInjector(config);
   // A component's cached TView retains child factories, including those inside embedded templates.
   // Compile fresh views with this injector's factories and return the previous views during teardown.
   for (const component of components) {

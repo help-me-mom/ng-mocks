@@ -2,6 +2,7 @@ import { flatten, getDependencyFlag } from '../../common/core.helpers';
 import funcExtractForwardRef from '../../common/func.extract-forward-ref';
 import getFunctionSource from '../../common/func.get-function-source';
 import { getProviderSource, originalProvider, recipeKeys, snapshotRecipe } from '../../common/func.resolve-provider';
+import { getGlobalState } from '../../common/ng-mocks-universe';
 
 import areEqualMaps from './are-equal-maps';
 import equalVariables from './equal-variables';
@@ -20,7 +21,10 @@ const copyDependency = (input: unknown, resolve = true): unknown => {
 
 // Angular can invoke the factory as a method. Track changes to its receiver.
 const factoryKeys = ['provide', 'multi', 'deps', 'useFactory'];
-const factoryReceivers = new WeakMap<object, ReturnType<typeof getFactoryFields>>();
+const factoryReceivers = getGlobalState(
+  'provider:factoryReceivers',
+  () => new WeakMap<object, ReturnType<typeof getFactoryFields>>(),
+);
 
 const getFactoryFields = (recipe: object) => {
   const fields = new Map<string, unknown>();

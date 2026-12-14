@@ -15,7 +15,7 @@ import resolveReplacement from '../common/func.resolve-replacement';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getValueDescriptors } from '../mock-service/helper.replace-with-mocks';
 
-import { MockBuilder } from './mock-builder';
+import { mockBuilderProvider } from './mock-builder';
 import { MockBuilderStash } from './mock-builder-stash';
 import addRequestedProviders from './promise/add-requested-providers';
 import applyPlatformModules from './promise/apply-platform-modules';
@@ -179,7 +179,7 @@ export const buildModule = (data: BuilderData) => {
       createNgMocksToken(),
       createNgMocksTouchesToken(ngMocksUniverse.touches, params),
       createNgMocksOverridesToken(params.replaceDef, params.defValue),
-      MockBuilder as never,
+      mockBuilderProvider as never,
     );
 
     return {

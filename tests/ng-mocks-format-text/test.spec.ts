@@ -122,6 +122,50 @@ describe('ng-mocks-format-text', () => {
     }
   });
 
+  it('counts elements in a flat list of container children once', () => {
+    const fixture = MockRender(
+      '<div><ng-container #row><span>first</span><ng-container #cell><b>second</b></ng-container>last</ng-container></div>',
+    );
+    const parent = ngMocks.find(fixture, 'div');
+    const row = ngMocks.reveal(fixture, '#row');
+
+    expect(ngMocks.formatText(row)).toBe('firstsecondlast');
+    expect(ngMocks.formatText([row])).toEqual(['firstsecondlast']);
+    expect(ngMocks.formatText(parent.childNodes).join('')).toBe(
+      'firstsecondlast',
+    );
+    expect(ngMocks.formatText([parent.childNodes as never])).toEqual([
+      'firstsecondlast',
+    ]);
+  });
+
+  it('formats separately selected containers with their own content', () => {
+    const fixture = MockRender(
+      '<div><ng-container #row>first<ng-container #cell>second</ng-container>last</ng-container></div><aside>extra</aside>',
+    );
+    const row = ngMocks.reveal(fixture, '#row');
+    const cell = ngMocks.reveal(fixture, '#cell');
+
+    expect(ngMocks.formatText([row, cell])).toEqual([
+      'firstsecondlast',
+      'second',
+    ]);
+    expect(
+      ngMocks.formatText([row, cell, ngMocks.find(fixture, 'aside')]),
+    ).toEqual(['firstsecondlast', 'second', 'extra']);
+  });
+
+  it('keeps text once after filtering other siblings from a flat list', () => {
+    const fixture = MockRender(
+      '<div><ng-container>first</ng-container><span>skip</span></div>',
+    );
+    const nodes = ngMocks
+      .find(fixture, 'div')
+      .childNodes.filter(node => node.nativeNode.nodeName !== 'SPAN');
+
+    expect(ngMocks.formatText(nodes).join('')).toBe('first');
+  });
+
   it('keeps spaces between adjacent elements in a container', () => {
     const fixture = MockRender(
       '<div><ng-container #row><span>{{ first }}</span><span>{{ second }}</span></ng-container></div>',

@@ -4,7 +4,7 @@ import { AnyDeclaration } from '../common/core.types';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { MockBuilderPerformance } from './mock-builder.performance';
@@ -59,6 +59,9 @@ export function MockBuilder(...args: Array<MockBuilderParam | MockBuilderParam[]
 
   return instance;
 }
+
+// TestBed uses this provider to recognize modules already resolved by either package entry.
+export const mockBuilderProvider = getGlobalState('builder:provider', () => MockBuilder);
 
 function mockBuilderExtend<K extends keyof IMockBuilderExtended & string>(
   func: K,

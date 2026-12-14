@@ -17,22 +17,38 @@ const preventBubble = [
 const dispatchFlags = ['bubbles', 'cancelable', 'composed'] as const;
 
 // istanbul ignore next
-const customEvent = (event: string, params?: CustomEventInit) => {
-  const initParams = {
-    bubbles: false,
-    cancelable: false,
-    ...params,
-  };
+const customEvent = (event: string, params: CustomEventInit) => {
   const eventObj = document.createEvent('CustomEvent');
-  eventObj.initCustomEvent(event, initParams.bubbles, initParams.cancelable, initParams.detail ?? null);
+  eventObj.initCustomEvent(event, !!params.bubbles, !!params.cancelable, params.detail ?? null);
 
   return eventObj;
 };
 
 const hasEventConstructor = typeof Event === 'function';
-const eventCtor = hasEventConstructor
-  ? (event: string, init?: EventInit): CustomEvent => new CustomEvent(event, init)
-  : /* istanbul ignore next */ customEvent;
+
+const activatesControl = (target: HTMLElement): boolean => {
+  // A click on label text can activate the associated input. Interactive descendants handle their own clicks.
+  const element =
+    typeof target.closest === 'function' ? target.closest('input, label, a[href], button, select, textarea') : target;
+  const control: (Element & { type?: string }) | null =
+    element?.tagName === 'LABEL' ? (element as HTMLLabelElement).control : element;
+
+  return control?.tagName === 'INPUT' && (control.type === 'checkbox' || control.type === 'radio');
+};
+
+const eventCtor = (event: string, init: CustomEventInit, target?: HTMLElement): Event => {
+  // Only a mouse click runs native selection, change events and cancellation for these inputs.
+  if (event === 'click' && target && activatesControl(target)) {
+    if (typeof MouseEvent === 'function') {
+      return new MouseEvent(event, init);
+    }
+    const click = document.createEvent('MouseEvents');
+    click.initEvent(event, !!init.bubbles, !!init.cancelable);
+    return click;
+  }
+
+  return hasEventConstructor ? new CustomEvent(event, init) : /* istanbul ignore next */ customEvent(event, init);
+};
 
 const keyMap: Record<string, object> = {
   alt: {
@@ -160,7 +176,7 @@ const applyPayload = (event: Event, payload?: string): void => {
   }
 };
 
-const createEvent = (event: string, init?: CustomEventInit, overrides?: EventInit): CustomEvent => {
+const createEvent = (event: string, init?: CustomEventInit, overrides?: EventInit, target?: HTMLElement): Event => {
   const dot = event.indexOf('.');
   const [name, eventPayload] = dot === -1 ? [event] : [event.slice(0, Math.max(0, dot)), event.slice(dot + 1)];
   const eventName = eventPayload && /^key(down|up)$/i.test(name) ? name.toLowerCase() : name;
@@ -176,7 +192,7 @@ const createEvent = (event: string, init?: CustomEventInit, overrides?: EventIni
       options[key] = value;
     }
   }
-  const eventObj = eventCtor(eventName, options);
+  const eventObj = eventCtor(eventName, options, target);
   applyPayload(eventObj, eventPayload);
 
   return eventObj;
@@ -186,8 +202,9 @@ export default (
   event: string | Event,
   init?: EventInit,
   overrides?: Partial<UIEvent | KeyboardEvent | MouseEvent | TouchEvent | Event>,
+  target?: HTMLElement,
 ): Event => {
-  const eventObj = typeof event === 'string' ? createEvent(event, init, overrides) : event;
+  const eventObj = typeof event === 'string' ? createEvent(event, init, overrides, target) : event;
   if (init && !(hasEventConstructor && init instanceof Event)) {
     // Native construction already consumed the flags and detail. Preserve lazy payload properties.
     applyStubOverrides(eventObj, init, [...dispatchFlags, 'detail']);

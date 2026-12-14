@@ -179,6 +179,9 @@
   Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
   For [shared setup](e2e/jest/src/esm/package-entries), configure ESM before loading CommonJS.
   Register and restore a spy or instance override from different entries. Check cached and distinct wrappers.
+  Check token and accessor identity across entries. Mutate a cached recipe in one entry and rebuild in the other.
+  With [teardown disabled](tests/root-providers/declaration-flush.spec.ts), create a component after a flush.
+  Destroy the [previous injector](e2e/jest/src/esm/package-entries/runtime-inject.spec.ts) after the replacement starts.
 - For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
   service. Compare identity before calling `expect` when the assertion library could read a getter.
   Distinguish a copied partial from a callback that returns the live instance.
@@ -228,6 +231,8 @@
 - Check [event options](tests/ng-mocks-trigger/click.spec.ts) through a parent listener and `preventDefault()`.
   The visible event properties can differ from the flags used by native dispatch.
   Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
+  For [checkbox and radio clicks](tests/ng-mocks-trigger/click-controls.spec.ts), check selection, cancellation,
+  form updates and label forwarding. Compare clicks on label content with native clicks in the same runner.
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
   For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
   Compare the form value with an equivalent input set by the browser.
@@ -244,6 +249,7 @@
   Repeat with [a scheduled input](tests/mock-render-factory/zoneless.spec.ts) and an ignored write.
 - Compare [HTML strings](tests/ng-mocks-format-text/test.spec.ts) with literal text from native nodes
   and containers. Decode entities only in the original HTML string.
+  Format flat and filtered `childNodes` lists and nested arrays. Check separately selected containers for complete content.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.

@@ -2,10 +2,11 @@ import helperCreateClone from '../mock-service/helper.create-clone';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 
 import funcExtractForwardRef from './func.extract-forward-ref';
+import { getGlobalState } from './ng-mocks-universe';
 
 export const recipeKeys = ['useValue', 'useClass', 'useFactory', 'useExisting'];
 export const providerKeys = ['multi', 'deps', ...recipeKeys];
-const sources = new WeakMap<object, object>();
+const sources = getGlobalState('provider:sources', () => new WeakMap<object, object>());
 
 export const getProviderSource = (provider: object) => sources.get(provider);
 

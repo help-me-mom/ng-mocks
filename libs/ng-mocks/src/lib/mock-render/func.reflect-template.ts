@@ -11,7 +11,7 @@ import { isNgDef } from '../common/func.is-ng-def';
 import { isStandalone } from '../common/func.is-standalone';
 import stripSelectorExclusions from '../common/func.strip-selector-exclusions';
 import { rememberTemplateOverrides } from '../common/ng-mocks-template-overrides';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import funcInheritDefinition from './func.inherit-definition';
@@ -80,7 +80,7 @@ export const getTemplateMetadata = (template: AnyType<unknown>): Directive => {
 const createSelector = (template: Type<unknown>) => `ng-mocks-${funcGetName(template)}-${ngMocksUniverse.index()}`;
 
 // Each class keeps its tag across factories and resets, even when class names coincide.
-const middlewareSelectors = new WeakMap<Type<unknown>, string>();
+const middlewareSelectors = getGlobalState('render:selectors', () => new WeakMap<Type<unknown>, string>());
 const getMiddlewareSelector = (template: Type<unknown>) => {
   let selector = middlewareSelectors.get(template);
   if (!selector) {
