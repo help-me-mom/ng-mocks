@@ -1,3 +1,4 @@
+import { isEnvironmentProviders } from '../common/core.helpers';
 import { NG_MOCKS_GUARDS, NG_MOCKS_RESOLVERS } from '../common/core.tokens';
 import { AnyDeclaration } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
@@ -41,25 +42,64 @@ const visitProperties = (source: object, visit: (key: string | symbol, descripto
   }
 };
 
-export const getValueDescriptors = (source: object) => {
+export const getValueDescriptors = (source: object, fields: string[] = []) => {
   const properties = new Map<string | symbol, PropertyDescriptor>();
   visitProperties(source, (key, descriptor) => properties.set(key, descriptor));
-  // Angular reads inherited and non-enumerable fields on value providers too.
-  if ('provide' in source && 'useValue' in source) {
-    for (const key of ['provide', 'multi', 'useValue']) {
-      if (key in source && !properties.has(key)) {
-        properties.set(key, helperExtractPropertyDescriptor(source, key)!);
+  // Angular also reads inherited or hidden recipe and module wrapper fields.
+  let dynamic = false;
+  for (const key of fields) {
+    if (key in source) {
+      const descriptor = properties.get(key) ?? helperExtractPropertyDescriptor(source, key)!;
+      properties.set(key, descriptor);
+      // The same getter can return a different recipe value on the next build.
+      if (descriptor.get) {
+        dynamic = true;
       }
     }
   }
   if (Array.isArray(source)) {
     properties.set('length', { value: source.length });
   }
-  return properties;
+  return { properties, prototype: Object.getPrototypeOf(source), fields, dynamic };
 };
 
-export const trackValue = (source: object) =>
-  ngMocksUniverse.config.get('ngMocksRemappedValues')?.set(source, getValueDescriptors(source));
+export const trackValue = (source: object, fields?: string[]) => {
+  const values = ngMocksUniverse.config.get('ngMocksRemappedValues');
+  if (!values) {
+    return undefined;
+  }
+  // A recipe can also appear in ordinary data. Preserve its additional tracked fields.
+  const previous: ReturnType<typeof getValueDescriptors> | undefined = values.get(source);
+  if (previous && !fields) {
+    return previous;
+  }
+  const snapshot = getValueDescriptors(source, fields);
+  values.set(source, snapshot);
+  return snapshot;
+};
+
+// A nested providers array can lose a recipe without changing that recipe's fields.
+export const trackProviderList = (list: unknown[]): void => {
+  const snapshot = trackValue(list);
+  if (!snapshot) {
+    return;
+  }
+  for (let index = 0; index < list.length; index += 1) {
+    const field = snapshot.properties.get(String(index));
+    if (!field || field.get) {
+      snapshot.dynamic = true;
+      continue;
+    }
+    let provider: unknown = field.value;
+    if (isEnvironmentProviders(provider)) {
+      const wrapper = trackValue(provider, ['ɵproviders'])!;
+      provider = wrapper.properties.get('ɵproviders')!.value;
+    }
+    if (Array.isArray(provider)) {
+      trackProviderList(provider);
+    }
+  }
+};
 
 const omit = {};
 

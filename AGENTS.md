@@ -200,11 +200,17 @@
   For [selector overrides](tests/mock-render-metadata/own-overrides.spec.ts), verify the rendered element, wrapper
   reuse and the [generated declaration after reset](tests/mock-render-metadata/generated-overrides.spec.ts).
   Change the selector before installing a [delayed factory](tests/mock-render-metadata/css-selector.spec.ts).
+  Reuse the same factory after changing input, output or nested host aliases. Check its
+  [original provider lists](tests/mock-render-view-providers/test.spec.ts) after TestBed overrides.
   Install two factories before the first fixture to check [provider isolation](tests/issue-14998/test.spec.ts).
   Test [plain intermediate classes](tests/mock-render-metadata/inherited-host-directives.spec.ts) before and after
   TestBed compilation. Include Angular 17 or 21 because Angular 22 can hide duplicate host registrations.
 - Declare a real named function at file scope for [function detection](tests/mock-service/test.spec.ts).
   The detector reads the function source with `Function.prototype.toString.call` and ignores a custom `toString`.
+- For [member stubs](tests/ng-mocks-stub/own-members.spec.ts), check the untouched accessor and the parent
+  object's state. Retrieve an explicit stub again after [replay](tests/issue-14924/test.spec.ts).
+- Check [event options](tests/ng-mocks-trigger/click.spec.ts) through a parent listener and `preventDefault()`.
+  The visible event properties can differ from the flags used by native dispatch.
 - Check [symbol parameters](tests/mock-render-factory/property-keys.spec.ts) with explicit and inferred bindings.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
@@ -243,8 +249,12 @@
   Change [a decorated provider and its nested list](tests/mock-builder-cache/declaration-values.spec.ts)
   independently. Check that [replaced getters and forward references](tests/mock-builder-cache/recipe-reuse.spec.ts)
   stay idle during cache comparison.
+  Edit a [returned provider group](tests/mock-builder-cache/multi-providers.spec.ts) separately from the input.
+  Check recipes that also appear as ordinary data.
   Check shared references across repeated value providers and between `providers` and `viewProviders`.
   Compare identity with native TestBed and repeat after mutating a nested value.
+- For [class queries](tests/ng-mocks-reveal/provider-tokens.spec.ts), put a provider for the directive token
+  before the matching node. Check that the provider stays lazy and remains available for injection.
 - For [attribute lookups](tests/ng-mocks-render/attribute-getters.spec.ts), distinguish a bound input from a CSS class
   or style value with the same name. Count getter calls on the field and its alias.
 - For [embedded views](tests/ng-mocks-crawl/embedded-views.spec.ts), render the same template twice.

@@ -203,6 +203,46 @@ describe('MockBuilder:kept values', () => {
     );
   });
 
+  it('isolates edits to a returned remapped recipe', async () => {
+    const source = new Options();
+    const builder = MockBuilder()
+      .keep({
+        ngModule: TargetModule,
+        providers: [{ provide: OPTIONS, useValue: source }],
+      })
+      .mock(PageComponent);
+    const first = builder.build();
+    const recipe = first.imports![0].providers[0];
+    recipe.useValue = new Options();
+    recipe.useValue.label = 'edited';
+
+    await builder;
+    const value = ngMocks.get(OPTIONS);
+    expect(value.label).toBe('initial');
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(recipe.useValue.label).toBe('edited');
+    expect(source.page).toBe(PageComponent);
+  });
+
+  it('refreshes the prototype of a remapped value', async () => {
+    class UpdatedOptions extends Options {}
+    const source = new Options();
+    const builder = MockBuilder()
+      .keep({
+        ngModule: TargetModule,
+        providers: [{ provide: OPTIONS, useValue: source }],
+      })
+      .mock(PageComponent);
+    builder.build();
+    Object.setPrototypeOf(source, UpdatedOptions.prototype);
+    await builder;
+
+    const value = ngMocks.get(OPTIONS);
+    expect(value instanceof UpdatedOptions).toBe(true);
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(source.page).toBe(PageComponent);
+  });
+
   it('invalidates a remapped value after a symbol property changes', async () => {
     const key = Symbol('label');
     const source = Object.assign(new Options(), { [key]: 'first' });
@@ -255,6 +295,35 @@ describe('MockBuilder:kept values', () => {
     actual.label = 'second';
     expect(label).toBe('second');
     expect(actual.label).toBe('second');
+    expect(reads).toBe(1);
+  });
+
+  it('keeps getters on ordinary data idle even when its keys resemble a recipe', () => {
+    let reads = 0;
+    const source = {
+      page: PageComponent,
+      provide: OPTIONS,
+      get useValue() {
+        reads += 1;
+        return false;
+      },
+    };
+    const token = new InjectionToken<typeof source>('data');
+    const builder = MockBuilder()
+      .keep({
+        ngModule: TargetModule,
+        providers: [{ provide: token, useValue: source }],
+      })
+      .mock(PageComponent);
+    const first = builder.build();
+    const second = builder.build();
+    expect(second.imports![0] === first.imports![0]).toBe(true);
+    expect(reads).toBe(0);
+
+    TestBed.configureTestingModule(second);
+    const value = ngMocks.get(token);
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(value.useValue).toBe(false);
     expect(reads).toBe(1);
   });
 

@@ -1,9 +1,10 @@
+import helperExtractPropertyDescriptor from '../../mock-service/helper.extract-property-descriptor';
 import mockHelperStub from '../mock-helper.stub';
 
 /**
  * @see https://developer.mozilla.org/de/docs/Web/Events
  */
-const preventBubble = ['focus', 'blur', 'load', 'unload', 'change', 'reset', 'scroll'];
+const preventBubble = ['focus', 'blur', 'load', 'unload', 'scroll'];
 
 // istanbul ignore next
 const customEvent = (event: string, params?: EventInit) => {
@@ -140,20 +141,35 @@ const applyPayload = (event: Event, payload?: string): void => {
   }
 };
 
-export default (
-  event: string,
-  init?: EventInit,
-  overrides?: Partial<UIEvent | KeyboardEvent | MouseEvent | TouchEvent | Event>,
-): CustomEvent => {
+const createEvent = (event: string, init?: EventInit, overrides?: EventInit): CustomEvent => {
   const dot = event.indexOf('.');
   const [eventName, eventPayload] = dot === -1 ? [event] : [event.slice(0, Math.max(0, dot)), event.slice(dot + 1)];
-  const eventObj = eventCtor(eventName, {
-    bubbles: preventBubble.indexOf(event) === -1,
+  const options: EventInit = {
+    bubbles: preventBubble.indexOf(eventName) === -1,
     cancelable: true,
     ...init,
-  });
+  };
+  // Dispatch uses the flags set at construction. Leave payload getters lazy.
+  if (overrides) {
+    for (const key of ['bubbles', 'cancelable', 'composed'] as const) {
+      const value: unknown = helperExtractPropertyDescriptor(overrides, key)?.value;
+      if (typeof value === 'boolean') {
+        options[key] = value;
+      }
+    }
+  }
+  const eventObj = eventCtor(eventName, options);
   applyPayload(eventObj, eventPayload);
 
+  return eventObj;
+};
+
+export default (
+  event: string | Event,
+  init?: EventInit,
+  overrides?: Partial<UIEvent | KeyboardEvent | MouseEvent | TouchEvent | Event>,
+): Event => {
+  const eventObj = typeof event === 'string' ? createEvent(event, init, overrides) : event;
   if (overrides) {
     mockHelperStub(eventObj, overrides);
   }

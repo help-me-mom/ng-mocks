@@ -78,6 +78,27 @@ class HostComponent {
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/14924
 describe('issue-14924', () => {
+  it('retrieves an explicit method stub after replaying it on the rendered directives', async () => {
+    await MockBuilder(HostComponent)
+      .mock(ServiceToComponent)
+      .mock(ServiceToDirective);
+    const render = MockRenderFactory(HostComponent);
+    render.configureTestBed();
+    const seed = ngMocks.findInstance(ServiceToDirective);
+    const echo = () => 'configured';
+    ngMocks.stubMember(seed, 'echo', echo);
+
+    const fixture = render();
+    // Query only rendered directives. The injector also holds the seed instance.
+    const instances = ngMocks
+      .findAll(fixture, ServiceToDirective)
+      .map(node => ngMocks.get(node, ServiceToDirective));
+    expect(instances.length).toBe(2);
+    expect(ngMocks.stub(instances[0], 'echo')).toBe(echo);
+    expect(instances[0].echo()).toBe('configured');
+    expect(instances[1].echo).toBe(echo);
+  });
+
   it('carries an injected stub through MockRenderFactory', async () => {
     await MockBuilder(HostComponent)
       .mock(ServiceToComponent)

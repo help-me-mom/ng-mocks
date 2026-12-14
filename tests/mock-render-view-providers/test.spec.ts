@@ -1,4 +1,5 @@
 import { Component, Injectable } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 import {
   MockBuilder,
@@ -82,6 +83,53 @@ describe('MockRender.viewProviders', () => {
     expect(viewReads).toBe(1);
     expect(reused.declaration).toBe(original.declaration);
     expect(ngMocks.formatText(reused())).toBe('first');
+  });
+
+  it('reads the providers once when a new selector requires another wrapper', () => {
+    let reads = 0;
+    const original = MockRenderFactory(TargetComponent, [], {
+      configureTestBed: false,
+      get providers() {
+        reads += 1;
+        const name = reads === 1 ? 'first' : 'second';
+        return [{ provide: TargetService, useValue: { name } }];
+      },
+    });
+    TestBed.overrideComponent(TargetComponent, {
+      set: { selector: 'renamed-target' },
+    });
+
+    const fixture = original();
+    expect(fixture.point.nativeElement.localName).toBe(
+      'renamed-target',
+    );
+    expect(ngMocks.formatText(fixture)).toBe('first');
+    expect(reads).toBe(1);
+  });
+
+  it('retains nested view providers when the selector changes before rendering', () => {
+    const group = [
+      { provide: TargetService, useValue: { name: 'first' } },
+    ];
+    const original = MockRenderFactory(TargetComponent, [], {
+      configureTestBed: false,
+      viewProviders: [group],
+    });
+
+    // Rebuilding the template must keep the original provider list.
+    group.push({
+      provide: TargetService,
+      useValue: { name: 'second' },
+    });
+    TestBed.overrideComponent(TargetComponent, {
+      set: { selector: 'renamed-target' },
+    });
+
+    const fixture = original();
+    expect(fixture.point.nativeElement.localName).toBe(
+      'renamed-target',
+    );
+    expect(ngMocks.formatText(fixture)).toBe('first');
   });
 
   it('retains the cached providers when the caller replaces an entry', () => {

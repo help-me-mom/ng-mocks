@@ -7,8 +7,14 @@ import {
   Input,
   Output,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
-import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import {
+  MockBuilder,
+  MockRender,
+  MockRenderFactory,
+  ngMocks,
+} from 'ng-mocks';
 
 @Directive({
   selector: '[metadataHost]',
@@ -65,6 +71,37 @@ describe('mock-render-metadata:nested-host-directives', () => {
   beforeEach(() =>
     MockBuilder([NestedComponent, RelayDirective, HostDirective]),
   );
+
+  it('refreshes a delayed factory after changing nested host aliases', () => {
+    const render = MockRenderFactory(
+      NestedComponent,
+      ['renamed', 'changed'],
+      {
+        configureTestBed: false,
+      },
+    );
+    TestBed.overrideDirective(RelayDirective, {
+      set: {
+        hostDirectives: [
+          {
+            directive: HostDirective,
+            inputs: ['value: renamed'],
+            outputs: ['changed'],
+          },
+        ],
+      },
+    });
+
+    const events: string[] = [];
+    const fixture = render({
+      renamed: 'bound',
+      changed: (value: string) => events.push(value),
+    });
+    const host = ngMocks.findInstance(fixture, HostDirective);
+    expect(host.value).toBe('bound');
+    ngMocks.trigger(fixture.point, 'click');
+    expect(events).toEqual(['bound']);
+  });
 
   it('binds aliases exposed by a nested host directive', () => {
     const events: string[] = [];

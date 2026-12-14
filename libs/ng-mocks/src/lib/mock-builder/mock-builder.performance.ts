@@ -142,7 +142,12 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
   }
   // Kept values can change in place without changing their provider recipe.
   for (const [source, snapshot] of cached.remappedValues) {
-    if (!areEqualMaps(snapshot, getValueDescriptors(source), equalVariables)) {
+    const current = getValueDescriptors(source, snapshot.fields);
+    if (
+      snapshot.dynamic ||
+      snapshot.prototype !== current.prototype ||
+      !areEqualMaps(snapshot.properties, current.properties, equalVariables)
+    ) {
       return false;
     }
   }

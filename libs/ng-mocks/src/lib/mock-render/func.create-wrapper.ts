@@ -3,7 +3,6 @@ import * as angularCore from '@angular/core';
 
 import coreConfig from '../common/core.config';
 import coreDefineProperty from '../common/core.define-property';
-import { flatten } from '../common/core.helpers';
 import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolve';
 import { DirectiveIo, Type } from '../common/core.types';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
@@ -205,33 +204,21 @@ const generateWrapperDirective = (selector: string, providers: Directive['provid
   return MockRenderDirective;
 };
 
+export type RenderWrapper = Type<any> & {
+  cacheKey: unknown[];
+  inputBindings: string[];
+  middleware?: Type<unknown>;
+  tpl: string;
+  wrapperDirective?: Type<unknown>;
+};
+
 const getCache = () => {
-  const caches: Array<Type<any> & Record<'cacheKey', any[]>> = ngMocksUniverse.config.get('MockRenderCaches') ?? [];
+  const caches: RenderWrapper[] = ngMocksUniverse.config.get('MockRenderCaches') ?? [];
   if (caches.length === 0) {
     ngMocksUniverse.config.set('MockRenderCaches', caches);
   }
 
   return caches;
-};
-
-const checkCache = (caches: Array<Type<any> & Record<'cacheKey', any[]>>, cacheKey: any[]): undefined | Type<any> => {
-  for (const cache of caches) {
-    if (cache.cacheKey.length !== cacheKey.length) {
-      continue;
-    }
-    let isValid = true;
-    for (let i = 0; i < cacheKey.length; i += 1) {
-      if (cache.cacheKey[i] !== cacheKey[i]) {
-        isValid = false;
-        break;
-      }
-    }
-    if (isValid) {
-      return cache;
-    }
-  }
-
-  return undefined;
 };
 
 const getPublicNames = (definitions: DirectiveIo[]) => {
@@ -287,13 +274,10 @@ export default (
   template: any,
   meta: Directive,
   bindings: undefined | null | any[],
-  flags: Record<keyof any, any>,
-): Type<any> => {
+  { providers, viewProviders }: Record<keyof any, any>,
+  current?: RenderWrapper,
+): RenderWrapper => {
   const caches = getCache();
-  // Angular registers nested provider lists in order. Snapshot the same entries for the key and wrapper.
-  const { providers: regular, viewProviders: view } = flags;
-  const providers = regular && flatten(regular);
-  const viewProviders = view && flatten(view);
 
   // Section lengths keep identical entries in different scopes distinct.
   const cacheKey = [
@@ -343,9 +327,25 @@ export default (
     cacheKey.push(name, alias, isSignal, required, transform);
   }
   cacheKey.push(...outputs, ...hosts);
-  let ctor = checkCache(caches, cacheKey);
-  if (ctor) {
-    return ctor;
+  // A factory still owns its wrapper when the shared cache is disabled or has evicted it.
+  const matches = (entry: RenderWrapper) => {
+    if (entry.cacheKey.length !== cacheKey.length) {
+      return false;
+    }
+    for (let index = 0; index < cacheKey.length; index += 1) {
+      if (entry.cacheKey[index] !== cacheKey[index]) {
+        return false;
+      }
+    }
+    return true;
+  };
+  if (current && matches(current)) {
+    return current;
+  }
+  for (const cached of caches) {
+    if (matches(cached)) {
+      return cached;
+    }
   }
 
   const { names: inputBindings, recipients } = getPublicNames(inputs);
@@ -379,14 +379,14 @@ export default (
     standalone: false,
   };
 
-  ctor = generateWrapperComponent({
+  const ctor = generateWrapperComponent({
     bindings,
     hostSignals,
     inputs: recipients,
     options,
     signalInputs,
     template,
-  });
+  }) as RenderWrapper;
   coreDefineProperty(ctor, 'cacheKey', cacheKey);
   coreDefineProperty(ctor, 'inputBindings', inputBindings);
   coreDefineProperty(ctor, 'tpl', mockTemplate);
@@ -397,7 +397,7 @@ export default (
     coreDefineProperty(ctor, 'wrapperDirective', generateWrapperDirective(selector, options.providers, scope));
   }
 
-  caches.unshift(ctor as any);
+  caches.unshift(ctor);
   caches.splice(ngMocksUniverse.global.get('mockRenderCacheSize') ?? coreConfig.mockRenderCacheSize);
 
   return ctor;

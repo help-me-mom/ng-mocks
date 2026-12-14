@@ -37,6 +37,59 @@ describe('ng-mocks-change:native', () => {
     TestBed.configureTestingModule({ imports: [TargetModule] }),
   );
 
+  it('keeps a disabled checkbox in sync with its control', () => {
+    const fixture = MockRender(TargetComponent);
+    const control = fixture.point.componentInstance.enabled;
+    control.disable();
+    fixture.detectChanges();
+    const checkbox =
+      ngMocks.find<HTMLInputElement>('#checkbox').nativeElement;
+    expect(checkbox.disabled).toBe(true);
+
+    ngMocks.change('#checkbox', true);
+    expect(checkbox.checked).toBe(false);
+    expect(control.value).toBe(false);
+    expect(control.pristine).toBe(true);
+    expect(control.untouched).toBe(true);
+
+    control.enable();
+    fixture.detectChanges();
+    ngMocks.change('#checkbox', true);
+    expect(checkbox.checked).toBe(true);
+    expect(control.value).toBe(true);
+  });
+
+  it('leaves the checkbox unchanged when focus disables it', () => {
+    const control =
+      MockRender(TargetComponent).point.componentInstance.enabled;
+    const checkbox =
+      ngMocks.find<HTMLInputElement>('#checkbox').nativeElement;
+    checkbox.addEventListener('focus', () => control.disable());
+
+    ngMocks.change('#checkbox', true);
+    expect(checkbox.disabled).toBe(true);
+    expect(checkbox.checked).toBe(false);
+    expect(control.value).toBe(false);
+  });
+
+  it('delivers the native change event to the parent once', () => {
+    const fixture = MockRender(TargetComponent);
+    const input = ngMocks.find('#checkbox');
+    const targets: Array<EventTarget | null> = [];
+    fixture.point.nativeElement.addEventListener(
+      'change',
+      (event: Event) => {
+        targets.push(event.target);
+      },
+    );
+
+    ngMocks.change(input, true);
+
+    expect(fixture.point.componentInstance.enabled.value).toBe(true);
+    expect(targets.length).toBe(1);
+    expect(targets[0]).toBe(input.nativeElement);
+  });
+
   it('preserves nonboolean checkbox truthiness without changing other controls', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;

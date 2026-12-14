@@ -1,4 +1,5 @@
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
+import { getMemberDescriptor, rememberStub } from '../mock-service/helper.mock';
 
 export default <T extends object>(instance: T, key: any, value: any, encapsulation?: 'get' | 'set'): any => {
   const def = helperExtractPropertyDescriptor(instance, key) ?? {};
@@ -9,23 +10,8 @@ export default <T extends object>(instance: T, key: any, value: any, encapsulati
     return value;
   }
 
-  const descriptor: PropertyDescriptor = {
-    configurable: true,
-    enumerable: true,
-  };
-  if (encapsulation === 'get' && def.set) {
-    descriptor.set = def.set;
-  } else if (encapsulation === 'set' && def.get) {
-    descriptor.get = def.get;
-  }
-  if (encapsulation) {
-    descriptor[encapsulation] = value;
-  } else {
-    descriptor.writable = true;
-    descriptor.value = value;
-  }
-
-  Object.defineProperty(instance, key, descriptor);
+  Object.defineProperty(instance, key, getMemberDescriptor(def, value, encapsulation));
+  rememberStub(instance, typeof key === 'number' ? String(key) : key, { [encapsulation ?? 'value']: value });
 
   return value;
 };

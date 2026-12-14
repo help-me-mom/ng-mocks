@@ -2,8 +2,8 @@ import { ChangeDetectorRef, DebugElement, Directive, InjectionToken } from '@ang
 import { getTestBed, TestBed, TestModuleMetadata } from '@angular/core/testing';
 
 import coreDefineProperty from '../common/core.define-property';
-import { getInjection } from '../common/core.helpers';
-import { AnyDeclaration, AnyType, Type } from '../common/core.types';
+import { flatten, getInjection } from '../common/core.helpers';
+import { AnyDeclaration, AnyType } from '../common/core.types';
 import funcGetName from '../common/func.get-name';
 import funcImportExists from '../common/func.import-exists';
 import { isNgDef } from '../common/func.is-ng-def';
@@ -14,7 +14,7 @@ import { ngMocks } from '../mock-helper/mock-helper';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import { MockService } from '../mock-service/mock-service';
 
-import funcCreateWrapper from './func.create-wrapper';
+import funcCreateWrapper, { RenderWrapper } from './func.create-wrapper';
 import funcInstallPropReader, { extractParamKeys } from './func.install-prop-reader';
 import installZonelessInputScheduler from './func.install-zoneless-input-scheduler';
 import funcReflectTemplate, { getTemplateMetadata } from './func.reflect-template';
@@ -159,13 +159,6 @@ const flushTestBed = (flags: Record<string, any>): void => {
   }
 };
 
-type RenderWrapper = Type<unknown> & {
-  inputBindings: string[];
-  middleware?: Type<unknown>;
-  tpl?: string;
-  wrapperDirective?: AnyType<unknown>;
-};
-
 const installFactory = (ctor: RenderWrapper, options: IMockRenderFactoryOptions) => {
   const testBed: TestBed & {
     _compiler?: {
@@ -208,9 +201,12 @@ const generateFactory = (
   template: any,
   options: IMockRenderFactoryOptions,
 ) => {
-  let selector = meta.selector;
-  const createWrapper = (metadata: Directive) =>
-    funcCreateWrapper(template, metadata, bindings, options) as RenderWrapper;
+  // Keep the factory's provider lists even if a later TestBed override changes its template.
+  const { providers, viewProviders } = options;
+  const scope = {
+    providers: providers && flatten(providers),
+    viewProviders: viewProviders && flatten(viewProviders),
+  };
   const result = (params: any, detectChanges?: boolean) => {
     result.configureTestBed();
     const componentCtor = result.declaration;
@@ -267,17 +263,19 @@ const generateFactory = (
 
     return fixture;
   };
-  result.declaration = createWrapper(meta);
+  result.declaration = funcCreateWrapper(template, meta, bindings, scope);
   const renderPipe = result.declaration.tpl && isNgDef(template, 'p');
   result.bindings = bindings && bindings.slice();
   result.configureTestBed = () => {
-    // A selector override or reset can change whether Angular matches the original declaration.
-    if (selector !== undefined) {
-      const current = getTemplateMetadata(template);
-      if (current.selector !== selector) {
-        selector = current.selector;
-        result.declaration = createWrapper(current);
-      }
+    // TestBed can change the selector, public aliases or nested hosts before installation.
+    if (meta.selector !== undefined) {
+      result.declaration = funcCreateWrapper(
+        template,
+        getTemplateMetadata(template),
+        bindings,
+        scope,
+        result.declaration,
+      );
     }
     installFactory(result.declaration, options);
   };

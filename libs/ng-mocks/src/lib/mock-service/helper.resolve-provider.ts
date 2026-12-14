@@ -5,6 +5,7 @@ import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetType from '../common/func.get-type';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
+import { originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import helperMockService from './helper.mock-service';
@@ -104,12 +105,14 @@ const parseProvider = (
 const replaceWithMocks = (provider: any, provide: any, mockDef: any, shared: Map<object, object>) => {
   if (provide !== provider && mockDef && typeof mockDef === 'object' && 'useValue' in mockDef) {
     // The recipe can point at a different value without mutating its previous object.
-    trackValue(mockDef);
+    trackValue(originalProvider(mockDef), ['provide', 'multi', 'useValue']);
     const original = mockDef.useValue;
     const useValue = helperMockService.replaceWithMocks(original, shared);
     if (!Object.is(useValue, original)) {
       // Copy only the value recipe. Other enumerable properties can be getters.
-      return mockDef.multi ? { provide, useValue, multi: true } : { provide, useValue };
+      const recipe = mockDef.multi ? { provide, useValue, multi: true } : { provide, useValue };
+      trackValue(recipe);
+      return recipe;
     }
   }
 

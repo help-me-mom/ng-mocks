@@ -4,6 +4,7 @@ import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import funcGetType from '../../common/func.get-type';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { markServiceProvider } from '../../mock-module/mark-providers';
+import { trackValue } from '../../mock-service/helper.replace-with-mocks';
 import helperResolveProvider from '../../mock-service/helper.resolve-provider';
 
 import { BuilderData, NgMeta } from './types';
@@ -18,6 +19,10 @@ export default (
   const providers = flatten(ngModule.providers);
   const requestedStart = providers.length;
   for (const provider of providerDef.values()) {
+    // build() copies the outer list. Callers can still edit a nested multi group.
+    if (Array.isArray(provider)) {
+      trackValue(provider);
+    }
     ngModule.providers.push(provider);
     flatten(provider, providers);
   }

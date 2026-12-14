@@ -69,6 +69,19 @@ class TargetModule {}
 describe('ng-mocks-trigger:test', () => {
   beforeEach(() => MockBuilder(TargetComponent).keep(TargetModule));
 
+  it('delivers a reset event to the parent of the form', () => {
+    const targets: Array<EventTarget | null> = [];
+    const fixture = MockRender(
+      '<div (reset)="record($event)"><form></form></div>',
+      { record: (event: Event) => targets.push(event.target) },
+    );
+    const form = ngMocks.find(fixture, 'form');
+    ngMocks.trigger(form, 'reset');
+
+    expect(targets.length).toBe(1);
+    expect(targets[0]).toBe(form.nativeElement);
+  });
+
   it('throws on empty elements', () => {
     MockRender(TargetComponent);
 

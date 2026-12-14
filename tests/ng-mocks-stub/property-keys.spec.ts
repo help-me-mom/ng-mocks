@@ -32,6 +32,14 @@ describe('ng-mocks-stub:property-keys', () => {
     expect(ngMocks.stub(target, member)).toBe(method);
   });
 
+  it('keeps the inherited getter when stubbing only the setter', () => {
+    const target = new Target();
+    ngMocks.stub(target, 0, 'set');
+
+    target[0] = 'updated';
+    expect(target[0]).toBe('original');
+  });
+
   it('pairs getter and setter stubs for a numeric key', () => {
     const target = new Target();
     const getter = ngMocks.stub(target, 0, 'get');
