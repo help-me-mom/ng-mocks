@@ -177,6 +177,8 @@
   Check constructor calls and the actual host binding.
 - For module cache changes, run `sh test.sh jest` to check [CommonJS and ESM reuse](e2e/jest/src/esm/issue-15749/test.spec.ts).
   Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
+  For [shared setup](e2e/jest/src/esm/package-entries), configure ESM before loading CommonJS.
+  Register and restore a spy or instance override from different entries. Check cached and distinct wrappers.
 - For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
   service. Compare identity before calling `expect` when the assertion library could read a getter.
   Distinguish a copied partial from a callback that returns the live instance.
@@ -210,6 +212,7 @@
   Install two factories before the first fixture to check [provider isolation](tests/issue-14998/test.spec.ts).
   For [pipe names](tests/mock-render-metadata/pipe-overrides.spec.ts), rename the original and the registered
   mock separately. Compile two installed factories in View Engine before rendering either.
+  Repeat with a mock declared after the rename and a mock retained across a TestBed reset.
   Test [plain intermediate classes](tests/mock-render-metadata/inherited-host-directives.spec.ts) before and after
   TestBed compilation. Include Angular 17 or 21 because Angular 22 can hide duplicate host registrations.
 - Check [property names inherited from Object](tests/mock-component/property-names.spec.ts) with Angular 22
@@ -224,6 +227,7 @@
   For [replay](tests/issue-14924/generated-accessors.spec.ts), also check the injected instance and a sibling.
 - Check [event options](tests/ng-mocks-trigger/click.spec.ts) through a parent listener and `preventDefault()`.
   The visible event properties can differ from the flags used by native dispatch.
+  Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
   For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
   Compare the form value with an equivalent input set by the browser.
@@ -237,6 +241,9 @@
   function by identity and the output receiver after reassignment.
   For [output payloads](tests/mock-render-param-ref/output-payload.spec.ts), emit a function as data and then
   emit again. Check shared parameters and setters that emit before or after storing the value.
+  Repeat with [a scheduled input](tests/mock-render-factory/zoneless.spec.ts) and an ignored write.
+- Compare [HTML strings](tests/ng-mocks-format-text/test.spec.ts) with literal text from native nodes
+  and containers. Decode entities only in the original HTML string.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.

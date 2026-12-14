@@ -3,17 +3,13 @@ import { InjectionToken, Injector } from '@angular/core';
 import { AnyDeclaration, AnyType } from '../common/core.types';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcImportExists from '../common/func.import-exists';
-import ngMocksStack, { NgMocksStack } from '../common/ng-mocks-stack';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import ngMocksStack from '../common/ng-mocks-stack';
+import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 
 import mockInstanceForgotReset from './mock-instance-forgot-reset';
 
-let currentStack: NgMocksStack;
-ngMocksStack.subscribePush(state => {
-  currentStack = state;
-});
-ngMocksStack.subscribePop((state, stack) => {
-  for (const declaration of state.mockInstance || /* istanbul ignore next */ []) {
+const restoreScope = () => {
+  for (const declaration of ngMocksStack.pop() ?? []) {
     // A module can register the declaration again after MockReset cleared its customizations.
     const universeConfig = ngMocksUniverse.configInstance.get(declaration);
     if (universeConfig?.overloads) {
@@ -23,8 +19,7 @@ ngMocksStack.subscribePop((state, stack) => {
       });
     }
   }
-  currentStack = stack[stack.length - 1];
-});
+};
 
 interface MockInstanceArgs {
   accessor?: 'get' | 'set';
@@ -71,15 +66,21 @@ const parseMockInstanceArgs = (args: any[]): MockInstanceArgs => {
   return set;
 };
 
-const checkReset: Array<[any, any, any?]> = [];
-let checkCollect = false;
+const checks = getGlobalState('mock-instance:checks', () => {
+  const pending: Array<[unknown, unknown, unknown[] | undefined]> = [];
+  const state = { collect: false, pending };
 
-// istanbul ignore else: maybe a different runner is used
-if (typeof beforeEach !== 'undefined') {
-  beforeEach(() => (checkCollect = true));
-  beforeEach(() => mockInstanceForgotReset(checkReset));
-  afterEach(() => (checkCollect = false));
-}
+  // istanbul ignore else: maybe a different runner is used
+  if (typeof beforeEach !== 'undefined') {
+    beforeEach(() => {
+      state.collect = true;
+      mockInstanceForgotReset(pending);
+    });
+    afterEach(() => (state.collect = false));
+  }
+
+  return state;
+});
 
 const mockInstanceConfig = <T>(
   declaration: AnyDeclaration<T>,
@@ -94,12 +95,11 @@ const mockInstanceConfig = <T>(
   ngMocksUniverse.configInstance.set(declaration, {
     ...config,
   });
-  const mockInstances = currentStack.mockInstance ?? [];
-  mockInstances.push(declaration);
-  currentStack.mockInstance = mockInstances;
+  const scope = ngMocksStack[ngMocksStack.length - 1];
+  scope?.push(declaration);
 
-  if (checkCollect) {
-    checkReset.push([declaration, ngMocksUniverse.configInstance.get(declaration), currentStack]);
+  if (checks.collect) {
+    checks.pending.push([declaration, ngMocksUniverse.configInstance.get(declaration), scope]);
   }
 
   return stub;
@@ -249,9 +249,10 @@ export function MockInstance<T>(input: AnyDeclaration<T>, ...args: any[]) {
   });
 
   // When we are calling MockInstance without a config we need to reset it from the checks too.
-  for (let i = checkReset.length - 1; i >= 0; i -= 1) {
-    if (checkReset[i][0] === declaration && checkReset[i][2] === currentStack) {
-      checkReset.splice(i, 1);
+  const scope = ngMocksStack[ngMocksStack.length - 1];
+  for (let i = checks.pending.length - 1; i >= 0; i -= 1) {
+    if (checks.pending[i][0] === declaration && checks.pending[i][2] === scope) {
+      checks.pending.splice(i, 1);
     }
   }
 }
@@ -270,7 +271,7 @@ export namespace MockInstance {
    * @see https://ng-mocks.sudo.eu/api/MockInstance#remember
    */
   export function remember() {
-    ngMocksStack.stackPush();
+    ngMocksStack.push([]);
   }
 
   /**
@@ -279,7 +280,7 @@ export namespace MockInstance {
    * @see https://ng-mocks.sudo.eu/api/MockInstance#restore
    */
   export function restore() {
-    ngMocksStack.stackPop();
+    restoreScope();
   }
 
   /**

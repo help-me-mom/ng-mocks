@@ -17,22 +17,22 @@ const preventBubble = [
 const dispatchFlags = ['bubbles', 'cancelable', 'composed'] as const;
 
 // istanbul ignore next
-const customEvent = (event: string, params?: EventInit) => {
+const customEvent = (event: string, params?: CustomEventInit) => {
   const initParams = {
     bubbles: false,
     cancelable: false,
     ...params,
   };
   const eventObj = document.createEvent('CustomEvent');
-  eventObj.initCustomEvent(event, initParams.bubbles, initParams.cancelable, null);
+  eventObj.initCustomEvent(event, initParams.bubbles, initParams.cancelable, initParams.detail ?? null);
 
   return eventObj;
 };
 
-const eventCtor =
-  typeof (Event as any) === 'function'
-    ? (event: string, init?: EventInit): CustomEvent => new CustomEvent(event, init)
-    : /* istanbul ignore next */ customEvent;
+const hasEventConstructor = typeof Event === 'function';
+const eventCtor = hasEventConstructor
+  ? (event: string, init?: EventInit): CustomEvent => new CustomEvent(event, init)
+  : /* istanbul ignore next */ customEvent;
 
 const keyMap: Record<string, object> = {
   alt: {
@@ -188,6 +188,10 @@ export default (
   overrides?: Partial<UIEvent | KeyboardEvent | MouseEvent | TouchEvent | Event>,
 ): Event => {
   const eventObj = typeof event === 'string' ? createEvent(event, init, overrides) : event;
+  if (init && !(hasEventConstructor && init instanceof Event)) {
+    // Native construction already consumed the flags and detail. Preserve lazy payload properties.
+    applyStubOverrides(eventObj, init, [...dispatchFlags, 'detail']);
+  }
   if (overrides) {
     // Do not shadow the native flags with a second read of a payload getter.
     applyStubOverrides(eventObj, overrides, dispatchFlags);

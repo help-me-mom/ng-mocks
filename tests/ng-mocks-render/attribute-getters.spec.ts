@@ -199,6 +199,47 @@ describe('ng-mocks-render:attribute-getters', () => {
     expect(ngMocks.reveal(fixture, ['caption', 'title'])).toBe(node);
   });
 
+  it('matches a listener name when Angular selects a directive by it', () => {
+    @Directive({
+      selector: '[caption]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    })
+    class CaptionDirective {}
+
+    TestBed.configureTestingModule({
+      declarations: [CaptionDirective],
+    });
+    const fixture = MockRender(
+      '<div (caption)="observe()"></div><div></div>',
+      { observe: () => undefined },
+    );
+    const node = ngMocks.find(fixture, 'div');
+
+    expect(
+      node.injector.get(CaptionDirective) instanceof CaptionDirective,
+    ).toBe(true);
+    expect(ngMocks.revealAll(fixture, ['caption'])).toEqual([node]);
+  });
+
+  it('keeps a bound input that shares its name with a listener', () => {
+    const fixture = MockRender(
+      '<div slot [caption]="label" (caption)="observe()"></div>',
+      { observe: () => undefined, label: 'title' },
+      false,
+    );
+    const node = ngMocks.reveal(fixture, SlotDirective);
+    const slot = node.injector.get(SlotDirective);
+    const reads = slot.inputReads;
+
+    // The binding exists even before the first change detection writes its value.
+    expect(ngMocks.reveal(fixture, ['caption'])).toBe(node);
+    expect(ngMocks.reveal(fixture, ['caption', ''])).toBe(node);
+    expect(slot.inputReads).toBe(reads + 1);
+    fixture.detectChanges();
+
+    expect(ngMocks.reveal(fixture, ['caption', 'title'])).toBe(node);
+  });
+
   it('ignores a style value named after an unbound input without reading its getter', () => {
     const fixture = MockRender(
       '<slot-host><ng-template #body slot style="font: caption" region="header">BODY</ng-template></slot-host>',

@@ -16,7 +16,7 @@ import { ngMocks } from '../mock-helper/mock-helper';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import { MockService } from '../mock-service/mock-service';
 
-import funcCreateWrapper, { RenderWrapper } from './func.create-wrapper';
+import funcCreateWrapper, { getRenderPipeName, RenderWrapper } from './func.create-wrapper';
 import funcInstallPropReader, { extractParamKeys } from './func.install-prop-reader';
 import installZonelessInputScheduler from './func.install-zoneless-input-scheduler';
 import funcReflectTemplate, { getTemplateMetadata } from './func.reflect-template';
@@ -270,7 +270,7 @@ const generateFactory = (
   const renderPipe = result.declaration.tpl && isNgDef(template, 'p');
   result.bindings = bindings && bindings.slice();
   result.configureTestBed = () => {
-    const wrappers = renderPipe ? getPipeWrappers(template) : undefined;
+    const wrappers = renderPipe ? getPipeWrappers(template, getRenderPipeName) : undefined;
     // TestBed can change the selector, pipe name, public aliases or nested hosts before installation.
     if (meta.selector !== undefined || (wrappers && !wrappers.has(result.declaration))) {
       result.declaration = funcCreateWrapper(
@@ -375,7 +375,7 @@ export function MockRenderFactory<MComponent, TKeys extends keyof any>(
   // The generated template and every delayed fixture must use the same keys.
   const keys = bindings && bindings.slice();
   const factory = generateFactory(meta, keys, template, options);
-  if (ngMocksStack.current().level !== 'root' && options.configureTestBed !== false) {
+  if (ngMocksStack.length > 0 && options.configureTestBed !== false) {
     factory.configureTestBed();
   }
 

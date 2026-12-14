@@ -166,6 +166,58 @@ describe('mock-render-metadata:generated pipe overrides', () => {
     ).toBe('mock:original');
   });
 
+  it('uses the name embedded in a retained mock after TestBed resets', () => {
+    TestBed.overridePipe(TargetPipe, { set: { name: 'renamed' } });
+    const mock = MockPipe(TargetPipe, value => `mock:${value}`);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ declarations: [mock] });
+
+    const fixture = MockRender(TargetPipe, { $implicit: 'first' });
+    expect(ngMocks.formatText(fixture)).toBe('mock:first');
+  });
+
+  it('updates an installed wrapper when a renamed mock is declared later', async () => {
+    const render = MockRenderFactory(TargetPipe, ['$implicit']);
+    render.configureTestBed();
+    const mock = MockPipe(TargetPipe, value => `mock:${value}`);
+    TestBed.overridePipe(mock, { set: { name: 'renamed' } });
+    TestBed.configureTestingModule({ declarations: [mock] });
+
+    await TestBed.compileComponents();
+    expect(ngMocks.formatText(render({ $implicit: 'first' }))).toBe(
+      'mock:first',
+    );
+  });
+
+  it('restores the mock name when its source was renamed before registration', async () => {
+    const mock = MockPipe(TargetPipe, value => `mock:${value}`);
+    const render = MockRenderFactory(TargetPipe, ['$implicit']);
+    render.configureTestBed();
+    TestBed.overridePipe(TargetPipe, { set: { name: 'sourceOnly' } });
+    TestBed.configureTestingModule({ declarations: [mock] });
+
+    await TestBed.compileComponents();
+    expect(ngMocks.formatText(render({ $implicit: 'first' }))).toBe(
+      'mock:first',
+    );
+  });
+
+  it('updates installed wrappers when an import exposes a renamed mock', async () => {
+    const mock = MockPipe(TargetPipe, value => `mock:${value}`);
+    @NgModule({ declarations: [mock], exports: [mock] })
+    class RenamedPipesModule {}
+
+    const render = MockRenderFactory(TargetPipe, ['$implicit']);
+    render.configureTestBed();
+    TestBed.overridePipe(mock, { set: { name: 'renamed' } });
+    TestBed.configureTestingModule({ imports: [RenamedPipesModule] });
+
+    await TestBed.compileComponents();
+    expect(ngMocks.formatText(render({ $implicit: 'first' }))).toBe(
+      'mock:first',
+    );
+  });
+
   it('updates wrappers installed before the mock is declared', async () => {
     const render = MockRenderFactory(TargetPipe, ['$implicit']);
     render.configureTestBed();

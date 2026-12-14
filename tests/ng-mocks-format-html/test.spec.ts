@@ -3,6 +3,19 @@ import { ElementRef } from '@angular/core';
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-format-html', () => {
+  it('escapes native text and omits comments in a mixed array', () => {
+    const text = document.createTextNode('<b>literal</b>');
+    const comment = document.createComment('hidden');
+
+    expect(ngMocks.formatHtml(text)).toBe(
+      '&lt;b&gt;literal&lt;/b&gt;',
+    );
+    expect(ngMocks.formatHtml(comment)).toBe('');
+    expect(
+      ngMocks.formatHtml(['<b>html</b>', text, comment]),
+    ).toEqual(['<b>html</b>', '&lt;b&gt;literal&lt;/b&gt;', '']);
+  });
+
   it('formats the native element of an ElementRef in both modes', () => {
     const element = document.createElement('div');
     element.textContent = 'a & b';

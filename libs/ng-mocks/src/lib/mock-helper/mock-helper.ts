@@ -202,7 +202,7 @@ export const ngMocks: {
    */
   event(
     event: string,
-    init?: EventInit,
+    init?: CustomEventInit | Partial<UIEvent | KeyboardEvent | MouseEvent | TouchEvent>,
     overrides?: Partial<UIEvent | KeyboardEvent | MouseEvent | TouchEvent | Event>,
   ): Event;
 

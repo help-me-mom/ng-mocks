@@ -1,19 +1,25 @@
+import { getGlobalState } from '../common/ng-mocks-universe';
+
 interface OutputValues {
   events: WeakMap<object, true>;
   writing: boolean;
 }
 
-export const bindingSources = new WeakMap<() => unknown, Record<keyof any, unknown>>();
-// A function or observer emitted into shared params is data for every fixture using that binding.
-const outputValues = new WeakMap<object, Map<keyof any, OutputValues>>();
+// Fixtures from different package entries can share a wrapper, its parameters or both.
+export const bindingSources = getGlobalState(
+  'render:sources',
+  () => new WeakMap<() => unknown, Record<keyof any, unknown>>(),
+);
+const outputValues = getGlobalState('render:outputs', () => new WeakMap<object, Map<keyof any, OutputValues>>());
 
 const isReference = (value: unknown): value is object =>
   !!value && (typeof value === 'object' || typeof value === 'function');
 
-export const clearOutputValue = (source: object, key: keyof any): void => {
-  const values = outputValues.get(source);
-  if (!values?.get(key)?.writing) {
-    values?.delete(key);
+// A custom setter can ignore the assignment and retain the previous event.
+export const clearOutputValue = (source: object, key: keyof any, value: unknown): void => {
+  const state = outputValues.get(source)?.get(key);
+  if (state && !state.writing && isReference(value)) {
+    state.events.delete(value);
   }
 };
 
@@ -80,7 +86,7 @@ export default <T extends object>(instance: T) =>
       }
       if (typeof handler === 'function') {
         // The callback can have its own property named call.
-        clearOutputValue(source, key);
+        outputValues.get(source)?.delete(key);
         return Function.prototype.call.call(handler, typeof value === 'function' ? source : value, event);
       }
     }

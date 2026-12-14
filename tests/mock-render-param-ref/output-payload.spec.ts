@@ -207,6 +207,29 @@ describe('mock-render-param-ref:output payload', () => {
     expect(current).toBe('last');
   });
 
+  it('keeps a payload when the params setter ignores a wrapper assignment', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    let current: Payload | undefined;
+    const fixture = MockRender(TargetComponent, {
+      get changed(): Payload | undefined {
+        return current;
+      },
+      set changed(value: Payload | undefined) {
+        if (value !== 'ignore') {
+          current = value;
+        }
+      },
+    });
+
+    const output = fixture.point.componentInstance.changed;
+    output.emit(payload);
+    fixture.componentInstance.changed = 'ignore';
+    output.emit('next');
+    expect(calls).toEqual([]);
+    expect(current).toBe('next');
+  });
+
   it('replaces a payload when a one-time getter removes itself', () => {
     const calls: string[] = [];
     const payload = (value: string) => calls.push(value);

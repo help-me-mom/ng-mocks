@@ -1,7 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  EventEmitter,
   Input,
+  Output,
   Pipe,
   provideZonelessChangeDetection,
   PipeTransform,
@@ -20,6 +22,18 @@ class TargetComponent {
   @Input() public value?: string;
 }
 
+type Action = string | ((value: string) => void);
+
+@Component({
+  selector: 'target-shared-action',
+  standalone: false,
+  template: '',
+})
+class ActionComponent {
+  @Input('action') public current?: Action;
+  @Output('action') public changed = new EventEmitter<Action>();
+}
+
 @Pipe({ name: 'echo', standalone: false })
 class EchoPipe implements PipeTransform {
   public transform(value: string): string {
@@ -36,6 +50,61 @@ describe('mock-render-factory:zoneless', () => {
       declarations: [TargetComponent],
       providers: [provideZonelessChangeDetection()],
     });
+  });
+
+  it('recognizes a former payload assigned to a scheduled input as a callback', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const params: { action?: Action } = { action: undefined };
+    const fixture = MockRender(ActionComponent, params);
+    const target = fixture.point.componentInstance;
+
+    target.changed.emit(handler);
+    await fixture.whenStable();
+    expect(target.current).toBe(handler);
+    target.changed.emit('replacement');
+    await fixture.whenStable();
+    expect(calls).toEqual([]);
+    expect(target.current).toBe('replacement');
+
+    params.action = handler;
+    await fixture.whenStable();
+    expect(target.current).toBe(handler);
+    target.changed.emit('next');
+    expect(calls).toEqual(['next']);
+    expect(params.action).toBe(handler);
+  });
+
+  it('keeps an emitted function as data when the input setter ignores a write', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    let current: Action | undefined;
+    const params = {
+      get action(): Action | undefined {
+        return current;
+      },
+      set action(value: Action | undefined) {
+        if (value !== 'ignore') {
+          current = value;
+        }
+      },
+    };
+    const fixture = MockRender(ActionComponent, params);
+    const output = fixture.point.componentInstance.changed;
+
+    output.emit(handler);
+    params.action = 'ignore';
+    await fixture.whenStable();
+    expect(current).toBe(handler);
+    output.emit('next');
+    expect(calls).toEqual([]);
+    expect(current).toBe('next');
   });
 
   it('schedules replacement of an inferred prototype callback', async () => {
