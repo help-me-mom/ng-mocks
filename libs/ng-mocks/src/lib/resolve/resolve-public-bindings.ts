@@ -16,6 +16,11 @@ const selectFields = (listed: DirectiveIo[], properties: DirectiveIo[], compiled
   return selected;
 };
 
+export const getCompiledField = (compiled: Record<string, unknown> | undefined, key: string) => {
+  const field = compiled?.[key];
+  return Array.isArray(field) ? field[0] : field;
+};
+
 // Keep shadowed fields on the instance. Put the field receiving the binding
 // first so lookups and generated template bindings select the same field.
 export const orderBindings = (
@@ -36,12 +41,9 @@ export const orderBindings = (
     const first = positions.get(key);
     if (first === undefined) {
       positions.set(key, index);
-    } else {
-      const field = compiled?.[key];
-      if ((overrides?.get(key) ?? (Array.isArray(field) ? field[0] : field)) === name) {
-        result[index] = result[first];
-        result[first] = bindings[index];
-      }
+    } else if ((overrides?.get(key) ?? getCompiledField(compiled, key)) === name) {
+      result[index] = result[first];
+      result[first] = bindings[index];
     }
   }
   return positions.size === bindings.length ? bindings : result;

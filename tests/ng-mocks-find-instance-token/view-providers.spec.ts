@@ -1,4 +1,9 @@
-import { Component, Directive, InjectionToken } from '@angular/core';
+import {
+  Component,
+  Directive,
+  forwardRef,
+  InjectionToken,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockRender, ngMocks } from 'ng-mocks';
@@ -108,6 +113,61 @@ describe('ng-mocks-find-instance-token:view-providers', () => {
     expect(ngMocks.get(child, VALUE)).toBe(instance);
     expect(ngMocks.findInstance(child, VALUE)).toBe(instance);
     expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+    expect(calls).toBe(0);
+  });
+
+  it('distinguishes a forwarded view value from a forwarded public alias', () => {
+    const privateToken = new InjectionToken<Service>('private');
+    const local = new Service();
+    let calls = 0;
+    let reads = 0;
+    @Component({
+      selector: 'forwarded-view',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      providers: [
+        { provide: forwardRef(() => VALUE), useExisting: Service },
+      ],
+      viewProviders: [
+        {
+          provide: forwardRef(() => {
+            reads += 1;
+            return privateToken;
+          }),
+          useValue: local,
+        },
+      ],
+    })
+    class ForwardedViewComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [ForwardedViewComponent],
+      providers: [
+        Service,
+        { provide: VALUE, useExisting: Service },
+        {
+          provide: privateToken,
+          useFactory: () => {
+            calls += 1;
+            return new Service();
+          },
+        },
+      ],
+    });
+    const fixture = MockRender('<forwarded-view></forwarded-view>');
+    const child = ngMocks.find(fixture, 'forwarded-view');
+    const inherited = fixture.debugElement.injector.get(VALUE);
+    // Ivy registers the private value before the public alias on this host.
+    expect(child.injector.get(VALUE)).toBe(inherited);
+    expect(child.injector.get(privateToken)).toBe(local);
+    const compiledReads = reads;
+    expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+    expect(ngMocks.get(child, privateToken)).toBe(local);
+    expect(ngMocks.findInstances(child, privateToken)).toEqual([
+      local,
+    ]);
+    expect(reads).toBe(compiledReads);
     expect(calls).toBe(0);
   });
 

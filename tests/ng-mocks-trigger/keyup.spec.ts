@@ -65,6 +65,46 @@ describe('ng-mocks-trigger:keyup', () => {
     }
   });
 
+  it('reports the letter key and keeps both shortcut modifiers', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+
+    ngMocks.trigger('input', 'keyup.control.shift.z');
+    const event = component.keyupTag;
+    expect(event.ctrlKey).toBe(true);
+    expect(event.shiftKey).toBe(true);
+    expect(event.key).toBe('z');
+    expect(event.code).toBe('KeyZ');
+    expect(event.which).toBe(90);
+    expect(event.location).toBe(0);
+  });
+
+  it('reports the digit key after a modifier', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+
+    ngMocks.trigger('input', 'keyup.meta.5');
+    const event = component.keyupTag;
+    expect(event.metaKey).toBe(true);
+    expect(event.key).toBe('5');
+    expect(event.code).toBe('Digit5');
+    expect(event.which).toBe(53);
+    expect(event.location).toBe(0);
+  });
+
+  it('rejects inherited key names before dispatch', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+
+    expect(() =>
+      ngMocks.trigger('input', 'keyup.constructor'),
+    ).toThrow(new Error('Unknown event part constructor'));
+    expect(() =>
+      ngMocks.trigger('input', 'keyup.shift.__proto__'),
+    ).toThrow(new Error('Unknown event part __proto__'));
+    expect(component.keyupTag).toBeUndefined();
+  });
+
   it('provides correct codes', () => {
     const fixture = MockRender(TargetComponent);
     const component = fixture.point.componentInstance;

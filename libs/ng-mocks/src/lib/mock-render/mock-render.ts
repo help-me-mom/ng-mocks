@@ -2,6 +2,7 @@ import { InjectionToken } from '@angular/core';
 
 import { AnyDeclaration, AnyType } from '../common/core.types';
 
+import { extractParamKeys } from './func.install-prop-reader';
 import { MockRenderFactory } from './mock-render-factory';
 import { DefaultRenderComponent, IMockRenderOptions, MockedComponentFixture } from './types';
 
@@ -111,7 +112,7 @@ export function MockRender<MComponent, TComponent extends Record<keyof any, any>
   flags: boolean | IMockRenderOptions = true,
 ): any {
   const tpl = arguments.length === 0 ? '' : template;
-  const bindings = params && typeof params === 'object' ? Object.keys(params) : params;
+  const bindings = params && typeof params === 'object' ? extractParamKeys(params) : params;
   const options = typeof flags === 'boolean' ? { detectChanges: flags } : { ...flags };
   const factory = (MockRenderFactory as any)(tpl, bindings, options);
 

@@ -38,6 +38,58 @@ describe('mock-render-factory:zoneless', () => {
     });
   });
 
+  it('schedules a template update when a symbol parameter changes', async () => {
+    const key = Symbol('value');
+    const params = { key, [key]: 'initial' };
+    const fixture = MockRender('{{ this[key] }}', params);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+
+    params[key] = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('schedules changes through a symbol accessor on the params prototype', async () => {
+    const key = Symbol('value');
+    // Keep the backing value outside params so only the accessor can schedule a check.
+    let value = 'initial';
+    class Params {
+      public readonly key = key;
+
+      public get [key](): string {
+        return value;
+      }
+
+      public set [key](next: string) {
+        value = next;
+      }
+    }
+
+    const params = new Params();
+    const fixture = MockRender('{{ this[key] }}', params);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+
+    params[key] = 'updated';
+    await fixture.whenStable();
+    expect(fixture.componentInstance[key]).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('observes symbol parameters when a factory infers its bindings', async () => {
+    const key = Symbol('value');
+    const params = { key, [key]: 'initial' };
+    const factory = MockRenderFactory('{{ this[key] }}');
+    const fixture = factory(params);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+
+    params[key] = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
   it('schedules changes to the implicit input of a rendered pipe', async () => {
     TestBed.configureTestingModule({ declarations: [EchoPipe] });
     const params = { $implicit: 'initial' };

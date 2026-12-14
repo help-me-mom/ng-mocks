@@ -29,11 +29,20 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
       return value;
     },
   ],
-  [def => Array.isArray(def), () => []],
+  [
+    Array.isArray,
+    (cache, service) => {
+      const value: unknown[] = [];
+      cache.set(service, value);
+
+      return value;
+    },
+  ],
   [
     checkIsInst,
     (cache, service, prefix, callback) => {
-      const value = helperMockService.createMockFromPrototype(Object.getPrototypeOf(service), prefix);
+      const prototype = Object.getPrototypeOf(service);
+      const value = helperMockService.createMockFromPrototype(prototype, prefix);
       cache.set(service, value);
       for (const property of [...Object.keys(service), ...Object.getOwnPropertySymbols(service)]) {
         const { get, set } = helperMockService.extractPropertyDescriptor(service, property) as PropertyDescriptor;
@@ -43,8 +52,9 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
           continue;
         }
         const mock: any = callback(cache, service[property], `${prefix || 'instance'}.${String(property)}`);
-        if (mock !== undefined) {
-          // Define own data without invoking inherited setters such as __proto__.
+        // Omit empty fields unless they hide an inherited member. Define the
+        // value directly to avoid inherited setters such as __proto__.
+        if (mock !== undefined || (prototype && property in prototype)) {
           coreDefineProperty(value, property, mock, true);
         }
       }

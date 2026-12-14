@@ -3,6 +3,7 @@ import * as angularCore from '@angular/core';
 
 import coreConfig from '../common/core.config';
 import coreDefineProperty from '../common/core.define-property';
+import { flatten } from '../common/core.helpers';
 import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolve';
 import { DirectiveIo, Type } from '../common/core.types';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
@@ -287,8 +288,10 @@ export default (
   flags: Record<keyof any, any>,
 ): Type<any> => {
   const caches = getCache();
-  const providers = flags.providers?.slice();
-  const viewProviders = flags.viewProviders?.slice();
+  // Angular registers nested provider lists in order. Snapshot the same entries for the key and wrapper.
+  const { providers: regular, viewProviders: view } = flags;
+  const providers = regular && flatten(regular);
+  const viewProviders = view && flatten(view);
 
   // Section lengths keep identical entries in different scopes distinct.
   const cacheKey = [

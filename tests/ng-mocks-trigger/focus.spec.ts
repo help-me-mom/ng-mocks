@@ -108,6 +108,34 @@ describe('ng-mocks-trigger:focus', () => {
     expect(component.focusListener).toBeDefined();
   });
 
+  it('updates the target when the same event is dispatched again', () => {
+    const fixture = MockRender(TargetComponent);
+    const component = fixture.point.componentInstance;
+    const input = ngMocks.find('input');
+    const event = ngMocks.event('focus');
+
+    ngMocks.trigger(input, event);
+    expect(component.focusTag).toBe(event);
+    expect(event.target).toBe(input.nativeElement);
+    expect(component.focusListener).toBeUndefined();
+
+    ngMocks.trigger(fixture.point, event);
+    expect(component.focusListener).toBe(event);
+    expect(event.target).toBe(fixture.point.nativeElement);
+  });
+
+  it('preserves an explicit target override during dispatch', () => {
+    const fixture = MockRender(TargetComponent);
+    const input = ngMocks.find('input');
+    ngMocks.trigger(input, 'focus', {
+      target: fixture.point.nativeElement,
+    });
+
+    expect(fixture.point.componentInstance.focusTag.target).toBe(
+      fixture.point.nativeElement,
+    );
+  });
+
   it('is able to focus for all subscribers via ngMocks.trigger with event', () => {
     const fixture = MockRender(TargetComponent);
     const component = fixture.point.componentInstance;

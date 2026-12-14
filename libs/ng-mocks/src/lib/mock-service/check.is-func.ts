@@ -16,8 +16,14 @@ export const guessClass = (name: string, proto: string, value: any): boolean => 
     return true;
   }
 
-  // let's consider an existing 'prototype' as a class
-  if (Object.keys(value.prototype).length > 0 || Object.getOwnPropertySymbols(value.prototype).length > 0) {
+  // Ordinary functions have a non-enumerable constructor. ES5 inheritance
+  // helpers can assign an enumerable constructor as the only own member.
+  const prototype: object = value.prototype;
+  if (
+    Object.getOwnPropertyNames(prototype).some(key => key !== 'constructor') ||
+    Object.prototype.propertyIsEnumerable.call(prototype, 'constructor') ||
+    Object.getOwnPropertySymbols(prototype).length > 0
+  ) {
     return true;
   }
 

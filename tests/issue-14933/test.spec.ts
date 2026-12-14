@@ -167,6 +167,23 @@ describe('issue-14933', () => {
     expect(originalValue.label).toBe('original');
   });
 
+  it('uses the first provider list when reading an environment wrapper', async () => {
+    const token = new InjectionToken<string>('value');
+    const providers = [{ provide: token, useValue: 'first' }];
+    const wrapper = makeEnvironmentProviders(providers);
+    let reads = 0;
+    Object.defineProperty(wrapper, 'ɵproviders', {
+      get: () => {
+        reads += 1;
+        return reads === 1 ? providers : [];
+      },
+    });
+
+    await MockBuilder().provide(wrapper);
+    expect(ngMocks.get(token)).toBe('first');
+    expect(reads).toBe(1);
+  });
+
   it('updates dependencies in a reused environment provider', async () => {
     const token = new InjectionToken<string>('dependency value');
     const recipe = {

@@ -4,12 +4,12 @@ import { ComponentFixture } from '@angular/core/testing';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
-type Params = Record<string, unknown>;
+type Params = Record<keyof any, unknown>;
 
 // Each shared binding needs one setter. Replacing the property starts a new subscription list.
 const subscribers = new WeakMap<(value: unknown) => void, Set<ChangeDetectorRef>>();
 
-const observe = (source: Params, input: string): Set<ChangeDetectorRef> | undefined => {
+const observe = (source: Params, input: keyof any): Set<ChangeDetectorRef> | undefined => {
   const own = Object.getOwnPropertyDescriptor(source, input);
   const current = own?.set && subscribers.get(own.set);
   if (current) {
@@ -50,7 +50,7 @@ const observe = (source: Params, input: string): Set<ChangeDetectorRef> | undefi
 export default (
   fixture: ComponentFixture<Params>,
   params: Params | undefined,
-  inputs: string[],
+  inputs: Array<keyof any>,
   implicit: boolean,
 ): void => {
   const { changeDetectorRef, componentRef } = fixture;
