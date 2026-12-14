@@ -10,7 +10,7 @@ export default (handlePrimitives: any) =>
     const join = (nodes: FORMAT_SINGLE[], mode: true | 'container'): string =>
       nodes.map(node => format(node, mode)).join('');
 
-    const format = (value: Text | Comment | FORMAT_SINGLE | FORMAT_SET, mode: boolean | 'container' = false): any => {
+    const format = (value: FORMAT_SINGLE | FORMAT_SET, mode: boolean | 'container' = false): any => {
       if (Array.isArray(value)) {
         return format(join(value, true));
       }

@@ -156,6 +156,61 @@ describe('ng-mocks-trigger:click', () => {
     expect(reads).toBe(1);
   });
 
+  it('dispatches the coordinates supplied to ngMocks.event', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    const event = ngMocks.event('click', { x: 1, y: 2 });
+    ngMocks.trigger('div', event);
+
+    expect(component.clickTag).toBe(event);
+    expect(component.clickListener).toBe(event);
+    expect(component.clickTag.x).toBe(1);
+    expect(component.clickTag.y).toBe(2);
+  });
+
+  it('keeps event payload getters lazy and gives explicit overrides priority', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    let reads = 0;
+    const event = ngMocks.event(
+      'click',
+      {
+        bubbles: true,
+        x: 1,
+        get y() {
+          reads += 1;
+          return 2;
+        },
+      },
+      { bubbles: false, x: 3 },
+    );
+    ngMocks.trigger('div', event);
+
+    expect(component.clickListener).toBeUndefined();
+    expect(component.clickTag.x).toBe(3);
+    expect(reads).toBe(0);
+    expect(component.clickTag.y).toBe(2);
+    expect(reads).toBe(1);
+  });
+
+  it('uses native event settings without copying the original event identity', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    const div = ngMocks.find('div');
+    const init = new MouseEvent('other', {
+      bubbles: true,
+      clientX: 9,
+    });
+    const event = ngMocks.event('click', init);
+    ngMocks.trigger(div, event);
+
+    expect(component.clickListener).toBe(event);
+    expect(component.clickTag.type).toBe('click');
+    expect(component.clickTag.target).toBe(div.nativeElement);
+    expect(component.clickTag.clientX).toBeUndefined();
+    expect(init.target).toBeNull();
+  });
+
   it('applies the cancelable override to native cancellation', () => {
     const event = ngMocks.event(
       'click',

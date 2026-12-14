@@ -4,6 +4,8 @@ import { ComponentFixture } from '@angular/core/testing';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
+import { clearOutputValue } from './func.output-binding';
+
 type Params = Record<keyof any, unknown>;
 
 // Each shared binding needs one setter. Replacing the property starts a new subscription list.
@@ -31,6 +33,8 @@ const observe = (source: Params, input: keyof any): Set<ChangeDetectorRef> | und
   let value: unknown = descriptor?.value;
   const write = descriptor?.set ? descriptor.set.bind(source) : (next: unknown) => (value = next);
   const set = (next: unknown) => {
+    // A scheduled input can share its alias with an output. An explicit write can install a handler.
+    clearOutputValue(source, input, next);
     write(next);
     // setInput caches values and can skip scheduling after a direct proxy write.
     for (const listener of listeners) {

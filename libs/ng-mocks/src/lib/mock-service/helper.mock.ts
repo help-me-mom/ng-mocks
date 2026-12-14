@@ -1,4 +1,5 @@
 import funcGetName, { getFunctionName } from '../common/func.get-name';
+import { getGlobalState } from '../common/ng-mocks-universe';
 
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import helperMockService from './helper.mock-service';
@@ -71,10 +72,13 @@ const createMock = <T>(
 };
 
 // A callback supplied as a stub can still be a real method on another object.
-const replacements = new WeakMap<object, Map<string | symbol, PropertyDescriptor>>();
+const replacements = getGlobalState(
+  'stub:replacements',
+  () => new WeakMap<object, Map<string | symbol, PropertyDescriptor>>(),
+);
 
 // A replayed or explicitly supplied accessor can gain its counterpart on either object.
-const sharedAccessors = new WeakMap<object, true>();
+const sharedAccessors = getGlobalState('stub:accessors', () => new WeakMap<object, true>());
 
 export const rememberStub = (
   instance: object,

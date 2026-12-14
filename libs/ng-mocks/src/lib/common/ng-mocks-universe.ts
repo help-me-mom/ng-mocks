@@ -5,13 +5,16 @@ import { AnyDeclaration } from './core.types';
 import funcGetGlobal from './func.get-global';
 import funcGetName from './func.get-name';
 
-const globalMap = (key: string) => () => {
+// Both package entries run in the same test environment. Initialize each shared setting once.
+export const getGlobalState = <T>(key: string, create: () => T): T => {
   if (!ngMocksUniverse.global.has(key)) {
-    ngMocksUniverse.global.set(key, new Map());
+    ngMocksUniverse.global.set(key, create());
   }
 
   return ngMocksUniverse.global.get(key);
 };
+
+const globalMap = (key: string) => () => getGlobalState(key, () => new Map());
 
 interface NgMocksUniverse {
   /**
@@ -30,7 +33,6 @@ interface NgMocksUniverse {
   getBuildDeclaration: (def: any) => any | undefined;
   getConfigMock: () => Map<any, IMockBuilderConfig & IMockBuilderConfigKeep>;
   getDefaults: () => Map<any, ['mock' | 'keep' | 'replace' | 'exclude', any?]>;
-  getLocalMocks: () => Array<[any, any]>;
   getOverrides: () => Map<any, any>;
   getResolution: (def: any) => undefined | 'mock' | 'keep' | 'replace' | 'exclude';
   global: Map<any, any>;
@@ -42,27 +44,29 @@ interface NgMocksUniverse {
   index: () => number;
 }
 
-funcGetGlobal().ngMocksUniverse = funcGetGlobal().ngMocksUniverse || {};
-const ngMocksUniverse: NgMocksUniverse = funcGetGlobal().ngMocksUniverse;
+const global = funcGetGlobal();
+global.ngMocksUniverse = global.ngMocksUniverse || {
+  builtDeclarations: new Map(),
+  builtProviders: new Map(),
+  cacheDeclarations: new Map(),
+  cacheProviders: new Map(),
+  config: new Map(),
+  configInstance: new Map(),
+  flags: new Set(coreConfig.flags),
+  global: new Map(),
+  touches: new Set(),
+  indexValue: 0,
+};
+const ngMocksUniverse: NgMocksUniverse = global.ngMocksUniverse;
 
-ngMocksUniverse.builtDeclarations = new Map();
-ngMocksUniverse.builtProviders = new Map();
-ngMocksUniverse.cacheDeclarations = new Map();
-ngMocksUniverse.cacheProviders = new Map();
-ngMocksUniverse.config = new Map();
-ngMocksUniverse.configInstance = new Map();
-ngMocksUniverse.flags = new Set(coreConfig.flags);
-ngMocksUniverse.global = new Map();
-ngMocksUniverse.touches = new Set();
-
-ngMocksUniverse.global.set('flags', {
+getGlobalState('flags', () => ({
   // @deprecated and will be changed in A13 to 'throw'
   onMockBuilderMissingDependency: coreConfig.onMockBuilderMissingDependency,
   // @deprecated and will be changed in A13 to 'throw'
   onMockInstanceRestoreNeed: coreConfig.onMockInstanceRestoreNeed,
   // @deprecated and will be changed in A13 to 'throw'
   onTestBedFlushNeed: coreConfig.onTestBedFlushNeed,
-});
+}));
 
 ngMocksUniverse.getOverrides = globalMap('overrides');
 ngMocksUniverse.getDefaults = globalMap('defaults');
@@ -151,9 +155,8 @@ ngMocksUniverse.isExcludedDef = (def: any): boolean => {
 ngMocksUniverse.isProvidedDef = (def: any): boolean => hasBuildDeclaration(def) && getBuildDeclaration(def) !== null;
 
 // excluding StoreDevtoolsModule by default
-ngMocksUniverse.getDefaults().set('@StoreDevtoolsModule', ['exclude']);
+getGlobalState('defaults', () => new Map([['@StoreDevtoolsModule', ['exclude']]]));
 
-ngMocksUniverse.indexValue = 0;
 ngMocksUniverse.index = () => {
   return ngMocksUniverse.indexValue++;
 };

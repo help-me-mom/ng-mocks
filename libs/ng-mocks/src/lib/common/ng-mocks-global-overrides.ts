@@ -18,6 +18,7 @@ import { applyPlatformOverrides, defineTouches } from './ng-mocks-platform-overr
 import { resetRuntimeInject } from './ng-mocks-runtime-inject';
 import {
   installTemplateOverrides,
+  refreshPipeWrappers,
   rememberTemplateDeclaration,
   resetTemplateOverrides,
 } from './ng-mocks-template-overrides';
@@ -158,6 +159,7 @@ const configureTestingModule =
     }
 
     const result = original.call(instance, finalModuleDef);
+    refreshPipeWrappers(testBed);
     rememberTestModuleOptions(finalModuleDef);
 
     return result;

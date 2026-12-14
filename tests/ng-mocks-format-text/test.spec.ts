@@ -3,6 +3,55 @@ import { ElementRef } from '@angular/core';
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-format-text', () => {
+  it('extracts text from an HTML string with comments and entities', () => {
+    const html =
+      '  <b title="a > b">first</b> <!-- hidden --> &amp; second  ';
+
+    expect(ngMocks.formatText(html)).toBe('first & second');
+    expect(ngMocks.formatText(html, true)).toBe(' first & second ');
+  });
+
+  it('formats each HTML string in an array once', () => {
+    const html = [
+      '<div>   </div>',
+      '<i>&lt;b&gt;</i>',
+      '1 < 2',
+      '<!-- hidden -->',
+    ];
+
+    expect(ngMocks.formatText(html)).toEqual([
+      '',
+      '<b>',
+      '1 < 2',
+      '',
+    ]);
+  });
+
+  it('distinguishes HTML from literal text in a mixed array', () => {
+    const text = document.createTextNode('<b>literal</b> &amp;');
+    const comment = document.createComment('hidden');
+
+    expect(ngMocks.formatText(text)).toBe('<b>literal</b> &amp;');
+    expect(ngMocks.formatText(comment)).toBe('');
+    expect(
+      ngMocks.formatText(['<b>html</b>', text, comment]),
+    ).toEqual(['html', '<b>literal</b> &amp;', '']);
+  });
+
+  it('keeps literal markup when joining text in a container', () => {
+    const fixture = MockRender(
+      '<div><ng-container #row><span>{{ first }}</span>{{ second }}</ng-container></div>',
+      { first: '<b>literal</b> ', second: '&amp;' },
+    );
+
+    expect(ngMocks.formatText(ngMocks.find(fixture, 'div'))).toBe(
+      '<b>literal</b> &amp;',
+    );
+    expect(ngMocks.formatText(ngMocks.reveal(fixture, '#row'))).toBe(
+      '<b>literal</b> &amp;',
+    );
+  });
+
   it('formats native text and comment nodes in ElementRefs', () => {
     const text = new ElementRef(
       document.createTextNode('  a   & b  '),

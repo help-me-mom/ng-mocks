@@ -63,3 +63,21 @@ describe('mock-instance-member:reset', () => {
     expect(ngMocks.get(TargetService).value).toBe('after');
   });
 });
+
+describe('mock-instance-member:unscoped', () => {
+  afterEach(() => MockInstance(TargetService));
+
+  it('keeps unscoped customizations when no checkpoint remains', () => {
+    MockInstance(TargetService, 'value', 'outer');
+    MockInstance.remember();
+    MockInstance(TargetService, 'value', 'inner');
+    MockInstance.restore();
+
+    // An extra restore cannot discard setup that predates every checkpoint.
+    MockInstance.restore();
+    TestBed.configureTestingModule({
+      imports: [MockModule(TargetModule)],
+    });
+    expect(ngMocks.get(TargetService).value).toBe('outer');
+  });
+});

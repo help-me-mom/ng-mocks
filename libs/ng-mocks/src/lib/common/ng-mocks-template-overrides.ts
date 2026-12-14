@@ -13,7 +13,7 @@ import { funcExtractDeps } from './func.extract-deps';
 import { readMockOf } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
-import ngMocksUniverse from './ng-mocks-universe';
+import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
 type OverrideKey = 'overrideComponent' | 'overrideDirective' | 'overridePipe';
 type Override = MetadataOverride<Component & Pipe>;
@@ -35,11 +35,19 @@ interface OverrideResolver {
   overrides?: Map<unknown, unknown>;
   resolve(type: AnyType<unknown>): Directive | null;
 }
+interface PipeWrappers {
+  name: string;
+  resolveName: (pipe: Type<unknown>) => string;
+  wrappers: Set<Type<unknown>>;
+}
 
-const overrides = new Map<Type<unknown>, OverrideRecord[]>();
-const middleware = new Map<Type<unknown>, Middleware>();
-const templateDeclarations = new Set<Type<unknown>>();
-const pipeWrappers = new Map<Type<unknown>, Set<Type<unknown>>>();
+// TestBed installs the override hooks once, even when both package entries create factories.
+const { overrides, middleware, templateDeclarations, pipeWrappers } = getGlobalState('template:overrides', () => ({
+  overrides: new Map<Type<unknown>, OverrideRecord[]>(),
+  middleware: new Map<Type<unknown>, Middleware>(),
+  templateDeclarations: new Set<Type<unknown>>(),
+  pipeWrappers: new Map<Type<unknown>, PipeWrappers>(),
+}));
 
 export const getTemplateMiddleware = (type: Type<unknown>) => middleware.get(type)?.useExisting;
 
@@ -49,32 +57,45 @@ export const rememberTemplateDeclaration = (declaration: Type<unknown>): void =>
 
 // Only the registered pipe receives its TestBed overrides. Follow public re-exports through the module graph.
 export const getRenderPipe = (source: Type<unknown>): Type<unknown> => {
-  if (overrides.size > 0) {
-    const queue = [...templateDeclarations];
-    const visited = new Set<Type<unknown>>();
-    while (queue.length > 0) {
-      const declaration = queue.shift()!;
-      if (readMockOf(declaration) === source) {
-        return declaration;
-      }
-      if (isNgDef(declaration, 'm') && !visited.has(declaration)) {
-        visited.add(declaration);
-        for (const item of flatten(coreReflectModuleResolve(declaration).exports ?? [])) {
-          queue.push(funcGetType(item));
-        }
+  const queue = [...templateDeclarations];
+  const visited = new Set<Type<unknown>>();
+  for (let index = 0; index < queue.length; index += 1) {
+    const declaration = queue[index];
+    if (readMockOf(declaration) === source) {
+      return declaration;
+    }
+    if (isNgDef(declaration, 'm') && !visited.has(declaration)) {
+      visited.add(declaration);
+      for (const item of flatten(coreReflectModuleResolve(declaration).exports ?? [])) {
+        queue.push(funcGetType(item));
       }
     }
   }
   return source;
 };
 
-export const getPipeWrappers = (pipe: Type<unknown>): Set<Type<unknown>> => {
-  let wrappers = pipeWrappers.get(pipe);
-  if (!wrappers) {
-    wrappers = new Set();
-    pipeWrappers.set(pipe, wrappers);
+export const getPipeWrappers = (pipe: Type<unknown>, resolveName: PipeWrappers['resolveName']): Set<Type<unknown>> => {
+  let entry = pipeWrappers.get(pipe);
+  if (!entry) {
+    entry = { name: resolveName(pipe), resolveName, wrappers: new Set() };
+    pipeWrappers.set(pipe, entry);
   }
-  return wrappers;
+  return entry.wrappers;
+};
+
+// A later declaration or import can select a different pipe after TestBed has queued a rename.
+// View Engine compiles every registered wrapper, including unused factories.
+export const refreshPipeWrappers = (instance: OverrideTestBed): void => {
+  for (const [pipe, entry] of pipeWrappers) {
+    const name = entry.resolveName(pipe);
+    if (name && name !== entry.name) {
+      const template = generatePipeTemplate(name);
+      for (const wrapper of entry.wrappers) {
+        instance.ngMocksTemplateOverrides!.overrideComponent.call(instance, wrapper, { set: { template } });
+      }
+      entry.name = name;
+    }
+  }
 };
 
 const changes = ([, { set, add, remove }]: OverrideRecord, key: keyof Directive | 'name'): boolean =>
@@ -279,19 +300,11 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
           const entry: OverrideRecord = [method, override];
           history.push(entry);
           overrides.set(source, history);
-          const name = method === 'overridePipe' && (override.set ?? override.add)?.name;
-          if (name) {
-            // View Engine compiles every registered wrapper, including unused factories.
-            for (const [pipe, wrappers] of pipeWrappers) {
-              if (getRenderPipe(pipe) === source) {
-                for (const wrapper of wrappers) {
-                  original.overrideComponent.call(instance, wrapper, { set: { template: generatePipeTemplate(name) } });
-                }
-              }
-            }
-          }
           if (changesBindings(entry)) {
             invalidateBindings(source, override);
+            if (method === 'overridePipe') {
+              refreshPipeWrappers(instance);
+            }
           }
           installCompiler(instance);
           const child = middleware.get(source);

@@ -28,7 +28,7 @@ const createProperty = (
     return value;
   };
   const set = (newValue: unknown) => {
-    clearOutputValue(source, key);
+    clearOutputValue(source, key, newValue);
     original = undefined;
     clone = undefined;
     // Use the current setter so every fixture sharing params receives its notification.

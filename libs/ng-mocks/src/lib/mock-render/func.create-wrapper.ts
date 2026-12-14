@@ -265,6 +265,8 @@ const getWrapperBindings = (names: string[], bindings: undefined | null | any[])
   return names.filter(name => bindings.indexOf(name) !== -1);
 };
 
+export const getRenderPipeName = (pipe: Type<unknown>): string => coreReflectPipeResolve(getRenderPipe(pipe)).name;
+
 export default (
   template: any,
   meta: Directive,
@@ -275,7 +277,7 @@ export default (
   const caches = getCache();
   const pipeName =
     bindings && bindings.indexOf('$implicit') !== -1 && isNgDef(template, 'p')
-      ? coreReflectPipeResolve(getRenderPipe(template)).name
+      ? getRenderPipeName(template)
       : undefined;
 
   // Section lengths keep identical entries in different scopes distinct.
