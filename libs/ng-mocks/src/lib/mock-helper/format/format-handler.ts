@@ -2,17 +2,19 @@ import nestedCheckChildren from '../crawl/nested-check-children';
 
 import isDebugNode from './is-debug-node';
 import isFixture from './is-fixture';
-import isText from './is-text';
 import { FORMAT_SET, FORMAT_SINGLE } from './types';
 
 export default (handlePrimitives: any) =>
   (html: FORMAT_SINGLE | FORMAT_SET, outer = false) => {
-    const join = (nodes: FORMAT_SINGLE[], mode: true | 'container'): string =>
-      nodes.map(node => format(node, mode)).join('');
+    const formatList = (nodes: FORMAT_SET, mode: boolean): string[] => nodes.map(node => format(node, mode, nodes));
 
-    const format = (value: FORMAT_SINGLE | FORMAT_SET, mode: boolean | 'container' = false): any => {
+    const format = (
+      value: FORMAT_SINGLE | FORMAT_SET,
+      mode: boolean | 'container' = false,
+      siblings?: FORMAT_SET,
+    ): any => {
       if (Array.isArray(value)) {
-        return format(join(value, true));
+        return format(formatList(value, true).join(''));
       }
       if (isFixture(value)) {
         return format(value.debugElement, outer);
@@ -26,17 +28,17 @@ export default (handlePrimitives: any) =>
         return '';
       }
       if (value.nativeNode?.nodeName === '#comment') {
-        // A flat childNodes list can already contain the text alongside its container.
-        const siblings: FORMAT_SINGLE[] = Array.isArray(html) ? html : [];
+        // A flat list includes the rendered nodes alongside their anchors. Walk nested
+        // anchors even when selected separately, and skip only content already in this list.
         const children = nestedCheckChildren(value).filter(
-          child => !isText(child.nativeNode) || siblings.indexOf(child) === -1,
+          child => child.nativeNode.nodeName === '#comment' || !siblings || siblings.indexOf(child) === -1,
         );
         // Spaces at the edges of a child can separate words in adjacent elements.
-        return format(join(children, 'container'), mode === 'container');
+        return format(children.map(child => format(child, 'container', siblings)).join(''), mode === 'container');
       }
 
       return format(value.nativeNode ?? value.nativeElement, mode);
     };
 
-    return Array.isArray(html) ? html.map(item => format(item, outer)) : format(html, outer);
+    return Array.isArray(html) ? formatList(html, outer) : format(html, outer);
   };

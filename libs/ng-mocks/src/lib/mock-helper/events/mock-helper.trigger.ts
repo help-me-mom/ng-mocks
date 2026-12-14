@@ -44,5 +44,5 @@ export default (
   }
 
   // Native dispatch updates the target each time the same event is sent.
-  nativeElement.dispatchEvent(mockHelperEvent(eventName, undefined, payload));
+  nativeElement.dispatchEvent(mockHelperEvent(eventName, undefined, payload, nativeElement));
 };

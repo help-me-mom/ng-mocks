@@ -1,7 +1,7 @@
 import { TestModuleMetadata } from '@angular/core/testing';
 
 import { getGutsChoices } from '../mock/check-guts-cache';
-import { MockBuilder } from '../mock-builder/mock-builder';
+import { MockBuilder, mockBuilderProvider } from '../mock-builder/mock-builder';
 
 import { flatten } from './core.helpers';
 import { NG_MOCKS_ROOT_PROVIDERS } from './core.tokens';
@@ -106,7 +106,7 @@ const keepRealDependencies = (selected: Selections) => {
 // Rebuild only mixed TestBed metadata. Let Angular validate invalid placements
 // before MockBuilder infers where each declaration belongs.
 export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined => {
-  if (!moduleDef || typeof moduleDef !== 'object' || (moduleDef.providers ?? []).indexOf(MockBuilder) !== -1) {
+  if (!moduleDef || typeof moduleDef !== 'object' || (moduleDef.providers ?? []).indexOf(mockBuilderProvider) !== -1) {
     return moduleDef;
   }
   const entries = collectEntries(moduleDef);

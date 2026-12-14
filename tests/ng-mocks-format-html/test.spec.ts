@@ -105,6 +105,40 @@ describe('ng-mocks-format-html', () => {
     }
   });
 
+  it('formats each nested element once alongside its container anchors', () => {
+    const fixture = MockRender(
+      '<div><ng-container #row><span>first</span><ng-container #cell><b>second</b></ng-container>last</ng-container></div>',
+    );
+    const parent = ngMocks.find(fixture, 'div');
+    const row = ngMocks.reveal(fixture, '#row');
+
+    expect(ngMocks.formatHtml(row)).toBe(
+      '<span>first</span><b>second</b>last',
+    );
+    expect(ngMocks.formatHtml([row])).toEqual([
+      '<span>first</span><b>second</b>last',
+    ]);
+    expect(ngMocks.formatHtml(parent.childNodes, true).join('')).toBe(
+      '<span>first</span><b>second</b>last',
+    );
+    expect(ngMocks.formatHtml([parent.childNodes as never])).toEqual([
+      '<span>first</span><b>second</b>last',
+    ]);
+  });
+
+  it('keeps the markup of separately selected containers', () => {
+    const fixture = MockRender(
+      '<div><ng-container #row>first<ng-container #cell><b>second</b></ng-container>last</ng-container></div>',
+    );
+    const row = ngMocks.reveal(fixture, '#row');
+    const cell = ngMocks.reveal(fixture, '#cell');
+
+    expect(ngMocks.formatHtml([row, cell])).toEqual([
+      'first<b>second</b>last',
+      '<b>second</b>',
+    ]);
+  });
+
   it('keeps spaces around escaped text inside a nested container', () => {
     const fixture = MockRender(
       '<div><ng-container #row>first<ng-container #cell>{{ middle }}</ng-container>last</ng-container></div>',

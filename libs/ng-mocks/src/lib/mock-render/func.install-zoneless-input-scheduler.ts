@@ -1,6 +1,7 @@
 import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture } from '@angular/core/testing';
 
+import { getGlobalState } from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
@@ -9,7 +10,10 @@ import { clearOutputValue } from './func.output-binding';
 type Params = Record<keyof any, unknown>;
 
 // Each shared binding needs one setter. Replacing the property starts a new subscription list.
-const subscribers = new WeakMap<(value: unknown) => void, Set<ChangeDetectorRef>>();
+const subscribers = getGlobalState(
+  'render:subscribers',
+  () => new WeakMap<(value: unknown) => void, Set<ChangeDetectorRef>>(),
+);
 
 const observe = (source: Params, input: keyof any): Set<ChangeDetectorRef> | undefined => {
   const own = Object.getOwnPropertyDescriptor(source, input);

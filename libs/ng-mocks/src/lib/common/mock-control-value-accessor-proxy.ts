@@ -3,6 +3,7 @@ import { AsyncValidator, ControlValueAccessor, ValidationErrors, Validator } fro
 import coreDefineProperty from './core.define-property';
 import { AnyType } from './core.types';
 import { MockControlValueAccessor, MockValidator } from './mock-control-value-accessor';
+import { getGlobalState } from './ng-mocks-universe';
 
 const applyProxy = (proxy: any, method: string, value: any, storage?: string) => {
   if (proxy.instance && storage) {
@@ -13,7 +14,7 @@ const applyProxy = (proxy: any, method: string, value: any, storage?: string) =>
   }
 };
 
-export class MockControlValueAccessorProxy implements ControlValueAccessor {
+class ControlValueAccessorProxy implements ControlValueAccessor {
   public instance?: Partial<MockControlValueAccessor & ControlValueAccessor>;
 
   protected readonly registrations = new Map<
@@ -62,6 +63,13 @@ export class MockControlValueAccessorProxy implements ControlValueAccessor {
     applyProxy(this, 'writeValue', value);
   }
 }
+
+// Both entries use instanceof to check whether Angular registered a callback.
+export type MockControlValueAccessorProxy = ControlValueAccessorProxy;
+export const MockControlValueAccessorProxy = getGlobalState(
+  'forms:valueAccessorProxy',
+  () => ControlValueAccessorProxy,
+);
 
 export class MockValidatorProxy implements Validator {
   public instance?: Partial<MockValidator & Validator>;

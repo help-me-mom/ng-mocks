@@ -1,8 +1,10 @@
+import { getGlobalState } from '../common/ng-mocks-universe';
+
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import { copyStub } from './helper.mock';
 
 // An emitter can be an explicit replacement for another output on the same mock.
-const generatedBindings = new WeakMap<object, Map<string | symbol, unknown>>();
+const generatedBindings = getGlobalState('mock:bindings', () => new WeakMap<object, Map<string | symbol, unknown>>());
 
 export const rememberBinding = (instance: object, key: string, value: unknown): void => {
   const bindings = generatedBindings.get(instance) || new Map();
