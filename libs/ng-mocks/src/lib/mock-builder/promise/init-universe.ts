@@ -1,5 +1,5 @@
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
-import { AnyDeclaration } from '../../common/core.types';
+import { AnyDeclaration, Type } from '../../common/core.types';
 import { funcExtractDeps } from '../../common/func.extract-deps';
 import { getNgType } from '../../common/func.get-ng-type';
 import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
@@ -119,12 +119,13 @@ export default (data: BuilderData): ReturnType<typeof initModules> => {
   // resolving the providers of an inactive module.
   const shouldTraverse = createDependencyFilter(configDef, excludeDef, replaceDef);
   const visited = new Set<AnyDeclaration<unknown>>();
+  const standaloneModules = new Set<Type<unknown>>();
   for (const defs of [keepDef, mockDef]) {
     for (const dependency of defs) {
       dependencies.add(dependency);
     }
     for (const def of defs) {
-      funcExtractDeps(def, dependencies, true, visited, shouldTraverse);
+      funcExtractDeps(def, dependencies, true, visited, shouldTraverse, standaloneModules);
     }
   }
 
@@ -159,7 +160,7 @@ export default (data: BuilderData): ReturnType<typeof initModules> => {
   const mocksToInitialize = new Set(mockDef);
   initMockDeclarations(mocksToInitialize, defValue);
 
-  const modules = initModules(keepDef, mocksToInitialize, replaceDef, moduleImports);
+  const modules = initModules(keepDef, mocksToInitialize, replaceDef, moduleImports, standaloneModules);
   // Module registration removed shared tokens from this set. A node alone
   // cannot satisfy a request for the same root token outside that node.
   for (const token of nodeProviders) {

@@ -92,6 +92,20 @@ describe('ng-mocks-format-html', () => {
     }
   });
 
+  it('keeps spaces around escaped text inside a nested container', () => {
+    const fixture = MockRender(
+      '<div><ng-container #row>first<ng-container #cell>{{ middle }}</ng-container>last</ng-container></div>',
+      { middle: '  &  ' },
+    );
+
+    expect(ngMocks.formatHtml(ngMocks.reveal(fixture, '#cell'))).toBe(
+      '&amp;',
+    );
+    expect(ngMocks.formatHtml(ngMocks.reveal(fixture, '#row'))).toBe(
+      'first &amp; last',
+    );
+  });
+
   it('handles undefined', () => {
     expect(ngMocks.formatHtml(undefined as any)).toEqual('');
   });

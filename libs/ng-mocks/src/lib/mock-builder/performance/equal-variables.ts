@@ -17,12 +17,10 @@ export default (prototype: any, source: any): boolean => {
   if (prototype === source) {
     return true;
   }
-  if ((prototype && !source) || (!prototype && source)) {
-    return false;
-  }
-  if (objectsDiffer(prototype, source)) {
+  // A component can have a disabled template block named "variables".
+  if (!prototype || !source || typeof prototype !== 'object' || typeof source !== 'object') {
     return false;
   }
 
-  return true;
+  return !objectsDiffer(prototype, source);
 };

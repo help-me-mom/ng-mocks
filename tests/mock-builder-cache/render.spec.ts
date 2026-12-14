@@ -26,8 +26,50 @@ class TargetComponent {
   public footer?: TemplateRef<string>;
 }
 
+@Component({
+  selector: 'named-blocks',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  template: '',
+})
+class NamedBlocksComponent {
+  @ContentChild('variables', {} as never)
+  public block?: TemplateRef<object>;
+
+  @ContentChild('footer', {} as never)
+  public footer?: TemplateRef<object>;
+}
+
 describe('MockBuilder:cached render options', () => {
+  const namedBlocks = `<named-blocks>
+    <ng-template #variables>hidden</ng-template>
+    <ng-template #footer>visible</ng-template>
+  </named-blocks>`;
+
   afterEach(ngMocks.reset);
+
+  it('disables a block named variables after it was omitted', async () => {
+    MockBuilder()
+      .mock(NamedBlocksComponent, { render: { footer: true } })
+      .build();
+    await MockBuilder().mock(NamedBlocksComponent, {
+      render: { variables: false, footer: true },
+    });
+
+    const fixture = MockRender(namedBlocks);
+    expect(ngMocks.formatText(fixture)).toBe('visible');
+  });
+
+  it('omits a disabled variables block when enabling another block', async () => {
+    MockBuilder()
+      .mock(NamedBlocksComponent, { render: { variables: false } })
+      .build();
+    await MockBuilder().mock(NamedBlocksComponent, {
+      render: { footer: true },
+    });
+
+    const fixture = MockRender(namedBlocks);
+    expect(ngMocks.formatText(fixture)).toBe('visible');
+  });
 
   it('skips a disabled block and renders its enabled sibling', async () => {
     await MockBuilder().mock(TargetComponent, {

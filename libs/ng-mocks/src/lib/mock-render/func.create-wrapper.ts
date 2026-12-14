@@ -15,12 +15,13 @@ import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
 import captureInitialBinding from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
+import { getOutputReceiver } from './func.install-prop-reader';
 import { getTemplateSelector } from './func.reflect-template';
 
 const generateWrapperOutput =
   (instance: any) =>
   (prop: keyof any, event: any): void => {
-    let receiver = instance;
+    let receiver = getOutputReceiver(instance, prop);
     let handler = instance[prop];
     if (handler && typeof handler === 'object') {
       receiver = handler;

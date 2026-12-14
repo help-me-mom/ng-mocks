@@ -79,6 +79,12 @@ const keyMap: Record<string, object> = {
     location: 1,
     which: 17,
   },
+  dot: {
+    code: 'Period',
+    key: '.',
+    location: 0,
+    which: 190,
+  },
   enter: {
     code: 'Enter',
     key: 'Enter',
@@ -118,6 +124,7 @@ const keyMap: Record<string, object> = {
     which: 9,
   },
 };
+keyMap.escape = keyMap.esc;
 for (let f = 1; f <= 12; f += 1) {
   keyMap[`f${f}`] = {
     code: `F${f}`,
@@ -128,8 +135,10 @@ for (let f = 1; f <= 12; f += 1) {
 }
 
 const getKey = (key: string) => {
-  if (Object.prototype.hasOwnProperty.call(keyMap, key)) {
-    return keyMap[key];
+  // Angular matches named shortcuts case-insensitively. A single character keeps its case.
+  const name = key.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(keyMap, name)) {
+    return keyMap[name];
   }
   if (key.length !== 1) {
     throw new Error(`Unknown event part ${key}`);
@@ -153,7 +162,8 @@ const applyPayload = (event: Event, payload?: string): void => {
 
 const createEvent = (event: string, init?: CustomEventInit, overrides?: EventInit): CustomEvent => {
   const dot = event.indexOf('.');
-  const [eventName, eventPayload] = dot === -1 ? [event] : [event.slice(0, Math.max(0, dot)), event.slice(dot + 1)];
+  const [name, eventPayload] = dot === -1 ? [event] : [event.slice(0, Math.max(0, dot)), event.slice(dot + 1)];
+  const eventName = eventPayload && /^key(down|up)$/i.test(name) ? name.toLowerCase() : name;
   const options: CustomEventInit = {
     bubbles: preventBubble.indexOf(eventName) === -1,
     cancelable: true,

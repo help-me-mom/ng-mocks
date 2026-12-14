@@ -70,6 +70,50 @@ describe('MockBuilder:standalone multi providers', () => {
     expect(values[0] === values[1]).toBe(native[0] === native[1]);
   });
 
+  it('preserves a registration forwarded by a wrapper in an imported module', async () => {
+    let calls = 0;
+    const countedRecipe = {
+      ...recipe,
+      useFactory: () => {
+        calls += 1;
+        return {};
+      },
+    };
+    @NgModule({})
+    class ForwardedTargetModule {}
+    @NgModule({
+      imports: [
+        {
+          ngModule: ForwardedTargetModule,
+          providers: [forwardRef(() => countedRecipe)],
+        },
+      ],
+    })
+    class ForwardedWrapperModule {}
+    @Component({
+      standalone: true,
+      imports: [ForwardedWrapperModule],
+      template: '',
+    })
+    class ForwardedHost {}
+
+    TestBed.configureTestingModule({
+      imports: [ForwardedHost],
+      providers: [countedRecipe],
+    });
+    const native = ngMocks.get(MULTI);
+    const nativeCalls = calls;
+    TestBed.resetTestingModule();
+    calls = 0;
+
+    await MockBuilder().keep(ForwardedHost).provide(countedRecipe);
+    expect(calls).toBe(0);
+    const values = ngMocks.get(MULTI);
+    expect(values.length).toBe(2);
+    expect(values[0] === values[1]).toBe(native[0] === native[1]);
+    expect(calls).toBe(nativeCalls);
+  });
+
   it('preserves a registration shared with an imported module', async () => {
     TestBed.configureTestingModule({
       imports: [ProviderHost],
@@ -82,6 +126,125 @@ describe('MockBuilder:standalone multi providers', () => {
     const values = ngMocks.get(MULTI);
     expect(values.length).toBe(2);
     expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+
+  it('preserves a registration from a globally kept standalone import', async () => {
+    @NgModule({ imports: [ProviderHost] })
+    class ConsumerModule {}
+
+    TestBed.configureTestingModule({
+      imports: [ConsumerModule],
+      providers: [recipe],
+    });
+    const native = ngMocks.get(MULTI);
+    TestBed.resetTestingModule();
+
+    ngMocks.globalKeep(ProviderHost);
+    try {
+      await MockBuilder().mock(ConsumerModule).provide(recipe);
+      const values = ngMocks.get(MULTI);
+      expect(values.length).toBe(2);
+      expect(values[0] === values[1]).toBe(native[0] === native[1]);
+    } finally {
+      ngMocks.globalWipe(ProviderHost);
+    }
+  });
+
+  it('preserves a registration imported through a second standalone host', async () => {
+    @Component({
+      standalone: true,
+      imports: [ProviderHost],
+      template: '',
+    })
+    class ParentHost {}
+
+    TestBed.configureTestingModule({
+      imports: [ParentHost],
+      providers: [recipe],
+    });
+    const native = ngMocks.get(MULTI);
+    TestBed.resetTestingModule();
+
+    await MockBuilder().keep(ParentHost).provide(recipe);
+    const values = ngMocks.get(MULTI);
+    expect(values.length).toBe(2);
+    expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+
+  it('preserves a registration from a forwarded module import', async () => {
+    @Component({
+      standalone: true,
+      imports: [forwardRef(() => ProviderModule)],
+      template: '',
+    })
+    class ForwardedImportHost {}
+
+    TestBed.configureTestingModule({
+      imports: [ForwardedImportHost],
+      providers: [recipe],
+    });
+    const native = ngMocks.get(MULTI);
+    TestBed.resetTestingModule();
+
+    await MockBuilder().keep(ForwardedImportHost).provide(recipe);
+    const values = ngMocks.get(MULTI);
+    expect(values.length).toBe(2);
+    expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+});
+
+describe('MockBuilder:excluded standalone multi providers', () => {
+  const other = new InjectionToken<object[]>('other');
+  let token = MULTI;
+  const provider = {
+    provide: forwardRef(() => token),
+    multi: true,
+    useFactory: () => ({}),
+  };
+  @NgModule({})
+  class RegistrationModule {}
+  @NgModule({
+    imports: [
+      {
+        ngModule: RegistrationModule,
+        providers: [forwardRef(() => provider)],
+      },
+    ],
+  })
+  class ImportedModule {}
+  @Component({
+    standalone: true,
+    imports: [ImportedModule],
+    template: '',
+  })
+  class HostComponent {}
+
+  afterEach(ngMocks.reset);
+
+  it('keeps the direct token when a mocked host excludes the imported recipe', () => {
+    token = MULTI;
+    const metadata = MockBuilder()
+      .mock(HostComponent)
+      .exclude(MULTI)
+      .provide(provider)
+      .build();
+    token = other;
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.findInstance(other, undefined)).toBeUndefined();
+    expect(ngMocks.get(MULTI).length).toBe(1);
+  });
+
+  it('keeps the direct token when a kept host excludes the imported recipe', () => {
+    token = MULTI;
+    const metadata = MockBuilder()
+      .keep(HostComponent)
+      .exclude(MULTI)
+      .provide(provider)
+      .build();
+    token = other;
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.findInstance(other, undefined)).toBeUndefined();
+    expect(ngMocks.get(MULTI).length).toBe(1);
   });
 });
 

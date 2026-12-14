@@ -73,6 +73,35 @@ describe('ng-mocks-format-text', () => {
     }
   });
 
+  it('keeps spaces between adjacent elements in a container', () => {
+    const fixture = MockRender(
+      '<div><ng-container #row><span>{{ first }}</span><span>{{ second }}</span></ng-container></div>',
+      { first: ' first ', second: 'second ' },
+    );
+    const row = ngMocks.reveal(fixture, '#row');
+    const parent = ngMocks.find(fixture, 'div');
+
+    expect(ngMocks.formatText(parent)).toBe('first second');
+    expect(ngMocks.formatText(row)).toBe('first second');
+    expect(
+      ngMocks.formatText(ngMocks.findAll(fixture, 'span')),
+    ).toEqual(['first', 'second']);
+  });
+
+  it('normalizes whitespace after joining nested container content', () => {
+    const fixture = MockRender(
+      '<div><ng-container #row><span>first</span><ng-container #cell><span>{{ middle }}</span></ng-container><span>last</span></ng-container></div>',
+      { middle: '  middle  ' },
+    );
+
+    expect(ngMocks.formatText(ngMocks.reveal(fixture, '#cell'))).toBe(
+      'middle',
+    );
+    expect(ngMocks.formatText(ngMocks.reveal(fixture, '#row'))).toBe(
+      'first middle last',
+    );
+  });
+
   it('handles null as an empty string', () => {
     expect(ngMocks.formatText(null as never)).toEqual('');
   });
