@@ -1,12 +1,26 @@
 import { Query, TemplateRef, ViewChild, ViewContainerRef } from '@angular/core';
 
+import { encodeSelector } from './get-key';
+
 const vcrArgs: any = { read: ViewContainerRef, static: false };
 const trArgs: any = { read: TemplateRef, static: false };
 
-const viewChildTemplate = (selector: string, key: string): string => {
-  const content = `<div data-${key}="${selector}"><ng-template #${key}_${selector}></ng-template></div>`;
+const viewChildTemplate = (
+  queries: Record<string, Query>,
+  type: 'key' | 'prop',
+  selector: string,
+  name = selector,
+): string => {
+  const key = `${type}_${selector}`;
+  queries[`__vcrIf_${key}`] = new ViewChild(`ngIf_${key}`, vcrArgs);
+  queries[`__trIf_${key}`] = new ViewChild(`ngIf_${key}`, trArgs);
+  queries[`__mockView_${key}`] = new ViewChild(key, vcrArgs);
 
-  return `<ng-template #ngIf_${key}_${selector}>${content}</ng-template>`;
+  // Keep the public label separate from the identifiers in the compiled template.
+  const label = name.replace(/[&"<>{}]/g, '_');
+  const content = `<div data-${type}="${label}"><ng-template #${key}></ng-template></div>`;
+
+  return `<ng-template #ngIf_${key}>${content}</ng-template>`;
 };
 
 export const isTemplateRefQuery = (query: Query): boolean => {
@@ -44,21 +58,15 @@ export default (queries?: Record<keyof any, any>): string => {
       continue;
     }
     if (typeof query.selector === 'string') {
-      const selector = query.selector.replace(new RegExp('\\W', 'mg'), '_');
-      queries[`__vcrIf_key_${selector}`] = new ViewChild(`ngIf_key_${selector}`, vcrArgs);
-      queries[`__trIf_key_${selector}`] = new ViewChild(`ngIf_key_${selector}`, trArgs);
-      queries[`__mockView_key_${selector}`] = new ViewChild(`key_${selector}`, vcrArgs);
+      const selector = encodeSelector(query.selector);
       queries[`__mockTpl_key_${selector}`] = query;
       // ContentChild and ContentChildren can share a selector. View Engine requires unique references.
       if (!selectors.has(selector)) {
         selectors.add(selector);
-        parts.push(viewChildTemplate(selector, 'key'));
+        parts.push(viewChildTemplate(queries, 'key', selector, query.selector));
       }
     }
-    queries[`__vcrIf_prop_${key}`] = new ViewChild(`ngIf_prop_${key}`, vcrArgs);
-    queries[`__trIf_prop_${key}`] = new ViewChild(`ngIf_prop_${key}`, trArgs);
-    queries[`__mockView_prop_${key}`] = new ViewChild(`prop_${key}`, vcrArgs);
-    parts.push(viewChildTemplate(key, 'prop'));
+    parts.push(viewChildTemplate(queries, 'prop', key));
   }
 
   return parts.join('');

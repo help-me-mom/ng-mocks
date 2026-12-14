@@ -39,6 +39,26 @@ describe('func.get-from-node-scan:performance', () => {
     expect(disabled).toEqual([]);
   });
 
+  it('recognizes a wrapped renderer anchor without a browser Node', () => {
+    // The browser fixtures cannot supply a custom renderer node in an Ivy view.
+    const nativeNode = { nodeName: '#comment' };
+    const instance = new Proto();
+    const result: Proto[] = [];
+
+    funcGetFromNodeScan(
+      {
+        el: { nativeNode } as never,
+        nodes: [[nativeNode], instance],
+        normalize: item => item,
+        proto: Proto,
+        result,
+      },
+      false,
+    );
+
+    expect(result).toEqual([instance]);
+  });
+
   it('reads a scanned DOM node name only once', () => {
     const nativeNode = document.createElement('div');
     nativeNode.textContent = 'target';

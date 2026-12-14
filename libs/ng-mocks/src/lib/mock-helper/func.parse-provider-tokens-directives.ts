@@ -11,6 +11,7 @@ type BindingTable = Record<string, Array<number | string> | undefined>;
 
 interface BindingNode {
   directiveStart: number;
+  providerIndexes: number;
   inputs?: BindingTable;
   outputs?: BindingTable;
   hostDirectiveInputs?: BindingTable;

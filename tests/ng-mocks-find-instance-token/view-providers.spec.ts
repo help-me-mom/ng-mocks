@@ -171,6 +171,40 @@ describe('ng-mocks-find-instance-token:view-providers', () => {
     expect(calls).toBe(0);
   });
 
+  it('keeps a forwarded alias to a private constructor provider local', () => {
+    let calls = 0;
+    @Component({
+      selector: 'private-alias',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      viewProviders: [
+        { provide: Service, deps: [] },
+        { provide: VALUE, useExisting: forwardRef(() => Service) },
+      ],
+    })
+    class PrivateAliasComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateAliasComponent],
+      providers: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            return new Service();
+          },
+        },
+      ],
+    });
+    const fixture = MockRender('<private-alias></private-alias>');
+    const child = ngMocks.find(fixture, 'private-alias');
+    const instance = child.injector.get(Service);
+    expect(child.injector.get(VALUE)).toBe(instance);
+    expect(ngMocks.get(child, VALUE)).toBe(instance);
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+    expect(calls).toBe(0);
+  });
+
   it('follows a view alias that shadows a directive on the same element', () => {
     @Directive({
       selector: '[attached]',

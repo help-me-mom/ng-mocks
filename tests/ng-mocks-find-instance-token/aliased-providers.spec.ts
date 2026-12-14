@@ -84,6 +84,110 @@ describe('ng-mocks-find-instance-token:aliased-providers', () => {
     ]);
   });
 
+  it('excludes a forwarded alias target inherited from the parent', () => {
+    let reads = 0;
+    @Directive({
+      selector: '[inheritedTarget]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: VALUE,
+          useExisting: forwardRef(() => {
+            reads += 1;
+            return Service;
+          }),
+        },
+      ],
+    })
+    class InheritedTarget {}
+
+    TestBed.configureTestingModule({
+      declarations: [ParentAlias, InheritedTarget],
+    });
+    const fixture = MockRender(
+      '<div parentAlias><span inheritedTarget></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const inherited = ngMocks
+      .find(fixture, 'div')
+      .injector.get(VALUE);
+    expect(child.injector.get(VALUE)).toBe(inherited);
+    const resolvedReads = reads;
+    expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+    expect(ngMocks.findInstances(fixture, VALUE)).toEqual([
+      inherited,
+    ]);
+    expect(reads).toBe(resolvedReads);
+  });
+
+  it('excludes an inherited alias when another local token has the same value', () => {
+    const shared = new Service();
+    @Directive({
+      selector: '[sharedParent]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: Service, useValue: shared },
+        { provide: VALUE, useExisting: Service },
+      ],
+    })
+    class SharedParent {}
+
+    @Directive({
+      selector: '[sharedChild]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: LINK, useValue: shared },
+        { provide: VALUE, useExisting: forwardRef(() => Service) },
+      ],
+    })
+    class SharedChild {}
+
+    TestBed.configureTestingModule({
+      declarations: [SharedParent, SharedChild],
+    });
+    const fixture = MockRender(
+      '<div sharedParent><span sharedChild></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    // Populate the unrelated local slot before resolving the inherited alias.
+    expect(child.injector.get(LINK)).toBe(shared);
+    expect(child.injector.get(VALUE)).toBe(shared);
+    expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+    expect(ngMocks.findInstances(fixture, VALUE)).toEqual([shared]);
+    expect(ngMocks.get(child, LINK)).toBe(shared);
+  });
+
+  it('excludes a forwarded alias through a local link to the parent', () => {
+    @Directive({
+      selector: '[forwardedChain]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: LINK, useExisting: Service },
+        { provide: VALUE, useExisting: forwardRef(() => LINK) },
+      ],
+    })
+    class ForwardedChain {}
+
+    TestBed.configureTestingModule({
+      declarations: [ParentAlias, ForwardedChain],
+    });
+    const fixture = MockRender(
+      '<div parentAlias><span forwardedChain></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const inherited = ngMocks
+      .find(fixture, 'div')
+      .injector.get(VALUE);
+    expect(child.injector.get(LINK)).toBe(inherited);
+    expect(child.injector.get(VALUE)).toBe(inherited);
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+    expect(ngMocks.findInstances(fixture, VALUE)).toEqual([
+      inherited,
+    ]);
+  });
+
   it('honors a forwarded alias that replaces a direct registration', () => {
     let reads = 0;
     @Directive({

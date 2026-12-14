@@ -2,39 +2,33 @@ import { DebugNode } from '@angular/core';
 
 import { AnyType } from '../common/core.types';
 import funcGetGlobal from '../common/func.get-global';
+import { isNgDef } from '../common/func.is-ng-def';
 
 const detectGatherFlag = (
   gather: boolean,
   el: DebugNode | null,
   node: any,
   nodeType: typeof Node | undefined,
+  proto: AnyType<unknown>,
 ): boolean => {
-  // A container can select pipes only when it belongs to this comment node.
-  // Check the array first to avoid reading the DOM for every scanned value.
+  // A view container can wrap a component view. Other arrays can be cyclic.
   if (Array.isArray(node)) {
+    const host = node[0];
+    const target = Array.isArray(host) ? host[0] : host;
     const nativeNode = el?.nativeNode;
-
-    return !!nativeNode && node[0] === nativeNode && nativeNode.nodeName === '#comment';
+    return !!nativeNode && target === nativeNode && (nativeNode.nodeName === '#comment' || isNgDef(proto, 'p'));
   }
-
   // The same view also contains user instances with arbitrary getters.
   if (!el || !nodeType || !(node instanceof nodeType)) {
     return gather;
   }
   const nodeName = node.nodeName;
-
-  // checking if a commentNode belongs to the current element.
-  // it comes from structural directives.
-  if (nodeName === '#comment') {
-    return node === el.nativeNode;
-  }
-
-  // checking if a textNode belongs to the current element.
   if (nodeName === '#text') {
     return node.parentNode === el.nativeNode;
   }
 
-  return false;
+  // Property and attribute pipes follow the element itself in the view.
+  return node === el.nativeNode && (nodeName === '#comment' || isNgDef(proto, 'p'));
 };
 
 const isNotObject = <T>(node: T): boolean => !node || typeof node !== 'object';
@@ -77,7 +71,7 @@ const scan = <T>(
       scan({ result, el, nodes: node, normalize, proto }, gather, scanned);
     }
 
-    gather = detectGatherFlag(gather, el, node, nodeType);
+    gather = detectGatherFlag(gather, el, node, nodeType, proto);
     if (!gather) {
       continue;
     }

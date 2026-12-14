@@ -63,10 +63,8 @@ export const funcExtractDeps = (
         continue;
       }
 
-      // Capture imports before filtering. A wrapper can switch from an excluded module to an active one.
-      if (provider || field === 'imports') {
-        trackDependencyList(dependencies);
-      }
+      // Capture each list before filtering. Re-exports and declarations also affect the generated module.
+      trackDependencyList(dependencies);
       for (const entry of flatten(dependencies)) {
         const item = funcExtractForwardRef(entry);
         const itemType = funcGetType(item);
