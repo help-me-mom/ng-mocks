@@ -33,6 +33,28 @@ class Options {
 const OPTIONS = new InjectionToken<Options>('options');
 
 describe('MockBuilder:declaration values', () => {
+  it('remaps a kept value after its component is added to declarations', async () => {
+    const declarations: Array<typeof PageComponent> = [];
+    const source = new Options();
+    @NgModule({
+      declarations,
+      providers: [{ provide: OPTIONS, useValue: source }],
+    })
+    class ChangedDeclarationsModule {}
+
+    const builder = MockBuilder()
+      .mock(ChangedDeclarationsModule)
+      .keep(OPTIONS);
+    builder.build();
+    declarations.push(PageComponent);
+    await builder;
+
+    expect(ngMocks.get(OPTIONS).page).toBe(
+      getMockedNgDefOf(PageComponent, 'c'),
+    );
+    expect(source.page).toBe(PageComponent);
+  });
+
   it('updates inherited tokens and a hidden multi flag on a remapped recipe', async () => {
     const pages = new InjectionToken<Options[]>('pages');
     const parent: {

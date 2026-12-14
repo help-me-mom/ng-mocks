@@ -172,6 +172,9 @@
   cached. Check behavior flags, provider tokens, recipes, dependencies, multi flags, and falsy values when they
   contribute to the cached result. After mutating a provider, also request its original value with a
   [new builder and a fresh recipe](tests/mock-builder-cache/providers.spec.ts).
+  Change the token inside [Inject](tests/mock-builder-cache/inject-dependencies.spec.ts) and the target of a
+  [forwarded host directive](tests/mock-builder-cache/host-directives.spec.ts) without replacing the wrapper.
+  Check constructor calls and the actual host binding.
 - For module cache changes, run `sh test.sh jest` to check [CommonJS and ESM reuse](e2e/jest/src/esm/issue-15749/test.spec.ts).
   Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
 - For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
@@ -276,6 +279,10 @@
   Check the order and identity of the results under each root and under their common parent.
   For [projected templates](tests/mock-component-render/reduced.spec.ts), reorder the query before a partial
   render or hide. Check the surviving view and its context.
+  Give two [template references](tests/rerender-rendered-content-child/selectors.spec.ts) names that differ
+  only by `$` and `_`. Check the rendered `data-key` and `data-prop` labels.
+  For [pipe lookups](tests/ng-mocks-find-instances/pipe.spec.ts), use a binding without a text node.
+  Include a component host that also injects `ViewContainerRef`.
   For [selector alternatives](tests/ng-mocks-reveal/compound-selectors.spec.ts), put different matches in one fixture.
   Distinguish the static selector from classes added by a binding.
   Run `sh test.sh a10` for [tag matches](tests/ng-mocks-reveal-all/317.spec.ts).
@@ -286,6 +293,10 @@
   to an inherited instance. Check that the direct lookup leaves the parent factory idle.
   Compare [alias chains](tests/ng-mocks-find-instance-token/aliased-providers.spec.ts) in `providers` and
   `viewProviders` with the native injector. Check that lookup does not evaluate forward references again.
+  Resolve an unrelated child token with the same object as the parent before looking up a forwarded alias.
+  Run `sh test.sh a9` for [private provider visibility](tests/ng-mocks-render/private-view-provider.spec.ts).
+  Check both content queries and [local aliases](tests/ng-mocks-find-instance-token/view-providers.spec.ts).
+  Ivy stores the provider count at different bit offsets. Read visibility from the provider factories.
 
 ## Spec and Documentation Examples
 

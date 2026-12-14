@@ -1,4 +1,4 @@
-import { isEnvironmentProviders } from '../common/core.helpers';
+import { getDependencyFlag, isEnvironmentProviders } from '../common/core.helpers';
 import { NG_MOCKS_GUARDS, NG_MOCKS_RESOLVERS } from '../common/core.tokens';
 import { AnyDeclaration } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
@@ -82,7 +82,7 @@ export const trackValue = (source: object, fields: string[] = []) => {
   return snapshot;
 };
 
-// An import or provider can change inside a nested array without changing the outer list.
+// A dependency can change inside a nested array without changing the outer list.
 export const trackDependencyList = (list: unknown[]): void => {
   const snapshot = trackValue(list);
   if (!snapshot) {
@@ -103,7 +103,12 @@ export const trackDependencyList = (list: unknown[]): void => {
       trackDependencyList(entry);
     } else if (entry && typeof entry === 'object') {
       // These references select the module, mock class or alias. Leave excluded providers lazy.
-      const fields = 'provide' in entry ? ['provide', 'multi', 'useClass', 'useExisting', 'deps'] : ['ngModule'];
+      const fields =
+        'provide' in entry
+          ? ['provide', 'multi', 'useClass', 'useExisting', 'deps']
+          : getDependencyFlag(entry) === 'Inject'
+            ? ['token']
+            : ['ngModule', 'directive'];
       const recipe = trackValue(entry, fields)!;
       if (fields.some(key => isForwardReference(recipe.properties.get(key)?.value))) {
         snapshot.dynamic = true;

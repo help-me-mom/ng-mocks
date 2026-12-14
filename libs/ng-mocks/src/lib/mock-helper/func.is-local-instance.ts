@@ -6,7 +6,22 @@ import { isNgDef } from '../common/func.is-ng-def';
 import { resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
-import funcParseProviderTokensDirectives, { getDirectiveTokens } from './func.parse-provider-tokens-directives';
+import funcParseProviderTokensDirectives, {
+  getDirectiveTokens,
+  getIvyDirectives,
+} from './func.parse-provider-tokens-directives';
+
+const isForwardReference = (key: unknown) =>
+  typeof key === 'function' && Object.getOwnPropertyDescriptor(key, '__forward_ref__')?.value === forwardRef;
+
+// An unrelated value, factory or alias can share an inherited object.
+// Class providers and multi registrations create their own local instance or array.
+const createsInstance = (provider: unknown): boolean =>
+  typeof provider === 'function' ||
+  (!!provider &&
+    typeof provider === 'object' &&
+    (!!helperExtractPropertyDescriptor(provider, 'multi')?.value ||
+      !('useExisting' in provider || 'useFactory' in provider || 'useValue' in provider)));
 
 const getRecipes = (directives: unknown[]) => {
   const providers: unknown[] = [];
@@ -42,7 +57,7 @@ const getProviders = (tokens: unknown[], directives: unknown[]) => {
         ? helperExtractPropertyDescriptor(provider, 'provide')
         : { value: provider };
     const key: unknown = descriptor?.value;
-    if (typeof key === 'function' && Object.getOwnPropertyDescriptor(key, '__forward_ref__')?.value === forwardRef) {
+    if (isForwardReference(key)) {
       // A reference to the whole recipe can also return an array.
       ordered = ordered && provider !== key;
       references.add(key);
@@ -74,7 +89,7 @@ const getProviders = (tokens: unknown[], directives: unknown[]) => {
   return { regular, view };
 };
 
-export default (node: DebugNode, token: unknown): boolean => {
+export default (node: DebugNode, token: unknown, instance: unknown): boolean => {
   const elDef = getElementDefinition(node.injector);
   if (elDef) {
     // View Engine stores the resolved target of a TypeUseExistingProvider.
@@ -91,7 +106,8 @@ export default (node: DebugNode, token: unknown): boolean => {
     }
     return false;
   }
-  if (!('_tNode' in node.injector)) {
+  const ivy = getIvyDirectives(node);
+  if (!ivy) {
     return false;
   }
   const directives = getDirectiveTokens(node);
@@ -116,6 +132,18 @@ export default (node: DebugNode, token: unknown): boolean => {
       return true;
     }
     token = alias.value;
+    if (alias.get || isForwardReference(token)) {
+      // Ivy has already resolved the alias. Inspect visible slots without running user code again.
+      const privateCount = ivy.viewProviderCount(all.length);
+      const start = ivy.node.directiveStart - tokens.length;
+      return all.some((key, index) => {
+        const owners = index < privateCount ? view : regular;
+        if ((owners === view && providers !== view) || ivy.instance(start + index) !== instance) {
+          return false;
+        }
+        return index >= tokens.length || createsInstance(owners.get(key));
+      });
+    }
   }
   return directives.indexOf(token) !== -1 && tokens.indexOf(token) === -1;
 };

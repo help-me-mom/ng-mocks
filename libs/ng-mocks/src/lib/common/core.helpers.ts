@@ -1,5 +1,7 @@
 import { getTestBed } from '@angular/core/testing';
 
+import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
+
 import coreDefineProperty from './core.define-property';
 import coreReflectParametersResolve from './core.reflect.parameters-resolve';
 import { AnyDeclaration, AnyType, Type } from './core.types';
@@ -57,13 +59,16 @@ export const flatten = <T>(values: T | T[] | { ɵproviders: T[] }, result: T[] =
   return result;
 };
 
+export const getDependencyFlag = (flag: unknown): string | undefined =>
+  flag && typeof flag === 'object' ? helperExtractPropertyDescriptor(flag, 'ngMetadataName')?.value : undefined;
+
 const extractDependencyArray = (deps: any[], set: Set<any>): void => {
   for (const flag of deps) {
-    const name = flag && typeof flag === 'object' ? flag.ngMetadataName : undefined;
+    const name = getDependencyFlag(flag);
     if (name === 'Optional' || name === 'SkipSelf' || name === 'Self') {
       continue;
     }
-    set.add(funcExtractForwardRef(flag));
+    set.add(funcExtractForwardRef(name === 'Inject' ? flag.token : flag));
   }
 };
 

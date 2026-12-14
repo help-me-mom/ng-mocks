@@ -1,4 +1,4 @@
-import { flatten } from '../../common/core.helpers';
+import { flatten, getDependencyFlag } from '../../common/core.helpers';
 import funcExtractForwardRef from '../../common/func.extract-forward-ref';
 import getFunctionSource from '../../common/func.get-function-source';
 import { getProviderSource, originalProvider, recipeKeys, snapshotRecipe } from '../../common/func.resolve-provider';
@@ -6,9 +6,15 @@ import { getProviderSource, originalProvider, recipeKeys, snapshotRecipe } from 
 import areEqualMaps from './are-equal-maps';
 import equalVariables from './equal-variables';
 
+// Compare the token Angular will inject without invoking a token getter on a cached recipe.
+const resolveDependency = (input: unknown) =>
+  funcExtractForwardRef(
+    input && typeof input === 'object' && getDependencyFlag(input) === 'Inject' ? readData(input, 'token') : input,
+  );
+
 // A forward reference can return another token on the next build, including inside injection flags.
 const copyDependency = (input: unknown, resolve = true): unknown => {
-  const dep = resolve ? funcExtractForwardRef(input) : input;
+  const dep = resolve ? resolveDependency(input) : input;
   return Array.isArray(dep) ? dep.map(entry => copyDependency(entry, resolve)) : dep;
 };
 
@@ -71,9 +77,9 @@ const readData = (source: object, key: string | number): unknown => {
 };
 
 const areEqualDependencies = (source: unknown, input: unknown, resolve = true): boolean => {
-  const destination = resolve ? funcExtractForwardRef(input) : input;
+  const destination = resolve ? resolveDependency(input) : input;
   if (source === destination) {
-    return true;
+    return source !== noData;
   }
   if (!Array.isArray(source) || !Array.isArray(destination) || source.length !== destination.length) {
     return false;

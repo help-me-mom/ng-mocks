@@ -278,6 +278,105 @@ describe('ng-mocks-find-instance-token:local-providers', () => {
       expect(calls).toBe(0);
     });
 
+    it('keeps a forwarded alias target local without resolving it again', () => {
+      let reads = 0;
+      @Directive({
+        selector: '[localTarget]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          Service,
+          {
+            provide: VALUE,
+            useExisting: forwardRef(() => {
+              reads += 1;
+              return Service;
+            }),
+          },
+        ],
+      })
+      class LocalTarget {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, LocalTarget],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span localTarget></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = child.injector.get(Service);
+      expect(child.injector.get(VALUE)).toBe(instance);
+      const resolvedReads = reads;
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstance(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(reads).toBe(resolvedReads);
+      expect(calls).toBe(0);
+    });
+
+    it('recognizes a local class without reading the alias getter again', () => {
+      let reads = 0;
+      const link = new InjectionToken<Service>('link');
+      @Directive({
+        selector: '[aliasGetter]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          { provide: link, useClass: Service },
+          {
+            provide: VALUE,
+            get useExisting() {
+              reads += 1;
+              return link;
+            },
+          },
+        ],
+      })
+      class AliasGetter {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, AliasGetter],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span aliasGetter></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = child.injector.get(link);
+      expect(child.injector.get(VALUE)).toBe(instance);
+      const resolvedReads = reads;
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(reads).toBe(resolvedReads);
+      expect(calls).toBe(0);
+    });
+
+    it('recognizes a forwarded alias to the directive on the same node', () => {
+      @Directive({
+        selector: '[selfAlias]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          {
+            provide: VALUE,
+            useExisting: forwardRef(() => SelfAlias),
+          },
+        ],
+      })
+      class SelfAlias {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, SelfAlias],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span selfAlias></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const directive = child.injector.get(SelfAlias);
+      expect(child.injector.get(VALUE)).toBe(directive);
+      expect(ngMocks.get(child, VALUE)).toBe(directive);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([
+        directive,
+      ]);
+      expect(calls).toBe(0);
+    });
+
     it('keeps a multi alias array local even when the service is inherited', () => {
       @Directive({
         selector: '[multiAlias]',
@@ -300,6 +399,34 @@ describe('ng-mocks-find-instance-token:local-providers', () => {
       expect(values).toEqual([ngMocks.get(Service)]);
       expect(ngMocks.get(child, VALUE)).toBe(values);
       expect(ngMocks.findInstance(child, VALUE)).toBe(values);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([values]);
+      expect(calls).toBe(0);
+    });
+
+    it('keeps a forwarded alias to a local multi array on the child', () => {
+      const services = new InjectionToken<Service[]>('services');
+      @Directive({
+        selector: '[forwardedMulti]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          { provide: services, multi: true, useExisting: Service },
+          { provide: VALUE, useExisting: forwardRef(() => services) },
+        ],
+      })
+      class ForwardedMulti {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ForwardedMulti],
+        providers: [Service],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span forwardedMulti></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const values = child.injector.get(services);
+      expect(values[0]).toBe(ngMocks.get(Service));
+      expect(child.injector.get(VALUE)).toBe(values);
+      expect(ngMocks.get(child, VALUE)).toBe(values);
       expect(ngMocks.findInstances(child, VALUE)).toEqual([values]);
       expect(calls).toBe(0);
     });

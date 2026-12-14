@@ -46,7 +46,7 @@ export default <T>(
   const registered =
     (!context || context.nodeDef === context.elDef) && node.providerTokens && node.providerTokens.indexOf(proto) !== -1;
   const primitive = instance === null || (typeof instance !== 'object' && typeof instance !== 'function');
-  if (!registered || (!primitive && !isLocalInstance(node, proto))) {
+  if (!registered || (!primitive && !isLocalInstance(node, proto, instance))) {
     // A DOM parent skips ng-container and the anchors of embedded views.
     const checkContainer = token && (!registered || mode === 'all');
     const parent = checkContainer && node.nativeNode && nestedCheckParent(node, undefined);
