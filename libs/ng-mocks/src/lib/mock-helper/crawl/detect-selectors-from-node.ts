@@ -150,6 +150,7 @@ const collectAttributes = (node: MockedDebugNode) => {
     elDef?: { element: { name?: string; attrs?: Array<[unknown, string, string]> } };
     _tNode?: {
       value?: string;
+      tagName?: string;
       attrs?: Array<string | number>;
       hostDirectiveInputs?: Record<string, unknown> | null;
       inputs?: Record<string, unknown> | null;
@@ -184,7 +185,7 @@ const collectAttributes = (node: MockedDebugNode) => {
     }
   }
 
-  return { inputs, names, values, classes, tag: tNode.value };
+  return { inputs, names, values, classes, tag: tNode.value ?? tNode.tagName };
 };
 
 export const getBoundInputs = (node: MockedDebugNode): string[] => collectAttributes(node).inputs;

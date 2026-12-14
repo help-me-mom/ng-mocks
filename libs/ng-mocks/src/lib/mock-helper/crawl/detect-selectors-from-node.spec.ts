@@ -129,6 +129,28 @@ describe('detect-selectors-from-node', () => {
   });
 
   describe('ivy', () => {
+    it('keeps the matched tag and attribute when Ivy stores the tag in tagName', () => {
+      // The root compiler uses value. Earlier Ivy records use tagName.
+      @Directive({ selector: 'div,span,[data-span]' })
+      class TargetDirective {}
+
+      const node = new DebugElement(document.createElement('span'));
+      coreDefineProperty(node, 'providerTokens', [TargetDirective]);
+      coreDefineProperty(node, 'injector', {
+        _tNode: {
+          tagName: 'span',
+          attrs: ['data-span', ''],
+          directiveStart: 1,
+          directiveEnd: 2,
+        },
+      });
+
+      expect(detectSelectorsFromNode(node)).toEqual([
+        ['span,[data-span]'],
+        [],
+      ]);
+    });
+
     it('handles empty node', () => {
       const node: any = {
         injector: {},

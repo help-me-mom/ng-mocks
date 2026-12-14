@@ -278,6 +278,8 @@
   render or hide. Check the surviving view and its context.
   For [selector alternatives](tests/ng-mocks-reveal/compound-selectors.spec.ts), put different matches in one fixture.
   Distinguish the static selector from classes added by a binding.
+  Run `sh test.sh a10` for [tag matches](tests/ng-mocks-reveal-all/317.spec.ts).
+  Early Ivy stores the tag in `tagName`. Later records use `value`.
   For [token lookups](tests/ng-mocks-find-instance-token/fallback.spec.ts), distinguish a missing token from
   an explicit `undefined`. Check the fixture, a container, and its children. Count lazy provider calls.
   Compare a [direct child provider](tests/ng-mocks-find-instance-token/local-providers.spec.ts) with an alias
