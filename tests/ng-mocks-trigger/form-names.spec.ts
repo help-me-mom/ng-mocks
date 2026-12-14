@@ -2,24 +2,21 @@ import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-trigger:form-names', () => {
   it('reads the parent of a form in another document', () => {
-    const frame = document.createElement('iframe');
-    document.body.append(frame);
-    try {
-      const body = frame.contentDocument!.body;
-      body.innerHTML =
-        '<fieldset disabled><form id="settings"><input id="target"></form></fieldset>' +
-        '<input form="settings" name="parentElement">';
-      const input = body.querySelector('input')!;
-      let focuses = 0;
-      input.addEventListener('focus', () => {
-        focuses += 1;
-      });
+    MockRender('<iframe></iframe>');
+    const frame =
+      ngMocks.find<HTMLIFrameElement>('iframe').nativeElement;
+    const body = frame.contentDocument!.body;
+    body.innerHTML =
+      '<fieldset disabled><form id="settings"><input id="target"></form></fieldset>' +
+      '<input form="settings" name="parentElement">';
+    const input = body.querySelector('input')!;
+    let focuses = 0;
+    input.addEventListener('focus', () => {
+      focuses += 1;
+    });
 
-      ngMocks.trigger(input, 'focus');
-      expect(focuses).toBe(0);
-    } finally {
-      frame.remove();
-    }
+    ngMocks.trigger(input, 'focus');
+    expect(focuses).toBe(0);
   });
 
   it('respects a disabled fieldset when a form control shadows parentElement', () => {

@@ -239,7 +239,8 @@
   form updates and label forwarding. Compare clicks on label content with native clicks in the same runner.
   Compare [submit and reset buttons](tests/ng-mocks-trigger/form-buttons.spec.ts) with native clicks.
   Cancel native submissions to prevent navigation. Check [named controls](tests/ng-mocks-trigger/form-names.spec.ts)
-  that hide DOM properties on the form. Include a form in another window for parent traversal.
+  that hide DOM properties on the form. For parent traversal in another window, render the iframe with
+  `MockRender`. The commit hook converts `appendChild` to `append`, which Angular 5 and 6 types lack.
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
   For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
   Compare the form value with an equivalent input set by the browser.
