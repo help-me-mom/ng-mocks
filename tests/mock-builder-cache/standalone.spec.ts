@@ -117,6 +117,111 @@ describe('MockBuilder:standalone module dependencies', () => {
     expect(ngMocks.get(RootService).value).toBe('real');
   });
 
+  @NgModule({})
+  class OriginalModule {}
+  @NgModule({ imports: [FactoryHost] })
+  class ReplacementModule {}
+
+  it('resolves a standalone import retained by a replacement module', async () => {
+    // The replacement still imports the original host and its factory.
+    await MockBuilder()
+      .replace(OriginalModule, ReplacementModule)
+      .exclude(FactoryModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    expect(isMockOf(ngMocks.get(service), RootService)).toBe(true);
+    expect(ngMocks.get(service)).toBe(ngMocks.get(RootService));
+  });
+
+  it('keeps the original standalone import when a separate path mocks the host', async () => {
+    await MockBuilder()
+      .replace(OriginalModule, ReplacementModule)
+      .mock(FactoryHost)
+      .exclude(FactoryModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    expect(isMockOf(ngMocks.get(service), RootService)).toBe(true);
+    expect(ngMocks.get(service)).toBe(ngMocks.get(RootService));
+  });
+
+  it('applies the exclusion when the host is registered as a provider', async () => {
+    const host = new FactoryHost();
+    await MockBuilder()
+      .replace(OriginalModule, ReplacementModule)
+      .provide({ provide: FactoryHost, useValue: host })
+      .exclude(FactoryModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    expect(ngMocks.get(FactoryHost)).toBe(host);
+    expect(() => ngMocks.get(service)).toThrow();
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+
+  it('applies the exclusion when the replacement provides the host', async () => {
+    const host = new FactoryHost();
+    @NgModule({
+      imports: [FactoryHost],
+      providers: [{ provide: FactoryHost, useValue: host }],
+    })
+    class RegistrationReplacement {}
+
+    await MockBuilder()
+      .replace(OriginalModule, RegistrationReplacement)
+      .exclude(FactoryModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    expect(ngMocks.get(FactoryHost)).toBe(host);
+    expect(() => ngMocks.get(service)).toThrow();
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+
+  it('applies the exclusion when an imported wrapper provides the host', async () => {
+    const host = new FactoryHost();
+    @NgModule({
+      imports: [
+        {
+          ngModule: ReplacementModule,
+          providers: [{ provide: FactoryHost, useValue: host }],
+        },
+      ],
+    })
+    class WrapperRegistrationReplacement {}
+
+    await MockBuilder()
+      .replace(OriginalModule, WrapperRegistrationReplacement)
+      .exclude(FactoryModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    expect(ngMocks.get(FactoryHost)).toBe(host);
+    expect(() => ngMocks.get(service)).toThrow();
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+
+  it('overrides the excluded host when a later provider registers it', async () => {
+    const host = new FactoryHost();
+    await MockBuilder()
+      .replace(OriginalModule, ReplacementModule)
+      .exclude(FactoryHost)
+      .provide({ provide: FactoryHost, useValue: host })
+      .exclude(FactoryModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    expect(ngMocks.get(FactoryHost)).toBe(host);
+    expect(() => ngMocks.get(service)).toThrow();
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+
+  it('applies the exclusion to a kept host in the replacement module', async () => {
+    await MockBuilder()
+      .replace(OriginalModule, ReplacementModule)
+      .keep(FactoryHost)
+      .exclude(FactoryModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    expect(() => ngMocks.get(service)).toThrow();
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+
   it('ignores an excluded dependency inside a standalone module import', async () => {
     await MockBuilder().keep(ParentHost).exclude(FactoryModule);
 

@@ -169,6 +169,86 @@ describe('ng-mocks-change:radio-custom:mock', () => {
       .mock(CvaDirective),
   );
 
+  it('passes a bound false option to the mock when selected', () => {
+    const control = new FormControl(true);
+    MockRender(
+      `<input customRadio type="radio" [value]="false"
+      [formControl]="control">`,
+      { control },
+    );
+    const radio = ngMocks.find(CvaDirective);
+    const nativeValue = radio.nativeElement.value;
+
+    ngMocks.change(radio, true);
+
+    expect(control.value).toBe(false);
+    expect(radio.nativeElement.checked).toBe(true);
+    expect(radio.nativeElement.value).toBe(nativeValue);
+  });
+
+  it('keeps the typed option when the native value is also bound', () => {
+    const control = new FormControl(true);
+    MockRender(
+      `<input customRadio type="radio" [value]="false"
+      [attr.value]="'native'" [formControl]="control">`,
+      { control },
+    );
+    const radio = ngMocks.find(CvaDirective);
+
+    ngMocks.change(radio, true);
+
+    expect(control.value).toBe(false);
+    expect(radio.nativeElement.checked).toBe(true);
+    expect(radio.nativeElement.value).toBe('native');
+  });
+
+  it('uses the bound option when it overrides a static value', () => {
+    const option = { id: 1 };
+    const control = new FormControl({ id: 0 });
+    MockRender(
+      `<input customRadio type="radio" value="native"
+      [value]="option" [formControl]="control">`,
+      { control, option },
+    );
+    const radio = ngMocks.find(CvaDirective);
+
+    ngMocks.change(radio, true);
+
+    expect(control.value).toBe(option);
+    expect(radio.nativeElement.checked).toBe(true);
+    expect(radio.nativeElement.value).toBe('native');
+  });
+
+  it('uses the native default for an unrelated value listener', () => {
+    const control = new FormControl('current');
+    MockRender(
+      `<input customRadio type="radio" (value)="observe()"
+      [formControl]="control">`,
+      { control, observe: () => undefined },
+    );
+    const radio = ngMocks.find(CvaDirective);
+
+    ngMocks.change(radio, true);
+
+    expect(control.value).toBe('on');
+    expect(radio.nativeElement.checked).toBe(true);
+  });
+
+  it('uses the native default after focus removes the static option', () => {
+    const control =
+      MockRender(TargetComponent).point.componentInstance.control;
+    const radio = ngMocks.find(CvaDirective);
+    radio.nativeElement.addEventListener('focus', () => {
+      radio.nativeElement.removeAttribute('value');
+    });
+
+    ngMocks.change(radio, true);
+
+    expect(control.value).toBe('on');
+    expect(radio.nativeElement.checked).toBe(true);
+    expect(radio.nativeElement.value).toBe('on');
+  });
+
   it('passes the current option to the mock after focus', () => {
     const control =
       MockRender(TargetComponent).point.componentInstance.control;

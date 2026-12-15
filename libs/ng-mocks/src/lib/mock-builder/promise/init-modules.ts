@@ -1,25 +1,18 @@
-import { Provider } from '@angular/core';
-
 import CoreDefStack from '../../common/core.def-stack';
 import { flatten } from '../../common/core.helpers';
 import coreReflectMeta from '../../common/core.reflect.meta';
 import { Type } from '../../common/core.types';
 import funcGetType from '../../common/func.get-type';
 import { isNgDef } from '../../common/func.is-ng-def';
-import { getProviderSource } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { markNodeProviders } from '../../mock-module/mark-providers';
 import { MockModule } from '../../mock-module/mock-module';
 import mockNgDef from '../../mock-module/mock-ng-def';
 import collectDeclarations from '../../resolve/collect-declarations';
 
-import { resolveModuleEntry } from './get-module-recipes';
 import { getMockOverrideDef } from './get-override-def';
 import tryMockDeclaration from './try-mock-declaration';
 import { BuilderData } from './types';
-
-const isMultiRecipe = (source: object): source is Provider =>
-  'provide' in source && 'multi' in source && !!source.multi && !('useValue' in source) && !('useExisting' in source);
 
 const resolveMockMetadata = (def: Type<unknown>): void => {
   const mock = ngMocksUniverse.config.get(def).__ngMocksMock;
@@ -99,7 +92,6 @@ export default (
     }
   }
 
-  const requested: BuilderData['providerDef'] = ngMocksUniverse.config.get('ngMocksRequestedProviders');
   // Resolve standalone imports before root discovery so nested overrides and shared
   // multi providers use the same registrations as TestBed.
   if (standaloneModules.size > 0) {
@@ -108,41 +100,10 @@ export default (
     ngMocksUniverse.flags.delete('skipMock');
   }
 
-  // Keep the original multi recipe when a module already registered it. A copy
-  // with a resolved forward reference would give Angular a second instance.
-  const moduleProviders: Set<object> = ngMocksUniverse.config.get('ngMocksModuleProviders');
-  ngMocksUniverse.config.delete('ngMocksModuleProviders');
-  let pending = true;
-  const shareRecipe = <T extends object>(provider: T): T | Provider => {
-    const source = getProviderSource(provider);
-    if (!source || !isMultiRecipe(source)) {
-      return provider;
-    }
-    // Resolve replacement imports only when a forwarded multi recipe needs an identity check.
-    if (pending && !moduleProviders.has(source)) {
-      pending = false;
-      const registrations = [...moduleProviders];
-      for (const entry of registrations) {
-        if (typeof entry === 'function') {
-          moduleProviders.add(resolveModuleEntry(entry).value);
-        }
-      }
-    }
-    return moduleProviders.has(source) ? source : provider;
-  };
-  if (moduleProviders.size > 0) {
-    for (const [token, providers] of requested) {
-      if (Array.isArray(providers)) {
-        requested.set(token, providers.map(shareRecipe));
-      }
-    }
-  }
-
   // A kept value (for example a route) can reference a mock selected outside its module.
   const entriesByModule = new Map<Type<any>, BuilderData['moduleImports']>();
   const dependencies: Set<unknown> = ngMocksUniverse.config.get('ngMocksProviderDependencies');
-  for (const { ngModule, providers: recipes } of moduleImports) {
-    const providers = moduleProviders.size > 0 ? recipes?.map(shareRecipe) : recipes;
+  for (const { ngModule, providers } of moduleImports) {
     const entries = entriesByModule.get(ngModule) ?? [];
     entriesByModule.set(ngModule, entries);
     if (!providers) {

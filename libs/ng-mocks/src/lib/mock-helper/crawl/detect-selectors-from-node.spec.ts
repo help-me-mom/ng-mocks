@@ -8,7 +8,9 @@ import {
 
 import coreDefineProperty from '../../common/core.define-property';
 
-import detectSelectorsFromNode from './detect-selectors-from-node';
+import detectSelectorsFromNode, {
+  hasTemplateBinding,
+} from './detect-selectors-from-node';
 
 describe('detect-selectors-from-node', () => {
   describe('classic', () => {
@@ -46,6 +48,39 @@ describe('detect-selectors-from-node', () => {
         ['.action[save]'],
         [],
       ]);
+    });
+
+    it('distinguishes a fixed View Engine attribute from a bound input', () => {
+      @Directive({ selector: 'input' })
+      class RadioDirective {
+        @Input() public value = '';
+        @Input() public name = '';
+      }
+
+      const node = new DebugElement(document.createElement('input'));
+      const elDef = {
+        element: {
+          attrs: [[null, 'value', 'native']],
+          publicProviders: {},
+        },
+      };
+      elDef.element.publicProviders = {
+        radio: {
+          parent: elDef,
+          flags: 16_384,
+          bindings: [{ name: 'value' }, { name: 'name' }],
+          provider: {
+            token: RadioDirective,
+            value: RadioDirective,
+          },
+        },
+      };
+      coreDefineProperty(node, 'injector', { elDef });
+
+      expect(hasTemplateBinding(node, 'value', 'native')).toBe(false);
+      expect(hasTemplateBinding(node, 'value', false)).toBe(true);
+      expect(hasTemplateBinding(node, 'name')).toBe(true);
+      expect(hasTemplateBinding(node, 'missing')).toBe(false);
     });
 
     it('retains the declared alternatives when a template has no attribute metadata', () => {

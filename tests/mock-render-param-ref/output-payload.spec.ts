@@ -329,6 +329,119 @@ describe('mock-render-param-ref:output payload', () => {
     expect(params.changed).toBe('next');
   });
 
+  it('keeps a function as data when a wrapper stub triggers a new emission', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    let current: Payload | undefined;
+    let first = true;
+    const fixture = MockRender(TargetComponent, {
+      get changed(): Payload | undefined {
+        return current;
+      },
+      set changed(value: Payload | undefined) {
+        if (first) {
+          first = false;
+          output.emit(payload);
+        } else {
+          current = value;
+        }
+      },
+    });
+    const output: EventEmitter<Payload> =
+      fixture.point.componentInstance.changed;
+
+    ngMocks.stubMember(fixture.componentInstance, 'changed', payload);
+    expect(current).toBe(payload);
+    output.emit('next');
+
+    expect(calls).toEqual([]);
+    expect(current).toBe('next');
+  });
+
+  it('uses a replacement parameter getter without reading it during stubbing', () => {
+    let reads = 0;
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const fixture = MockRender(TargetComponent, params);
+    const output = fixture.point.componentInstance.changed;
+
+    output.emit(handler);
+    ngMocks.stubMember(
+      params,
+      'changed',
+      () => {
+        reads += 1;
+        return handler;
+      },
+      'get',
+    );
+    expect(reads).toBe(0);
+    output.emit('next');
+
+    expect(reads).toBe(1);
+    expect(calls).toEqual(['next']);
+  });
+
+  it('uses a former function payload as an explicit parameter stub', () => {
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const fixture = MockRender(TargetComponent, params);
+    const output = fixture.point.componentInstance.changed;
+
+    output.emit(handler);
+    expect(params.changed).toBe(handler);
+    ngMocks.stubMember(params, 'changed', handler);
+    output.emit('next');
+
+    expect(calls).toEqual(['next']);
+    expect(params.changed).toBe(handler);
+  });
+
+  it('keeps the same payload as data on an independent parameter object', () => {
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const firstParams: { changed?: Payload } = { changed: undefined };
+    const secondParams: { changed?: Payload } = {
+      changed: undefined,
+    };
+    const render = MockRenderFactory(TargetComponent, ['changed']);
+    const first = render(firstParams);
+    const second = render(secondParams);
+
+    first.point.componentInstance.changed.emit(handler);
+    second.point.componentInstance.changed.emit(handler);
+    ngMocks.stubMember(firstParams, 'changed', handler);
+    second.point.componentInstance.changed.emit('second');
+    first.point.componentInstance.changed.emit('first');
+
+    expect(calls).toEqual(['first']);
+    expect(firstParams.changed).toBe(handler);
+    expect(secondParams.changed).toBe('second');
+  });
+
+  it('uses an emitted subject as a handler after a partial parameter stub', () => {
+    const calls: string[] = [];
+    const handler = new Subject<string>();
+    const subscription = handler.subscribe(value =>
+      calls.push(value),
+    );
+    const params: { changed?: Payload } = { changed: undefined };
+    const render = MockRenderFactory(TargetComponent, ['changed']);
+    const first = render(params);
+    const second = render(params);
+
+    first.point.componentInstance.changed.emit(handler);
+    expect(params.changed).toBe(handler);
+    ngMocks.stub(params, { changed: handler });
+    second.point.componentInstance.changed.emit('next');
+    subscription.unsubscribe();
+
+    expect(calls).toEqual(['next']);
+    expect(params.changed).toBe(handler);
+  });
+
   it('calls an emitted function after the wrapper explicitly assigns it as a handler', () => {
     const calls: string[] = [];
     const handler = (value: string) => calls.push(value);

@@ -6,7 +6,7 @@ import { isNgDef } from '../common/func.is-ng-def';
 
 import nestedCheckParent from './crawl/nested-check-parent';
 import { Node } from './func.get-from-node';
-import isLocalInstance from './func.is-local-instance';
+import resolveLocalInstance from './func.is-local-instance';
 
 const getParentWithInjector = (node: (DebugNode & Node) | null): Injector | undefined => {
   let parent: DebugNode | null = node;
@@ -35,7 +35,8 @@ export default <T>(
   const notFoundValue = {};
   // Pipes found in views can require a node-specific ChangeDetectorRef. Their
   // unrelated module provider is only a fallback probe, as in issue-4344.
-  const optionalPipe = isNgDef(proto, 'p') && (!node.providerTokens || node.providerTokens.indexOf(proto) === -1);
+  const tokens = node.providerTokens;
+  const optionalPipe = isNgDef(proto, 'p') && (!tokens || tokens.indexOf(proto) === -1);
   const instance = optionalPipe ? coreInjector(proto, node.injector) : node.injector.get(proto, notFoundValue);
   if (instance === notFoundValue) {
     return;
@@ -43,13 +44,25 @@ export default <T>(
   const token = typeof proto === 'string' || isNgDef(proto, 't');
   // View Engine also reports the enclosing element's providers on text nodes.
   const context = node._debugContext;
-  const registered =
-    (!context || context.nodeDef === context.elDef) && node.providerTokens && node.providerTokens.indexOf(proto) !== -1;
-  if (!registered || !isLocalInstance(node, proto, instance)) {
+  const registered = (!context || context.nodeDef === context.elDef) && tokens && tokens.indexOf(proto) !== -1;
+  const local = registered && resolveLocalInstance(node, proto, instance);
+  if (local !== true) {
     // A DOM parent skips ng-container and the anchors of embedded views.
-    const checkContainer = token && (!registered || mode === 'all');
-    const parent = checkContainer && node.nativeNode && nestedCheckParent(node, undefined);
-    const parentInjector = getParentWithInjector(parent || node.parent);
+    const parent = node.nativeNode ? nestedCheckParent(node, undefined) : undefined;
+    const container = parent?.nativeNode.nodeName === '#comment' ? parent : undefined;
+    // A container can own just the target of an alias. When both nodes register
+    // the requested token, only a plural search needs to compare their values.
+    const containerTokens = container?.providerTokens ?? [];
+    const hasToken = containerTokens.indexOf(proto) !== -1;
+    const localContainer =
+      registered &&
+      container &&
+      (mode === 'first' || !hasToken) &&
+      ((hasToken && resolveLocalInstance(container, proto, instance) === true) ||
+        (local &&
+          (local.target === undefined || containerTokens.indexOf(local.target) !== -1) &&
+          resolveLocalInstance(container, local.target, instance) === true));
+    const parentInjector = localContainer ? undefined : getParentWithInjector(parent || node.parent);
     // The fixture root also owns module token values, including undefined.
     if (!registered && instance === undefined && (optionalPipe || !node.nativeNode || parentInjector)) {
       return;
@@ -57,7 +70,7 @@ export default <T>(
     if (parentInjector) {
       // Plural searches also visit the container. Propagate its first factory error.
       const parentValue =
-        mode === 'all' && parent && parent.nativeNode.nodeName === '#comment'
+        mode === 'all' && container
           ? parentInjector.get(proto, notFoundValue)
           : coreInjector(proto, parentInjector, notFoundValue);
       if (Object.is(parentValue, instance)) {

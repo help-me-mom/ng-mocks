@@ -37,7 +37,13 @@ export default <T>(...args: any[]): T[] => {
             funcGetFromNode(result, node, declaration);
             scanned.add(node);
           }
-          if (parent && parent.nativeNode.nodeName === '#comment' && !scanned.has(parent)) {
+          // A container without a matching registration would resolve a child's token on an ancestor.
+          if (
+            parent &&
+            parent.nativeNode.nodeName === '#comment' &&
+            !scanned.has(parent) &&
+            (node.providerTokens.indexOf(declaration) === -1 || parent.providerTokens.indexOf(declaration) !== -1)
+          ) {
             funcGetFromNode(result, parent, declaration);
             scanned.add(parent);
           }

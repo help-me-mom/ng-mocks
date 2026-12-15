@@ -189,6 +189,24 @@ describe('MockBuilder:provider recipes', () => {
     expect(constructed).toBe(0);
   });
 
+  it('mocks a constructor dependency of a replacement module', async () => {
+    @NgModule({})
+    class ConstructorReplacement {
+      public constructor(
+        public readonly dependency: RootDependency,
+      ) {}
+    }
+
+    await MockBuilder()
+      .replace(OriginalModule, ConstructorReplacement)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    const owner = ngMocks.get(ConstructorReplacement);
+    expect(isMockOf(owner.dependency, RootDependency)).toBe(true);
+    expect(owner.dependency).toBe(ngMocks.get(RootDependency));
+    expect(constructed).toBe(0);
+  });
+
   it('discovers a forwarded factory on a replacement module', async () => {
     @NgModule({ providers: [forwardRef(() => factoryProvider)] })
     class ReplacementModule {}

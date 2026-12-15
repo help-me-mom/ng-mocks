@@ -1,0 +1,207 @@
+import { Directive, forwardRef, InjectionToken } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { MockRender, ngMocks } from 'ng-mocks';
+
+describe('ng-mocks-find-instance-token:container-alias', () => {
+  const token = new InjectionToken<object>('alias');
+  let calls = 0;
+  class ClassToken {}
+  class Service {}
+
+  @Directive({
+    selector: '[lazyAncestor]',
+    ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    providers: [
+      Service,
+      { provide: ClassToken, useExisting: token },
+      {
+        provide: token,
+        useFactory: () => {
+          calls += 1;
+          return {};
+        },
+      },
+    ],
+  })
+  class LazyAncestor {}
+
+  @Directive({
+    selector: '[containerAlias]',
+    ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    providers: [
+      Service,
+      { provide: token, useExisting: Service },
+      { provide: ClassToken, useExisting: Service },
+    ],
+  })
+  class ContainerAlias {}
+
+  @Directive({
+    selector: '[childAlias]',
+    ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    providers: [
+      { provide: token, useExisting: Service },
+      { provide: ClassToken, useExisting: Service },
+    ],
+  })
+  class ChildAlias {}
+
+  @Directive({
+    selector: '[serviceOnly]',
+    ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    providers: [Service],
+  })
+  class ServiceOnly {}
+
+  @Directive({
+    selector: '[containerLink]',
+    ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    providers: [Service, { provide: ClassToken, useExisting: token }],
+  })
+  class ContainerLink {}
+
+  let reads = 0;
+  @Directive({
+    selector: '[forwardedChild]',
+    ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    providers: [
+      {
+        provide: token,
+        useExisting: forwardRef(() => {
+          reads += 1;
+          return Service;
+        }),
+      },
+    ],
+  })
+  class ForwardedChild {}
+
+  beforeEach(() => {
+    calls = 0;
+    TestBed.configureTestingModule({
+      declarations: [
+        ContainerAlias,
+        ChildAlias,
+        LazyAncestor,
+        ServiceOnly,
+        ContainerLink,
+        ForwardedChild,
+      ],
+    });
+  });
+
+  it('gets the container alias without creating the DOM ancestor provider', () => {
+    const fixture = MockRender(
+      '<div lazyAncestor><ng-container containerAlias><span childAlias></span></ng-container></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(token);
+    expect(ngMocks.get(child, token)).toBe(instance);
+    expect(calls).toBe(0);
+  });
+
+  it('finds the container alias without creating the DOM ancestor provider', () => {
+    const fixture = MockRender(
+      '<div lazyAncestor><ng-container containerAlias><span childAlias></span></ng-container></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(token);
+    expect(ngMocks.findInstance(child, token)).toBe(instance);
+    expect(calls).toBe(0);
+  });
+
+  it('keeps the DOM ancestor provider lazy for a class alias', () => {
+    const fixture = MockRender(
+      '<div lazyAncestor><ng-container containerAlias><span childAlias></span></ng-container></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(Service);
+    expect(ngMocks.get(child, ClassToken)).toBe(instance);
+    expect(ngMocks.findInstance(child, ClassToken)).toBe(instance);
+    expect(calls).toBe(0);
+  });
+
+  it('keeps the DOM ancestor provider lazy for a class inherited from the container', () => {
+    const fixture = MockRender(
+      '<div lazyAncestor><ng-container containerAlias><span></span></ng-container></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(Service);
+    expect(ngMocks.get(child, ClassToken)).toBe(instance);
+    expect(ngMocks.findInstance(child, ClassToken)).toBe(instance);
+    expect(ngMocks.findInstances(child, ClassToken)).toEqual([
+      instance,
+    ]);
+    expect(calls).toBe(0);
+  });
+
+  it('keeps the DOM ancestor lazy when only the alias target is on the container', () => {
+    const fixture = MockRender(
+      '<div lazyAncestor><ng-container serviceOnly><span childAlias></span></ng-container></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(Service);
+    expect(ngMocks.get(child, token)).toBe(instance);
+    expect(ngMocks.findInstance(child, token)).toBe(instance);
+    expect(ngMocks.findInstances(child, token)).toEqual([instance]);
+    expect(calls).toBe(0);
+  });
+
+  it('uses the resolved container service without evaluating a forwarded alias again', () => {
+    const fixture = MockRender(
+      '<div lazyAncestor><ng-container serviceOnly><span forwardedChild></span></ng-container></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(token);
+    const initial = reads;
+    expect(ngMocks.get(child, token)).toBe(instance);
+    expect(ngMocks.findInstance(child, token)).toBe(instance);
+    expect(ngMocks.findInstances(child, token)).toEqual([instance]);
+    expect(reads).toBe(initial);
+    expect(calls).toBe(0);
+  });
+
+  it('leaves a different container alias lazy when the child targets its service', () => {
+    const fixture = MockRender(
+      '<div lazyAncestor><ng-container containerLink><span childAlias></span></ng-container></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(Service);
+    expect(ngMocks.get(child, ClassToken)).toBe(instance);
+    expect(ngMocks.findInstance(child, ClassToken)).toBe(instance);
+    expect(calls).toBe(0);
+
+    // The plural search also checks the container alias, which belongs to the outer element.
+    expect(ngMocks.findInstances(child, ClassToken)).toEqual([
+      instance,
+    ]);
+    expect(calls).toBe(1);
+  });
+
+  it('leaves a separate container factory lazy when the child aliases its service', () => {
+    const fixture = MockRender(
+      '<ng-container lazyAncestor><span childAlias></span></ng-container>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(Service);
+    expect(ngMocks.get(child, token)).toBe(instance);
+    expect(ngMocks.findInstance(child, token)).toBe(instance);
+    expect(calls).toBe(0);
+  });
+
+  it('excludes an alias inherited through the container from an outer element', () => {
+    const fixture = MockRender(
+      '<div containerAlias><ng-container childAlias><span childAlias></span></ng-container></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(token)).toBe(
+      ngMocks.find(fixture, 'div').injector.get(token),
+    );
+    expect(ngMocks.get(child, token, undefined)).toBeUndefined();
+    expect(
+      ngMocks.findInstance(child, token, undefined),
+    ).toBeUndefined();
+    expect(ngMocks.findInstances(child, token)).toEqual([]);
+  });
+});

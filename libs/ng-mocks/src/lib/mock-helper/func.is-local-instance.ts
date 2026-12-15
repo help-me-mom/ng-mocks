@@ -89,7 +89,8 @@ const getProviders = (tokens: unknown[], directives: unknown[]) => {
   return { regular, view };
 };
 
-export default (node: DebugNode, token: unknown, instance: unknown): boolean => {
+// An alias can leave this node and still target a provider on its structural parent.
+export default (node: DebugNode, token: unknown, instance: unknown): boolean | { target: unknown } => {
   const elDef = getElementDefinition(node.injector);
   if (elDef) {
     // View Engine stores the resolved target of a TypeUseExistingProvider.
@@ -104,7 +105,7 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean => 
       includePrivate = !!(entry.flags & 8192);
       token = entry.provider.deps[0].token;
     }
-    return false;
+    return { target: token };
   }
   const primitive = instance === null || (typeof instance !== 'object' && typeof instance !== 'function');
   const ivy = getIvyDirectives(node);
@@ -114,10 +115,26 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean => 
   const directives = getDirectiveTokens(node);
   const all = node.providerTokens;
   const tokens = all.slice(0, all.length - directives.length);
-  if (tokens.indexOf(token) === -1) {
+  if (token !== undefined && tokens.indexOf(token) === -1) {
     return true;
   }
   const { regular, view } = getProviders(tokens, directives);
+  // Ivy has already resolved forwarded aliases. Inspect visible slots without running user code again.
+  const hasInstance = (includePrivate: boolean): boolean => {
+    const privateCount = ivy.viewProviderCount(all.length);
+    const start = ivy.node.directiveStart - tokens.length;
+    return all.some((key, index) => {
+      const owners = index < privateCount ? view : regular;
+      if ((owners === view && !includePrivate) || !Object.is(ivy.instance(start + index), instance)) {
+        return false;
+      }
+      return index >= tokens.length || createsInstance(owners.get(key), primitive);
+    });
+  };
+  // A forwarded target on the child can only see the container's public providers.
+  if (token === undefined) {
+    return hasInstance(false);
+  }
   // Without a matching recipe, retain the registered primitive without rerunning a forward reference.
   if (!view.has(token) && !regular.has(token)) {
     return primitive;
@@ -138,17 +155,8 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean => 
     }
     token = alias.value;
     if (alias.get || isForwardReference(token)) {
-      // Ivy has already resolved the alias. Inspect visible slots without running user code again.
-      const privateCount = ivy.viewProviderCount(all.length);
-      const start = ivy.node.directiveStart - tokens.length;
-      return all.some((key, index) => {
-        const owners = index < privateCount ? view : regular;
-        if ((owners === view && providers !== view) || !Object.is(ivy.instance(start + index), instance)) {
-          return false;
-        }
-        return index >= tokens.length || createsInstance(owners.get(key), primitive);
-      });
+      return hasInstance(providers === view) || { target: undefined };
     }
   }
-  return directives.indexOf(token) !== -1 && tokens.indexOf(token) === -1;
+  return directives.indexOf(token) !== -1 && tokens.indexOf(token) === -1 ? true : { target: token };
 };

@@ -53,6 +53,22 @@ const controlGroups = (directives: ReturnType<typeof getIvyDirectives>, tokens: 
   return [group];
 };
 
+export const getControlDirectives = (el: DebugNode) => {
+  const directives = getIvyDirectives(el);
+  const tokens = getDirectiveTokens(el);
+  const getInstance = (index: number) => {
+    const token = tokens[index];
+    if (!isNgDef(token, 'c') && !isNgDef(token, 'd')) {
+      return undefined;
+    }
+    // The local injector can also provide an unrelated instance for the control's token.
+    return directives
+      ? directives.instance(directives.node.directiveStart + index)
+      : funcGetFromNode<Record<string, unknown>>([], el, token)[0];
+  };
+  return { groups: () => controlGroups(directives, tokens), tokens, getInstance };
+};
+
 export default (el: DebugNode): ModelControl | undefined => {
   if (
     !coreForm ||
@@ -63,17 +79,9 @@ export default (el: DebugNode): ModelControl | undefined => {
     return undefined;
   }
 
-  const directives = getIvyDirectives(el);
-  const tokens = getDirectiveTokens(el);
+  const { groups, getInstance } = getControlDirectives(el);
   const read = (index: number) => {
-    const token = tokens[index];
-    if (!isNgDef(token, 'c') && !isNgDef(token, 'd')) {
-      return undefined;
-    }
-    // The local injector can also provide an unrelated instance for the control's token.
-    const instance = directives
-      ? directives.instance(directives.node.directiveStart + index)
-      : funcGetFromNode<Record<string, unknown>>([], el, token)[0];
+    const instance = getInstance(index);
     if (!instance) {
       return undefined;
     }
@@ -103,7 +111,7 @@ export default (el: DebugNode): ModelControl | undefined => {
     return { model, output };
   };
 
-  for (const group of controlGroups(directives, tokens)) {
+  for (const group of groups()) {
     const members = group.map(read).filter(member => member !== undefined);
     const [owner, ...hosts] = members;
     const first = (key: 'model' | 'output', name: string) => {
