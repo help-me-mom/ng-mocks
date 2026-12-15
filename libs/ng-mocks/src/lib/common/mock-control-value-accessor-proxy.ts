@@ -71,7 +71,7 @@ export const MockControlValueAccessorProxy = getGlobalState(
   () => ControlValueAccessorProxy,
 );
 
-export class MockValidatorProxy implements Validator {
+class ValidatorProxy implements Validator {
   public instance?: Partial<MockValidator & Validator>;
 
   public constructor(public readonly target?: AnyType<any>) {}
@@ -89,7 +89,7 @@ export class MockValidatorProxy implements Validator {
   }
 }
 
-export class MockAsyncValidatorProxy implements AsyncValidator {
+class AsyncValidatorProxy implements AsyncValidator {
   public instance?: Partial<MockValidator & AsyncValidator>;
 
   public constructor(public readonly target?: AnyType<any>) {}
@@ -108,3 +108,7 @@ export class MockAsyncValidatorProxy implements AsyncValidator {
     return Promise.resolve(null);
   }
 }
+
+// A provider can be created by the other package entry.
+export const MockValidatorProxy = getGlobalState('forms:validatorProxy', () => ValidatorProxy);
+export const MockAsyncValidatorProxy = getGlobalState('forms:asyncValidatorProxy', () => AsyncValidatorProxy);

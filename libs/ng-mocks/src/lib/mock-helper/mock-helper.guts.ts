@@ -1,4 +1,4 @@
-import { NgModule } from '@angular/core';
+import { NgModule, Provider } from '@angular/core';
 import { TestModuleMetadata } from '@angular/core/testing';
 
 import CoreDefStack from '../common/core.def-stack';
@@ -10,7 +10,11 @@ import { isStringOrInjectionToken } from '../common/func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
 import { getModuleProviders, resolveModuleEntry } from '../common/func.resolve-module-entry';
-import funcResolveProvider from '../common/func.resolve-provider';
+import funcResolveProvider, {
+  canShareRecipe,
+  createShareRecipe,
+  getProviderSource,
+} from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getGutsChoices, rememberGutsChoices } from '../mock/check-guts-cache';
 import { MockComponent } from '../mock-component/mock-component';
@@ -30,6 +34,7 @@ type Data = {
   mock: any[];
   moduleProviders: any[];
   optional: Map<any, any>;
+  ownedProviders: Provider[][];
   provided: Set<unknown>;
   providers: any[];
   resolveProvider: (entry: unknown) => unknown;
@@ -46,12 +51,32 @@ const skipDef = (def: any, skip: Set<any>, exclude: Set<any>): boolean => {
   return exclude.has(def);
 };
 
+const needsProviderSharing = (provider: Provider): boolean => {
+  const source = getProviderSource(provider);
+  if (!source || !canShareRecipe(source)) {
+    return false;
+  }
+  // The resolved copy uses getters even for static flags. Leave dynamic flags lazy.
+  const multi = helperExtractPropertyDescriptor(source, 'multi');
+  return !multi || !!(multi.get || multi.value);
+};
+
+// Only rewrite lists created here. Kept modules and caller-owned wrappers retain their own recipes.
+const trackProviderList = ({ ownedProviders }: Data, providers: Provider[]): void => {
+  if (providers.some(needsProviderSharing)) {
+    ownedProviders.push(providers);
+  }
+};
+
 // A later import must see the providers of earlier modules. Leave trailing
 // providers in TestBed when no wrapper needs to run after them.
-const flushModuleProviders = ({ imports, moduleProviders }: Data): void => {
+const flushModuleProviders = (data: Data): void => {
+  const { imports, moduleProviders } = data;
   if (moduleProviders.length > 0) {
     class ProvidersModule {}
-    NgModule({ providers: moduleProviders.splice(0) })(ProvidersModule);
+    const providers = moduleProviders.splice(0);
+    trackProviderList(data, providers);
+    NgModule({ providers })(ProvidersModule);
     rememberGutsChoices(ProvidersModule);
     imports.push(ProvidersModule);
   }
@@ -64,7 +89,8 @@ const addImport = (data: Data, def: unknown): void => {
 
 // A kept class needs a fallback only if the imported modules do not provide it.
 // A standalone component can import a module, but its own providers are local to the node.
-const removeImportedProviders = (imports: unknown[], fallback: Set<unknown>): void => {
+const collectImportedProviders = (imports: unknown[], fallback: Set<unknown>) => {
+  const registered = new Set<object>();
   const pending = flatten(imports);
   const visited = new Set<unknown>();
   let index = 0;
@@ -82,12 +108,17 @@ const removeImportedProviders = (imports: unknown[], fallback: Set<unknown>): vo
     } else {
       const meta = collectDeclarations(entry.value);
       flatten(meta.NgModule?.imports ?? meta.Component?.imports ?? [], pending);
+      // Re-exported modules contribute providers even when they are absent from imports.
+      flatten(meta.NgModule?.exports ?? [], pending);
       providers = meta.NgModule?.providers;
     }
     for (const provider of flatten(providers ?? [])) {
-      fallback.delete(resolveModuleEntry(provider).token);
+      const { token, value } = resolveModuleEntry(provider);
+      fallback.delete(token);
+      registered.add(value);
     }
   }
+  return registered;
 };
 
 // Extra keep targets are outside the ordered module list. Explicit mocks override their providers.
@@ -114,15 +145,21 @@ const createMeta = (data: Data): TestModuleMetadata => {
     createMetaHandler(data, proto, fallback);
   }
 
-  if (fallback.size > 0) {
-    removeImportedProviders(imports, fallback);
-    providers.push(...fallback);
-  }
-
   if (imports.some(isNgModuleDefWithProviders)) {
     flushModuleProviders(data);
   }
-  return { declarations, imports, providers: [...data.moduleProviders, ...providers] };
+  const selected = [...data.moduleProviders, ...providers];
+  trackProviderList(data, selected);
+  if (fallback.size > 0 || data.ownedProviders.length > 0) {
+    const shareRecipe = createShareRecipe(collectImportedProviders(imports, fallback));
+    for (const list of data.ownedProviders) {
+      for (let index = 0; index < list.length; index += 1) {
+        list[index] = shareRecipe(list[index]);
+      }
+    }
+    selected.push(...fallback);
+  }
+  return { declarations, imports, providers: selected };
 };
 
 const typeMap: Array<[any, string]> = [
@@ -187,6 +224,9 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
     return;
   }
   if (!nested) {
+    if (changed && resolved.providers) {
+      trackProviderList(data, resolved.providers);
+    }
     // A caller can copy the imports array. Only tag wrappers created for this request.
     if (resolved !== wrapper) {
       rememberGutsChoices(resolved);
@@ -350,6 +390,7 @@ const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data =
     mock,
     moduleProviders: [],
     optional,
+    ownedProviders: [],
     provided: new Set(),
     providers: [],
     resolveProvider: provider,

@@ -1,10 +1,11 @@
 import { extractDependency } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
-import funcExtractForwardRef from '../../common/func.extract-forward-ref';
+import { resolveForwardRef } from '../../common/func.extract-forward-ref';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { ProviderRecipes } from '../../mock-module/mark-providers';
 
 export default (mockRoots: boolean) => {
+  const references = ngMocksUniverse.config.get('mockNgDefResolver').forwardRefs;
   const recipes: ProviderRecipes = ngMocksUniverse.config.get('ngMocksProviderRecipes');
   const nodes: ProviderRecipes = ngMocksUniverse.config.get('ngMocksNodeRecipes');
   const dependencies = new Set<unknown>();
@@ -20,11 +21,11 @@ export default (mockRoots: boolean) => {
     for (const provider of entries) {
       const deps = 'deps' in provider && provider.deps;
       if (Array.isArray(deps)) {
-        extractDependency(deps, dependencies);
+        extractDependency(deps, dependencies, references);
       } else if ('useClass' in provider) {
-        targets.add(funcExtractForwardRef(provider.useClass));
+        targets.add(resolveForwardRef(provider.useClass, references));
       } else if (mockRoots && 'useExisting' in provider) {
-        const target = funcExtractForwardRef(provider.useExisting);
+        const target = resolveForwardRef(provider.useExisting, references);
         if (coreReflectProvidedIn(target) === 'root') {
           dependencies.add(target);
         }

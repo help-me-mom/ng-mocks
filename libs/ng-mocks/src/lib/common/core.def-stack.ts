@@ -44,6 +44,7 @@ export default class<K, V> {
   // Each module and its wrappers share values only within the current resolution.
   public readonly providerValues = new Map<K, Map<object, object>>();
   public readonly moduleEntries = new Map<unknown, ModuleEntry>();
+  public readonly constructorRefs = new Map<unknown, unknown>();
   protected readonly live = new Map<K, Selection<K, V>>();
   protected current?: DefResolutions<K, V>;
 

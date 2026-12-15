@@ -86,7 +86,7 @@ export default <T extends object>(instance: T) =>
       if (typeof handler === 'function') {
         // The callback can have its own property named call.
         resetOutputValue(binding.instance, binding.key);
-        return Function.prototype.call.call(handler, typeof value === 'function' ? source : value, event);
+        return Function.prototype.call.call(handler, typeof value === 'function' ? binding.instance : value, event);
       }
     }
 

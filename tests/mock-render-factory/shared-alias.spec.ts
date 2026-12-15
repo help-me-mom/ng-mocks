@@ -63,6 +63,28 @@ describe('mock-render-factory:shared alias', () => {
     expect(receiver === params).toBe(true);
   });
 
+  it('keeps the original output receiver when a second fixture reuses the input method', () => {
+    let receiver: object | undefined;
+    const events: string[] = [];
+    const params = {
+      action(value: string) {
+        receiver = this;
+        events.push(value);
+      },
+    };
+    const factory = MockRenderFactory(TargetComponent, ['action']);
+    const first = factory(params);
+    const second = factory(first.componentInstance);
+
+    expect(second.point.componentInstance.callback).toBe(
+      params.action,
+    );
+    second.point.componentInstance.changed.emit('second');
+
+    expect(events).toEqual(['second']);
+    expect(receiver === params).toBe(true);
+  });
+
   it('stores the emitted value on the wrapper after removing a binding', () => {
     const events: string[] = [];
     const params: { action?: string | ((value: string) => void) } = {

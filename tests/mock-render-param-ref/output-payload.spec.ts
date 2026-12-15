@@ -159,6 +159,28 @@ describe('mock-render-param-ref:output payload', () => {
     expect(calls).toEqual(['event']);
   });
 
+  it('keeps the original output receiver through a wrapper with explicit value keys', () => {
+    let receiver: object | undefined;
+    const events: string[] = [];
+    const params = {
+      changed(value: string) {
+        receiver = this;
+        events.push(value);
+      },
+    };
+    const factory = MockRenderFactory(TargetComponent, ['changed'], {
+      valueKeys: ['changed'],
+    });
+    const first = factory(params);
+    const second = factory(first.componentInstance);
+
+    expect(second.componentInstance.changed).toBe(params.changed);
+    second.point.componentInstance.changed.emit('second');
+
+    expect(events).toEqual(['second']);
+    expect(receiver === params).toBe(true);
+  });
+
   it('assigns the next event when a setter emits again during the write', () => {
     const calls: string[] = [];
     const payload = (value: string) => calls.push(value);

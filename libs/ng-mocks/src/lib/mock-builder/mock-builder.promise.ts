@@ -28,7 +28,7 @@ import handleRootProviders from './promise/handle-root-providers';
 import initNgModules from './promise/init-ng-modules';
 import initUniverse from './promise/init-universe';
 import parseMockArguments, { defaultMock } from './promise/parse-mock-arguments';
-import { BuilderData, BuilderRequest } from './promise/types';
+import { BuilderData, BuilderRequest, ResolvedBuilderData } from './promise/types';
 import {
   IMockBuilder,
   IMockBuilderConfig,
@@ -125,10 +125,10 @@ const selectDef = (
   }
 };
 
-export const buildModule = (data: BuilderData) => {
+export const buildModule = ({ forwardRefs, ...data }: ResolvedBuilderData) => {
   const stash = new MockBuilderStash();
   stash.backup();
-  const defStack = new CoreDefStack(data.forwardRefs);
+  const defStack = new CoreDefStack(forwardRefs);
   ngMocksUniverse.config.set('mockNgDefResolver', defStack);
   ngMocksUniverse.flags.add('hasRootModule');
 
@@ -184,6 +184,7 @@ export const buildModule = (data: BuilderData) => {
       ngModule,
       missingDependencyPolicy,
       resolved: params.configDef,
+      constructorRefs: defStack.constructorRefs,
       providerDependencies,
       moduleProviders,
       remappedValues,

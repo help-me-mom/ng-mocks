@@ -20,6 +20,65 @@ class TargetComponent {
 describe('mock-render-factory:value-keys', () => {
   beforeEach(() => MockBuilder(TargetComponent));
 
+  it('binds a template callback to the params that supplied the callable value', () => {
+    const source = MockRenderFactory('{{ action() }}', ['action'], {
+      configureTestBed: false,
+      valueKeys: ['action'],
+    });
+    const render = MockRenderFactory('{{ action() }}', ['action'], {
+      configureTestBed: false,
+    });
+    source.configureTestBed();
+    let receiver: object | undefined;
+    const params = {
+      action() {
+        receiver = this;
+        return 'called';
+      },
+    };
+
+    const first = source(params);
+    expect(first.componentInstance.action).toBe(params.action);
+    const second = render(first.componentInstance);
+
+    expect(ngMocks.formatText(second)).toBe('called');
+    expect(receiver === params).toBe(true);
+  });
+
+  it('refreshes the receiver after copying a new binding for the same method', () => {
+    const source = MockRenderFactory('{{ action() }}', ['action'], {
+      configureTestBed: false,
+      valueKeys: ['action'],
+    });
+    const render = MockRenderFactory('{{ action() }}', ['action'], {
+      configureTestBed: false,
+    });
+    source.configureTestBed();
+    let receiver: object | undefined;
+    const params = {
+      action() {
+        receiver = this;
+        return 'called';
+      },
+    };
+    const first = source(params);
+    const second = render(first.componentInstance);
+    const original = second.componentInstance.action;
+    expect(receiver === params).toBe(true);
+
+    // Both owners expose the same function. Only the receiver changes.
+    const other = { action: params.action };
+    const replacement = source(other);
+    ngMocks.stub(
+      first.componentInstance,
+      replacement.componentInstance,
+    );
+    second.componentInstance.action();
+
+    expect(receiver === other).toBe(true);
+    expect(second.componentInstance.action).not.toBe(original);
+  });
+
   it('keeps value and callback policies separate for factories sharing a cached wrapper', () => {
     const valueOptions = {
       configureTestBed: false,

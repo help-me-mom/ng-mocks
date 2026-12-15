@@ -1,9 +1,7 @@
 import { DebugElement } from '@angular/core';
 
 import coreForm from '../../common/core.form';
-import { isMockControlValueAccessor } from '../../common/func.is-mock-control-value-accessor';
 import { isNgDef } from '../../common/func.is-ng-def';
-import { MockControlValueAccessorProxy } from '../../common/mock-control-value-accessor-proxy';
 import { resolveQueuedValue } from '../../common/ng-mocks-template-overrides';
 import { getInstanceConstructor } from '../../mock-service/helper.extract-property-descriptor';
 import collectDeclarations from '../../resolve/collect-declarations';
@@ -11,7 +9,7 @@ import { getBoundInputs } from '../crawl/detect-selectors-from-node';
 import isDisabled from '../events/func.is-disabled';
 import { getIvyDirectives } from '../func.parse-provider-tokens-directives';
 
-import funcGetVca from './func.get-vca';
+import funcGetVca, { getMockAccessor } from './func.get-vca';
 import funcHasNativeFormField, { isNativeFormElement } from './func.has-native-form-field';
 
 const formInputs = ['ngModel', 'formControl', 'formControlName', 'formField'];
@@ -87,8 +85,5 @@ export default (el: DebugElement): boolean => {
   // Disconnected native mocks still support DOM events without a forms callback.
   const accessor = funcGetVca(el, true);
 
-  return (
-    (accessor instanceof MockControlValueAccessorProxy && isMockControlValueAccessor(accessor.instance)) ||
-    funcHasNativeFormField(el)
-  );
+  return !!getMockAccessor(accessor) || funcHasNativeFormField(el);
 };

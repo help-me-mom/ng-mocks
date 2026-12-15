@@ -5,7 +5,7 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 import coreDefineProperty from './core.define-property';
 import coreReflectParametersResolve from './core.reflect.parameters-resolve';
 import { AnyDeclaration, AnyType, Type } from './core.types';
-import funcExtractForwardRef from './func.extract-forward-ref';
+import { resolveForwardRef } from './func.extract-forward-ref';
 import funcGetName from './func.get-name';
 import ngMocksUniverse from './ng-mocks-universe';
 
@@ -65,30 +65,30 @@ export const flatten = <T>(values: T | T[] | { ɵproviders: T[] }, result: T[] =
 export const getDependencyFlag = (flag: unknown): string | undefined =>
   flag && typeof flag === 'object' ? helperExtractPropertyDescriptor(flag, 'ngMetadataName')?.value : undefined;
 
-const extractDependencyArray = (deps: any[], set: Set<any>): void => {
+const extractDependencyArray = (deps: any[], set: Set<any>, references?: Map<unknown, unknown>): void => {
   for (const flag of deps) {
     const name = getDependencyFlag(flag);
     if (name === 'Optional' || name === 'SkipSelf' || name === 'Self') {
       continue;
     }
-    set.add(funcExtractForwardRef(name === 'Inject' ? flag.token : flag));
+    set.add(resolveForwardRef(name === 'Inject' ? flag.token : flag, references));
   }
 };
 
 // Accepts an array of dependencies from providers, skips injections flags,
 // and adds the providers to the set.
-export const extractDependency = (deps: any[], set?: Set<any>): void => {
+export const extractDependency = (deps: any[], set?: Set<any>, references?: Map<unknown, unknown>): void => {
   if (!set) {
     return;
   }
 
   for (const input of deps) {
-    const dep = funcExtractForwardRef(input);
+    const dep = resolveForwardRef(input, references);
     if (!Array.isArray(dep)) {
       set.add(dep);
       continue;
     }
-    extractDependencyArray(dep, set);
+    extractDependencyArray(dep, set, references);
   }
 };
 

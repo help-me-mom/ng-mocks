@@ -224,6 +224,22 @@ describe('ng-mocks-guts:forwarded providers', () => {
     expect(isMockOf(ngMocks.get(token), TargetPipe, 'p')).toBe(true);
   });
 
+  it('preserves a re-exported class provider without adding a fallback', () => {
+    class Service {}
+    const value = new Service();
+    const token = forwardRef(() => Service);
+    @NgModule({ providers: [{ provide: token, useValue: value }] })
+    class ExportedModule {}
+    @NgModule({ exports: [ExportedModule] })
+    class ReexportModule {}
+
+    const metadata = ngMocks.guts([Service, ReexportModule]);
+
+    expect(metadata.providers).toEqual([]);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(Service)).toBe(value);
+  });
+
   it('reuses the kept token when checking for a fallback class provider', () => {
     class Service {}
     const value = new Service();

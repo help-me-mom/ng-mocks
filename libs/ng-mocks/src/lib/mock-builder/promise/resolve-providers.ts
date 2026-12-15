@@ -3,7 +3,7 @@ import funcGetType from '../../common/func.get-type';
 import funcResolveProvider from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 
-import { BuilderData, BuilderRequest } from './types';
+import { BuilderData, BuilderRequest, ResolvedBuilderData } from './types';
 
 // Explicit builder choices take precedence before the local resolutions are installed.
 export const createDependencyFilter =
@@ -17,7 +17,7 @@ export const createDependencyFilter =
   };
 
 // Resolve forward references before comparing the cache or deciding which aliases to keep.
-export default ({ providers, ...data }: BuilderRequest): BuilderData => {
+export default ({ providers, ...data }: BuilderRequest): ResolvedBuilderData => {
   const providerDef: BuilderData['providerDef'] = new Map();
   const resolved = new Map<object, object>();
   const forwardRefs = new Map<unknown, unknown>();

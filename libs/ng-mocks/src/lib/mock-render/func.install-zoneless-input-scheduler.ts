@@ -10,30 +10,36 @@ import { clearOutputValue } from './func.output-binding';
 
 type Params = Record<keyof any, unknown>;
 
-// Each shared binding needs one setter. Replacing the property starts a new subscription list.
-const subscribers = getGlobalState(
-  'render:subscribers',
-  () => new WeakMap<(value: unknown) => void, Set<ChangeDetectorRef>>(),
-);
+type Subscription = { listeners: Set<ChangeDetectorRef>; writing: boolean };
 
-const observe = (source: object, input: keyof any): Set<ChangeDetectorRef> | undefined => {
-  const own = Object.getOwnPropertyDescriptor(source, input);
-  const current = own?.set && subscribers.get(own.set);
-  if (current) {
-    return current;
+// A stub can copy the scheduled setter to a different object.
+const setters = getGlobalState('render:setters', () => new WeakMap<(value: unknown) => void, Subscription>());
+// Wrapper writes can update shared parameters even when their own setter is sealed or replaced.
+const observers = getGlobalState('render:observers', () => new WeakMap<object, Map<keyof any, Subscription>>());
+
+const observe = (source: object, input: keyof any, shared?: Subscription): Subscription => {
+  let properties = observers.get(source);
+  if (!properties) {
+    properties = new Map();
+    observers.set(source, properties);
   }
-
+  const own = Object.getOwnPropertyDescriptor(source, input);
+  const current = own?.set && setters.get(own.set);
+  const subscription = current ??
+    shared ??
+    properties.get(input) ?? { listeners: new Set<ChangeDetectorRef>(), writing: false };
+  properties.set(input, subscription);
   const descriptor = own ?? helperExtractPropertyDescriptor(source, input);
   if (
+    current ||
     (!own && !Object.isExtensible(source)) ||
     own?.configurable === false ||
     (descriptor && 'value' in descriptor && descriptor.writable === false) ||
     (descriptor && !('value' in descriptor) && !descriptor.set)
   ) {
-    return undefined;
+    return subscription;
   }
 
-  const listeners = new Set<ChangeDetectorRef>();
   // Accessors must stay lazy when the first change detection is deferred.
   let value: unknown = descriptor?.value;
   const write = descriptor?.set
@@ -42,10 +48,20 @@ const observe = (source: object, input: keyof any): Set<ChangeDetectorRef> | und
   const set = (next: unknown) => {
     // A scheduled input can share its alias with an output. An explicit write can install a handler.
     clearOutputValue(source, input, next);
-    write(next);
-    // setInput caches values and can skip scheduling after a direct proxy write.
-    for (const listener of listeners) {
-      listener.markForCheck();
+    // One assignment may pass through multiple wrappers for the same property.
+    if (subscription.writing) {
+      write(next);
+      return;
+    }
+    subscription.writing = true;
+    try {
+      write(next);
+      // setInput caches values and can skip scheduling after a direct proxy write.
+      for (const listener of subscription.listeners) {
+        listener.markForCheck();
+      }
+    } finally {
+      subscription.writing = false;
     }
   };
   const binding = {
@@ -57,26 +73,25 @@ const observe = (source: object, input: keyof any): Set<ChangeDetectorRef> | und
     enumerable: descriptor?.enumerable ?? true,
     ...binding,
   });
-  subscribers.set(set, listeners);
+  setters.set(set, subscription);
 
-  return listeners;
+  return subscription;
 };
 
 export default (fixture: ComponentFixture<Params>, inputs: Array<keyof any>): void => {
-  const { changeDetectorRef, componentRef } = fixture;
-  const subscribe = (listeners?: Set<ChangeDetectorRef>) => {
-    if (listeners) {
-      listeners.add(changeDetectorRef);
-      componentRef.onDestroy(() => listeners.delete(changeDetectorRef));
-    }
-  };
+  const { changeDetectorRef, componentInstance, componentRef } = fixture;
   for (const input of inputs) {
-    const source = getBindingSource(fixture.componentInstance, input) ?? fixture.componentInstance;
+    const source = getBindingSource(componentInstance, input) ?? componentInstance;
     const { instance, key } = getReadBinding(source, input);
-    // Keep observing wrapper writes if the backing setter is sealed or replaced.
-    subscribe(observe(source, input));
+    const subscription = observe(instance, key);
     if (instance !== source || key !== input) {
-      subscribe(observe(instance, key));
+      observe(source, input, subscription);
     }
+    if (source !== componentInstance) {
+      observe(componentInstance, input, subscription);
+    }
+    const { listeners } = subscription;
+    listeners.add(changeDetectorRef);
+    componentRef.onDestroy(() => listeners.delete(changeDetectorRef));
   }
 };

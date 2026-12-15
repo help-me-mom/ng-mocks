@@ -15,9 +15,10 @@ export type BuilderData = {
   keepDef: Set<Type<any> | InjectionToken<any> | string>;
   mockDef: Set<Type<any> | InjectionToken<any> | string>;
   providerDef: Map<Type<any> | InjectionToken<any> | string, Provider>;
-  forwardRefs?: Map<unknown, unknown>;
   replaceDef: Set<Type<any> | InjectionToken<any> | string>;
 };
+
+export type ResolvedBuilderData = BuilderData & { forwardRefs: Map<unknown, unknown> };
 
 export type BuilderRequest = Omit<BuilderData, 'providerDef'> & {
   providers: Array<{ provider: IMockBuilderProvider } | { remove: Type<unknown> | InjectionToken<unknown> | string }>;

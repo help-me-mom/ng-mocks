@@ -5,7 +5,11 @@ import helperMockService from '../mock-service/helper.mock-service';
 
 import coreForm from './core.form';
 import getViewEngineProvider, { getElementDefinition } from './func.get-view-engine-provider';
-import { MockControlValueAccessorProxy } from './mock-control-value-accessor-proxy';
+import {
+  MockAsyncValidatorProxy,
+  MockControlValueAccessorProxy,
+  MockValidatorProxy,
+} from './mock-control-value-accessor-proxy';
 
 const setValueAccessor = (instance: any, ngControl?: any) => {
   if (ngControl && !ngControl.valueAccessor && instance.__ngMocksConfig.setControlValueAccessor) {
@@ -60,7 +64,11 @@ const extractUniqueProxies = (proxies: any[]): any[] => {
 // connecting to NG_VALUE_ACCESSOR
 const installValueAccessor = (accessors: any[], instance: any) => {
   for (const valueAccessor of accessors) {
-    if (valueAccessor.instance || valueAccessor.target !== instance.__ngMocksCtor) {
+    if (
+      !(valueAccessor instanceof MockControlValueAccessorProxy) ||
+      valueAccessor.instance ||
+      valueAccessor.target !== instance.__ngMocksCtor
+    ) {
       continue;
     }
     valueAccessor.instance = instance;
@@ -76,7 +84,11 @@ const installValueAccessor = (accessors: any[], instance: any) => {
 // connecting to NG_ASYNC_VALIDATORS
 const installValidator = (validators: any[], instance: any) => {
   for (const validator of validators) {
-    if (!validator.instance && validator.target === instance.__ngMocksCtor) {
+    if (
+      (validator instanceof MockValidatorProxy || validator instanceof MockAsyncValidatorProxy) &&
+      !validator.instance &&
+      validator.target === instance.__ngMocksCtor
+    ) {
       validator.instance = instance;
       helperMockService.mock(instance, 'registerOnValidatorChange');
       helperMockService.mock(instance, 'validate');

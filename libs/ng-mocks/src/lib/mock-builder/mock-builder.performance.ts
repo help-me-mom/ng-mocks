@@ -2,6 +2,7 @@ import { TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testin
 
 import coreReflectProvidedIn from '../common/core.reflect.provided-in';
 import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
+import { resolveForwardRef } from '../common/func.extract-forward-ref';
 import { getNgType } from '../common/func.get-ng-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
@@ -18,18 +19,21 @@ import equalVariables from './performance/equal-variables';
 import requiredMetadata from './performance/required-metadata';
 import { getRootDependencySetting, RootDependencySettings } from './promise/get-root-dependency-policies';
 import resolveProviders from './promise/resolve-providers';
-import { BuilderData } from './promise/types';
+import { BuilderData, ResolvedBuilderData } from './promise/types';
 import { IMockBuilderResult } from './types';
 
 type BeforeCompile = Set<(testBed: TestBedStatic) => void>;
 
-const cloneConfig = (data: BuilderData, beforeCC: BeforeCompile) => ({
+// Retain the selected tokens in the snapshot. A later request gets its own resolution map.
+const cloneConfig = ({ forwardRefs, ...data }: ResolvedBuilderData, beforeCC: BeforeCompile) => ({
   ...cloneBuilderData(data),
   moduleImports: data.moduleImports.map(({ ngModule, providers }) => ({
     ngModule,
-    providers: providers && snapshotProvider(providers),
+    providers: providers && snapshotProvider(providers, forwardRefs),
   })),
-  providerDef: new Map([...data.providerDef].map(([key, provider]) => [key, snapshotProvider(provider)] as const)),
+  providerDef: new Map(
+    [...data.providerDef].map(([key, provider]) => [key, snapshotProvider(provider, forwardRefs)] as const),
+  ),
   beforeCC: new Set(beforeCC),
   defaults: new Map(ngMocksUniverse.getDefaults()),
   defaultConfigs: new Map(ngMocksUniverse.getConfigMock()),
@@ -109,13 +113,24 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
   spies?: SpyCache;
   partials?: Array<{ source: object; properties: ReturnType<typeof getStubDescriptors> }>;
   buildConfig: BuilderData['configDef'];
+  constructorRefs: Map<unknown, unknown>;
   providerDependencies: Set<unknown>;
   moduleProviders: Set<object>;
   remappedValues: Map<object, ReturnType<typeof getValueDescriptors>>;
   rootDependencies: RootDependencySettings;
 };
 
-const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: CachedConfig): boolean => {
+// A class can stay the same while its constructor requests a different root provider.
+const matchesConstructorRefs = (cached: Map<unknown, unknown>, current: Map<unknown, unknown>): boolean => {
+  for (const [ref, token] of cached) {
+    if (resolveForwardRef(ref, current) !== token) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cached: CachedConfig): boolean => {
   if (cached.spies && !cached.spies.matches(helperMockService.mockFunction.customMockFunction)) {
     return false;
   }
@@ -166,7 +181,7 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
       return false;
     }
   }
-  const matches = createProviderMatches(cached.moduleProviders);
+  const matches = createProviderMatches(cached.moduleProviders, data.forwardRefs);
   const compareProviders = (previous: unknown, current: unknown) => areEqualProviders(previous, current, matches);
   return (
     areEqualMaps(data.defValue, cached.defValue) &&
@@ -182,7 +197,8 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
       (a, b) => a[0] === b[0] && a[1] === b[1],
     ) &&
     areEqualMaps(getDefaultConfigs(cached.buildConfig), cached.defaultConfigs, areEqualConfigParams) &&
-    areEqualMaps(data.configDef, cached.configDef, areEqualConfigParams)
+    areEqualMaps(data.configDef, cached.configDef, areEqualConfigParams) &&
+    matchesConstructorRefs(cached.constructorRefs, data.forwardRefs)
   );
 };
 
@@ -197,7 +213,7 @@ const compile = async (ngModule: TestModuleMetadata, beforeCC: BeforeCompile): P
   return { testBed };
 };
 
-const build = (data: BuilderData, beforeCC: BeforeCompile): TestModuleMetadata => {
+const build = (data: ResolvedBuilderData, beforeCC: BeforeCompile): TestModuleMetadata => {
   const global = ngMocksUniverse.global;
 
   // avoiding influences on cache when users extend the testing module.
