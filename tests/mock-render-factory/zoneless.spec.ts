@@ -403,6 +403,162 @@ describe('mock-render-factory:zoneless', () => {
     expect(ngMocks.formatText(second)).toBe('updated');
   });
 
+  it('keeps observing params through a wrapper after its fixture is destroyed', async () => {
+    const params = { value: 'initial' };
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const first = factory(params);
+    const second = factory(first.componentInstance);
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('initial');
+
+    first.destroy();
+    await second.whenStable();
+    params.value = 'updated';
+    await second.whenStable();
+
+    expect(second.componentInstance.value).toBe('updated');
+    expect(second.point.componentInstance.value).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('schedules wrapper writes when the original parameter is sealed', async () => {
+    const params = Object.seal({ value: 'initial' });
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const first = factory(params);
+    const second = factory(first.componentInstance);
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('initial');
+
+    first.destroy();
+    await second.whenStable();
+    // The sealed property stays writable. Only the wrapper can observe the write.
+    second.componentInstance.value = 'updated';
+    await second.whenStable();
+
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('observes params through a wrapper getter after replacing its setter', async () => {
+    const params = { value: 'initial' };
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const first = factory(params);
+    ngMocks.stubMember(
+      first.componentInstance,
+      'value',
+      () => undefined,
+      'set',
+    );
+    const second = factory(first.componentInstance);
+    await second.whenStable();
+
+    first.destroy();
+    await second.whenStable();
+    second.componentInstance.value = 'ignored';
+    await second.whenStable();
+    expect(params.value).toBe('initial');
+    expect(ngMocks.formatText(second)).toBe('initial');
+
+    params.value = 'updated';
+    await second.whenStable();
+    expect(second.componentInstance.value).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('schedules a replacement wrapper setter that bypasses the parameter setter', async () => {
+    let current = 'initial';
+    const params = {
+      get value() {
+        return current;
+      },
+      set value(next: string) {
+        current = next;
+      },
+    };
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const first = factory(params);
+    ngMocks.stubMember(
+      first.componentInstance,
+      'value',
+      next => {
+        current = `local:${next}`;
+      },
+      'set',
+    );
+    const second = factory(first.componentInstance);
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('initial');
+
+    first.destroy();
+    await second.whenStable();
+    second.componentInstance.value = 'updated';
+    await second.whenStable();
+
+    expect(params.value).toBe('local:updated');
+    expect(ngMocks.formatText(second)).toBe('local:updated');
+  });
+
+  it('keeps scheduling wrapper writes after replacing the backing setter', async () => {
+    let current = 'initial';
+    const params = {
+      get value() {
+        return current;
+      },
+      set value(next: string) {
+        current = next;
+      },
+    };
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const first = factory(params);
+    const second = factory(first.componentInstance);
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('initial');
+
+    first.destroy();
+    await second.whenStable();
+    // The wrapper still forwards writes after the original setter loses its listeners.
+    ngMocks.stubMember(
+      params,
+      'value',
+      next => {
+        current = `stubbed:${next}`;
+      },
+      'set',
+    );
+    second.componentInstance.value = 'updated';
+    await second.whenStable();
+
+    expect(params.value).toBe('stubbed:updated');
+    expect(ngMocks.formatText(second)).toBe('stubbed:updated');
+  });
+
+  it('observes the public alias behind a wrapper field used as a parameter', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const source = MockRenderFactory(ActionComponent);
+    const render = MockRenderFactory('{{ current }}', ['current']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const first = source<{
+      action: Action;
+      current: Action;
+      changed: EventEmitter<Action>;
+    }>();
+    const params = first.componentInstance;
+    const second = render(params);
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('');
+
+    first.destroy();
+    await second.whenStable();
+    params.action = 'updated';
+    await second.whenStable();
+
+    expect(second.componentInstance.current).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
   it('schedules declaration inputs with and without a supplied param', async () => {
     const factory = MockRenderFactory(TargetComponent);
     const params = { value: 'initial' };

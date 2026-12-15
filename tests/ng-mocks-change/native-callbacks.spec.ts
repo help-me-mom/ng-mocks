@@ -471,4 +471,62 @@ describe('ng-mocks-change:native callbacks', () => {
     expect(values).toEqual(['updated']);
     expect(accessor.writes).toEqual(['initial']);
   });
+
+  it('uses the input listener when the accessor shadows its constructor', () => {
+    TestBed.configureTestingModule({
+      declarations: [ListeningDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input listeningControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(ListeningDirective);
+    const accessor = ngMocks.get(element, ListeningDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    let reads = 0;
+    Object.defineProperty(accessor, 'constructor', {
+      configurable: true,
+      get: () => {
+        reads += 1;
+        return Object;
+      },
+    });
+
+    // The listener trims the model value and leaves the input text intact.
+    ngMocks.change(element, ' updated ', 'customChange');
+
+    expect(element.nativeElement.value).toBe(' updated ');
+    expect(control.value).toBe('updated');
+    expect(accessor.writes).toEqual(['initial']);
+    expect(reads).toBe(0);
+  });
+
+  it('uses the blur listener when the component shadows its constructor', () => {
+    TestBed.configureTestingModule({
+      declarations: [InputComponent],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input componentControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(InputComponent);
+    const accessor = ngMocks.get(element, InputComponent);
+    let reads = 0;
+    Object.defineProperty(accessor, 'constructor', {
+      configurable: true,
+      get: () => {
+        reads += 1;
+        return Object;
+      },
+    });
+
+    ngMocks.touch(element, 'customTouch');
+
+    expect(accessor.blurs).toBe(1);
+    expect(control.touched).toBe(true);
+    expect(control.pristine).toBe(true);
+    expect(reads).toBe(0);
+  });
 });

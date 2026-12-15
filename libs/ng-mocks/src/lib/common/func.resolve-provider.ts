@@ -1,7 +1,7 @@
 import helperCreateClone from '../mock-service/helper.create-clone';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 
-import funcExtractForwardRef from './func.extract-forward-ref';
+import { resolveForwardRef } from './func.extract-forward-ref';
 import { getGlobalState } from './ng-mocks-universe';
 
 export const recipeKeys = ['useValue', 'useClass', 'useFactory', 'useExisting'];
@@ -51,15 +51,15 @@ const resolveRecipe = (provider: Record<string, unknown>, provide: unknown) => {
   return copy;
 };
 
-export default (input: unknown, resolved: Map<object, object>) => {
-  const provider = funcExtractForwardRef(input);
+export default (input: unknown, resolved: Map<object, object>, references?: Map<unknown, unknown>) => {
+  const provider = resolveForwardRef(input, references);
   if (provider && typeof provider === 'object' && 'provide' in provider) {
     // Angular uses a multi provider itself as the key for its instance.
     if (resolved.has(provider)) {
       return resolved.get(provider);
     }
     const token = provider.provide;
-    const provide = funcExtractForwardRef(token);
+    const provide = resolveForwardRef(token, references);
     if (provide !== token) {
       const copy = resolveRecipe(provider, provide);
       resolved.set(provider, copy);

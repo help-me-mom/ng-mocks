@@ -1,4 +1,5 @@
 import { forwardRef, InjectionToken, NgModule } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
@@ -11,6 +12,72 @@ class FirstModule {}
 class SecondModule {}
 
 describe('MockBuilder:cached module imports', () => {
+  it('resolves a kept import and its re-export once per build', () => {
+    let reads = 0;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return FirstModule;
+    });
+    @NgModule({ imports: [dependency], exports: [dependency] })
+    class KeptParentModule {}
+
+    const builder = MockBuilder().keep(KeptParentModule);
+    builder.build();
+    expect(reads).toBe(1);
+    builder.build();
+    expect(reads).toBe(2);
+  });
+
+  it('resolves a mocked import and its re-export once per build', () => {
+    let reads = 0;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return FirstModule;
+    });
+    @NgModule({ imports: [dependency], exports: [dependency] })
+    class MockedParentModule {}
+
+    const builder = MockBuilder().mock(MockedParentModule);
+    builder.build();
+    expect(reads).toBe(1);
+    builder.build();
+    expect(reads).toBe(2);
+  });
+
+  it('reads a mocked wrapper and its shared module reference once before injection', () => {
+    let reads = 0;
+    let resolutions = 0;
+    const wrapped = new InjectionToken<string>('wrapped');
+    const dependency = forwardRef(() => {
+      resolutions += 1;
+      return FirstModule;
+    });
+    @NgModule({
+      imports: [
+        dependency,
+        {
+          get ngModule() {
+            reads += 1;
+            return dependency;
+          },
+          providers: [{ provide: wrapped, useValue: 'wrapper' }],
+        },
+      ],
+    })
+    class MockedWrapperModule {}
+
+    const metadata = MockBuilder()
+      .mock(MockedWrapperModule)
+      .keep(VALUE)
+      .keep(wrapped)
+      .build();
+    expect(reads).toBe(1);
+    expect(resolutions).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(VALUE)).toBe('first');
+    expect(ngMocks.get(wrapped)).toBe('wrapper');
+  });
+
   it('uses the new module after an import changes in place', async () => {
     const imports = [FirstModule];
     @NgModule({ imports })

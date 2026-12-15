@@ -404,6 +404,58 @@ describe('MockBuilder:multi providers', () => {
     expect(reads).toBe(1);
   });
 
+  it('resolves one forward reference shared by a direct provider and a kept module', () => {
+    let reads = 0;
+    const provider = forwardRef(() => {
+      reads += 1;
+      return sharedRecipe;
+    });
+    @NgModule({ providers: [provider] })
+    class KeptProviderModule {}
+
+    const metadata = MockBuilder(KeptProviderModule)
+      .provide(provider)
+      .build();
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(SHARED).length).toBe(2);
+  });
+
+  it('resolves one forward reference shared by a direct provider and a kept wrapper', () => {
+    let reads = 0;
+    const provider = forwardRef(() => {
+      reads += 1;
+      return sharedRecipe;
+    });
+    @NgModule({
+      imports: [{ ngModule: TargetModule, providers: [provider] }],
+    })
+    class KeptWrapperModule {}
+
+    const metadata = MockBuilder(KeptWrapperModule)
+      .provide(provider)
+      .build();
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(SHARED).length).toBe(2);
+  });
+
+  it('resolves a provider of a mocked module once per build', () => {
+    let reads = 0;
+    const provider = forwardRef(() => {
+      reads += 1;
+      return directRecipe;
+    });
+    @NgModule({ providers: [provider] })
+    class MockedProviderModule {}
+
+    const builder = MockBuilder().mock(MockedProviderModule);
+    builder.build();
+    expect(reads).toBe(1);
+    builder.build();
+    expect(reads).toBe(2);
+  });
+
   it('resolves one forward reference shared by a direct provider and a replacement wrapper', () => {
     let reads = 0;
     const provider = forwardRef(() => {

@@ -256,6 +256,7 @@
   that hide DOM properties on the form. For parent traversal in another window, render the iframe with
   `MockRender`. The commit hook converts `appendChild` to `append`, which Angular 5 and 6 types lack.
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
+  Check the final key, code and location after a modifier.
   For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
   Compare the form value with an equivalent input set by the browser.
   Check [named callbacks](tests/ng-mocks-change/explicit-callbacks.spec.ts) with observing host listeners.
@@ -269,6 +270,8 @@
   Include a `(value)` listener beside a static option and an explicitly undefined binding.
   For [form model controls](tests/ng-mocks-change/forms-model-controls.spec.ts), check the pending value before
   blur and the committed value after touch. Expose change and touch on separate directives of the same host.
+  Repeat with a shadowed `constructor`. Check [real and mocked signal fields](tests/ng-mocks-change/signal-native.spec.ts)
+  without reading the instance getter.
   Run the [disabled fieldset cases](tests/ng-mocks-change/native.spec.ts) with `sh test.sh a5es5`.
   Its browser and Jest runners disagree on `:disabled`. Check the first legend and re-enabling the fieldset.
 - Check [symbol parameters](tests/mock-render-factory/property-keys.spec.ts) with explicit and inferred bindings.
@@ -280,6 +283,8 @@
   Copy the [binding](tests/mock-render-factory/param-getters.spec.ts) back to its source and compare descriptors.
   Check subsequent writes [without Zone.js](tests/mock-render-factory/zoneless.spec.ts) and compare
   [callable pipe values](tests/mock-render-factory/pipe-values.spec.ts) by identity.
+  Reuse a wrapper as parameters for another fixture. Destroy the first fixture and update the original field or alias.
+  Check a write through the wrapper when the parameter is sealed or its setter is replaced.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
   When an [input and output share an alias](tests/mock-render-factory/shared-alias.spec.ts), check the input
   function by identity and the output receiver after reassignment.
@@ -317,6 +322,10 @@
   Change a retained provider or import list between `build()` and injection without resetting TestBed.
   Reuse one [forward reference](tests/mock-builder-cache/replacement-providers.spec.ts) across a wrapper and
   a bare import. Count getter and callback reads before injection on [retained and discarded paths](tests/mock-builder-cache/standalone-forwarded.spec.ts).
+  Repeat with a [re-export](tests/mock-builder-cache/module-imports.spec.ts) and with
+  [distinct provider recipes](tests/mock-builder-cache/forwarded-providers.spec.ts) that share a token.
+  Keep per-build maps on the resolver. A [string provider token](tests/mock-builder-cache/string-tokens.spec.ts)
+  can replace a map stored under the same name in the shared configuration.
   Compare a standalone host with a separate mock of the same host. Check [root injection](tests/root-providers/module-injection.spec.ts)
   during module construction and when a lazy provider is first requested.
   Repeat with a [node provider](tests/mock-builder-cache/replacement-nodes.spec.ts) in the replacement.
@@ -365,6 +374,7 @@
   with a fallback that can also look like a selector.
 - For [attribute lookups](tests/ng-mocks-render/attribute-getters.spec.ts), distinguish a bound input from a CSS class
   or style value with the same name. Count getter calls on the field and its alias.
+  Check [an input alias](tests/ng-mocks-reveal/aliased-input.spec.ts) when the instance shadows `constructor`.
 - For [embedded views](tests/ng-mocks-crawl/embedded-views.spec.ts), render the same template twice.
   Check the order and identity of the results under each root and under their common parent.
   For [container text](tests/ng-mocks-format-text/test.spec.ts), put separating spaces inside child elements.
@@ -383,6 +393,7 @@
   Early Ivy stores the tag in `tagName`. Later records use `value`.
   For [token lookups](tests/ng-mocks-find-instance-token/fallback.spec.ts), distinguish a missing token from
   an explicit `undefined`. Check the fixture, a container, and its children. Count lazy provider calls.
+  Compare scoped and unscoped searches [before rendering](tests/ng-mocks-find-instance-token/without-fixture.spec.ts).
   Compare a [direct child provider](tests/ng-mocks-find-instance-token/local-providers.spec.ts) with an alias
   to an inherited instance. Check that the direct lookup leaves the parent factory idle.
   For [container aliases](tests/ng-mocks-find-instance-token/container-alias.spec.ts), put only the alias target

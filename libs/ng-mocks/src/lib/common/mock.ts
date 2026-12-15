@@ -117,6 +117,7 @@ const applyOverrides = (instance: any, mockOf: any, injector?: Injector): void =
 
 export interface MockConfig {
   __ngMocksConfig: ngMocksMockConfig;
+  __ngMocksCtor: { mockOf: AnyType<unknown> };
 }
 
 /**

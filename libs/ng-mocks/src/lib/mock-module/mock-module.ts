@@ -6,14 +6,13 @@ import { extendClass } from '../common/core.helpers';
 import coreReflectModuleResolve from '../common/core.reflect.module-resolve';
 import { AnyType, Type } from '../common/core.types';
 import decorateMock from '../common/decorate.mock';
-import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetName from '../common/func.get-name';
 import { getSourceOfMock } from '../common/func.get-source-of-mock';
-import funcGetType from '../common/func.get-type';
 import funcImportExists from '../common/func.import-exists';
 import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import { isNgDef } from '../common/func.is-ng-def';
-import { isNgModuleDefWithProviders, NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
+import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
+import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import { Mock } from '../common/mock';
 import {
   getModuleResolutions,
@@ -90,7 +89,7 @@ const reuseModule = (source: Type<unknown>, selected?: Type<unknown>): Type<any>
   const mock = selected ?? returnCachedMock(source);
   const resolutions = getModuleResolutions(ngMocksUniverse.cacheDeclarations, source, mock);
   if (resolutions) {
-    ngMocksUniverse.config.get('mockNgDefResolver')?.merge(resolutions);
+    ngMocksUniverse.config.get('mockNgDefResolver').merge(resolutions);
   }
 
   return mock;
@@ -145,12 +144,12 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any
   return selected;
 };
 
-const wrapModule = (module: NgModuleWithProviders, mockModule: Type<unknown>, providers: NgModule['providers']) => {
-  const resolved = providers && mockNgDef({ providers, skipExports: true }, module.ngModule);
+const wrapModule = (entry: ModuleEntry, mockModule: Type<unknown>, providers: NgModule['providers']) => {
+  const resolved = providers && mockNgDef({ providers, skipExports: true }, entry.token as Type<unknown>);
   const selected = resolved?.[0] ? resolved[1].providers : providers;
   const wrapper =
-    mockModule === module.ngModule && selected === providers
-      ? module
+    mockModule === entry.module && selected === providers
+      ? entry.wrapper
       : { ngModule: mockModule, ...(selected ? { providers: selected } : {}) };
   // Keep the resolved list even when the wrapper retains its original forward references.
   ngMocksUniverse.config.get('ngMocksModuleDefinitions')?.set(wrapper, resolved?.[1] ?? {});
@@ -181,19 +180,12 @@ const resolveModuleClass = (
   return mockModule;
 };
 
-export const resolveMockModule = (input: any, wrapperResolver?: CoreDefStack<any, any>): any => {
-  const def = funcExtractForwardRef(input);
-  funcImportExists(def, 'MockModule');
-
-  const ngModule = funcGetType(def);
-  const wrapper = isNgModuleDefWithProviders(def);
-  const ngModuleProviders = wrapper ? def.providers : undefined;
+export const resolveMockModule = (input: unknown, wrapperResolver?: CoreDefStack<any, any>): any => {
+  const entry = resolveModuleEntry(input);
+  funcImportExists(entry.value, 'MockModule');
+  const ngModule = entry.token as Type<unknown>;
+  const providers = entry.wrapper?.providers;
   const flags = preProcessFlags(ngModule);
-  // A top-level ModuleWithProviders must share the module's selections with its providers.
-  const ownResolver = ngModuleProviders && !ngMocksUniverse.config.has('mockNgDefResolver');
-  if (ownResolver) {
-    ngMocksUniverse.config.set('mockNgDefResolver', new CoreDefStack());
-  }
   try {
     const mockModule = resolveModuleClass(ngModule, flags.isRootModule, wrapperResolver);
     if (!mockModule) {
@@ -206,17 +198,15 @@ export const resolveMockModule = (input: any, wrapperResolver?: CoreDefStack<any
     if (ngMocksUniverse.flags.has('skipMock')) {
       ngMocksUniverse.config.get('ngMocksDepsSkip')?.add(mockModule);
     }
-    if (wrapper) {
-      trackValue(def, ['ngModule', 'providers']);
-      if (ngModuleProviders) {
-        trackDependencyList(ngModuleProviders);
+    if (entry.wrapper) {
+      trackValue(entry.wrapper, ['ngModule', 'providers']);
+      if (providers) {
+        trackDependencyList(providers);
       }
+      return wrapModule(entry, mockModule, providers);
     }
-    return wrapper ? wrapModule(def, mockModule, ngModuleProviders) : mockModule;
+    return mockModule;
   } finally {
-    if (ownResolver) {
-      ngMocksUniverse.config.delete('mockNgDefResolver');
-    }
     postProcessFlags(flags);
   }
 };
@@ -254,5 +244,14 @@ export function MockModule<T>(ngModule: Type<T>): Type<T>;
 export function MockModule<T>(ngModule: NgModuleWithProviders<T>): NgModuleWithProviders<T>;
 
 export function MockModule(def: any): any {
-  return resolveMockModule(def);
+  if (ngMocksUniverse.config.has('mockNgDefResolver')) {
+    return resolveMockModule(def);
+  }
+  // A direct call can share a reference between the wrapper, its module and their providers.
+  ngMocksUniverse.config.set('mockNgDefResolver', new CoreDefStack());
+  try {
+    return resolveMockModule(def);
+  } finally {
+    ngMocksUniverse.config.delete('mockNgDefResolver');
+  }
 }

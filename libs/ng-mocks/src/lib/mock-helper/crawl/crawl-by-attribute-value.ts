@@ -50,6 +50,7 @@ const detectInIvy = (node: MockedDebugNode, attr: string, value: any): boolean =
     start: directiveStart,
     direct: nodeInputs,
     host: hostInputs,
+    declaration: getDeclaration,
     instance: getInstance,
   } = getIvyBindings(node, 'inputs', attr)!;
   const inputEntries = [...nodeInputs, ...hostInputs];
@@ -67,10 +68,9 @@ const detectInIvy = (node: MockedDebugNode, attr: string, value: any): boolean =
     const instance = getInstance(attrIndex);
     let isSignal = false;
     try {
-      // A mock has the original prototype, but Angular binds the generated class.
-      const mock = instance && Object.getOwnPropertyDescriptor(instance, '__ngMocksCtor')?.value;
+      const declaration = getDeclaration(attrIndex) ?? instance?.constructor;
       // Resolve the binding before reading. The public alias can name an unrelated getter.
-      for (const input of coreReflectDirectiveResolve(mock ?? instance?.constructor).inputs!) {
+      for (const input of coreReflectDirectiveResolve(declaration).inputs!) {
         const parsed = funcDirectiveIoParse(input);
         if (inputName === (isPrivateName ? parsed.name : parsed.alias || parsed.name)) {
           inputName = parsed.name;

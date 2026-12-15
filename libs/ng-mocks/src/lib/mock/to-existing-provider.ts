@@ -1,6 +1,6 @@
-import { AnyType } from '../common/core.types';
+import { AnyDeclaration, AnyType } from '../common/core.types';
 
-export default (provide: AnyType<any>, useExisting: AnyType<any>) => ({
+export default (provide: AnyDeclaration<unknown>, useExisting: AnyType<unknown>) => ({
   provide,
   useExisting,
 });

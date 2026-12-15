@@ -70,4 +70,31 @@ describe('ng-mocks-render:callback provider', () => {
     host.action();
     expect(calls).toBe(1);
   });
+
+  it('skips callback providers when the host shadows its constructor', () => {
+    calls = 0;
+    TestBed.configureTestingModule({
+      imports: [MockComponent(ActionHost), ActionDirective],
+    });
+    const fixture = MockRender(
+      '<action-host><span provideAction></span><ng-template #body>BODY</ng-template></action-host>',
+    );
+    const host = ngMocks.findInstance(fixture, ActionHost);
+    expect(host.action).toBe(action);
+    let reads = 0;
+    Object.defineProperty(host, 'constructor', {
+      configurable: true,
+      get: () => {
+        reads += 1;
+        return Object;
+      },
+    });
+
+    ngMocks.render(host, host.body);
+    expect(ngMocks.formatText(fixture)).toBe('BODY');
+    ngMocks.hide(host);
+    expect(ngMocks.formatText(fixture)).toBe('');
+    expect(calls).toBe(0);
+    expect(reads).toBe(0);
+  });
 });

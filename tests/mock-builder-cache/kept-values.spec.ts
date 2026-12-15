@@ -32,6 +32,29 @@ class Options {
 const OPTIONS = new InjectionToken<Options>('options');
 
 describe('MockBuilder:kept values', () => {
+  it('shares a remapped value between a module and its forwarded wrapper', async () => {
+    const source = new Options();
+    const wrapped = new InjectionToken<Options>('wrapped');
+    @NgModule({ providers: [{ provide: OPTIONS, useValue: source }] })
+    class OptionsModule {}
+    @NgModule({
+      imports: [
+        {
+          ngModule: forwardRef(() => OptionsModule),
+          providers: [{ provide: wrapped, useValue: source }],
+        },
+      ],
+    })
+    class ParentOptionsModule {}
+
+    await MockBuilder().keep(ParentOptionsModule).mock(PageComponent);
+
+    const value = ngMocks.get(OPTIONS);
+    expect(ngMocks.get(wrapped)).toBe(value);
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(source.page).toBe(PageComponent);
+  });
+
   it('shares a kept value between component and view providers', async () => {
     const view = new InjectionToken<Options>('view');
     const source = new Options();

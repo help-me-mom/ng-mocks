@@ -14,7 +14,7 @@ import funcIsValidFindInstanceSelector from './func.is-valid-find-instance-selec
 const defaultNotFoundValue = {}; // simulating Symbol
 
 export default <T>(...args: any[]): T => {
-  const [el, sel, fallback] = funcParseFindArgs(
+  const [el, sel, fallback, scoped] = funcParseFindArgs(
     args,
     // Classes and tokens cannot scope a search. A string can also be a CSS selector.
     value =>
@@ -30,7 +30,7 @@ export default <T>(...args: any[]): T => {
   let notFoundValue = fallback;
   const result: T[] = [];
   const fixture = funcGetLastFixture();
-  if (fixture) {
+  if (fixture || scoped) {
     mockHelperCrawl(
       mockHelperFind(fixture, el, undefined),
       (node, parent) => {

@@ -1,10 +1,8 @@
 import { Provider } from '@angular/core';
 
 import CoreDefStack from '../common/core.def-stack';
-import funcExtractForwardRef from '../common/func.extract-forward-ref';
-import funcGetType from '../common/func.get-type';
 import { isNgDef } from '../common/func.is-ng-def';
-import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
+import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import checkGutsCache, { reuseGutsSelection } from '../mock/check-guts-cache';
 import { MockComponent } from '../mock-component/mock-component';
@@ -20,8 +18,9 @@ const processDefMap: Array<[any, any]> = [
   ['p', MockPipe],
 ];
 
-const processDef = (def: any, resolutions: CoreDefStack<any, any>) => {
-  if (isNgModuleDefWithProviders(def)) {
+const processDef = (entry: ModuleEntry, resolutions: CoreDefStack<any, any>) => {
+  const { value: def, wrapper } = entry;
+  if (wrapper) {
     // The wrapper owns provider choices in addition to those of its module.
     return checkGutsCache(def, () => resolveMockModule(def, resolutions));
   }
@@ -66,8 +65,9 @@ const createResolveExcluded = (
 
 const createResolve =
   (resolutions: CoreDefStack<any, any>, change: (flag?: boolean) => void): ((def: any) => any) =>
-  (entry: any) => {
-    const def = funcExtractForwardRef(entry);
+  (input: unknown) => {
+    const entry = resolveModuleEntry(input);
+    const { value: def, token: detectedDef } = entry;
     if (resolutions.has(def)) {
       return createResolveExisting(def, resolutions, change);
     }
@@ -80,13 +80,12 @@ const createResolve =
       return undefined;
     }
 
-    const detectedDef = funcGetType(def);
     if (ngMocksUniverse.isExcludedDef(detectedDef)) {
       return createResolveExcluded(def, resolutions, change);
     }
     ngMocksUniverse.touches.add(detectedDef);
 
-    const [mockDef, dependencies] = resolutions.capture(() => processDef(def, resolutions));
+    const [mockDef, dependencies] = resolutions.capture(() => processDef(entry, resolutions));
     if (ngMocksUniverse.flags.has('skipMock')) {
       ngMocksUniverse.config.get('ngMocksDepsSkip')?.add(mockDef);
     }

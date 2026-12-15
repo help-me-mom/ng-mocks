@@ -109,6 +109,66 @@ describe('ng-mocks-trigger:keyup', () => {
     expect(names).toEqual(['customEvent']);
   });
 
+  it('delivers the Delete shortcut with its modifier', () => {
+    const events: KeyboardEvent[] = [];
+    MockRender(
+      '<input (keydown.control.delete)="record($event)" />',
+      {
+        record: (event: KeyboardEvent) => events.push(event),
+      },
+    );
+
+    ngMocks.trigger('input', 'keydown.Control.Delete');
+
+    expect(events.length).toBe(1);
+    expect(events[0].key).toBe('Delete');
+    expect(events[0].code).toBe('Delete');
+    expect(events[0].which).toBe(46);
+    expect(events[0].location).toBe(0);
+    expect(events[0].ctrlKey).toBe(true);
+  });
+
+  it('delivers an Insert shortcut created through ngMocks.event', () => {
+    const events: KeyboardEvent[] = [];
+    MockRender('<input (keyup.insert)="record($event)" />', {
+      record: (event: KeyboardEvent) => events.push(event),
+    });
+
+    const event = ngMocks.event('keyup.insert');
+    ngMocks.trigger('input', event);
+
+    expect(events.length).toBe(1);
+    expect(events[0].key).toBe('Insert');
+    expect(events[0].code).toBe('Insert');
+    expect(events[0].which).toBe(45);
+  });
+
+  it('distinguishes Home and End in Angular shortcut listeners', () => {
+    const keys: string[] = [];
+    MockRender(
+      '<input (keydown.home)="record($event.key)" (keydown.end)="record($event.key)" />',
+      { record: (key: string) => keys.push(key) },
+    );
+
+    ngMocks.trigger('input', 'keydown.home');
+    ngMocks.trigger('input', 'keydown.end');
+
+    expect(keys).toEqual(['Home', 'End']);
+  });
+
+  it('distinguishes PageUp and PageDown after a modifier', () => {
+    const keys: string[] = [];
+    MockRender(
+      '<input (keyup.shift.pageup)="record($event.code)" (keyup.shift.pagedown)="record($event.code)" />',
+      { record: (key: string) => keys.push(key) },
+    );
+
+    ngMocks.trigger('input', 'keyup.shift.PageUp');
+    ngMocks.trigger('input', 'keyup.shift.PageDown');
+
+    expect(keys).toEqual(['PageUp', 'PageDown']);
+  });
+
   it('delivers a period through the Angular dot shortcut', () => {
     const events: KeyboardEvent[] = [];
     MockRender('<input (keyup.control.dot)="record($event)" />', {

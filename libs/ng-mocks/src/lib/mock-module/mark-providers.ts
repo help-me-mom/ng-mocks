@@ -1,6 +1,7 @@
 import { flatten } from '../common/core.helpers';
 import { AnyDeclaration } from '../common/core.types';
 import funcGetType from '../common/func.get-type';
+import { resolveModuleEntry } from '../common/func.resolve-module-entry';
 import { getProviderSource, providerKeys } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import markExported from '../mock/mark-exported';
@@ -44,8 +45,8 @@ export const markNodeProviders = (owner: unknown, ...lists: Array<unknown[] | un
   const entries: object[] = [];
   for (const list of lists) {
     const recipes: ProviderRecipes = new Map();
-    for (const provider of flatten(list ?? [])) {
-      const token = funcGetType(provider);
+    for (const entry of flatten(list ?? [])) {
+      const { token, value: provider } = resolveModuleEntry(entry, false);
       // The module can supply a value for the class while this node constructs it.
       const recipe = typeof provider === 'function' ? { provide: token, useClass: token } : provider;
       markProviderRecipe(recipe, token, recipes);
@@ -69,8 +70,7 @@ export const markServiceProvider = (provider: unknown, token: unknown): void => 
 
 export default (providers?: any[]): void => {
   for (const provider of flatten(providers ?? [])) {
-    const instance = funcGetType(provider);
-    ngMocksUniverse.config.get('ngMocksModuleEntries')?.set(provider, { value: provider, token: instance });
+    const { token: instance } = resolveModuleEntry(provider);
     markExported(instance);
     ngMocksUniverse.config.get('ngMocksNodeProviders')?.delete(instance);
     if (ngMocksUniverse.flags.has('skipMock')) {

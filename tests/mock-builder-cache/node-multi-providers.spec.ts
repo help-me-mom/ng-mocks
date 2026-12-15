@@ -54,6 +54,69 @@ describe('MockBuilder:node multi providers', () => {
   });
   afterEach(ngMocks.reset);
 
+  it('resolves a token shared by direct and kept component providers once', () => {
+    let reads = 0;
+    const shared = forwardRef(() => {
+      reads += 1;
+      return DIRECT;
+    });
+    @Component({
+      selector: 'kept-local-multi',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      providers: [{ ...recipe, provide: shared }],
+    })
+    class KeptComponent {}
+
+    const metadata = MockBuilder()
+      .keep(KeptComponent)
+      .provide({ ...recipe, provide: shared })
+      .build();
+    expect(reads).toBe(1);
+
+    TestBed.configureTestingModule(metadata);
+    const direct = ngMocks.get(DIRECT);
+    const local = ngMocks.get(
+      MockRender(KeptComponent).point,
+      DIRECT,
+    );
+    expect(direct.length).toBe(1);
+    expect(local.length).toBe(1);
+    expect(local[0]).not.toBe(direct[0]);
+  });
+
+  it('resolves a token shared by direct and mocked view providers once', () => {
+    let reads = 0;
+    const shared = forwardRef(() => {
+      reads += 1;
+      return DIRECT;
+    });
+    @Component({
+      selector: 'mocked-view-multi',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      viewProviders: [{ ...recipe, provide: shared }],
+    })
+    class MockedViewComponent {}
+
+    const metadata = MockBuilder()
+      .mock(MockedViewComponent)
+      .keep(DIRECT)
+      .provide({ ...recipe, provide: shared })
+      .build();
+    expect(reads).toBe(1);
+
+    TestBed.configureTestingModule(metadata);
+    const direct = ngMocks.get(DIRECT);
+    const local = ngMocks.get(
+      MockRender(MockedViewComponent).point,
+      DIRECT,
+    );
+    expect(direct.length).toBe(1);
+    expect(local.length).toBe(1);
+    expect(local[0]).not.toBe(direct[0]);
+  });
+
   it('keeps the resolved TestBed token when a component uses the same recipe', () => {
     const metadata = MockBuilder()
       .keep(TargetComponent)

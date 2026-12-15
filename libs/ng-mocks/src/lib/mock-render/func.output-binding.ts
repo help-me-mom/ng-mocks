@@ -1,7 +1,7 @@
 import { isReference } from '../common/core.helpers';
 import { getGlobalState } from '../common/ng-mocks-universe';
 
-import { getBindingSource, getOutputBinding } from './func.binding';
+import { getBindingSource, getReadBinding } from './func.binding';
 
 interface OutputValues {
   events: WeakMap<object, true>;
@@ -22,7 +22,7 @@ export const clearOutputValue = (source: object, key: keyof any, value: unknown)
   }
 };
 
-export const isOutputValue = ({ instance, key }: ReturnType<typeof getOutputBinding>, value: object): boolean =>
+export const isOutputValue = ({ instance, key }: ReturnType<typeof getReadBinding>, value: object): boolean =>
   !!outputValues.get(instance)?.get(key)?.events.has(value);
 
 const assignOutput = (
@@ -74,7 +74,7 @@ export default <T extends object>(instance: T) =>
     const params = getBindingSource(instance, key);
     const source = params ?? instance;
     const value: unknown = params ? params[key] : instance[key];
-    const binding = getOutputBinding(source, key);
+    const binding = getReadBinding(source, key);
     const previous = isReference(value) && isOutputValue(binding, value) ? value : undefined;
     if (!previous && isReference(value)) {
       let handler: unknown = value;

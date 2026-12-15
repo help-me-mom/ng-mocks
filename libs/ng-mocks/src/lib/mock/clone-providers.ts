@@ -3,10 +3,10 @@ import { Component, Provider } from '@angular/core';
 import CoreDefStack from '../common/core.def-stack';
 import coreForm from '../common/core.form';
 import { flatten } from '../common/core.helpers';
-import { AnyType } from '../common/core.types';
+import { AnyDeclaration, AnyType } from '../common/core.types';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { getNgType } from '../common/func.get-ng-type';
-import funcGetType from '../common/func.get-type';
+import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import {
   MockAsyncValidatorProxy,
   MockControlValueAccessorProxy,
@@ -23,8 +23,7 @@ export const isDeclarationProvider = (source: AnyType<unknown>, input: unknown):
   return !!type && type !== 'Injectable';
 };
 
-const processTokens = (sourceType: AnyType<unknown>, mockType: AnyType<any>, provider: any) => {
-  const provide = funcGetType(provider);
+const processTokens = (sourceType: AnyType<unknown>, mockType: AnyType<any>, provide: AnyDeclaration<unknown>) => {
   if (coreForm.NG_VALIDATORS && provide === coreForm.NG_VALIDATORS) {
     return toFactoryProvider(provide, () => new MockValidatorProxy(mockType));
   }
@@ -38,18 +37,18 @@ const processTokens = (sourceType: AnyType<unknown>, mockType: AnyType<any>, pro
   return undefined;
 };
 
-const processOwnUseExisting = (sourceType: AnyType<any>, mockType: AnyType<any>, provider: any) => {
-  const provide = funcGetType(provider);
+const processOwnUseExisting = (sourceType: AnyType<any>, mockType: AnyType<any>, entry: ModuleEntry) => {
+  const { value: provider, token: provide } = entry;
 
   // Check tests/issue-302/test.spec.ts
   if (provide === coreForm.NgControl || provide === coreForm.FormControlDirective) {
     return undefined;
   }
 
-  if (provider !== provide && funcExtractForwardRef(provider.useExisting) === sourceType) {
+  if (provider !== provide && 'useExisting' in provider && funcExtractForwardRef(provider.useExisting) === sourceType) {
     const mockProvider = toExistingProvider(provide, mockType);
 
-    return provider.multi ? { ...mockProvider, multi: true } : mockProvider;
+    return 'multi' in provider && provider.multi ? { ...mockProvider, multi: true } : mockProvider;
   }
 
   return undefined;
@@ -68,12 +67,13 @@ const cloneList = (
   const result: Provider[] = [];
   let setControlValueAccessor: boolean | undefined;
 
-  for (const provider of flatten(providers)) {
-    const provide = funcGetType(provider);
+  for (const input of flatten(providers)) {
+    const entry = resolveModuleEntry(input);
+    const { value: provider, token: provide } = entry;
     if (provide === coreForm.NG_VALUE_ACCESSOR) {
       setControlValueAccessor = false;
     }
-    const proxies = processTokens(sourceType, mockType, provider);
+    const proxies = processTokens(sourceType, mockType, provide);
     if (proxies) {
       result.push(...proxies);
       continue;
@@ -87,7 +87,7 @@ const cloneList = (
       });
       continue;
     }
-    const mock = processOwnUseExisting(sourceType, mockType, provider) ?? resolveProvider(provider);
+    const mock = processOwnUseExisting(sourceType, mockType, entry) ?? resolveProvider(provider);
     if (mock) {
       result.push(mock);
     }

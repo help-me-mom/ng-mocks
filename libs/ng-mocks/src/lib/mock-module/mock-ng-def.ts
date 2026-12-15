@@ -3,7 +3,7 @@ import { NgModule, Provider } from '@angular/core';
 import CoreDefStack, { DefResolutions } from '../common/core.def-stack';
 import { flatten } from '../common/core.helpers';
 import { dependencyKeys, Type } from '../common/core.types';
-import funcGetType from '../common/func.get-type';
+import { resolveModuleEntry } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import markExported from '../mock/mark-exported';
 
@@ -23,7 +23,7 @@ const configureProcessMetaKeys = (
   [
     'hostDirectives',
     <T>(data: T) => {
-      const def = funcGetType(data);
+      const def = resolveModuleEntry(data).token;
       const directive = resolve(def);
       if (!directive) {
         return undefined;
@@ -100,7 +100,7 @@ const resolveDefForExport = (
   ngModule?: Type<any>,
 ): Type<any> | undefined => {
   const moduleConfig = ngMocksUniverse.config.get(ngModule) || {};
-  const instance = funcGetType(def);
+  const instance = resolveModuleEntry(def).token;
   const mockDef = resolve(instance);
   if (!mockDef) {
     return undefined;

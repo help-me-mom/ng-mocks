@@ -39,6 +39,9 @@ const hasPublicProvider = (container: ViewContainerRef, token: unknown) => {
   return tokens && tokens.indexOf(token, ivy && ivy.viewProviderCount(tokens.length)) !== -1;
 };
 
+const getQuery = (entryPoint: MockConfig, key: string) =>
+  coreReflectDirectiveResolve(entryPoint.__ngMocksCtor.mockOf).queries![key];
+
 const getValVcr = (entryPoint: MockConfig): Array<[any, ViewContainerRef]> => {
   const result: Array<[any, ViewContainerRef]> = [];
 
@@ -47,7 +50,7 @@ const getValVcr = (entryPoint: MockConfig): Array<[any, ViewContainerRef]> => {
     const vcr = unwrapQueryValue((entryPoint as any)[`__ngMocksVcr_${key}`]);
     if (typeof raw === 'function') {
       // String selectors can match a local reference or a provider callback.
-      const query = coreReflectDirectiveResolve(entryPoint.constructor).queries![key];
+      const query = getQuery(entryPoint, key);
       if (!vcr || !isTemplateRefQuery(query)) {
         continue;
       }
@@ -71,7 +74,7 @@ const getValVcr = (entryPoint: MockConfig): Array<[any, ViewContainerRef]> => {
       vcr.length !== scanValue.length &&
       scanValue.some(item => item instanceof TemplateRef)
     ) {
-      const read = funcExtractForwardRef(coreReflectDirectiveResolve(entryPoint.constructor).queries![key].read);
+      const read = funcExtractForwardRef(getQuery(entryPoint, key).read);
       if (read === TemplateRef) {
         containers = getTemplateContainers(vcr);
       } else {

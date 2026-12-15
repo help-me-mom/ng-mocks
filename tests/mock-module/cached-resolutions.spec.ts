@@ -1,5 +1,6 @@
 import {
   Component,
+  forwardRef,
   NgModule,
   Pipe,
   PipeTransform,
@@ -61,6 +62,43 @@ describe('MockModule:cached resolutions', () => {
   afterEach(() => {
     ngMocks.globalWipe(LeafModule);
     ngMocks.globalWipe(LeafPipe);
+  });
+
+  it('resolves a shared import and re-export once in a direct MockModule call', () => {
+    let reads = 0;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return LeafModule;
+    });
+    @NgModule({ imports: [dependency], exports: [dependency] })
+    class ForwardedModule {}
+
+    ngMocks.globalKeep(LeafModule);
+    const mock = MockModule(ForwardedModule);
+    expect(reads).toBe(1);
+    expect(MockModule(ForwardedModule)).toBe(mock);
+    expect(reads).toBe(1);
+
+    TestBed.configureTestingModule({ imports: [mock] });
+    const fixture = MockRender("{{ 'value' | cachedResolution }}");
+    expect(ngMocks.formatText(fixture)).toBe('real:value');
+  });
+
+  it('resolves a reference shared by a direct wrapper and its provider token once', () => {
+    let reads = 0;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return LeafModule;
+    });
+
+    const mock = MockModule({
+      ngModule: dependency,
+      providers: [{ provide: dependency, useValue: 'provided' }],
+    });
+
+    expect(reads).toBe(1);
+    expect(mock.ngModule).toBe(MockModule(LeafModule));
+    expect(mock.providers!.length).toBe(1);
   });
 
   it('re-exports a real pipe from a previously generated module mock', () => {

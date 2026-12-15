@@ -3,8 +3,8 @@ import coreDefineProperty from '../common/core.define-property';
 import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { readMockOf } from '../common/func.get-source-of-mock';
-import funcGetType from '../common/func.get-type';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
+import { resolveModuleEntry } from '../common/func.resolve-module-entry';
 import { originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
@@ -77,28 +77,6 @@ const excludeInterceptors = (provider: any, provide: any): boolean => {
   }
 
   return false;
-};
-
-const parseProvider = (
-  provider: any,
-  callback: any,
-): {
-  change: () => void;
-  multi: boolean;
-  provide: any;
-} => {
-  const provide = funcGetType(provider);
-  const multi = provider !== provide && !!provider.multi;
-
-  return {
-    change: () => {
-      if (callback) {
-        callback();
-      }
-    },
-    multi,
-    provide,
-  };
 };
 
 // if the provider is a value, we need to go through the value and to replace all mock instances.
@@ -220,8 +198,9 @@ export default (
   changed?: () => void,
   shared = new Map<object, object>(),
 ) => {
-  const provider = funcExtractForwardRef(input);
-  const { provide, multi, change } = parseProvider(provider, changed);
+  const { value: provider, token: provide } = resolveModuleEntry(input);
+  const multi = provider !== provide && 'multi' in provider && !!provider.multi;
+  const change = () => changed?.();
   if (isPreconfiguredDependency(provider, provide)) {
     return change();
   }
