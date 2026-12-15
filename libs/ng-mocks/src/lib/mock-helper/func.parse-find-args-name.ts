@@ -1,4 +1,5 @@
 import { AnyType, DebugNodeSelector } from '../common/core.types';
+import { getFunctionName } from '../common/func.get-name';
 import { isNgDef } from '../common/func.is-ng-def';
 
 export default (selector: AnyType<any> | DebugNodeSelector): string => {
@@ -6,7 +7,7 @@ export default (selector: AnyType<any> | DebugNodeSelector): string => {
     return selector;
   }
   if (typeof selector === 'function') {
-    return selector.name;
+    return getFunctionName(selector) ?? 'unknown';
   }
   if (isNgDef(selector, 't')) {
     return (selector as any)._desc;

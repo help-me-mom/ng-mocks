@@ -10,7 +10,7 @@ export const getFunctionName = (value: object): string | undefined => {
   return typeof name === 'string' ? name : undefined;
 };
 
-export default (value: any): string => {
+const funcGetName = (value: any): string => {
   let result: string | undefined;
 
   if (typeof value === 'function') {
@@ -34,3 +34,8 @@ export default (value: any): string => {
 
   return result.replace(badCharacters, '_');
 };
+
+export const getProviderName = (token: unknown): string =>
+  typeof token === 'string' ? JSON.stringify(token) : funcGetName(token);
+
+export default funcGetName;

@@ -52,6 +52,33 @@ describe('mock-render-factory:zoneless', () => {
     });
   });
 
+  it('keeps scheduling after stubbing a parameter directly', async () => {
+    const params = { value: 'initial' };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+
+    ngMocks.stubMember(params, 'value', 'first');
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('first');
+
+    params.value = 'second';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('second');
+  });
+
+  it('schedules a stubbed input and subsequent wrapper writes', async () => {
+    const fixture = MockRender(TargetComponent);
+    await fixture.whenStable();
+
+    ngMocks.stubMember(fixture.componentInstance, 'value', 'first');
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('first');
+
+    fixture.componentInstance.value = 'second';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('second');
+  });
+
   it('schedules writes through the original name of an aliased input', async () => {
     TestBed.configureTestingModule({
       declarations: [ActionComponent],

@@ -45,14 +45,13 @@ export default <T>(
   const context = node._debugContext;
   const registered =
     (!context || context.nodeDef === context.elDef) && node.providerTokens && node.providerTokens.indexOf(proto) !== -1;
-  const primitive = instance === null || (typeof instance !== 'object' && typeof instance !== 'function');
-  if (!registered || (!primitive && !isLocalInstance(node, proto, instance))) {
+  if (!registered || !isLocalInstance(node, proto, instance)) {
     // A DOM parent skips ng-container and the anchors of embedded views.
     const checkContainer = token && (!registered || mode === 'all');
     const parent = checkContainer && node.nativeNode && nestedCheckParent(node, undefined);
     const parentInjector = getParentWithInjector(parent || node.parent);
     // The fixture root also owns module token values, including undefined.
-    if (instance === undefined && (optionalPipe || !node.nativeNode || parentInjector)) {
+    if (!registered && instance === undefined && (optionalPipe || !node.nativeNode || parentInjector)) {
       return;
     }
     if (parentInjector) {
@@ -60,7 +59,7 @@ export default <T>(
       const parentValue =
         mode === 'all' && parent && parent.nativeNode.nodeName === '#comment'
           ? parentInjector.get(proto, notFoundValue)
-          : coreInjector(proto, parentInjector);
+          : coreInjector(proto, parentInjector, notFoundValue);
       if (Object.is(parentValue, instance)) {
         return;
       }

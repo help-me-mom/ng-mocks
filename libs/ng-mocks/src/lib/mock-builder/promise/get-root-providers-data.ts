@@ -1,16 +1,34 @@
+import { extractDependency } from '../../common/core.helpers';
+import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
+import funcExtractForwardRef from '../../common/func.extract-forward-ref';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
+import { ProviderRecipes } from '../../mock-module/mark-providers';
 
-export default (): {
-  buckets: any[];
-} => {
+export default (mockRoots: boolean) => {
+  const recipes: ProviderRecipes = ngMocksUniverse.config.get('ngMocksProviderRecipes');
+  const nodes: ProviderRecipes = ngMocksUniverse.config.get('ngMocksNodeRecipes');
+  const dependencies = new Set<unknown>();
+  const constructors = new Map<unknown, Set<unknown>>();
+  for (const [token, entries] of [...recipes, ...nodes]) {
+    const targets = constructors.get(token) ?? new Set<unknown>();
+    for (const provider of entries) {
+      const deps = 'deps' in provider && provider.deps;
+      if (Array.isArray(deps)) {
+        extractDependency(deps, dependencies);
+      } else if ('useClass' in provider) {
+        targets.add(funcExtractForwardRef(provider.useClass));
+      } else if (mockRoots && 'useExisting' in provider) {
+        const target = funcExtractForwardRef(provider.useExisting);
+        if (coreReflectProvidedIn(target) === 'root') {
+          dependencies.add(target);
+        }
+      }
+    }
+    constructors.set(token, targets);
+  }
+
   // We need buckets here to process first all depsSkip, then deps and only after that all other defs.
-  const buckets: any[] = [
-    [...ngMocksUniverse.config.get('ngMocksDepsSkip')],
-    [...ngMocksUniverse.config.get('ngMocksDeps')],
-    [...ngMocksUniverse.touches],
-  ];
+  const buckets = [[...ngMocksUniverse.config.get('ngMocksDepsSkip')], [...dependencies], [...ngMocksUniverse.touches]];
 
-  return {
-    buckets,
-  };
+  return { buckets, constructors };
 };

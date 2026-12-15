@@ -19,7 +19,7 @@ import resolvePublicBindings from '../resolve/resolve-public-bindings';
 import captureInitialBinding from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
 import { installInputMirror } from './func.install-prop-reader';
-import generateWrapperOutput from './func.output-binding';
+import generateWrapperOutput, { markBinding } from './func.output-binding';
 import { getTemplateSelector } from './func.reflect-template';
 
 const getInputSignalNode = (value: any): any => {
@@ -101,7 +101,7 @@ const generateWrapperComponent = ({
           const restores = new Set<() => void>();
           let resetBinding: (() => void) | undefined;
           let value: unknown = null;
-          helperDefinePropertyDescriptor(this, input, {
+          const binding = markBinding({
             get: () => {
               if (initialized) {
                 return value;
@@ -149,7 +149,7 @@ const generateWrapperComponent = ({
 
               return value;
             },
-            set: (newValue: unknown) => {
+            set: newValue => {
               resetBinding?.();
               resetBinding = undefined;
               // An explicit write can replace an initializer read before the first check.
@@ -160,6 +160,7 @@ const generateWrapperComponent = ({
               value = newValue;
             },
           });
+          helperDefinePropertyDescriptor(this, input, binding);
         }
 
         // Signal fields must always expose the binding value instead of the signal instance.

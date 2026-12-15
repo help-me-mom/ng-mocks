@@ -5,6 +5,8 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 import { copyStub, getGeneratedGetter, stubMember } from '../mock-service/helper.mock';
 import { MockedFunction } from '../mock-service/types';
 
+import { writeBinding } from './mock-helper.stub-member';
+
 const getStubKeys = (source: object) => {
   const properties: Array<string | symbol> = [];
   const methods = helperExtractMethodsFromPrototype(source, properties);
@@ -25,7 +27,7 @@ export const applyStubOverrides = (
   source: object,
   skipProps: ReadonlyArray<string | symbol>,
 ): void => {
-  if (source === instance) {
+  if (!instance || source === instance) {
     return;
   }
   for (const key of getStubKeys(source)) {
@@ -33,7 +35,11 @@ export const applyStubOverrides = (
       key !== '__zone_symbol__unconfigurables' && skipProps.indexOf(key) === -1
         ? helperExtractPropertyDescriptor(source, key)
         : undefined;
-    if (desc && Object.prototype.hasOwnProperty.call(desc, 'value') && desc.value === undefined) {
+    if (
+      desc &&
+      Object.prototype.hasOwnProperty.call(desc, 'value') &&
+      (desc.value === undefined || writeBinding(instance, key, desc.value))
+    ) {
       continue;
     }
     copyStub(instance, key, desc);

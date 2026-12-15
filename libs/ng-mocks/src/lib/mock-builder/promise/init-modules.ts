@@ -9,6 +9,7 @@ import funcGetType from '../../common/func.get-type';
 import { isNgDef } from '../../common/func.is-ng-def';
 import { getProviderSource } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
+import { markNodeProviders } from '../../mock-module/mark-providers';
 import { MockModule } from '../../mock-module/mock-module';
 import mockNgDef from '../../mock-module/mock-ng-def';
 import collectDeclarations from '../../resolve/collect-declarations';
@@ -23,14 +24,18 @@ const isMultiRecipe = (source: object): source is Provider =>
 const resolveMockMetadata = (def: Type<unknown>): void => {
   const mock = ngMocksUniverse.config.get(def).__ngMocksMock;
   const meta = mock && coreReflectMeta(def);
-  if (!meta) {
-    return;
+  const override = meta && getMockOverrideDef(def, mock, meta);
+  if (override) {
+    ngMocksUniverse.configInstance.set(def, {
+      ...ngMocksUniverse.configInstance.get(def),
+      __ngMocksOverride: override,
+    });
   }
-  const override = getMockOverrideDef(def, mock, meta);
-  ngMocksUniverse.configInstance.set(def, {
-    ...ngMocksUniverse.configInstance.get(def),
-    __ngMocksOverride: override,
-  });
+  if (isNgDef(def, 'c') || isNgDef(def, 'd')) {
+    // TestBed can supply an override. Otherwise read the providers of the generated class.
+    const selected = override ?? coreReflectMeta(ngMocksUniverse.builtDeclarations.get(def));
+    markNodeProviders(def, selected.providers, selected.viewProviders);
+  }
 };
 
 export default (
@@ -63,6 +68,8 @@ export default (
     }
     const meta = collectDeclarations(def);
     const providers = [...(meta.Component?.providers ?? []), ...(meta.Directive?.providers ?? [])];
+    // Mocked views are resolved with the generated declaration, after its imports.
+    const viewProviders = mockDef.has(def) ? undefined : meta.Component?.viewProviders;
 
     const deleteTouch = !ngMocksUniverse.touches.has(def);
     if (!mockDef.has(def)) {
@@ -73,8 +80,11 @@ export default (
       ngMocksUniverse.builtDeclarations.set(def, MockModule(def));
       resolveMockMetadata(def);
     }
-    if (providers.length > 0) {
-      mockNgDef({ providers, skipMarkProviders: true, skipExports: true });
+    if (providers.length > 0 || viewProviders?.length) {
+      const [, resolved] = mockNgDef({ providers, viewProviders, skipMarkProviders: true, skipExports: true });
+      if (!mockDef.has(def)) {
+        markNodeProviders(def, resolved.providers, resolved.viewProviders);
+      }
     }
 
     ngMocksUniverse.flags.delete('skipMock');

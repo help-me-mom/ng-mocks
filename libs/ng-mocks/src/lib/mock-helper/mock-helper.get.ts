@@ -2,7 +2,7 @@ import { DebugElement } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { Type } from '../common/core.types';
-import funcGetName from '../common/func.get-name';
+import { getProviderName } from '../common/func.get-name';
 import { getSourceOfMock } from '../common/func.get-source-of-mock';
 import { MockedDebugElement } from '../mock-render/types';
 
@@ -66,5 +66,5 @@ export default <T>(...args: any[]) => {
   if (notFoundValue !== defaultNotFoundValue) {
     return notFoundValue;
   }
-  throw new Error(`Cannot find ${funcGetName(sel)} instance via ngMocks.get`);
+  throw new Error(`Cannot find ${getProviderName(sel)} instance via ngMocks.get`);
 };

@@ -186,6 +186,39 @@ describe('mock-render-metadata:shared-inputs', () => {
     expect(transforms).toBe(1);
   });
 
+  it('reads the exposed host signal when the owner getter throws', () => {
+    const fixture = MockRender(Mixed, { shared: '5' });
+    const host = ngMocks.findInstance(fixture, Host);
+    ngMocks.stubMember(
+      fixture.point.componentInstance,
+      'shared',
+      () => {
+        throw new Error('unreadable');
+      },
+      'get',
+    );
+
+    expect(host.source()).toBe(10);
+    expect(ngMocks.input(fixture.point, 'shared', undefined)).toBe(
+      10,
+    );
+  });
+
+  it('applies a stub equal to the initial value to both signals', () => {
+    const fixture = MockRender(Owner);
+    const host = ngMocks.findInstance(fixture, Host);
+    expect(host.changes).toEqual([7]);
+
+    // The host still needs its first explicit write and transform.
+    ngMocks.stubMember(fixture.componentInstance, 'shared', '6');
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.shared()).toBe('6');
+    expect(host.source()).toBe(12);
+    expect(host.changes).toEqual([7, 12]);
+    expect(transforms).toBe(1);
+  });
+
   it('writes the owner initializer to both signals in MockRender', () => {
     const fixture = MockRender(Owner);
     const host = ngMocks.findInstance(fixture, Host);
