@@ -1,18 +1,17 @@
 import { FactoryProvider, Injector } from '@angular/core';
 
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
-import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
+import { isStringOrInjectionToken } from '../common/func.is-ng-injection-token';
 import { getDefaultMocks } from '../common/ng-mocks-universe';
 import { applyPartialMock } from '../mock-helper/mock-helper.stub';
 import mockInstanceApply from '../mock-instance/mock-instance-apply';
 
 import { MockService } from './mock-service';
-
-const applyCallbackToken = (def: any): boolean => isNgInjectionToken(def) || typeof def === 'string';
+import { getSpyCache } from './spy-cache';
 
 const applyCallback = (def: any, inst: any, callbacks: any[], injector?: Injector, overrides?: any) => {
   let instance: any = inst;
-  const token = applyCallbackToken(def);
+  const token = isStringOrInjectionToken(def);
 
   for (const callback of callbacks) {
     if (callback === overrides) {
@@ -54,6 +53,9 @@ export default <D, I>(
     }
     callbacks.push(...mockInstanceApply(def));
 
-    return applyCallback(def, instance, callbacks, injector, overrides);
+    const result = applyCallback(def, instance, callbacks, injector, overrides);
+    // Token callbacks and precise replacements can discard the original mock.
+    getSpyCache()?.track(result);
+    return result;
   },
 });

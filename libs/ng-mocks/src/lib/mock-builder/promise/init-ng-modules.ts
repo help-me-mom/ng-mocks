@@ -4,7 +4,7 @@ import { AnyDeclaration, Type } from '../../common/core.types';
 import errorJestMock from '../../common/error.jest-mock';
 import funcGetName from '../../common/func.get-name';
 import { isNgDef } from '../../common/func.is-ng-def';
-import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
+import { isStringOrInjectionToken } from '../../common/func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../../common/func.is-standalone';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
@@ -17,7 +17,7 @@ import initModule from './init-module';
 import { BuilderData, NgMeta } from './types';
 
 const skipDef = (def: any): boolean =>
-  ngMocksUniverse.touches.has(def) || isNgDef(def) || isNgInjectionToken(def) || typeof def === 'string';
+  ngMocksUniverse.touches.has(def) || isNgDef(def) || isStringOrInjectionToken(def);
 
 const handleDef = (
   { imports, declarations, providers }: NgMeta,
@@ -111,7 +111,7 @@ export default (
       isNgDef(originalDef, 'm') && entriesByModule.get(originalDef)?.some(entry => entry.providers)
         ? originalDef
         : isExportedOnRoot(originalDef, ngMocksUniverse.configInstance, ngMocksUniverse.config);
-    if (!def || processed.has(def)) {
+    if (def === undefined || processed.has(def)) {
       continue;
     }
     const cnfDef = ngMocksUniverse.config.get(def);
@@ -146,7 +146,7 @@ export default (
       continue;
     }
 
-    const depName = funcGetName(def);
+    const depName = typeof def === 'string' ? JSON.stringify(def) : funcGetName(def);
     const errorMessages = ['Error:'];
     const defStr = ngMocksUniverse.getResolution(def);
 

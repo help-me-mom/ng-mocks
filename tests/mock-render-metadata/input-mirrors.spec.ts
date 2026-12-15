@@ -1,0 +1,109 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Input,
+  OnChanges,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'target-input-mirrors',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  template: '{{ count }}',
+})
+class TargetComponent implements OnChanges {
+  @Input('item-count') public count: number | null = 0;
+  public readonly changes: Array<number | null> = [];
+
+  public ngOnChanges(): void {
+    this.changes.push(this.count);
+  }
+}
+
+describe('mock-render-metadata:input-mirrors', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+    });
+  });
+
+  it('keeps stubMember writes on the public binding', () => {
+    const fixture = MockRender(TargetComponent);
+    ngMocks.stubMember(fixture.componentInstance, 'count', 7);
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.changes).toEqual([
+      null,
+      7,
+    ]);
+    expect(ngMocks.formatText(fixture)).toBe('7');
+  });
+
+  it('updates an aliased input through the wrapper before checking an OnPush component', () => {
+    const fixture = MockRender(TargetComponent);
+    const target = fixture.point.componentInstance;
+    expect(target.changes).toEqual([null]);
+
+    // The field name on the wrapper must write to the generated binding.
+    fixture.componentInstance.count = 7;
+    expect(target.count).toBeNull();
+    fixture.detectChanges();
+
+    expect(target.count).toBe(7);
+    expect(target.changes).toEqual([null, 7]);
+    expect(ngMocks.formatText(fixture)).toBe('7');
+  });
+
+  it('keeps an explicit parameter separate when it is not the public input name', () => {
+    const params = { count: 7 };
+    const fixture = MockRender(TargetComponent, params);
+    fixture.componentInstance.count = 8;
+    fixture.detectChanges();
+
+    expect(params.count).toBe(8);
+    expect(fixture.point.componentInstance.count).toBe(0);
+    expect(fixture.point.componentInstance.changes).toEqual([]);
+    expect(ngMocks.formatText(fixture)).toBe('0');
+  });
+
+  it('uses the selected public binding when a factory renders without parameters', () => {
+    const render = MockRenderFactory(TargetComponent, ['item-count']);
+    const fixture = render<{ 'item-count': number; count: number }>();
+    expect(fixture.point.componentInstance.changes.length).toBe(1);
+    fixture.componentInstance.count = 7;
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance['item-count']).toBe(7);
+    expect(fixture.point.componentInstance.changes.length).toBe(2);
+    expect(fixture.point.componentInstance.changes[1]).toBe(7);
+    expect(ngMocks.formatText(fixture)).toBe('7');
+  });
+
+  it('mirrors the unbound field when a factory selects no inputs', () => {
+    const render = MockRenderFactory(TargetComponent, []);
+    const fixture = render<{ count: number }>();
+
+    expect(fixture.componentInstance.count).toBe(0);
+    fixture.componentInstance.count = 7;
+    expect(fixture.point.componentInstance.count).toBe(7);
+    expect(fixture.point.componentInstance.changes).toEqual([]);
+  });
+
+  it('keeps a supplied parameter when a factory also renders without params', () => {
+    const render = MockRenderFactory(TargetComponent);
+    const params = { count: 7 };
+    const supplied = render(params);
+    const implicit = render();
+
+    supplied.componentInstance.count = 8;
+    supplied.detectChanges();
+
+    expect(params.count).toBe(8);
+    expect(supplied.point.componentInstance.count).toBeNull();
+    expect(supplied.point.componentInstance.changes).toEqual([null]);
+    expect(implicit.componentInstance.count).toBeNull();
+  });
+});

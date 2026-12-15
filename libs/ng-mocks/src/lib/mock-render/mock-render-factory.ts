@@ -17,7 +17,7 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import { MockService } from '../mock-service/mock-service';
 
 import funcCreateWrapper, { getRenderPipeName, RenderWrapper } from './func.create-wrapper';
-import funcInstallPropReader, { extractParamKeys } from './func.install-prop-reader';
+import funcInstallPropReader, { extractParamKeys, installInputMirror } from './func.install-prop-reader';
 import installZonelessInputScheduler from './func.install-zoneless-input-scheduler';
 import funcReflectTemplate, { getTemplateMetadata } from './func.reflect-template';
 import { IMockRenderFactoryOptions, MockedComponentFixture } from './types';
@@ -247,6 +247,12 @@ const generateFactory = (
       bindings ? false : componentCtor.inputBindings,
       valueKeys,
     );
+    if (!params) {
+      // Route field writes through Angular before the point's other properties are mirrored.
+      for (const [name, input] of componentCtor.inputAliases) {
+        installInputMirror(fixture.componentInstance, name, input);
+      }
+    }
     if (fixture.zonelessEnabled) {
       installZonelessInputScheduler(fixture, inputBindings);
     }

@@ -107,6 +107,23 @@ class TargetModule {}
 describe('issue-2647:errors', () => {
   describe('strict', () => {
     describe('.keep', () => {
+      it('identifies the missing string token in the error', () => {
+        const builder = MockBuilder(undefined, TargetModule).keep(
+          'API-URL',
+        );
+        let message = '';
+        try {
+          builder.build();
+        } catch (error) {
+          message = (error as Error).message;
+        }
+
+        expect(message).toContain(
+          'MockBuilder has found a missing dependency',
+        );
+        expect(message).toContain('API-URL');
+      });
+
       it('throws on missing provided service', () => {
         const builder = MockBuilder(TargetService, TargetModule).keep(
           MissingService,
@@ -195,6 +212,24 @@ describe('issue-2647:errors', () => {
     });
 
     describe('.mock', () => {
+      it('reports an empty string token as a missing dependency', () => {
+        const builder = MockBuilder(undefined, TargetModule).mock(
+          '',
+          false,
+        );
+        let message = '';
+        try {
+          builder.build();
+        } catch (error) {
+          message = (error as Error).message;
+        }
+
+        expect(message).toContain(
+          'MockBuilder has found a missing dependency',
+        );
+        expect(message).toContain('""');
+      });
+
       it('throws on missing provided service', () => {
         const builder = MockBuilder(TargetService, TargetModule).mock(
           MissingService,

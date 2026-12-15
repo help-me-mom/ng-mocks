@@ -16,3 +16,7 @@ export const isNgInjectionToken = (token: any): token is InjectionToken<any> =>
   !!token &&
   typeof token === 'object' &&
   helperExtractPropertyDescriptor(token, 'ngMetadataName')?.value === 'InjectionToken';
+
+// Neither kind of token can act as a class provider on its own.
+export const isStringOrInjectionToken = (token: unknown): token is string | InjectionToken<unknown> =>
+  typeof token === 'string' || isNgInjectionToken(token);
