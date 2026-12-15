@@ -1,7 +1,17 @@
+import { ComponentRef, DebugElement } from '@angular/core';
 import { ComponentFixture, getTestBed } from '@angular/core/testing';
 
 export default () => {
-  const fixtures: Array<ComponentFixture<any>> = (getTestBed() as any)._activeFixtures;
+  type Fixture = ComponentFixture<unknown> | { debugElement: DebugElement; hostRef: ComponentRef<unknown> };
+  const fixtures = (getTestBed() as ReturnType<typeof getTestBed> & { _activeFixtures: Fixture[] })._activeFixtures;
 
-  return fixtures[fixtures.length - 1];
+  // TestBed retains destroyed fixtures until teardown. Directive fixtures expose their host via hostRef.
+  for (let index = fixtures.length - 1; index >= 0; index -= 1) {
+    const fixture = fixtures[index];
+    const ref = 'componentRef' in fixture ? fixture.componentRef : fixture.hostRef;
+    if (!ref.hostView.destroyed) {
+      return fixture;
+    }
+  }
+  return undefined;
 };

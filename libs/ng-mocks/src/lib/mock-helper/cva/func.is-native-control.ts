@@ -5,7 +5,7 @@ import { isMockControlValueAccessor } from '../../common/func.is-mock-control-va
 import { isNgDef } from '../../common/func.is-ng-def';
 import { MockControlValueAccessorProxy } from '../../common/mock-control-value-accessor-proxy';
 import { resolveQueuedValue } from '../../common/ng-mocks-template-overrides';
-import helperExtractPropertyDescriptor from '../../mock-service/helper.extract-property-descriptor';
+import { getInstanceConstructor } from '../../mock-service/helper.extract-property-descriptor';
 import collectDeclarations from '../../resolve/collect-declarations';
 import { getBoundInputs } from '../crawl/detect-selectors-from-node';
 import isDisabled from '../events/func.is-disabled';
@@ -26,7 +26,7 @@ const getAccessorType = (accessor: object, ivy: ReturnType<typeof getIvyDirectiv
       }
     }
   }
-  return helperExtractPropertyDescriptor(Object.getPrototypeOf(accessor), 'constructor')?.value;
+  return getInstanceConstructor(accessor);
 };
 
 export const hasFormListener = (

@@ -1,7 +1,7 @@
 import CoreDefStack from '../common/core.def-stack';
 import coreDefineProperty from '../common/core.define-property';
 import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
-import funcExtractForwardRef from '../common/func.extract-forward-ref';
+import funcExtractForwardRef, { resolveForwardRef } from '../common/func.extract-forward-ref';
 import { readMockOf } from '../common/func.get-source-of-mock';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import { resolveModuleEntry } from '../common/func.resolve-module-entry';
@@ -39,7 +39,7 @@ const createFromResolution = (
   if (
     !bare &&
     typeof mockDef === 'function' &&
-    (mockDef === provide || provider.deps || funcExtractForwardRef(provider.useClass) !== provide)
+    (mockDef === provide || provider.deps || resolveForwardRef(provider.useClass, resolutions.forwardRefs) !== provide)
   ) {
     return createMockProvider(provider, provide, change, shared);
   }
@@ -162,7 +162,7 @@ const isPreconfiguredDependency = (provider: any, provide: any): boolean => {
   return excludeInterceptors(provider, provide);
 };
 
-const isPreconfiguredUseExisting = (provider: any, provide: any): boolean => {
+const isPreconfiguredUseExisting = (provider: any, provide: any, references: Map<unknown, unknown>): boolean => {
   //  we should not touch non-useExisting providers.
   if (!provider || typeof provider !== 'object' || !provider.useExisting) {
     return false;
@@ -176,7 +176,7 @@ const isPreconfiguredUseExisting = (provider: any, provide: any): boolean => {
     return false;
   }
 
-  const target = funcExtractForwardRef(provider.useExisting);
+  const target = resolveForwardRef(provider.useExisting, references);
   ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(target);
   const resolution = ngMocksUniverse.getResolution(target);
 
@@ -204,7 +204,7 @@ export default (
   if (isPreconfiguredDependency(provider, provide)) {
     return change();
   }
-  if (isPreconfiguredUseExisting(provider, provide)) {
+  if (isPreconfiguredUseExisting(provider, provide, resolutions.forwardRefs)) {
     ngMocksUniverse.touches.add(provide);
 
     return provider;

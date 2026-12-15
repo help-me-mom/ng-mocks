@@ -1,7 +1,7 @@
 import { Sanitizer } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 
-import checkIsObjectPrototype from './check.is-object-prototype';
+import checkIsObjectPrototype, { getConstructorPrototype } from './check.is-object-prototype';
 
 const sanitizerMethods = [
   'sanitize',
@@ -31,12 +31,15 @@ export default <T>(service: T, properties?: Array<string | symbol>): Array<strin
   let prototype = service;
   while (prototype && !checkIsObjectPrototype(prototype)) {
     for (const method of getPrototypeKeys(prototype)) {
-      if (method === 'constructor' || seen.has(method)) {
+      if (seen.has(method)) {
         continue;
       }
 
       seen.add(method);
       const descriptor = Object.getOwnPropertyDescriptor(prototype, method);
+      if (descriptor && method === 'constructor' && getConstructorPrototype(descriptor.value) === prototype) {
+        continue;
+      }
       if (descriptor && !('value' in descriptor)) {
         if (properties && accessors && !accessors.has(method)) {
           accessors.add(method);

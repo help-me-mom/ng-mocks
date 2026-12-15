@@ -1,6 +1,50 @@
 import { ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-stub:own members', () => {
+  it('copies application data named constructor', () => {
+    const target = { constructor: 'initial' };
+
+    ngMocks.stub(target, { constructor: 'updated' });
+
+    expect(target.constructor).toBe('updated');
+    expect(Object.getPrototypeOf(target)).toBe(Object.prototype);
+  });
+
+  it('copies a constructor accessor without reading it', () => {
+    let reads = 0;
+    const writes: string[] = [];
+    const overrides = { constructor: '' };
+    Object.defineProperty(overrides, 'constructor', {
+      get: () => {
+        reads += 1;
+        return 'override';
+      },
+      set: (value: string) => {
+        writes.push(value);
+      },
+    });
+    const target = { constructor: 'initial' };
+
+    ngMocks.stub(target, overrides);
+    expect(reads).toBe(0);
+    target.constructor = 'updated';
+    expect(writes).toEqual(['updated']);
+    expect(target.constructor).toBe('override');
+    expect(reads).toBe(1);
+  });
+
+  it('preserves a normal class constructor when copying an instance', () => {
+    class Service {
+      public label = 'service';
+    }
+    const target = { label: 'initial' };
+
+    ngMocks.stub(target, new Service());
+
+    expect(target.label).toBe('service');
+    expect(target.constructor).toBe(Object);
+  });
+
   it('keeps an explicit member replacement on its own target', () => {
     const read = () => 'replacement';
     const target = { read: () => 'original' };

@@ -1,4 +1,9 @@
-import { forwardRef, InjectionToken, NgModule } from '@angular/core';
+import {
+  forwardRef,
+  InjectionToken,
+  NgModule,
+  Provider,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockModule, ngMocks } from 'ng-mocks';
@@ -150,6 +155,38 @@ describe('MockBuilder:replacement providers', () => {
     TestBed.configureTestingModule(metadata);
     expect(ngMocks.get(VALUE)).toBe('sibling');
     expect(ngMocks.get(REPLACEMENT)).toBe('wrapper');
+  });
+
+  it('reads a wrapper shared by a mocked module and a replacement once', () => {
+    let reads = 0;
+    let providers: Provider[] = [
+      { provide: REPLACEMENT, useValue: 'shared' },
+    ];
+    const wrapper = {
+      ngModule: SiblingModule,
+      get providers() {
+        reads += 1;
+        return providers;
+      },
+      // TestBed writes the list when it applies and restores overrides.
+      set providers(value: Provider[]) {
+        providers = value;
+      },
+    };
+    @NgModule({ imports: [wrapper] })
+    class MockedParentModule {}
+    @NgModule({ imports: [wrapper] })
+    class WrapperReplacementModule {}
+
+    const metadata = MockBuilder()
+      .mock(MockedParentModule)
+      .replace(OriginalModule, WrapperReplacementModule)
+      .build();
+
+    // Angular reads the original wrapper again when it creates the injector.
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(REPLACEMENT)).toBe('shared');
   });
 
   it('resolves a replacement provider token once during a build', () => {

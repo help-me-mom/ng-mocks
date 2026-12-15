@@ -1,5 +1,9 @@
 import getFunctionSource from '../common/func.get-function-source';
 
+// Application fields and accessors can also be named constructor.
+export const getConstructorPrototype = (value: unknown) =>
+  typeof value === 'function' ? Object.getOwnPropertyDescriptor(value, 'prototype')?.value : undefined;
+
 export default (prototype: object): boolean => {
   if (prototype === Object.prototype) {
     return true;
@@ -8,12 +12,10 @@ export default (prototype: object): boolean => {
     return false;
   }
 
-  const constructor: unknown = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value;
+  const constructor = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value;
 
   // Native Object.prototype can belong to another realm; user terminal prototypes still need inspection.
   return (
-    typeof constructor === 'function' &&
-    Object.getOwnPropertyDescriptor(constructor, 'prototype')?.value === prototype &&
-    getFunctionSource(constructor) === getFunctionSource(Object)
+    getConstructorPrototype(constructor) === prototype && getFunctionSource(constructor) === getFunctionSource(Object)
   );
 };

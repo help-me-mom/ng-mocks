@@ -3,6 +3,53 @@ import { Injectable } from '@angular/core';
 import { isMockOf, MockService, ngMocks } from 'ng-mocks';
 
 describe('mock-service:property names', () => {
+  it('mocks an inherited callback named constructor', () => {
+    let calls = 0;
+    const prototype = {
+      constructor: () => {
+        calls += 1;
+        return 'original';
+      },
+    };
+    const source: typeof prototype = Object.create(prototype);
+
+    const mock = MockService<typeof source>(source);
+    expect(mock.constructor).not.toBe(source.constructor);
+    expect(mock.constructor()).toBeUndefined();
+    expect(calls).toBe(0);
+    expect(source.constructor()).toBe('original');
+    expect(calls).toBe(1);
+  });
+
+  it('isolates an inherited constructor accessor from the mock', () => {
+    let reads = 0;
+    const writes: string[] = [];
+    const prototype = { constructor: '' };
+    Object.defineProperty(prototype, 'constructor', {
+      get: () => {
+        reads += 1;
+        return 'original';
+      },
+      set: (value: string) => {
+        writes.push(value);
+      },
+    });
+    const source: typeof prototype = Object.create(prototype);
+
+    const mock = MockService<typeof source>(source);
+    expect(Object.getPrototypeOf(mock) === prototype).toBe(true);
+    expect(mock.constructor).toBeUndefined();
+    mock.constructor = 'mock';
+    expect(mock.constructor).toBe('mock');
+    expect(reads).toBe(0);
+    expect(writes).toEqual([]);
+
+    source.constructor = 'source';
+    expect(source.constructor).toBe('original');
+    expect(reads).toBe(1);
+    expect(writes).toEqual(['source']);
+  });
+
   it('keeps the mock marker when the prototype declares a getter with that name', () => {
     @Injectable()
     class Service {
