@@ -3,6 +3,17 @@ import { ElementRef } from '@angular/core';
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-format-text', () => {
+  it('reads form text when a control is named textContent', () => {
+    const form = document.createElement('form');
+    form.innerHTML =
+      '<input name="textContent"><span>one &amp; two</span>';
+
+    expect(ngMocks.formatText(form)).toBe('one & two');
+    expect(ngMocks.formatText(new ElementRef(form))).toBe(
+      'one & two',
+    );
+  });
+
   it('extracts text from an HTML string with comments and entities', () => {
     const html =
       '  <b title="a > b">first</b> <!-- hidden --> &amp; second  ';

@@ -3,6 +3,27 @@ import { ElementRef } from '@angular/core';
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-format-html', () => {
+  it('formats a native form with a control named debugElement', () => {
+    const form = document.createElement('form');
+    form.innerHTML = '<input name="debugElement"><span>value</span>';
+
+    expect(ngMocks.formatHtml(form)).toBe(
+      '<input name="debugElement"><span>value</span>',
+    );
+  });
+
+  it('reads form markup when controls shadow the HTML properties', () => {
+    const form = document.createElement('form');
+    const content =
+      '<input name="innerHTML"><input name="outerHTML">';
+    form.innerHTML = content;
+
+    expect(ngMocks.formatHtml(form)).toBe(content);
+    expect(ngMocks.formatHtml(form, true)).toBe(
+      '<form>' + content + '</form>',
+    );
+  });
+
   it('escapes native text and omits comments in a mixed array', () => {
     const text = document.createTextNode('<b>literal</b>');
     const comment = document.createComment('hidden');

@@ -12,6 +12,12 @@ export const bindingSources = getGlobalState(
 );
 const outputValues = getGlobalState('render:outputs', () => new WeakMap<object, Map<keyof any, OutputValues>>());
 
+export const getBindingSource = (instance: object, key: keyof any) => {
+  const get = Object.getOwnPropertyDescriptor(instance, key)?.get;
+
+  return get && bindingSources.get(get);
+};
+
 const isReference = (value: unknown): value is object =>
   !!value && (typeof value === 'object' || typeof value === 'function');
 
@@ -72,8 +78,7 @@ const assignOutput = (
 
 export default <T extends object>(instance: T) =>
   (key: keyof T, event: T[keyof T]): void => {
-    const get = Object.getOwnPropertyDescriptor(instance, key)?.get;
-    const params = get && bindingSources.get(get);
+    const params = getBindingSource(instance, key);
     const source = params ?? instance;
     const value: unknown = params ? params[key] : instance[key];
     const previous = isReference(value) && isOutputValue(source, key, value) ? value : undefined;

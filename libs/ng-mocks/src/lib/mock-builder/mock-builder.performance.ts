@@ -100,6 +100,7 @@ const matchesInstance = (def: unknown, { callbacks, overloads }: CachedInstance)
 };
 
 type CachedConfig = ReturnType<typeof cloneConfig> & {
+  missingDependencyPolicy?: string;
   ngModule: TestModuleMetadata;
   promise?: Promise<IMockBuilderResult>;
   instances?: Map<unknown, CachedInstance>;
@@ -131,6 +132,13 @@ const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: Cache
     if (policy !== getRootDependencySetting(def, data.configDef)) {
       return false;
     }
+  }
+  // A complete module can be reused regardless of the missing dependency policy.
+  if (
+    cached.missingDependencyPolicy !== undefined &&
+    cached.missingDependencyPolicy !== ngMocksUniverse.global.get('flags').onMockBuilderMissingDependency
+  ) {
+    return false;
   }
   if (data.configDefault.dependency !== cached.configDefault.dependency || !areEqualSets(beforeCC, cached.beforeCC)) {
     return false;
@@ -193,22 +201,17 @@ const build = (data: BuilderData, beforeCC: BeforeCompile): TestModuleMetadata =
   }
 
   const clone = cloneConfig(data, beforeCC);
-  const { ngModule, resolved, providerDependencies, moduleProviders, remappedValues, rootDependencies } =
-    buildModule(data);
+  const { resolved, ...built } = buildModule(data);
   global.set('builder:config', {
     ...clone,
-    ngModule,
+    ...built,
     buildConfig: resolved,
-    providerDependencies,
-    moduleProviders,
-    remappedValues,
-    rootDependencies,
-    defaults: getGlobalDefaults(clone, resolved, providerDependencies, clone.defaults),
+    defaults: getGlobalDefaults(clone, resolved, built.providerDependencies, clone.defaults),
     defaultConfigs: getDefaultConfigs(resolved, clone.defaultConfigs),
   });
 
   // avoiding influences on cache when users extend the testing module.
-  return requiredMetadata(ngModule);
+  return requiredMetadata(built.ngModule);
 };
 
 export class MockBuilderPerformance extends MockBuilderPromise {

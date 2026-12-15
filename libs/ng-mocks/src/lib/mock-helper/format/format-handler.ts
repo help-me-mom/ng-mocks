@@ -16,14 +16,14 @@ export default (handlePrimitives: any) =>
       if (Array.isArray(value)) {
         return format(formatList(value, true).join(''));
       }
-      if (isFixture(value)) {
-        return format(value.debugElement, outer);
-      }
       const result = handlePrimitives(format, value, !!mode, mode === 'container');
       if (result !== undefined) {
         return result;
       }
 
+      if (isFixture(value)) {
+        return format(value.debugElement, outer);
+      }
       if (!isDebugNode(value)) {
         return '';
       }

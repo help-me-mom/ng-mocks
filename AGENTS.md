@@ -175,6 +175,10 @@
   Change the token inside [Inject](tests/mock-builder-cache/inject-dependencies.spec.ts) and the target of a
   [forwarded host directive](tests/mock-builder-cache/host-directives.spec.ts) without replacing the wrapper.
   Check constructor calls and the actual host binding.
+  Change the [missing dependency policy](tests/issue-2647/cache.spec.ts) with a missing dependency and a
+  complete module. Check compilation counts with `ngMocks.faster()`. Reuse a builder after
+  [reset](tests/mock-builder-cache/reset.spec.ts) and an existing factory after
+  [reducing the wrapper cache](tests/mock-render-factory/cache.spec.ts).
 - For module cache changes, run `sh test.sh jest` to check [CommonJS and ESM reuse](e2e/jest/src/esm/issue-15749/test.spec.ts).
   Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
   For [shared setup](e2e/jest/src/esm/package-entries), configure ESM before loading CommonJS.
@@ -233,6 +237,10 @@
   Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
   For [checkbox and radio clicks](tests/ng-mocks-trigger/click-controls.spec.ts), check selection, cancellation,
   form updates and label forwarding. Compare clicks on label content with native clicks in the same runner.
+  Compare [submit and reset buttons](tests/ng-mocks-trigger/form-buttons.spec.ts) with native clicks.
+  Cancel native submissions to prevent navigation. Check [named controls](tests/ng-mocks-trigger/form-names.spec.ts)
+  that hide DOM properties on the form. For parent traversal in another window, render the iframe with
+  `MockRender`. The commit hook converts `appendChild` to `append`, which Angular 5 and 6 types lack.
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
   For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
   Compare the form value with an equivalent input set by the browser.
@@ -247,6 +255,7 @@
   For [output payloads](tests/mock-render-param-ref/output-payload.spec.ts), emit a function as data and then
   emit again. Check shared parameters and setters that emit before or after storing the value.
   Repeat with [a scheduled input](tests/mock-render-factory/zoneless.spec.ts) and an ignored write.
+  Compare inferred and explicit bindings for a non-enumerable parameter. Verify which writes update the view.
 - Compare [HTML strings](tests/ng-mocks-format-text/test.spec.ts) with literal text from native nodes
   and containers. Decode entities only in the original HTML string.
   Format flat and filtered `childNodes` lists and nested arrays. Check separately selected containers for complete content.

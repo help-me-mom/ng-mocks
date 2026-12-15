@@ -30,14 +30,18 @@ const activatesControl = (target: HTMLElement): boolean => {
   // A click on label text can activate the associated input. Interactive descendants handle their own clicks.
   const element =
     typeof target.closest === 'function' ? target.closest('input, label, a[href], button, select, textarea') : target;
-  const control: (Element & { type?: string }) | null =
+  const control: (Element & { type?: string; form?: HTMLFormElement | null }) | null =
     element?.tagName === 'LABEL' ? (element as HTMLLabelElement).control : element;
 
-  return control?.tagName === 'INPUT' && (control.type === 'checkbox' || control.type === 'radio');
+  if (control?.tagName === 'INPUT' && (control.type === 'checkbox' || control.type === 'radio')) {
+    return true;
+  }
+
+  return !!control?.form && (control.type === 'submit' || control.type === 'image' || control.type === 'reset');
 };
 
 const eventCtor = (event: string, init: CustomEventInit, target?: HTMLElement): Event => {
-  // Only a mouse click runs native selection, change events and cancellation for these inputs.
+  // Let the browser run the form control's default action unless the click is canceled.
   if (event === 'click' && target && activatesControl(target)) {
     if (typeof MouseEvent === 'function') {
       return new MouseEvent(event, init);

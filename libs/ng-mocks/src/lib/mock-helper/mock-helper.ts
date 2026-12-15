@@ -177,7 +177,7 @@ export const ngMocks: {
    * ngMocks.trigger(el, new CustomEvent('my-event'));
    * ```
    */
-  trigger(elSelector: DebugNodeSelector, event: Event): void;
+  trigger(elSelector: HTMLElement | DebugNodeSelector, event: Event): void;
 
   /**
    * ngMocks.trigger lets trigger custom events on DebugElements.

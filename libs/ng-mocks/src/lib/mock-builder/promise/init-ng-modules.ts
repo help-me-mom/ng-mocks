@@ -95,7 +95,7 @@ const isExportedOnRoot = (
 export default (
   { configDefault, keepDef, mockDef, replaceDef }: BuilderData,
   entriesByModule: Map<any, BuilderData['moduleImports']>,
-): NgMeta => {
+) => {
   const meta: NgMeta = { imports: [], declarations: [], providers: [] };
 
   const processed = new Set<AnyDeclaration<any>>();
@@ -140,6 +140,7 @@ export default (
 
   // Checking missing dependencies
   const globalFlags = ngMocksUniverse.global.get('flags');
+  let missingDependencyPolicy: string | undefined;
   for (const def of forgotten) {
     if (ngMocksUniverse.touches.has(def)) {
       continue;
@@ -166,9 +167,10 @@ export default (
 
     const errorMessage = errorMessages.join(' ');
 
-    if (globalFlags.onMockBuilderMissingDependency === 'warn') {
+    missingDependencyPolicy = globalFlags.onMockBuilderMissingDependency;
+    if (missingDependencyPolicy === 'warn') {
       console.warn(errorMessage);
-    } else if (globalFlags.onMockBuilderMissingDependency === 'throw') {
+    } else if (missingDependencyPolicy === 'throw') {
       throw new Error(errorMessage);
     }
   }
@@ -183,5 +185,5 @@ export default (
     }
   }
 
-  return meta;
+  return { ...meta, missingDependencyPolicy };
 };

@@ -1,6 +1,48 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-find', () => {
+  it('uses the form matcher when it is a function', () => {
+    const fixture = MockRender('<form></form>');
+    const form: HTMLFormElement = ngMocks.find(
+      fixture,
+      'form',
+    ).nativeElement;
+    const matches = (selector: string) => selector === '.custom';
+    Object.defineProperty(matches, 'call', { value: 'metadata' });
+    Object.defineProperty(form, 'matches', { value: matches });
+
+    expect(ngMocks.find(fixture, '.custom').nativeElement).toBe(form);
+  });
+
+  it('finds a form and its siblings when a field is named matches', () => {
+    const fixture = MockRender(
+      '<form><input name="matches"></form><span data-result="done"></span>',
+    );
+
+    expect(ngMocks.find(fixture, 'form').nativeElement.tagName).toBe(
+      'FORM',
+    );
+    expect(
+      ngMocks.findAll(fixture, ['data-result', 'done']).length,
+    ).toBe(1);
+  });
+
+  it('reads literal form attributes when fields shadow attribute methods', () => {
+    const fixture = MockRender(
+      '<form><input name="hasAttribute"><input name="getAttribute"></form>',
+    );
+    const form = ngMocks.find(fixture, 'form').nativeElement;
+    form.dataset['user.id'] = 'first';
+
+    expect(ngMocks.find(['data-user.id']).nativeElement).toBe(form);
+    expect(
+      ngMocks.find(['data-user.id', 'first']).nativeElement,
+    ).toBe(form);
+    expect(
+      ngMocks.find(['data-user.id', 'other'], undefined),
+    ).toBeUndefined();
+  });
+
   it('uses the literal attribute name for presence and value lookups', () => {
     const fixture = MockRender('<div></div><span></span>');
     const span = ngMocks.find(fixture, 'span').nativeElement;

@@ -240,9 +240,6 @@ const generateFactory = (
     } else if (bindings) {
       inputBindings = inputBindings.filter(input => bindings.indexOf(input) !== -1);
     }
-    if (fixture.zonelessEnabled) {
-      installZonelessInputScheduler(fixture, params, inputBindings, !bindings);
-    }
     funcInstallPropReader(
       fixture.componentInstance,
       source,
@@ -250,6 +247,9 @@ const generateFactory = (
       bindings ? false : componentCtor.inputBindings,
       valueKeys,
     );
+    if (fixture.zonelessEnabled) {
+      installZonelessInputScheduler(fixture, inputBindings);
+    }
     coreDefineProperty(fixture, 'ngMocksStackId', ngMocksUniverse.global.get('bullet:stack:id'));
 
     if (detectChanges ?? options.detectChanges ?? true) {

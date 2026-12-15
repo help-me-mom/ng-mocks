@@ -1,3 +1,5 @@
+import readNative from '../func.read-native';
+
 import formatHandler from './format-handler';
 import handleText from './handle-text';
 import isHtmlElement from './is-html-element';
@@ -21,9 +23,6 @@ const normalizeText = (text: string): string =>
     .replace(new RegExp('>', 'mg'), '&gt;')
     .replace(new RegExp("'", 'mg'), '&#39;');
 
-const getElementValue = (element: HTMLElement, outer: boolean): string =>
-  outer ? element.outerHTML : element.innerHTML;
-
 const handlePrimitives = (format: any, value: any, outer: boolean): string | undefined => {
   if (typeof value === 'string' || value === undefined) {
     const result = normalizeValue(value);
@@ -31,7 +30,7 @@ const handlePrimitives = (format: any, value: any, outer: boolean): string | und
     return outer ? result : result.trim();
   }
   if (isHtmlElement(value)) {
-    return format(getElementValue(value, outer));
+    return format(readNative(value, outer ? 'outerHTML' : 'innerHTML'));
   }
   if (isText(value)) {
     return handlePrimitives(format, normalizeText(handleText(value)), outer);

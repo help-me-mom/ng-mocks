@@ -151,6 +151,51 @@ describe('mock-render-factory:zoneless', () => {
     expect(ngMocks.formatText(fixture)).toBe('updated');
   });
 
+  it('keeps the params receiver when accessor functions shadow bind', async () => {
+    let value = 'initial';
+    let reader: object | undefined;
+    const writers: object[] = [];
+    const params = {
+      get value() {
+        reader = this;
+        return value;
+      },
+      set value(next: string) {
+        writers.push(this);
+        value = next;
+      },
+    };
+    const descriptor = Object.getOwnPropertyDescriptor(
+      params,
+      'value',
+    )!;
+    // Accessors can carry their own metadata just like output callbacks.
+    Object.defineProperty(descriptor.get!, 'bind', {
+      value: 'metadata',
+    });
+    Object.defineProperty(descriptor.set!, 'bind', {
+      value: 'metadata',
+    });
+
+    const fixture = MockRender(TargetComponent, params, false);
+    expect(reader).toBeUndefined();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(reader === params).toBe(true);
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+
+    params.value = 'direct';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('direct');
+
+    fixture.componentInstance.value = 'proxy';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('proxy');
+    expect(writers.length).toBe(2);
+    expect(writers[0] === params).toBe(true);
+    expect(writers[1] === params).toBe(true);
+  });
+
   it('schedules a template update when a symbol parameter changes', async () => {
     const key = Symbol('value');
     const params = { key, [key]: 'initial' };
@@ -260,6 +305,38 @@ describe('mock-render-factory:zoneless', () => {
 
     expect(ngMocks.formatText(fixture)).toBe('first');
     expect(ngMocks.formatText(other)).toBe('second');
+  });
+
+  it('schedules the wrapper when a non-enumerable param is not inferred', async () => {
+    const factory = MockRenderFactory(TargetComponent);
+    const params = { value: 'hidden' };
+    Object.defineProperty(params, 'value', { enumerable: false });
+    const fixture = factory(params);
+    await fixture.whenStable();
+
+    // The implicit binding uses the wrapper's default, as for an omitted param.
+    expect(fixture.point.componentInstance.value).toBeNull();
+    fixture.componentInstance.value = 'visible';
+    await fixture.whenStable();
+
+    expect(ngMocks.formatText(fixture)).toBe('visible');
+    expect(
+      Object.getOwnPropertyDescriptor(params, 'value')?.value,
+    ).toBe('hidden');
+  });
+
+  it('schedules a non-enumerable param selected by an explicit binding', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const params = { value: 'initial' };
+    Object.defineProperty(params, 'value', { enumerable: false });
+    const fixture = factory(params);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+
+    params.value = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+    expect(Object.keys(params)).toEqual([]);
   });
 
   it('schedules the initial params keys when no binding list is provided', async () => {

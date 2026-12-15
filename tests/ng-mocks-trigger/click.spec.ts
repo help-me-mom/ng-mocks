@@ -73,6 +73,26 @@ const assertion: any =
 describe('ng-mocks-trigger:click', () => {
   beforeEach(() => MockBuilder(TargetComponent).keep(TargetModule));
 
+  it('respects a custom element with a string disabled state', () => {
+    const button = Object.assign(
+      document.createElement('custom-button'),
+      {
+        disabled: 'disabled',
+      },
+    );
+    let clicks = 0;
+    button.addEventListener('click', () => {
+      clicks += 1;
+    });
+
+    ngMocks.click(button);
+    expect(clicks).toBe(0);
+
+    button.disabled = '';
+    ngMocks.click(button);
+    expect(clicks).toBe(1);
+  });
+
   it('allows clicks in the first legend of a disabled fieldset', () => {
     const clicks: string[] = [];
     MockRender(
