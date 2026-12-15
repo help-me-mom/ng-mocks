@@ -134,6 +134,33 @@ describe('ng-mocks-change:forms-model-controls', () => {
     expect(values).toEqual(['updated']);
   });
 
+  it('uses the connected model outputs when the control shadows its constructor', () => {
+    const control = new FormControl('initial', { updateOn: 'blur' });
+    MockRender('<forms-model-control [formControl]="control" />', {
+      control,
+    });
+    const child = ngMocks.find(ValueControl);
+    expect(child.componentInstance.value).toBe('initial');
+    let reads = 0;
+    Object.defineProperty(child.componentInstance, 'constructor', {
+      configurable: true,
+      get: () => {
+        reads += 1;
+        return Object;
+      },
+    });
+
+    // A direct write to the FormControl would bypass the pending edit.
+    ngMocks.change(child, 'updated');
+    expect(control.value).toBe('initial');
+    expect(control.untouched).toBe(true);
+
+    ngMocks.touch(child);
+    expect(control.value).toBe('updated');
+    expect(control.touched).toBe(true);
+    expect(reads).toBe(0);
+  });
+
   it('ignores a private host with the same model outputs', () => {
     TestBed.overrideComponent(ValueControl, {
       add: { hostDirectives: [PrivateControl] },

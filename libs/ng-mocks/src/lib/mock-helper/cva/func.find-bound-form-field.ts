@@ -1,21 +1,17 @@
-import { DebugNode } from '@angular/core';
+import { DebugNode, Type } from '@angular/core';
 
 import { hasTemplateBinding } from '../crawl/detect-selectors-from-node';
+import { getIvyDirectives } from '../func.parse-provider-tokens-directives';
 
-interface NodeInputs {
-  directiveStart: number;
-  directiveEnd: number;
-  inputs?: Record<string, Array<number | string>>;
-  hostDirectiveInputs?: Record<string, Array<number | string>>;
-}
-
-export default <T>(el: DebugNode, read: (instance: unknown) => T | undefined): T | undefined => {
-  const injector = el.injector as { _tNode?: NodeInputs; _lView?: Record<number, unknown> };
-  const node = injector._tNode;
-  const view = injector._lView;
-  if (!node || !view) {
+export default <T>(
+  el: DebugNode,
+  read: (instance: unknown, declaration?: Type<unknown>) => T | undefined,
+): T | undefined => {
+  const directives = getIvyDirectives(el);
+  if (!directives?.view) {
     return undefined;
   }
+  const { node, view, declaration } = directives;
 
   // Input tables advertise unbound inputs too. Read only rendered local bindings,
   // without constructing DI providers or consulting an ancestor's forms control.
@@ -30,7 +26,7 @@ export default <T>(el: DebugNode, read: (instance: unknown) => T | undefined): T
       if (!hasTemplateBinding(el, alias)) {
         continue;
       }
-      const entries = table[alias];
+      const entries = table[alias]!;
       for (let position = 0; position < entries.length; position += hostDirective ? 2 : 1) {
         const index = entries[position];
         const publicName = hostDirective ? entries[position + 1] : alias;
@@ -42,7 +38,7 @@ export default <T>(el: DebugNode, read: (instance: unknown) => T | undefined): T
         ) {
           continue;
         }
-        const result = read(view[index]);
+        const result = read(view[index], declaration(index));
         if (result !== undefined) {
           return result;
         }

@@ -5,6 +5,7 @@ import { isMockControlValueAccessor } from '../../common/func.is-mock-control-va
 import { isNgDef } from '../../common/func.is-ng-def';
 import { MockControlValueAccessorProxy } from '../../common/mock-control-value-accessor-proxy';
 import { resolveQueuedValue } from '../../common/ng-mocks-template-overrides';
+import helperExtractPropertyDescriptor from '../../mock-service/helper.extract-property-descriptor';
 import collectDeclarations from '../../resolve/collect-declarations';
 import { getBoundInputs } from '../crawl/detect-selectors-from-node';
 import isDisabled from '../events/func.is-disabled';
@@ -16,6 +17,17 @@ import funcHasNativeFormField, { isNativeFormElement } from './func.has-native-f
 const formInputs = ['ngModel', 'formControl', 'formControlName', 'formField'];
 
 export const isDisabledControl = (el: DebugElement): boolean => isNativeFormElement(el) && isDisabled(el.nativeElement);
+
+const getAccessorType = (accessor: object, ivy: ReturnType<typeof getIvyDirectives>) => {
+  if (ivy) {
+    for (let index = ivy.node.directiveStart; index < ivy.node.directiveEnd; index += 1) {
+      if (ivy.instance(index) === accessor) {
+        return ivy.declaration(index);
+      }
+    }
+  }
+  return helperExtractPropertyDescriptor(Object.getPrototypeOf(accessor), 'constructor')?.value;
+};
 
 export const hasFormListener = (
   el: DebugElement,
@@ -32,19 +44,20 @@ export const hasFormListener = (
     return !methodName;
   }
   // A directive can also register itself directly on NgControl.
+  const ivy = getIvyDirectives(el);
+  const declarationType = getAccessorType(accessor, ivy);
   if (
     !methodName &&
     el.providerTokens.indexOf(coreForm.NG_VALUE_ACCESSOR) === -1 &&
-    el.providerTokens.indexOf(accessor.constructor) === -1
+    el.providerTokens.indexOf(declarationType) === -1
   ) {
     return true;
   }
 
   // Angular can leave the default accessor's listeners on an input after selecting a custom accessor.
   // Ivy also registers listeners from the host metadata on each base directive.
-  const ivy = getIvyDirectives(el);
   for (
-    let type = accessor.constructor;
+    let type = declarationType;
     typeof type === 'function' && type !== Function.prototype;
     type = ivy && Object.getPrototypeOf(type)
   ) {

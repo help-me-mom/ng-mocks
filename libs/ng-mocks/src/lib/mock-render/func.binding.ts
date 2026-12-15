@@ -77,8 +77,8 @@ const resolveBinding = (owner: object, name: string | symbol, target?: BindingTa
   return { instance, key, read: target };
 };
 
-// All wrappers reading the same parameter share its emitted values, even after a setter is replaced.
-export const getOutputBinding = (instance: object, key: keyof any) => {
+// A custom setter can write locally while the surviving getter still reads the shared parameter.
+export const getReadBinding = (instance: object, key: keyof any) => {
   const name = typeof key === 'number' ? String(key) : key;
   const target = getBindingTarget(helperExtractPropertyDescriptor(instance, name), 'get');
   return (target && resolveBinding(instance, name, target, 'get')) ?? { instance, key: name };

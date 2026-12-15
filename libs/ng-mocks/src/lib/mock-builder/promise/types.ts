@@ -15,7 +15,7 @@ export type BuilderData = {
   keepDef: Set<Type<any> | InjectionToken<any> | string>;
   mockDef: Set<Type<any> | InjectionToken<any> | string>;
   providerDef: Map<Type<any> | InjectionToken<any> | string, Provider>;
-  forwardedProviders?: Map<object, object>;
+  forwardRefs?: Map<unknown, unknown>;
   replaceDef: Set<Type<any> | InjectionToken<any> | string>;
 };
 

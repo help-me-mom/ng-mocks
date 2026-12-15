@@ -5,7 +5,7 @@ import { getGlobalState } from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
-import { getBindingSource, markScheduledBinding } from './func.binding';
+import { getBindingSource, getReadBinding, markScheduledBinding } from './func.binding';
 import { clearOutputValue } from './func.output-binding';
 
 type Params = Record<keyof any, unknown>;
@@ -16,7 +16,7 @@ const subscribers = getGlobalState(
   () => new WeakMap<(value: unknown) => void, Set<ChangeDetectorRef>>(),
 );
 
-const observe = (source: Params, input: keyof any): Set<ChangeDetectorRef> | undefined => {
+const observe = (source: object, input: keyof any): Set<ChangeDetectorRef> | undefined => {
   const own = Object.getOwnPropertyDescriptor(source, input);
   const current = own?.set && subscribers.get(own.set);
   if (current) {
@@ -64,13 +64,19 @@ const observe = (source: Params, input: keyof any): Set<ChangeDetectorRef> | und
 
 export default (fixture: ComponentFixture<Params>, inputs: Array<keyof any>): void => {
   const { changeDetectorRef, componentRef } = fixture;
-  for (const input of inputs) {
-    // Only installed proxies forward writes to params. Other inputs keep the wrapper's defaults.
-    const source = getBindingSource(fixture.componentInstance, input) ?? fixture.componentInstance;
-    const listeners = observe(source, input);
+  const subscribe = (listeners?: Set<ChangeDetectorRef>) => {
     if (listeners) {
       listeners.add(changeDetectorRef);
       componentRef.onDestroy(() => listeners.delete(changeDetectorRef));
+    }
+  };
+  for (const input of inputs) {
+    const source = getBindingSource(fixture.componentInstance, input) ?? fixture.componentInstance;
+    const { instance, key } = getReadBinding(source, input);
+    // Keep observing wrapper writes if the backing setter is sealed or replaced.
+    subscribe(observe(source, input));
+    if (instance !== source || key !== input) {
+      subscribe(observe(instance, key));
     }
   }
 };

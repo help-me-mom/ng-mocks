@@ -66,7 +66,8 @@ export const getControlDirectives = (el: DebugNode) => {
       ? directives.instance(directives.node.directiveStart + index)
       : funcGetFromNode<Record<string, unknown>>([], el, token)[0];
   };
-  return { groups: () => controlGroups(directives, tokens), tokens, getInstance };
+  const getDeclaration = (index: number) => directives?.declaration(directives.node.directiveStart + index);
+  return { groups: () => controlGroups(directives, tokens), tokens, getInstance, getDeclaration };
 };
 
 export default (el: DebugNode): ModelControl | undefined => {
@@ -79,7 +80,7 @@ export default (el: DebugNode): ModelControl | undefined => {
     return undefined;
   }
 
-  const { groups, getInstance } = getControlDirectives(el);
+  const { groups, getInstance, getDeclaration } = getControlDirectives(el);
   const read = (index: number) => {
     const instance = getInstance(index);
     if (!instance) {
@@ -87,7 +88,7 @@ export default (el: DebugNode): ModelControl | undefined => {
     }
     let meta: ReturnType<typeof coreReflectDirectiveResolve>;
     try {
-      meta = coreReflectDirectiveResolve(instance.constructor);
+      meta = coreReflectDirectiveResolve(getDeclaration(index) ?? instance.constructor);
     } catch {
       return undefined;
     }

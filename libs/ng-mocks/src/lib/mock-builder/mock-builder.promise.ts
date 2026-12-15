@@ -128,7 +128,7 @@ const selectDef = (
 export const buildModule = (data: BuilderData) => {
   const stash = new MockBuilderStash();
   stash.backup();
-  const defStack = new CoreDefStack();
+  const defStack = new CoreDefStack(data.forwardRefs);
   ngMocksUniverse.config.set('mockNgDefResolver', defStack);
   ngMocksUniverse.flags.add('hasRootModule');
 

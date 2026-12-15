@@ -1,4 +1,4 @@
-import { DebugElement, DebugNode } from '@angular/core';
+import { DebugElement, DebugNode, Type } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
@@ -7,13 +7,13 @@ import funcIsMock from '../../common/func.is-mock';
 
 import funcFindBoundFormField from './func.find-bound-form-field';
 
-const isRealField = (instance: unknown): boolean => {
+const isRealField = (instance: unknown, declaration?: Type<unknown>): boolean => {
   if (!instance || typeof instance !== 'object' || funcIsMock(instance)) {
     return false;
   }
 
   try {
-    const metadata = coreReflectDirectiveResolve(instance.constructor);
+    const metadata = coreReflectDirectiveResolve(declaration ?? instance.constructor);
     if (
       metadata.selector !== '[formField]' ||
       metadata.exportAs !== 'formField' ||
@@ -36,7 +36,7 @@ const isRealField = (instance: unknown): boolean => {
 };
 
 export const hasBoundFormField = (el: DebugNode): boolean =>
-  !!funcFindBoundFormField(el, instance => isRealField(instance) || undefined);
+  !!funcFindBoundFormField(el, (instance, declaration) => isRealField(instance, declaration) || undefined);
 
 export const isNativeFormElement = (el: DebugElement): boolean =>
   ['INPUT', 'TEXTAREA', 'SELECT'].indexOf(el.nativeElement?.tagName) !== -1;

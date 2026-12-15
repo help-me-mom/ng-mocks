@@ -1,3 +1,5 @@
+import { ModuleEntry } from './func.resolve-module-entry';
+
 interface Selection<K, V> {
   readonly key: K;
   readonly value: V;
@@ -41,8 +43,11 @@ export default class<K, V> {
   public resolveDeclaration?: (def: K) => V | undefined;
   // Each module and its wrappers share values only within the current resolution.
   public readonly providerValues = new Map<K, Map<object, object>>();
+  public readonly moduleEntries = new Map<unknown, ModuleEntry>();
   protected readonly live = new Map<K, Selection<K, V>>();
   protected current?: DefResolutions<K, V>;
+
+  public constructor(public readonly forwardRefs = new Map<unknown, unknown>()) {}
 
   public capture<T>(resolve: () => T): [T, DefResolutions<K, V>] {
     const parent = this.current;

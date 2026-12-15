@@ -12,7 +12,7 @@ import funcParseFindArgs from '../func.parse-find-args';
 import funcIsValidFindInstanceSelector from './func.is-valid-find-instance-selector';
 
 export default <T>(...args: any[]): T[] => {
-  const [el, sel] = funcParseFindArgs(args, funcIsValidFindInstanceSelector);
+  const [el, sel, , scoped] = funcParseFindArgs(args, funcIsValidFindInstanceSelector);
   if (!funcIsValidFindInstanceSelector(sel)) {
     throw new Error('Only classes or tokens are accepted');
   }
@@ -22,7 +22,7 @@ export default <T>(...args: any[]): T[] => {
   const scanned = new Set<any>();
   const traversed = new Set<DebugNode>();
   const fixture = funcGetLastFixture();
-  if (fixture) {
+  if (fixture || scoped) {
     const elements = mockHelperFindAll(fixture, el, undefined);
     for (const element of elements) {
       if (traversed.has(element)) {

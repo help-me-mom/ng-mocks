@@ -2,6 +2,7 @@ import {
   FactoryProvider,
   forwardRef,
   InjectionToken,
+  NgModule,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -9,6 +10,8 @@ import { MockBuilder, ngMocks } from 'ng-mocks';
 
 const FIRST = new InjectionToken<string>('first');
 const SECOND = new InjectionToken<string>('second');
+
+class BareService {}
 
 describe('MockBuilder:forwarded providers', () => {
   afterEach(ngMocks.reset);
@@ -68,6 +71,81 @@ describe('MockBuilder:forwarded providers', () => {
     builder.build();
     expect(reads).toBe(2);
     expect(tokens).toBe(2);
+  });
+
+  it('resolves a token shared by different recipes once per build', () => {
+    let reads = 0;
+    let current = FIRST;
+    const token = forwardRef(() => {
+      reads += 1;
+      return current;
+    });
+    const builder = MockBuilder()
+      .provide({ provide: token, useValue: 'initial' })
+      .provide({ provide: token, useValue: 'updated' });
+
+    builder.build();
+    expect(reads).toBe(1);
+    current = SECOND;
+    const metadata = builder.build();
+    expect(reads).toBe(2);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(SECOND)).toBe('updated');
+    expect(() => ngMocks.get(FIRST)).toThrow();
+  });
+
+  it('uses the bare class when it follows a recipe with the same forwarded token', () => {
+    let reads = 0;
+    const token = forwardRef(() => {
+      reads += 1;
+      return BareService;
+    });
+    const supplied = new BareService();
+    const metadata = MockBuilder()
+      .provide({ provide: token, useValue: supplied })
+      .provide(token)
+      .build();
+
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(BareService) instanceof BareService).toBe(
+      true,
+    );
+    expect(ngMocks.get(BareService)).not.toBe(supplied);
+  });
+
+  it('uses the recipe when it follows a bare class with the same forwarded token', () => {
+    let reads = 0;
+    const token = forwardRef(() => {
+      reads += 1;
+      return BareService;
+    });
+    const supplied = new BareService();
+    const metadata = MockBuilder()
+      .provide(token)
+      .provide({ provide: token, useValue: supplied })
+      .build();
+
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(BareService)).toBe(supplied);
+  });
+
+  it('resolves a token shared by different direct and kept module recipes once', () => {
+    let reads = 0;
+    const token = forwardRef(() => {
+      reads += 1;
+      return FIRST;
+    });
+    @NgModule({ providers: [{ provide: token, useValue: 'module' }] })
+    class KeptTokenModule {}
+
+    const metadata = MockBuilder(KeptTokenModule)
+      .provide({ provide: token, useValue: 'direct' })
+      .build();
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(FIRST)).toBe('direct');
   });
 
   it('preserves both registrations when a forwarded token changes', async () => {

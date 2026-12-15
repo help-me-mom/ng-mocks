@@ -2,7 +2,12 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { form, FormField } from '@angular/forms/signals';
 
-import { MockRender, ngMocks } from 'ng-mocks';
+import {
+  isMockOf,
+  MockDirective,
+  MockRender,
+  ngMocks,
+} from 'ng-mocks';
 
 @Component({
   selector: 'target-ng-mocks-change-signal-native',
@@ -65,6 +70,61 @@ describe('ng-mocks-change:signal-native', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({ imports: [TargetComponent] }),
   );
+
+  it('uses the native field when its instance shadows the constructor', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    const input = ngMocks.find<HTMLInputElement>('#name');
+    const field = ngMocks.get(input, FormField);
+    let reads = 0;
+    Object.defineProperty(field, 'constructor', {
+      configurable: true,
+      get: () => {
+        reads += 1;
+        return Object;
+      },
+    });
+    // The binding must still identify the native listener path.
+    ngMocks.stubMember(input, 'listeners', () => [], 'get');
+
+    ngMocks.change(input, 'updated');
+
+    expect(input.nativeElement.value).toBe('updated');
+    expect(component.model().name).toBe('updated');
+    expect(component.f.name().dirty()).toBe(true);
+    expect(component.f.name().touched()).toBe(true);
+    expect(reads).toBe(0);
+  });
+
+  it('updates the supplied field when the mock shadows its constructor', () => {
+    TestBed.overrideComponent(TargetComponent, {
+      remove: { imports: [FormField] },
+      add: { imports: [MockDirective(FormField)] },
+    });
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    const input = ngMocks.find<HTMLInputElement>('#name');
+    const field = ngMocks.get(input, FormField);
+    expect(isMockOf(field, FormField)).toBe(true);
+    let reads = 0;
+    Object.defineProperty(field, 'constructor', {
+      configurable: true,
+      get: () => {
+        reads += 1;
+        return Object;
+      },
+    });
+
+    ngMocks.change(input, 'updated');
+    expect(component.model().name).toBe('updated');
+    expect(component.f.name().dirty()).toBe(true);
+    expect(component.f.name().touched()).toBe(false);
+
+    ngMocks.touch(input);
+    expect(component.f.name().touched()).toBe(true);
+    expect(input.nativeElement.value).toBe('');
+    expect(reads).toBe(0);
+  });
 
   it('changes a native signal field without Angular debug listeners', () => {
     const fixture = MockRender(TargetComponent);

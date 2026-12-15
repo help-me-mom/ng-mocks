@@ -1,4 +1,4 @@
-import { DebugElement } from '@angular/core';
+import { DebugElement, Type } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
@@ -19,13 +19,13 @@ interface MockFieldControl {
   touch(): void;
 }
 
-const readState = (instance: any): FieldState | undefined => {
+const readState = (instance: any, declaration?: Type<unknown>): FieldState | undefined => {
   if (!funcIsMock(instance)) {
     return undefined;
   }
 
   try {
-    const source = getSourceOfMock(instance.constructor);
+    const source = getSourceOfMock(declaration ?? instance.constructor);
     const metadata = coreReflectDirectiveResolve(source);
     if (
       metadata.selector !== '[formField]' ||

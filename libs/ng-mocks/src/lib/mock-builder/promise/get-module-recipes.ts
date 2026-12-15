@@ -1,8 +1,8 @@
 import { NgModule } from '@angular/core';
 
 import { flatten } from '../../common/core.helpers';
-import { resolveModuleEntry } from '../../common/func.extract-deps';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
+import { ModuleEntry, resolveModuleEntry } from '../../common/func.resolve-module-entry';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import {
   markProviderRecipe,
@@ -17,7 +17,7 @@ import collectDeclarations from '../../resolve/collect-declarations';
 import { resolveImport } from './init-module';
 import { NgMeta } from './types';
 
-type Entries = Array<ReturnType<typeof resolveModuleEntry>>;
+type Entries = ModuleEntry[];
 
 interface Host {
   token: unknown;
@@ -67,7 +67,7 @@ const collectImports = (group: Registration, entries: unknown[], visit: (imports
   const imports = flatten(entries);
   const known = imports.filter(entry => {
     if (isForwardReference(entry)) {
-      return ngMocksUniverse.config.get('ngMocksModuleEntries').has(entry);
+      return ngMocksUniverse.config.get('mockNgDefResolver').forwardRefs.has(entry);
     }
     const module = entry && typeof entry === 'object' ? helperExtractPropertyDescriptor(entry, 'ngModule') : undefined;
     return !module?.get && !isForwardReference(module?.value);

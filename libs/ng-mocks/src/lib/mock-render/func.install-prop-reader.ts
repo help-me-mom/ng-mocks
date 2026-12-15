@@ -1,7 +1,7 @@
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperMockService from '../mock-service/helper.mock-service';
 
-import { getBindingSource, getOutputBinding, markBinding } from './func.binding';
+import { getBindingSource, getReadBinding, markBinding } from './func.binding';
 import { clearOutputValue, isOutputValue } from './func.output-binding';
 
 const createProperty = (
@@ -16,7 +16,7 @@ const createProperty = (
   const isValue = valueKeys.indexOf(key) !== -1;
   const get = () => {
     const value = source[key];
-    if (typeof value === 'function' && !isValue && !isOutputValue(getOutputBinding(source, key), value)) {
+    if (typeof value === 'function' && !isValue && !isOutputValue(getReadBinding(source, key), value)) {
       if (original !== value) {
         clone = helperMockService.createClone(value, reader, source);
         original = value;

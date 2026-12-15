@@ -167,4 +167,34 @@ describe('ng-mocks-render:filtered-template-provider', () => {
     expect(TestBed.inject(SLOT)).toBeUndefined();
     expect(calls).toBe(1);
   });
+
+  it('finds the matching container when the host shadows its constructor', () => {
+    TestBed.configureTestingModule({
+      imports: [
+        MockComponent(Plural),
+        MarkerDirective,
+        SlotDirective,
+      ],
+    });
+    const fixture = MockRender(
+      `<ng-template #body>BODY</ng-template><plural-slots>${markers}</plural-slots>`,
+    );
+    const host = ngMocks.findInstance(fixture, Plural);
+    const body = ngMocks.findTemplateRef(fixture, 'body');
+    expect(host.slots.length).toBe(1);
+    let reads = 0;
+    Object.defineProperty(host, 'constructor', {
+      configurable: true,
+      get: () => {
+        reads += 1;
+        return Object;
+      },
+    });
+
+    ngMocks.render(host, body);
+    expect(ngMocks.formatText(fixture)).toBe('BEFOREBODYAFTER');
+    ngMocks.hide(host, body);
+    expect(ngMocks.formatText(fixture)).toBe('BEFOREAFTER');
+    expect(reads).toBe(0);
+  });
 });

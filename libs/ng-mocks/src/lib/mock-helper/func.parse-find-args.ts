@@ -13,21 +13,11 @@ export default (
   args: any[],
   isValidValue: (value: unknown) => boolean,
   defaultNotFoundValue?: any,
-): [any, any, any] => {
-  let el;
-  let sel;
-  let notFoundValue = defaultNotFoundValue;
-  if (args.length === 3) {
-    [el, sel, notFoundValue] = args;
-  } else if (args.length === 1) {
-    el = funcGetLastFixture();
-    [sel] = args;
-  } else if (canScope(args[0]) && isValidValue(args[1])) {
-    [el, sel] = args;
-  } else {
-    el = funcGetLastFixture();
-    [sel, notFoundValue] = args;
+): [any, any, any, boolean] => {
+  // An explicit scope can itself be undefined. Only an unscoped lookup can fall back to TestBed.
+  if (args.length === 3 || (args.length === 2 && canScope(args[0]) && isValidValue(args[1]))) {
+    return [args[0], args[1], args.length === 3 ? args[2] : defaultNotFoundValue, true];
   }
 
-  return [el, sel, notFoundValue];
+  return [funcGetLastFixture(), args[0], args.length === 2 ? args[1] : defaultNotFoundValue, false];
 };

@@ -2,8 +2,8 @@ import { Provider } from '@angular/core';
 
 import { Type } from '../common/core.types';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
-import funcGetType from '../common/func.get-type';
 import { isNeverMockProvider } from '../common/func.is-never-mock-provider';
+import { resolveModuleEntry } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import helperDefinePropertyDescriptor from './helper.define-property-descriptor';
@@ -109,7 +109,7 @@ const handleProvider = (provider: any, provide: any, useFactory: boolean) => {
 };
 
 export default (provider: any, useFactory = false): Provider | undefined => {
-  const provide = funcGetType(provider);
+  const { token: provide } = resolveModuleEntry(provider);
 
   if (ngMocksUniverse.getResolution(provide) !== 'mock' && isNeverMockProvider(provide)) {
     return typeof provide === 'function' ? provider : undefined;

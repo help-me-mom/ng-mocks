@@ -1,8 +1,8 @@
-import funcExtractForwardRef from './func.extract-forward-ref';
+import { resolveForwardRef } from './func.extract-forward-ref';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
 
-export default (input: any): any => {
-  const provider = funcExtractForwardRef(input);
+export default (input: any, references?: Map<unknown, unknown>): any => {
+  const provider = resolveForwardRef(input, references);
   const type =
     provider && typeof provider === 'object' && 'provide' in provider
       ? provider.provide
@@ -11,5 +11,5 @@ export default (input: any): any => {
         : provider && typeof provider === 'object' && provider.directive
           ? provider.directive
           : provider;
-  return funcExtractForwardRef(type);
+  return resolveForwardRef(type, references);
 };

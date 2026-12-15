@@ -12,6 +12,18 @@ describe('MockBuilder:string tokens', () => {
     ngMocks.defaultMock('');
   });
 
+  it('keeps a string token that names the forward reference cache', async () => {
+    const token = 'ngMocksForwardRefs';
+    @NgModule({ providers: [{ provide: token, useValue: 'real' }] })
+    class StringProviderModule {}
+    @NgModule({ imports: [forwardRef(() => StringProviderModule)] })
+    class StringConsumerModule {}
+
+    await MockBuilder().mock(StringConsumerModule).keep(token);
+
+    expect(ngMocks.get<string>(token)).toBe('real');
+  });
+
   it('keeps an empty string token in a mocked module', async () => {
     await MockBuilder('', TargetModule);
 

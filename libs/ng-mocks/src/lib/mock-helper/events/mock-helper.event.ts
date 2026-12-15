@@ -64,6 +64,8 @@ const eventCtor = (event: string, init: CustomEventInit, target?: HTMLElement): 
   return hasEventConstructor ? new CustomEvent(event, init) : /* istanbul ignore next */ customEvent(event, init);
 };
 
+const standardKey = (key: string, which: number, code = key) => ({ code, key, location: 0, which });
+
 const keyMap: Record<string, object> = {
   alt: {
     altKey: true,
@@ -72,36 +74,11 @@ const keyMap: Record<string, object> = {
     location: 1,
     which: 18,
   },
-  arrowdown: {
-    code: 'ArrowDown',
-    key: 'ArrowDown',
-    location: 0,
-    which: 40,
-  },
-  arrowleft: {
-    code: 'ArrowLeft',
-    key: 'ArrowLeft',
-    location: 0,
-    which: 37,
-  },
-  arrowright: {
-    code: 'ArrowRight',
-    key: 'ArrowRight',
-    location: 0,
-    which: 39,
-  },
-  arrowup: {
-    code: 'ArrowUp',
-    key: 'ArrowUp',
-    location: 0,
-    which: 38,
-  },
-  backspace: {
-    code: 'Backspace',
-    key: 'Backspace',
-    location: 0,
-    which: 8,
-  },
+  arrowdown: standardKey('ArrowDown', 40),
+  arrowleft: standardKey('ArrowLeft', 37),
+  arrowright: standardKey('ArrowRight', 39),
+  arrowup: standardKey('ArrowUp', 38),
+  backspace: standardKey('Backspace', 8),
   control: {
     code: 'ControlLeft',
     ctrlKey: true,
@@ -109,24 +86,13 @@ const keyMap: Record<string, object> = {
     location: 1,
     which: 17,
   },
-  dot: {
-    code: 'Period',
-    key: '.',
-    location: 0,
-    which: 190,
-  },
-  enter: {
-    code: 'Enter',
-    key: 'Enter',
-    location: 0,
-    which: 13,
-  },
-  esc: {
-    code: 'Escape',
-    key: 'Escape',
-    location: 0,
-    which: 27,
-  },
+  delete: standardKey('Delete', 46),
+  dot: standardKey('.', 190, 'Period'),
+  end: standardKey('End', 35),
+  enter: standardKey('Enter', 13),
+  esc: standardKey('Escape', 27),
+  home: standardKey('Home', 36),
+  insert: standardKey('Insert', 45),
   meta: {
     code: 'MetaLeft',
     key: 'Meta',
@@ -134,6 +100,8 @@ const keyMap: Record<string, object> = {
     metaKey: true,
     which: 91,
   },
+  pagedown: standardKey('PageDown', 34),
+  pageup: standardKey('PageUp', 33),
   shift: {
     code: 'ShiftLeft',
     key: 'Shift',
@@ -141,27 +109,12 @@ const keyMap: Record<string, object> = {
     shiftKey: true,
     which: 16,
   },
-  space: {
-    code: 'Space',
-    key: ' ',
-    location: 0,
-    which: 32,
-  },
-  tab: {
-    code: 'Tab',
-    key: 'Tab',
-    location: 0,
-    which: 9,
-  },
+  space: standardKey(' ', 32, 'Space'),
+  tab: standardKey('Tab', 9),
 };
 keyMap.escape = keyMap.esc;
 for (let f = 1; f <= 12; f += 1) {
-  keyMap[`f${f}`] = {
-    code: `F${f}`,
-    key: `F${f}`,
-    location: 0,
-    which: f + 111,
-  };
+  keyMap[`f${f}`] = standardKey(`F${f}`, f + 111);
 }
 
 const getKey = (key: string) => {

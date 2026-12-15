@@ -1,4 +1,4 @@
-import { Directive, Injector } from '@angular/core';
+import { Directive, Injector, Type } from '@angular/core';
 
 import funcGetType from '../common/func.get-type';
 import { MockedDebugNode } from '../mock-render/types';
@@ -23,7 +23,7 @@ interface BindingNode {
 interface NodeInjector extends Injector {
   _tNode?: BindingNode;
   _lView?: Record<number, Record<string, unknown>> & {
-    1: { blueprint: Array<{ canSeeViewProviders: boolean }> };
+    1: { blueprint: Array<{ canSeeViewProviders: boolean }>; data: Array<{ type: Type<unknown> }> };
   };
 }
 
@@ -39,6 +39,9 @@ export const getIvyDirectives = (el: MockedDebugNode | null | undefined) => {
   const { _tNode: node, _lView: view } = injector;
   return {
     node,
+    view,
+    // The directive definition and its instance occupy matching slots. User fields can shadow constructor.
+    declaration: (index: number) => view?.[1]?.data?.[index]?.type,
     instance: (index: number) => view?.[index],
     // Ivy lists private providers, public providers and then directives. The blueprint
     // retains the factory's visibility after injection. The layout of providerIndexes varies.
@@ -58,10 +61,11 @@ export const getIvyBindings = (el: MockedDebugNode | null | undefined, attr: 'in
   if (!directives) {
     return undefined;
   }
-  const { node, instance } = directives;
+  const { node, instance, declaration } = directives;
   return {
     start: node.directiveStart,
     instance,
+    declaration,
     direct: readBindings(node[attr], name),
     host: readBindings(attr === 'inputs' ? node.hostDirectiveInputs : node.hostDirectiveOutputs, name),
   };
