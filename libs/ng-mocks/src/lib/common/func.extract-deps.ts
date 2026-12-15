@@ -15,7 +15,7 @@ export const funcExtractDeps = (
   result: Set<AnyDeclaration<any>>,
   recursive: boolean | 'module' = false,
   visited = new Set<AnyDeclaration<any>>(),
-  shouldTraverse?: (dependency: AnyDeclaration<any>) => boolean,
+  shouldTraverse?: (dependency: AnyDeclaration<any>, standaloneImport: boolean) => boolean,
   standaloneModules?: Set<Type<unknown>>,
 ): Set<AnyDeclaration<any>> => {
   const visit = (current: any): void => {
@@ -71,10 +71,11 @@ export const funcExtractDeps = (
         if (local) {
           ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
         }
-        if (!recursive || (shouldTraverse && !shouldTraverse(itemType))) {
+        const standaloneImport = type === 'Component' && field === 'imports';
+        if (!recursive || (shouldTraverse && !shouldTraverse(itemType, standaloneImport))) {
           continue;
         }
-        if (standaloneModules && type === 'Component' && field === 'imports' && getNgType(itemType) === 'NgModule') {
+        if (standaloneModules && standaloneImport && getNgType(itemType) === 'NgModule') {
           standaloneModules.add(itemType);
         }
         // A provider token can itself be a module. Only an import brings in

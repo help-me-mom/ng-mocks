@@ -38,6 +38,9 @@ const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, r
   const { configDef, defValue, replaceDef } = data;
   const visited = new Set<AnyDeclaration<unknown>>();
   const pending = [...dependencies];
+  // Only a standalone host can lose imports through a TestBed override inside a replacement.
+  // Resolve its conditional providers with the final module registrations.
+  const include = createDependencyFilter(configDef, data.excludeDef, replaceDef);
   // Replacement metadata is left intact. Its imports still register providers
   // even when the builder excludes or replaces the same modules elsewhere.
   for (let index = 0; index < pending.length; index += 1) {
@@ -47,7 +50,14 @@ const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, r
       continue;
     }
     const replacement = local ? defValue.get(dependency) : ngMocksUniverse.getBuildDeclaration(dependency);
-    for (const child of funcExtractDeps(replacement, new Set(), 'module', visited)) {
+    const children = funcExtractDeps(
+      replacement,
+      new Set(),
+      'module',
+      visited,
+      (token, standaloneImport) => !standaloneImport || include(token),
+    );
+    for (const child of children) {
       if (!dependencies.has(child)) {
         dependencies.add(child);
         pending.push(child);

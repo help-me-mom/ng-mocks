@@ -68,6 +68,42 @@ describe('package entries:faster provider cache', () => {
     }
   });
 
+  it('updates a spy stored through accessors from both package entries', async () => {
+    const token = new InjectionToken<{ read: () => string }>(
+      'accessor',
+    );
+    commonJs.MockInstance.remember();
+    ngMocks.autoSpy('default');
+    try {
+      commonJs.MockInstance(token, () => {
+        const value = { read: () => 'original' };
+        ngMocks.stub(value, 'read', 'get');
+        commonJs.ngMocks.stub(value, 'read', 'set');
+        value.read = commonJs.MockService(TargetService).read;
+        return value;
+      });
+      await MockBuilder().mock(token);
+      const previous = TestBed.inject(token);
+      expect(previous.read()).toBeUndefined();
+      TestBed.resetTestingModule();
+      await commonJs.MockBuilder().mock(token);
+      expect(TestBed.inject(token)).toBe(previous);
+      TestBed.resetTestingModule();
+
+      commonJs.ngMocks.autoSpy(() => () => 'updated');
+      try {
+        await MockBuilder().mock(token);
+        expect(TestBed.inject(token).read()).toBe('updated');
+        expect(previous.read()).toBeUndefined();
+      } finally {
+        ngMocks.autoSpy('reset');
+      }
+    } finally {
+      ngMocks.autoSpy('reset');
+      commonJs.MockInstance.restore();
+    }
+  });
+
   it('refreshes a CommonJS factory when its receiver loses a field', async () => {
     const recipe = {
       provide: TARGET,

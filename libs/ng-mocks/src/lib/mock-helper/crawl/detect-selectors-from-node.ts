@@ -17,7 +17,7 @@ const matchesSelector = (part: string, attrs: SelectorAttributes): boolean => {
   let missing = false;
   const css = part.trim().replace(/\[([^=\]]+)(?:=([^\]]*))?\]/g, (_, name: string, raw?: string) => {
     const value = raw?.replace(/^['"]|['"]$/g, '');
-    if (!attrs.names.has(name) || (value && attrs.values.get(name) !== value.toLowerCase())) {
+    if (!attrs.names.has(name) || (value && attrs.values.get(name)?.toLowerCase() !== value.toLowerCase())) {
       missing = true;
     }
     return '';
@@ -128,7 +128,7 @@ const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) 
       }
     } else if (marker === -1) {
       names.add(attr);
-      values.set(attr, String(attrs[index + 1]).toLowerCase());
+      values.set(attr, String(attrs[index + 1]));
       index += 1;
     } else if (marker === 1) {
       classes.add(attr.toLowerCase());
@@ -164,7 +164,7 @@ const collectAttributes = (node: MockedDebugNode) => {
     const classes = new Set<string>();
     for (const [, name, value] of elDef?.element.attrs || []) {
       names.add(name);
-      values.set(name, value.toLowerCase());
+      values.set(name, value);
       if (name === 'class') {
         for (const token of value.split(/\s+/)) {
           classes.add(token.toLowerCase());
@@ -192,13 +192,13 @@ const collectAttributes = (node: MockedDebugNode) => {
 
 export const getBoundInputs = (node: MockedDebugNode): string[] => collectAttributes(node).inputs;
 
-export const hasTemplateBinding = (node: MockedDebugNode, name: string, value?: unknown): boolean => {
+export const hasTemplateBinding = (node: MockedDebugNode, name: string, ...option: [] | [unknown]): boolean => {
   const { _tNode, elDef } = node.injector as AttributeInjector;
   const attrs = _tNode?.attrs;
   if (!attrs) {
     // View Engine lists fixed attributes as inputs, even when a binding overrides the initial text.
     const fixed = elDef?.element.attrs ?? [];
-    if (fixed.some(([, key, text]) => key === name && text === value)) {
+    if (fixed.some(([, key, text]) => key === name && text === option[0])) {
       return false;
     }
     return collectAttributesClassic(node).indexOf(name) !== -1;
@@ -210,6 +210,10 @@ export const hasTemplateBinding = (node: MockedDebugNode, name: string, value?: 
       // Angular stores template binding names after AttributeMarker.Bindings (3).
       bindings = attribute === 3;
     } else if (bindings && attribute === name) {
+      // Ivy lists event names alongside bound inputs. A listener alone leaves the original option intact.
+      if (option.length > 0 && node.listeners.some(listener => listener.name === name)) {
+        return getIvyAttributes(attrs, node).values.get(name) !== option[0];
+      }
       return true;
     }
   }

@@ -201,6 +201,34 @@ describe('ng-mocks-stub:generated accessors', () => {
     expect(source.read()).toBe('original');
   });
 
+  it('keeps explicit accessors with similarly named metadata lazy when copying them', () => {
+    let reads = 0;
+    const writes: number[] = [];
+    const get = Object.assign(
+      () => {
+        reads += 1;
+        return 1;
+      },
+      { __ngMocksGet: () => undefined },
+    );
+    const set = Object.assign((value: number) => writes.push(value), {
+      __ngMocksSet: () => undefined,
+    });
+    const source = { value: 0 };
+    ngMocks.stubMember(source, 'value', get, 'get');
+    ngMocks.stubMember(source, 'value', set, 'set');
+
+    const target = ngMocks.stub({ value: 0 }, source);
+
+    expect(reads).toBe(0);
+    expect(ngMocks.stub(target, 'value', 'get')).toBe(get);
+    expect(ngMocks.stub(target, 'value', 'set')).toBe(set);
+    target.value = 2;
+    expect(writes).toEqual([2]);
+    expect(target.value).toBe(1);
+    expect(reads).toBe(1);
+  });
+
   it('copies explicit accessors without calling or replacing them', () => {
     const source = { value: 0 };
     let reads = 0;

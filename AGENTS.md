@@ -191,6 +191,8 @@
   Distinguish a copied partial from a callback that returns the live instance.
   Change the [spy factory](tests/auto-spy/faster.spec.ts) before and after the first injection.
   Check [callback results](tests/auto-spy/callbacks.spec.ts) with arrays, map keys and values, sets and cycles.
+  Include cloned callbacks and [generated accessors](tests/auto-spy/accessors.spec.ts).
+  Attach a spy from a one-time factory to a function from the default factory.
   Distinguish real collections from collection mocks. Keep user getters lazy. Repeat the same runner
   selection across [package entries](e2e/jest/src/esm/package-entries/providers.spec.ts).
 - Compare [binding overrides](tests/mock-render-metadata/own-overrides.spec.ts) with the actual Angular binding.
@@ -241,6 +243,7 @@
 - Check [event options](tests/ng-mocks-trigger/click.spec.ts) through a parent listener and `preventDefault()`.
   The visible event properties can differ from the flags used by native dispatch.
   Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
+  Check [non-bubbling events](tests/ng-mocks-trigger/test.spec.ts) with and without explicit bubbling.
   For [checkbox and radio clicks](tests/ng-mocks-trigger/click-controls.spec.ts), check selection, cancellation,
   form updates and label forwarding. Compare clicks on label content with native clicks in the same runner.
   Include a label for a text input and a label around a disabled button.
@@ -259,6 +262,7 @@
   Add and remove host listeners through TestBed. Select a radio whose bound option is false.
   For [custom radios](tests/ng-mocks-change/radio-custom.spec.ts), compare a typed option with a native value
   changed during focus. Keep a [separate local provider](tests/ng-mocks-change/radio-local-provider.spec.ts) lazy.
+  Include a `(value)` listener beside a static option and an explicitly undefined binding.
   For [form model controls](tests/ng-mocks-change/forms-model-controls.spec.ts), check the pending value before
   blur and the committed value after touch. Expose change and touch on separate directives of the same host.
   Run the [disabled fieldset cases](tests/ng-mocks-change/native.spec.ts) with `sh test.sh a5es5`.
@@ -302,6 +306,9 @@
   Use a separate native comparison when TestBed can rewrite an inherited provider list.
   For [module replacements](tests/mock-builder-cache/replacement-providers.spec.ts), register a token from the
   discarded module in a mocked sibling. Check the actual imports of the replacement against native TestBed.
+  Register a host through [standalone siblings](tests/mock-builder-cache/standalone-siblings.spec.ts) in both orders.
+  Check getter reads and root dependencies when a later registration removes an import.
+  Change a retained provider or import list between `build()` and injection without resetting TestBed.
   Compare a standalone host with a separate mock of the same host. Check [root injection](tests/root-providers/module-injection.spec.ts)
   during module construction and when a lazy provider is first requested.
   Repeat with a [node provider](tests/mock-builder-cache/replacement-nodes.spec.ts) in the replacement.

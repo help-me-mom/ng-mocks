@@ -2,9 +2,13 @@ import { isReference } from '../common/core.helpers';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import isObjectPrototype from './check.is-object-prototype';
+import { getGeneratedAccessor } from './helper.mock-accessor';
 import { CustomMockFunction } from './types';
 
 const isContainer = (value: object): boolean => {
+  if (typeof value === 'function') {
+    return true;
+  }
   const prototype = Object.getPrototypeOf(value);
   return (
     Array.isArray(value) || !prototype || isObjectPrototype(prototype) || value instanceof Map || value instanceof Set
@@ -14,6 +18,7 @@ const isContainer = (value: object): boolean => {
 export const createSpyCache = () => {
   type SpyFactory = CustomMockFunction | undefined;
   const generated = new WeakMap<object, SpyFactory>();
+  const delegates = new WeakMap<object, object>();
   const retained = new Set<SpyFactory>();
   let opaque = false;
 
@@ -38,9 +43,12 @@ export const createSpyCache = () => {
     while (index < pending.length) {
       const value = pending[index];
       index += 1;
-      if (typeof value === 'function' && generated.has(value)) {
-        retained.add(generated.get(value));
-        continue;
+      if (typeof value === 'function') {
+        if (generated.has(value)) {
+          retained.add(generated.get(value));
+        }
+        enqueue(delegates.get(value));
+        enqueue(getGeneratedAccessor(value)?.value);
       }
       // Collection entries have no own descriptors. Bypass any user-defined iteration methods.
       // Generated collection mocks inherit the prototype without the native storage.
@@ -53,7 +61,16 @@ export const createSpyCache = () => {
         Set.prototype.forEach.call(value, enqueue);
       }
       for (const key of [...Object.getOwnPropertyNames(value), ...Object.getOwnPropertySymbols(value)]) {
-        enqueue(Object.getOwnPropertyDescriptor(value, key)?.value);
+        // A callback can have its own mock members. Leave its prototype alone.
+        if (typeof value === 'function' && key === 'prototype') {
+          continue;
+        }
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        if (descriptor) {
+          enqueue(descriptor.value);
+          enqueue(descriptor.get);
+          enqueue(descriptor.set);
+        }
       }
     }
   };
@@ -69,7 +86,7 @@ export const createSpyCache = () => {
     }
   };
 
-  return { matches, register, track };
+  return { delegates, matches, register, track };
 };
 
 export type SpyCache = ReturnType<typeof createSpyCache>;

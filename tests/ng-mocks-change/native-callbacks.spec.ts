@@ -189,6 +189,97 @@ describe('ng-mocks-change:native callbacks', () => {
     expect(events).toEqual([]);
   });
 
+  it('passes the current native radio option to a named callback', () => {
+    const control = new FormControl('initial');
+    MockRender(
+      `<input customControl type="radio" value="option"
+      [formControl]="control">`,
+      { control },
+    );
+    const element = ngMocks.find(CvaDirective);
+    // The static input on the unused built-in accessor still says "option".
+    element.nativeElement.value = 'updated';
+
+    ngMocks.change(element, true, 'customChange');
+
+    expect(element.nativeElement.checked).toBe(true);
+    expect(element.nativeElement.value).toBe('updated');
+    expect(control.value).toBe('updated');
+    expect(ngMocks.get(element, CvaDirective).writes).toEqual([
+      'initial',
+      'updated',
+    ]);
+  });
+
+  it('uses the live radio option when a listener shares the static attribute name', () => {
+    const control = new FormControl('initial');
+    MockRender(
+      `<input customControl type="radio" value="Option"
+      (value)="observe()" [formControl]="control">`,
+      { control, observe: () => undefined },
+    );
+    const element = ngMocks.find(CvaDirective);
+    element.nativeElement.value = 'updated';
+
+    ngMocks.change(element, true, 'customChange');
+
+    expect(control.value).toBe('updated');
+    expect(ngMocks.get(element, CvaDirective).writes).toEqual([
+      'initial',
+      'updated',
+    ]);
+  });
+
+  it('preserves a bound false option alongside a value listener', () => {
+    const control = new FormControl(true);
+    MockRender(
+      `<input customControl type="radio" [value]="false"
+      (value)="observe()" [formControl]="control">`,
+      { control, observe: () => undefined },
+    );
+    const element = ngMocks.find(CvaDirective);
+
+    ngMocks.change(element, true, 'customChange');
+
+    expect(control.value).toBe(false);
+    expect(element.nativeElement.checked).toBe(true);
+  });
+
+  it('preserves a bound undefined option alongside a value listener', () => {
+    const control = new FormControl('initial');
+    MockRender(
+      `<input customControl type="radio" [value]="option"
+      (value)="observe()" [formControl]="control">`,
+      { control, observe: () => undefined, option: undefined },
+    );
+    const element = ngMocks.find(CvaDirective);
+
+    ngMocks.change(element, true, 'customChange');
+
+    expect(control.value).toBeUndefined();
+    expect(element.nativeElement.checked).toBe(true);
+  });
+
+  it('passes a radio value set by an attribute binding to the selected callback', () => {
+    TestBed.configureTestingModule({
+      declarations: [StandardDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender(
+      `<input standardControl type="radio" [attr.value]="'native'"
+      [formControl]="control">`,
+      { control },
+    );
+    const element = ngMocks.find(StandardDirective);
+
+    ngMocks.change(element, true);
+
+    expect(element.nativeElement.checked).toBe(true);
+    expect(control.value).toBe('native');
+    expect(control.dirty).toBe(true);
+    expect(control.untouched).toBe(true);
+  });
+
   it('passes a bound false option to the radio callback when selected', () => {
     const control = new FormControl(true);
     MockRender(

@@ -3,7 +3,8 @@ import ngMocksUniverse from '../common/ng-mocks-universe';
 import { cloneWithDescriptors } from '../mock-service/helper.create-clone';
 import helperExtractMethodsFromPrototype from '../mock-service/helper.extract-methods-from-prototype';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
-import { copyStub, getGeneratedGetter, stubMember, writeBinding } from '../mock-service/helper.mock';
+import { copyStub, stubMember, writeBinding } from '../mock-service/helper.mock';
+import { getGeneratedAccessor } from '../mock-service/helper.mock-accessor';
 import { MockedFunction } from '../mock-service/types';
 
 const getStubKeys = (source: object) => {
@@ -17,7 +18,8 @@ export const getStubDescriptors = (source: object) =>
   new Map(
     getStubKeys(source).map(key => {
       const def = helperExtractPropertyDescriptor(source, key);
-      return [key, def && getGeneratedGetter(def) ? { ...def, current: def.get!() } : def] as const;
+      const getter = def && getGeneratedAccessor(def.get);
+      return [key, getter ? { ...def, current: getter.value } : def] as const;
     }),
   );
 

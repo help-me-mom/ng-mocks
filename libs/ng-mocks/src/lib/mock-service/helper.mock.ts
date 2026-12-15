@@ -4,6 +4,7 @@ import { createsBindingCycle, getStubBinding } from '../mock-render/func.binding
 import { resetOutputValue } from '../mock-render/func.output-binding';
 
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
+import { getGeneratedAccessor } from './helper.mock-accessor';
 import helperMockService from './helper.mock-service';
 import { MockedFunction } from './types';
 
@@ -22,29 +23,18 @@ export const getMemberDescriptor = (
   enumerable: true,
 });
 
-export const getGeneratedGetter = (def: PropertyDescriptor) => {
-  const getter: unknown = def.get && Object.getOwnPropertyDescriptor(def.get, '__ngMocksGet')?.value;
-  return typeof getter === 'function' ? getter : undefined;
-};
-
-const getGeneratedSetter = (def: PropertyDescriptor) => {
-  const setter: unknown = def.set && Object.getOwnPropertyDescriptor(def.set, '__ngMocksSet')?.value;
-  return typeof setter === 'function' ? setter : undefined;
-};
-
-// Generated accessors share a closure. Copy its current value without calling user accessors.
+// Copy a generated pair and its current value without sharing future writes.
 export const isolateAccessors = (def: PropertyDescriptor, key: string | symbol): void => {
-  const getter = getGeneratedGetter(def);
-  const setter = getGeneratedSetter(def);
+  const getter = getGeneratedAccessor(def.get);
+  const setter = getGeneratedAccessor(def.set);
   if (!getter && !setter) {
     return;
   }
   // Either object can gain the missing accessor later.
   const accessors = {};
   if (getter) {
-    const value = def.get!();
     def.get = helperMockService.mock(accessors, key, 'get');
-    getGeneratedGetter(def)!(value);
+    getGeneratedAccessor(def.get)!.value = getter.value;
   }
   if (setter) {
     def.set = helperMockService.mock(accessors, key, 'set');
@@ -69,10 +59,10 @@ const createMock = <T>(
   }
 
   const mockDef = getMemberDescriptor(def, mock, accessType);
-  const getter = getGeneratedGetter(mockDef);
-  const setter = getGeneratedSetter(mockDef);
+  const getter = getGeneratedAccessor(mockDef.get);
+  const setter = getGeneratedAccessor(mockDef.set);
   if (getter && setter) {
-    setter(getter);
+    setter.target = getter;
   }
 
   Object.defineProperty(instance, name, mockDef);

@@ -1,5 +1,6 @@
 import coreDefineProperty from '../common/core.define-property';
 
+import { createMockAccessor } from './helper.mock-accessor';
 import { getSpyCache } from './spy-cache';
 import { CustomMockFunction, MockedFunction } from './types';
 
@@ -17,22 +18,8 @@ const mockFunction: {
     return func;
   }
 
-  const func = (val: any) => {
-    if (setValue) {
-      setValue(val);
-    }
-
-    return value;
-  };
-
-  // magic to make getters / setters working
-
-  let value: any;
-  let setValue: any;
-
+  const func = createMockAccessor();
   coreDefineProperty(func, '__ngMocks', true);
-  coreDefineProperty(func, '__ngMocksSet', (newSetValue: any) => (setValue = newSetValue));
-  coreDefineProperty(func, '__ngMocksGet', (newValue: any) => (value = newValue));
 
   return func;
 };

@@ -6,6 +6,8 @@ import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
 const preventBubble = [
   'focus',
   'blur',
+  'invalid',
+  'error',
   'load',
   'unload',
   'scroll',
