@@ -104,10 +104,12 @@ describe('ng-mocks-find-instance-token:string', () => {
 
   it('names the missing string token in a node lookup', () => {
     const fixture = MockRender(TargetComponent);
-    expect(() => ngMocks.get(fixture.point, 'theme key')).toThrow(
+    expect(() =>
+      ngMocks.get<string>(fixture.point, 'theme key'),
+    ).toThrow(
       new Error('Cannot find "theme key" instance via ngMocks.get'),
     );
-    expect(() => ngMocks.get(fixture.point, '')).toThrow(
+    expect(() => ngMocks.get<string>(fixture.point, '')).toThrow(
       new Error('Cannot find "" instance via ngMocks.get'),
     );
   });

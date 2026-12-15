@@ -199,9 +199,9 @@ describe('mock-render-metadata:shared-inputs', () => {
     );
 
     expect(host.source()).toBe(10);
-    expect(ngMocks.input(fixture.point, 'shared', undefined)).toBe(
-      10,
-    );
+    expect(
+      ngMocks.input<number>(fixture.point, 'shared', undefined),
+    ).toBe(10);
   });
 
   it('applies a stub equal to the initial value to both signals', () => {

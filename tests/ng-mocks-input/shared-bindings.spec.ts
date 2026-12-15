@@ -50,7 +50,9 @@ describe('ng-mocks-input:shared bindings', () => {
     );
 
     expect(ngMocks.get(element, OtherDirective).second).toBe('bound');
-    expect(ngMocks.input(element, 'shared', undefined)).toBe('bound');
+    expect(ngMocks.input<string>(element, 'shared', undefined)).toBe(
+      'bound',
+    );
   });
 
   it('reads the other output when the first getter throws', () => {
@@ -67,9 +69,9 @@ describe('ng-mocks-input:shared bindings', () => {
       'get',
     );
 
-    expect(ngMocks.output(element, 'changed', undefined)).toBe(
-      ngMocks.get(element, OtherDirective).secondChange,
-    );
+    expect(
+      ngMocks.output<string>(element, 'changed', undefined),
+    ).toBe(ngMocks.get(element, OtherDirective).secondChange);
   });
 
   it('keeps an explicit undefined from the first input', () => {
@@ -80,7 +82,11 @@ describe('ng-mocks-input:shared bindings', () => {
     ngMocks.get(element, TargetComponent).first = undefined;
 
     expect(
-      ngMocks.input(element, 'shared', 'fallback'),
+      ngMocks.input<string | undefined, string>(
+        element,
+        'shared',
+        'fallback',
+      ),
     ).toBeUndefined();
   });
 });
