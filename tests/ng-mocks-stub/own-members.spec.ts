@@ -13,15 +13,16 @@ describe('ng-mocks-stub:own members', () => {
   it('copies a constructor accessor without reading it', () => {
     let reads = 0;
     const writes: string[] = [];
-    const overrides = {
-      get constructor(): string {
+    const overrides = { constructor: '' };
+    Object.defineProperty(overrides, 'constructor', {
+      get: () => {
         reads += 1;
         return 'override';
       },
-      set constructor(value: string) {
+      set: (value: string) => {
         writes.push(value);
       },
-    };
+    });
     const target = { constructor: 'initial' };
 
     ngMocks.stub(target, overrides);

@@ -24,15 +24,16 @@ describe('mock-service:property names', () => {
   it('isolates an inherited constructor accessor from the mock', () => {
     let reads = 0;
     const writes: string[] = [];
-    const prototype = {
-      get constructor(): string {
+    const prototype = { constructor: '' };
+    Object.defineProperty(prototype, 'constructor', {
+      get: () => {
         reads += 1;
         return 'original';
       },
-      set constructor(value: string) {
+      set: (value: string) => {
         writes.push(value);
       },
-    };
+    });
     const source: typeof prototype = Object.create(prototype);
 
     const mock = MockService<typeof source>(source);

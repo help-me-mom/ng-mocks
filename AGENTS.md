@@ -238,6 +238,8 @@
   The detector reads the function source with `Function.prototype.toString.call` and ignores a custom `toString`.
 - Distinguish an [application member named constructor](tests/mock-service/property-names.spec.ts) from the
   constructor of its prototype. Check [mock identity](tests/is-mock-of/injectable.spec.ts) without invoking getters.
+  Use `Object.defineProperty` for [accessors named constructor](tests/ng-mocks-stub/own-members.spec.ts).
+  The Angular 15 and 16 compilers reject `get constructor()` in object literals with TS1341.
 - For [member stubs](tests/ng-mocks-stub/own-members.spec.ts), check the untouched accessor and the parent
   object's state. Retrieve an explicit stub again after [replay](tests/issue-14924/test.spec.ts).
   After copying [one generated accessor](tests/ng-mocks-stub/generated-accessors.spec.ts), add its counterpart
