@@ -46,6 +46,12 @@ class DirectModule {
   public readonly root = inject(RootService);
 }
 
+@NgModule({})
+class OriginalModule {}
+
+@NgModule({ imports: [DirectModule] })
+class ReplacementModule {}
+
 @NgModule({
   providers: [
     { provide: MANY, multi: true, useClass: ModuleService },
@@ -71,6 +77,28 @@ describe('root-providers:module-injection', () => {
     expect(constructions).toBe(0);
   });
 
+  it('mocks the root of a lazy provider from a replacement module', async () => {
+    await MockBuilder()
+      .replace(OriginalModule, LazyModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+    const owner = TestBed.inject(OWNER);
+    expect(owner instanceof ModuleService).toBe(true);
+    expect(isMockOf(owner.root, RootService)).toBe(true);
+    expect(owner.root).toBe(TestBed.inject(RootService));
+    expect(constructions).toBe(0);
+  });
+
+  it('preserves an explicitly kept root in a replacement module', async () => {
+    await MockBuilder()
+      .replace(OriginalModule, LazyModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(RootService);
+    const owner = TestBed.inject(OWNER);
+    expect(isMockOf(owner.root, RootService)).toBe(false);
+    expect(owner.root).toBe(TestBed.inject(RootService));
+    expect(constructions).toBe(1);
+  });
+
   it('applies root mocking during module construction', async () => {
     await MockBuilder(EagerModule).mock(NG_MOCKS_ROOT_PROVIDERS);
     const owner = TestBed.inject(OWNER);
@@ -81,6 +109,16 @@ describe('root-providers:module-injection', () => {
 
   it('mocks a root field on the kept module itself', async () => {
     await MockBuilder(DirectModule).mock(NG_MOCKS_ROOT_PROVIDERS);
+    const root = TestBed.inject(DirectModule).root;
+    expect(isMockOf(root, RootService)).toBe(true);
+    expect(root).toBe(TestBed.inject(RootService));
+    expect(constructions).toBe(0);
+  });
+
+  it('mocks a root field on a module imported by a replacement', async () => {
+    await MockBuilder()
+      .replace(OriginalModule, ReplacementModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
     const root = TestBed.inject(DirectModule).root;
     expect(isMockOf(root, RootService)).toBe(true);
     expect(root).toBe(TestBed.inject(RootService));
@@ -103,6 +141,19 @@ describe('root-providers:module-injection', () => {
     expect(owners[0].root).toBe(owners[1].root);
     expect(isMockOf(owners[0].root, RootService)).toBe(true);
     expect(isMockOf(owners[1].root, RootService)).toBe(true);
+    expect(owners[0].root).toBe(TestBed.inject(RootService));
+    expect(constructions).toBe(0);
+  });
+
+  it('shares a mock root across multi providers from a replacement module', async () => {
+    await MockBuilder()
+      .replace(OriginalModule, MultiModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+    const owners = TestBed.inject(MANY);
+    expect(owners.length).toBe(2);
+    expect(owners[0] instanceof ModuleService).toBe(true);
+    expect(isMockOf(owners[0].root, RootService)).toBe(true);
+    expect(owners[0].root).toBe(owners[1].root);
     expect(owners[0].root).toBe(TestBed.inject(RootService));
     expect(constructions).toBe(0);
   });

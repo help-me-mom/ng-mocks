@@ -5,27 +5,38 @@ import { DebugNodeSelector, Type } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import { isMockControlValueAccessor } from '../../common/func.is-mock-control-value-accessor';
 import { isNgDef } from '../../common/func.is-ng-def';
+import { hasTemplateBinding } from '../crawl/detect-selectors-from-node';
 import mockHelperFind from '../find/mock-helper.find';
 import funcGetLastFixture from '../func.get-last-fixture';
 import funcParseFindArgsName from '../func.parse-find-args-name';
-import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 
 import funcGetMockFormField from './func.get-mock-form-field';
-import funcGetModelControl from './func.get-model-control';
+import funcGetModelControl, { getControlDirectives } from './func.get-model-control';
 import funcGetVca, { getVcaMethod } from './func.get-vca';
 import isNativeControl, { hasFormListener, isDisabledControl } from './func.is-native-control';
 import markForNextCheck from './func.mark-for-next-check';
 import triggerInput from './func.trigger-input';
 
 const getRadioValue = (el: DebugElement, mock?: unknown): unknown => {
-  // A custom mock's value can be the current model instead of the option.
-  if (mock) {
-    return mock instanceof coreForm.RadioControlValueAccessor ? mock.value : el.nativeElement.value;
+  if (mock instanceof coreForm.RadioControlValueAccessor) {
+    return mock.value;
   }
   // A bound option can be an object or false. Only the radio directive retains its type.
-  for (const token of getDirectiveTokens(el)) {
+  const { tokens, getInstance } = getControlDirectives(el);
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
     if (isNgDef(token, 'd') && getSourceOfMock(token) === coreForm.RadioControlValueAccessor) {
-      return el.injector.get(token).value;
+      const option = getInstance(index)!.value;
+      // Custom mocks use the live native value after focus for a static option.
+      // Ivy lists event names alongside bound inputs.
+      if (
+        mock &&
+        (!hasTemplateBinding(el, 'value', option) ||
+          (option === undefined && el.listeners.some(listener => listener.name === 'value')))
+      ) {
+        return el.nativeElement.value;
+      }
+      return option;
     }
   }
 

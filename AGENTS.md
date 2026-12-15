@@ -257,6 +257,8 @@
   Compare its own and [inherited listeners](tests/ng-mocks-change/inherited-callbacks.spec.ts) with unrelated listeners.
   Check [direct registration on NgControl](tests/ng-mocks-change/manual-callbacks.spec.ts) without a provider.
   Add and remove host listeners through TestBed. Select a radio whose bound option is false.
+  For [custom radios](tests/ng-mocks-change/radio-custom.spec.ts), compare a typed option with a native value
+  changed during focus. Keep a [separate local provider](tests/ng-mocks-change/radio-local-provider.spec.ts) lazy.
   For [form model controls](tests/ng-mocks-change/forms-model-controls.spec.ts), check the pending value before
   blur and the committed value after touch. Expose change and touch on separate directives of the same host.
   Run the [disabled fieldset cases](tests/ng-mocks-change/native.spec.ts) with `sh test.sh a5es5`.
@@ -275,6 +277,7 @@
   function by identity and the output receiver after reassignment.
   For [output payloads](tests/mock-render-param-ref/output-payload.spec.ts), emit a function as data and then
   emit again. Check shared parameters, inherited wrapper getters and setters that emit during a write.
+  Reinstall a payload as a handler with `stub` and `stubMember`. Check shared and independent parameters.
   Repeat with [a scheduled input](tests/mock-render-factory/zoneless.spec.ts) and an ignored write.
   Compare inferred and explicit bindings for a non-enumerable parameter. Verify which writes update the view.
 - Compare [HTML strings](tests/ng-mocks-format-text/test.spec.ts) with literal text from native nodes
@@ -293,11 +296,14 @@
   For [shared multi recipes](tests/mock-builder-cache/multi-providers.spec.ts), register the same object through
   an import and a direct provider. Repeat with a separate recipe. Check that excluded wrappers stay lazy.
   Change a forwarded recipe inside a replacement or standalone import between builds.
+  Count reads of a wrapper getter and a shared token before TestBed configures the injector.
   Repeat with a [node or view provider](tests/mock-builder-cache/node-multi-providers.spec.ts).
   Check the module token after changing the forward reference between build and injection.
   Use a separate native comparison when TestBed can rewrite an inherited provider list.
   For [module replacements](tests/mock-builder-cache/replacement-providers.spec.ts), register a token from the
   discarded module in a mocked sibling. Check the actual imports of the replacement against native TestBed.
+  Compare a standalone host with a separate mock of the same host. Check [root injection](tests/root-providers/module-injection.spec.ts)
+  during module construction and when a lazy provider is first requested.
   Repeat with a [node provider](tests/mock-builder-cache/replacement-nodes.spec.ts) in the replacement.
   Check its value on the element and the sibling's value in the module injector.
 - For `useValue` identity assertions across View Engine and Ivy, use a class instance.
@@ -364,6 +370,8 @@
   an explicit `undefined`. Check the fixture, a container, and its children. Count lazy provider calls.
   Compare a [direct child provider](tests/ng-mocks-find-instance-token/local-providers.spec.ts) with an alias
   to an inherited instance. Check that the direct lookup leaves the parent factory idle.
+  For [container aliases](tests/ng-mocks-find-instance-token/container-alias.spec.ts), put only the alias target
+  on the container. Count ancestor factory calls and forward reference reads for singular and plural lookups.
   Compare [alias chains](tests/ng-mocks-find-instance-token/aliased-providers.spec.ts) in `providers` and
   `viewProviders` with the native injector. Check that lookup does not evaluate forward references again.
   Compare [inherited primitive aliases](tests/ng-mocks-find-instance-token/primitive-aliases.spec.ts)

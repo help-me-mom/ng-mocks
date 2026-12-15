@@ -1,26 +1,13 @@
 import { DebugNode } from '@angular/core';
 
+import { hasTemplateBinding } from '../crawl/detect-selectors-from-node';
+
 interface NodeInputs {
-  attrs?: unknown[];
   directiveStart: number;
   directiveEnd: number;
   inputs?: Record<string, Array<number | string>>;
   hostDirectiveInputs?: Record<string, Array<number | string>>;
 }
-
-const hasBinding = (attrs: unknown[], name: string): boolean => {
-  let bindings = false;
-  for (const attribute of attrs) {
-    if (typeof attribute === 'number') {
-      // Angular stores template binding names after AttributeMarker.Bindings (3).
-      bindings = attribute === 3;
-    } else if (bindings && attribute === name) {
-      return true;
-    }
-  }
-
-  return false;
-};
 
 export default <T>(el: DebugNode, read: (instance: unknown) => T | undefined): T | undefined => {
   const injector = el.injector as { _tNode?: NodeInputs; _lView?: Record<number, unknown> };
@@ -40,7 +27,7 @@ export default <T>(el: DebugNode, read: (instance: unknown) => T | undefined): T
     }
     const hostDirective = tableIndex === 1;
     for (const alias of Object.keys(table)) {
-      if (!hasBinding(node.attrs || [], alias)) {
+      if (!hasTemplateBinding(el, alias)) {
         continue;
       }
       const entries = table[alias];

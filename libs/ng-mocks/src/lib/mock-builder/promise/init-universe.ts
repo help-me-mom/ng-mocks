@@ -1,8 +1,11 @@
+import { flatten } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { AnyDeclaration, Type } from '../../common/core.types';
 import { funcExtractDeps } from '../../common/func.extract-deps';
 import { getNgType } from '../../common/func.get-ng-type';
+import funcGetType from '../../common/func.get-type';
 import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
+import { getProviderSource } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 import initExcludeDef from './init-exclude-def';
@@ -94,7 +97,18 @@ export default (data: BuilderData): ReturnType<typeof initModules> => {
   ngMocksUniverse.config.set('ngMocksMulti', new Set());
   // collecting all deps of providers.
   ngMocksUniverse.config.set('ngMocksModuleDefinitions', new Map());
-  ngMocksUniverse.config.set('ngMocksModuleEntries', new Map());
+  // An import can register the same recipe that the builder already resolved.
+  const entries = new Map<object, { value: object; token: AnyDeclaration<unknown> }>();
+  for (const provider of flatten([
+    ...data.providerDef.values(),
+    ...moduleImports.map(entry => entry.providers ?? []),
+  ])) {
+    const source = getProviderSource(provider);
+    if (source) {
+      entries.set(source, { value: source, token: funcGetType(provider) });
+    }
+  }
+  ngMocksUniverse.config.set('ngMocksModuleEntries', entries);
   ngMocksUniverse.config.set('ngMocksNodeRecipes', new Map());
   // collecting all declarations of kept modules.
   ngMocksUniverse.config.set('ngMocksDepsSkip', new Set());

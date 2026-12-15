@@ -10,6 +10,10 @@ interface OutputValues {
 
 const outputValues = getGlobalState('render:outputs', () => new WeakMap<object, Map<keyof any, OutputValues>>());
 
+export const resetOutputValue = (source: object, key: keyof any): void => {
+  outputValues.get(source)?.delete(key);
+};
+
 // A custom setter can ignore the assignment and retain the previous event.
 export const clearOutputValue = (source: object, key: keyof any, value: unknown): void => {
   const state = outputValues.get(source)?.get(key);
@@ -81,7 +85,7 @@ export default <T extends object>(instance: T) =>
       }
       if (typeof handler === 'function') {
         // The callback can have its own property named call.
-        outputValues.get(binding.instance)?.delete(binding.key);
+        resetOutputValue(binding.instance, binding.key);
         return Function.prototype.call.call(handler, typeof value === 'function' ? source : value, event);
       }
     }

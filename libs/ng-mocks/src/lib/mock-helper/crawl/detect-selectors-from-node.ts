@@ -144,18 +144,20 @@ const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) 
 export const getIvyAttributeNames = (attrs: Array<string | number>, node: MockedDebugNode): Set<string> =>
   getIvyAttributes(attrs, node).names;
 
+interface AttributeInjector {
+  elDef?: { element: { name?: string; attrs?: Array<[unknown, string, string]> } };
+  _tNode?: {
+    value?: string;
+    tagName?: string;
+    attrs?: Array<string | number>;
+    hostDirectiveInputs?: Record<string, unknown> | null;
+    inputs?: Record<string, unknown> | null;
+  };
+}
+
 const collectAttributes = (node: MockedDebugNode) => {
   const inputs = collectAttributesClassic(node);
-  const { _tNode: tNode, elDef } = node.injector as {
-    elDef?: { element: { name?: string; attrs?: Array<[unknown, string, string]> } };
-    _tNode?: {
-      value?: string;
-      tagName?: string;
-      attrs?: Array<string | number>;
-      hostDirectiveInputs?: Record<string, unknown> | null;
-      inputs?: Record<string, unknown> | null;
-    };
-  };
+  const { _tNode: tNode, elDef } = node.injector as AttributeInjector;
   if (!tNode) {
     const names = new Set(inputs);
     const values = new Map<string, string>();
@@ -189,6 +191,31 @@ const collectAttributes = (node: MockedDebugNode) => {
 };
 
 export const getBoundInputs = (node: MockedDebugNode): string[] => collectAttributes(node).inputs;
+
+export const hasTemplateBinding = (node: MockedDebugNode, name: string, value?: unknown): boolean => {
+  const { _tNode, elDef } = node.injector as AttributeInjector;
+  const attrs = _tNode?.attrs;
+  if (!attrs) {
+    // View Engine lists fixed attributes as inputs, even when a binding overrides the initial text.
+    const fixed = elDef?.element.attrs ?? [];
+    if (fixed.some(([, key, text]) => key === name && text === value)) {
+      return false;
+    }
+    return collectAttributesClassic(node).indexOf(name) !== -1;
+  }
+
+  let bindings = false;
+  for (const attribute of attrs) {
+    if (typeof attribute === 'number') {
+      // Angular stores template binding names after AttributeMarker.Bindings (3).
+      bindings = attribute === 3;
+    } else if (bindings && attribute === name) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 export default (node: MockedDebugNode): [string[], string[]] => {
   const attrs = collectAttributes(node);

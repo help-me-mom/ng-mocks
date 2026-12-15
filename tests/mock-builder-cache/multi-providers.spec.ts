@@ -230,6 +230,47 @@ describe('MockBuilder:multi providers', () => {
     expect(values[0] === values[1]).toBe(native[0] === native[1]);
   });
 
+  it('preserves a registration returned by a replacement wrapper getter', () => {
+    TestBed.configureTestingModule({
+      imports: [WrappedModule],
+      providers: [sharedRecipe],
+    });
+    const native = ngMocks.get(SHARED);
+    TestBed.resetTestingModule();
+
+    let reads = 0;
+    let providers: Provider[] = [{ ...sharedRecipe }];
+    const wrapper = {
+      ngModule: TargetModule,
+      get providers() {
+        reads += 1;
+        return providers;
+      },
+      // TestBed writes the provider list when it applies and restores overrides.
+      set providers(value: Provider[]) {
+        providers = value;
+      },
+    };
+    @NgModule({})
+    class ReplacedGetterModule {}
+    @NgModule({ imports: [wrapper] })
+    class GetterReplacementModule {}
+
+    const builder = MockBuilder()
+      .replace(ReplacedGetterModule, GetterReplacementModule)
+      .provide(sharedRecipe);
+    // Count builder reads separately from Angular's own injector setup.
+    builder.build();
+    expect(reads).toBe(1);
+    providers = [sharedRecipe];
+    const metadata = builder.build();
+    expect(reads).toBe(2);
+    TestBed.configureTestingModule(metadata);
+    const values = ngMocks.get(SHARED);
+    expect(values.length).toBe(2);
+    expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+
   it('preserves a registration forwarded by an import of a replacement', async () => {
     @NgModule({})
     class ReplacedForwardedModule {}
@@ -277,6 +318,37 @@ describe('MockBuilder:multi providers', () => {
     MockBuilder()
       .replace(ReplacedTokenModule, TokenReplacementModule)
       .provide(sharedRecipe)
+      .build();
+    expect(reads).toBe(1);
+  });
+
+  it('resolves a token shared with a replacement wrapper getter once', () => {
+    let reads = 0;
+    const recipe = {
+      provide: forwardRef(() => {
+        reads += 1;
+        return SHARED;
+      }),
+      multi: true,
+      useClass: TargetService,
+    };
+    @NgModule({})
+    class OriginalTokenModule {}
+    @NgModule({
+      imports: [
+        {
+          ngModule: TargetModule,
+          get providers() {
+            return [recipe];
+          },
+        },
+      ],
+    })
+    class SharedTokenReplacement {}
+
+    MockBuilder()
+      .replace(OriginalTokenModule, SharedTokenReplacement)
+      .provide(recipe)
       .build();
     expect(reads).toBe(1);
   });

@@ -1,6 +1,7 @@
 import funcGetName, { getFunctionName } from '../common/func.get-name';
 import { getGlobalState } from '../common/ng-mocks-universe';
 import { createsBindingCycle, getStubBinding } from '../mock-render/func.binding';
+import { resetOutputValue } from '../mock-render/func.output-binding';
 
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import helperMockService from './helper.mock-service';
@@ -88,12 +89,7 @@ const replacements = getGlobalState(
 // A replayed or explicitly supplied accessor can gain its counterpart on either object.
 const sharedAccessors = getGlobalState('stub:accessors', () => new WeakMap<object, true>());
 
-export const rememberStub = (
-  instance: object,
-  key: string | symbol,
-  descriptor: PropertyDescriptor,
-  shared: boolean,
-): void => {
+const recordStub = (instance: object, key: string | symbol, descriptor: PropertyDescriptor, shared: boolean): void => {
   const accessor = descriptor.get ?? descriptor.set;
   if (!accessor && typeof descriptor.value !== 'function') {
     return;
@@ -106,6 +102,19 @@ export const rememberStub = (
   replacements.set(instance, members);
 };
 
+export const rememberStub = (
+  instance: object,
+  key: string | symbol,
+  descriptor: PropertyDescriptor,
+  shared: boolean,
+): void => {
+  // Only a new value or getter replaces the source of a previous output payload.
+  if ('value' in descriptor || 'get' in descriptor) {
+    resetOutputValue(instance, key);
+  }
+  recordStub(instance, key, descriptor, shared);
+};
+
 // Explicit values, including callbacks, use the same path as an assignment.
 export const writeBinding = (instance: object, key: string | symbol, value: unknown): boolean => {
   const binding = getStubBinding(instance, key, Object.getOwnPropertyDescriptor(instance, key));
@@ -113,7 +122,8 @@ export const writeBinding = (instance: object, key: string | symbol, value: unkn
     return false;
   }
   binding.set(value);
-  rememberStub(binding.instance, binding.key, { value }, false);
+  // The binding clears the old payload before its setter can emit another event.
+  recordStub(binding.instance, binding.key, { value }, false);
   return true;
 };
 
