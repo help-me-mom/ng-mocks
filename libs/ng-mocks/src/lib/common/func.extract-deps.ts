@@ -71,9 +71,9 @@ export const funcExtractDeps = (
       for (const entry of flatten(dependencies)) {
         const item = funcExtractForwardRef(entry);
         const itemType = funcGetType(item);
-        // A replacement or standalone import can bypass MockModule. Do not evaluate its recipe twice.
-        if (type === 'NgModule' && field === 'providers') {
-          ngMocksUniverse.config.get('ngMocksResolvedProviders')?.set(entry, { provider: item, token: itemType });
+        // A replacement or standalone import can bypass MockModule. Reuse its resolved entries during this build.
+        if (field === 'imports' || field === 'exports' || (type === 'NgModule' && field === 'providers')) {
+          ngMocksUniverse.config.get('ngMocksModuleEntries')?.set(entry, { value: item, token: itemType });
         }
         // A declaration used as a token affects cache reuse without importing its replacement.
         const declarationToken =

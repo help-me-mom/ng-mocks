@@ -129,23 +129,20 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any
   }
 
   const [changed, ngModuleDef, resolutions] = mockNgDef(coreReflectModuleResolve(ngModule), ngModule);
+  let selected = ngModule;
   if (changed) {
     const parent = ngMocksUniverse.flags.has('skipMock') ? ngModule : Mock;
-    const mock = extendClass(parent);
-
-    // the last thing is to apply decorators.
-    NgModule(ngModuleDef)(mock);
-    decorateMock(mock, ngModule);
-    getModuleResolutionStore().generated.set(mock, resolutions);
-
-    return mock;
-  }
-
-  if (ngMocksUniverse.flags.has('cacheModule')) {
+    selected = extendClass(parent);
+    NgModule(ngModuleDef)(selected);
+    decorateMock(selected, ngModule);
+    getModuleResolutionStore().generated.set(selected, resolutions);
+  } else if (ngMocksUniverse.flags.has('cacheModule')) {
     getModuleResolutionScope(ngMocksUniverse.cacheDeclarations).set(ngModule, resolutions);
   }
 
-  return ngModule;
+  // A replacement may import the original class alongside the generated one.
+  ngMocksUniverse.config.get('ngMocksModuleDefinitions')?.set(selected, ngModuleDef);
+  return selected;
 };
 
 const wrapModule = (module: NgModuleWithProviders, mockModule: Type<unknown>, providers: NgModule['providers']) => {

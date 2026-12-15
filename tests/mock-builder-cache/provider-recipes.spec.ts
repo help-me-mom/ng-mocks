@@ -172,6 +172,23 @@ describe('MockBuilder:provider recipes', () => {
     expect(constructed).toBe(1);
   });
 
+  it('resolves an original import alongside its generated sibling', async () => {
+    @NgModule({ imports: [FactoryModule] })
+    class ReplacementParent {}
+
+    // The exclusion changes the sibling. The replacement still imports the original factory.
+    await MockBuilder()
+      .mock(FactoryModule)
+      .replace(OriginalModule, ReplacementParent)
+      .exclude(SERVICE)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    expect(
+      isMockOf(ngMocks.get(SERVICE).dependency, RootDependency),
+    ).toBe(true);
+    expect(constructed).toBe(0);
+  });
+
   it('discovers a forwarded factory on a replacement module', async () => {
     @NgModule({ providers: [forwardRef(() => factoryProvider)] })
     class ReplacementModule {}

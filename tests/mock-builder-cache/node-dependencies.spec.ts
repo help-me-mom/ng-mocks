@@ -5,7 +5,13 @@ import {
   NgModule,
 } from '@angular/core';
 
-import { isMockOf, MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import {
+  isMockOf,
+  MockBuilder,
+  MockRender,
+  NG_MOCKS_ROOT_PROVIDERS,
+  ngMocks,
+} from 'ng-mocks';
 
 let constructions = 0;
 
@@ -58,6 +64,14 @@ class ClassComponent {}
   providers: [TargetService],
 })
 class BareComponent {}
+
+@Component({
+  selector: 'target-view-value',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  template: '',
+  viewProviders: [{ provide: TargetService, useValue: MODULE_VALUE }],
+})
+class ViewValueComponent {}
 
 describe('MockBuilder:node dependencies', () => {
   beforeEach(() => {
@@ -151,6 +165,41 @@ describe('MockBuilder:node dependencies', () => {
       false,
     );
     expect(constructions).toBe(1);
+  });
+
+  it('resolves a replacement module class independently of a view value', async () => {
+    @NgModule({ providers: [TargetService] })
+    class ReplacementModule {}
+
+    await MockBuilder()
+      .keep(ViewValueComponent)
+      .replace(TargetModule, ReplacementModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+    const fixture = MockRender(ViewValueComponent);
+
+    expect(ngMocks.get(fixture.point, TargetService)).toBe(
+      MODULE_VALUE,
+    );
+    expect(
+      isMockOf(ngMocks.get(TargetService).root, RootService),
+    ).toBe(true);
+    expect(constructions).toBe(0);
+  });
+
+  it('resolves a wrapper class independently of a view value', async () => {
+    await MockBuilder()
+      .keep(ViewValueComponent)
+      .keep({ ngModule: TargetModule, providers: [TargetService] })
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+    const fixture = MockRender(ViewValueComponent);
+
+    expect(ngMocks.get(fixture.point, TargetService)).toBe(
+      MODULE_VALUE,
+    );
+    expect(
+      isMockOf(ngMocks.get(TargetService).root, RootService),
+    ).toBe(true);
+    expect(constructions).toBe(0);
   });
 
   it('keeps the node dependencies when the component is also a provider token', async () => {

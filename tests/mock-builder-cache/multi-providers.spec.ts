@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockBuilder, ngMocks } from 'ng-mocks';
+import { MockBuilder, MockModule, ngMocks } from 'ng-mocks';
 
 @NgModule({})
 class TargetModule {}
@@ -169,6 +169,33 @@ describe('MockBuilder:multi providers', () => {
     expect(reads).toBe(0);
   });
 
+  it('skips an excluded wrapper in a retained module after a TestBed override', () => {
+    let reads = 0;
+    const wrapper = {
+      ngModule: TargetModule,
+      get providers(): Provider[] {
+        reads += 1;
+        return [];
+      },
+    };
+    @NgModule({ imports: [wrapper], providers: [TargetService] })
+    class ParentModule {}
+    @NgModule({})
+    class RealModule {}
+
+    const retained = MockModule(ParentModule);
+    reads = 0;
+    ngMocks.globalExclude(TargetModule);
+    try {
+      TestBed.configureTestingModule({
+        imports: [RealModule, retained],
+      });
+      expect(reads).toBe(0);
+    } finally {
+      ngMocks.globalWipe(TargetModule);
+    }
+  });
+
   it('preserves a registration shared with a replacement module', async () => {
     TestBed.configureTestingModule({
       imports: [SharedModule],
@@ -229,6 +256,49 @@ describe('MockBuilder:multi providers', () => {
     const values = ngMocks.get(SHARED);
     expect(values.length).toBe(2);
     expect(values[0] === values[1]).toBe(native[0] === native[1]);
+  });
+
+  it('does not resolve a replacement token again when checking a different multi provider', () => {
+    let reads = 0;
+    const recipe = {
+      provide: forwardRef(() => {
+        reads += 1;
+        return DIRECT;
+      }),
+      multi: true,
+      useClass: TargetService,
+    };
+    @NgModule({})
+    class ReplacedTokenModule {}
+    @NgModule({ providers: [forwardRef(() => recipe)] })
+    class TokenReplacementModule {}
+
+    // The replacement already resolved the token before checking whether the recipes are shared.
+    MockBuilder()
+      .replace(ReplacedTokenModule, TokenReplacementModule)
+      .provide(sharedRecipe)
+      .build();
+    expect(reads).toBe(1);
+  });
+
+  it('resolves a shared wrapper provider in a replacement once per build', () => {
+    let reads = 0;
+    const provider = forwardRef(() => {
+      reads += 1;
+      return sharedRecipe;
+    });
+    @NgModule({})
+    class ReplacedWrapperModule {}
+    @NgModule({
+      imports: [{ ngModule: TargetModule, providers: [provider] }],
+    })
+    class WrapperReplacementModule {}
+
+    MockBuilder()
+      .replace(ReplacedWrapperModule, WrapperReplacementModule)
+      .provide(sharedRecipe)
+      .build();
+    expect(reads).toBe(1);
   });
 
   it('updates a replacement when its wrapper starts forwarding the shared recipe', async () => {

@@ -52,6 +52,37 @@ describe('mock-render-factory:zoneless', () => {
     });
   });
 
+  it('keeps the parameter getter when scheduling a wrapper with a replaced setter', () => {
+    const render = MockRenderFactory('', ['read']);
+    const params = { read: () => 'original' };
+    const first = render(params).componentInstance;
+    ngMocks.stubMember(first, 'read', () => undefined, 'set');
+
+    // The second render observes the remaining getter before the copy.
+    const second = render(first).componentInstance;
+    const before = Object.getOwnPropertyDescriptor(params, 'read');
+    ngMocks.stub(params, second);
+
+    expect(Object.getOwnPropertyDescriptor(params, 'read')).toEqual(
+      before,
+    );
+  });
+
+  it('keeps the parameter setter when scheduling a wrapper with a replaced getter', () => {
+    const render = MockRenderFactory('', ['read']);
+    const params = { read: () => 'original' };
+    const first = render(params).componentInstance;
+    ngMocks.stubMember(first, 'read', () => () => 'local', 'get');
+
+    const second = render(first).componentInstance;
+    const before = Object.getOwnPropertyDescriptor(params, 'read');
+    ngMocks.stub(params, second);
+
+    expect(Object.getOwnPropertyDescriptor(params, 'read')).toEqual(
+      before,
+    );
+  });
+
   it('keeps scheduling after stubbing a parameter directly', async () => {
     const params = { value: 'initial' };
     const fixture = MockRender(TargetComponent, params);

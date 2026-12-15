@@ -17,30 +17,31 @@ import isNativeControl, { hasFormListener, isDisabledControl } from './func.is-n
 import markForNextCheck from './func.mark-for-next-check';
 import triggerInput from './func.trigger-input';
 
-const getRadioValue = (el: DebugElement, accessor: { instance?: unknown }): unknown => {
-  // A mocked binding exposes the control directly. Its radio directive still owns the typed option.
-  if (accessor instanceof coreForm.AbstractControl || accessor instanceof coreForm.NgModel) {
-    for (const token of getDirectiveTokens(el)) {
-      if (isNgDef(token, 'd') && getSourceOfMock(token) === coreForm.RadioControlValueAccessor) {
-        return el.injector.get(token).value;
-      }
+const getRadioValue = (el: DebugElement, mock?: unknown): unknown => {
+  // A custom mock's value can be the current model instead of the option.
+  if (mock) {
+    return mock instanceof coreForm.RadioControlValueAccessor ? mock.value : el.nativeElement.value;
+  }
+  // A bound option can be an object or false. Only the radio directive retains its type.
+  for (const token of getDirectiveTokens(el)) {
+    if (isNgDef(token, 'd') && getSourceOfMock(token) === coreForm.RadioControlValueAccessor) {
+      return el.injector.get(token).value;
     }
   }
 
-  // A custom accessor's value can be the current model instead of the option.
-  return accessor.instance instanceof coreForm.RadioControlValueAccessor
-    ? accessor.instance.value
-    : el.nativeElement.value;
+  return el.nativeElement.value;
 };
 
-const getKnownChange = (el: DebugElement, valueAccessor: any, value: any): ((current: unknown) => void) | undefined => {
-  const element = el.nativeElement;
-  const radio = element.tagName === 'INPUT' && element.type === 'radio' && typeof value === 'boolean';
+const getKnownChange = (
+  el: DebugElement,
+  valueAccessor: any,
+  radio?: boolean,
+): ((current: unknown) => void) | undefined => {
   // Only selection writes the option. A focus listener can still change its value.
-  if (radio && !value) {
+  if (radio === false) {
     return () => undefined;
   }
-  const readValue = (current: unknown) => (radio ? getRadioValue(el, valueAccessor) : current);
+  const readValue = (current: unknown, mock?: unknown) => (radio ? getRadioValue(el, mock) : current);
 
   if (coreForm && valueAccessor instanceof coreForm.AbstractControl) {
     return current => valueAccessor.setValue(readValue(current));
@@ -51,7 +52,7 @@ const getKnownChange = (el: DebugElement, valueAccessor: any, value: any): ((cur
   }
 
   if (isMockControlValueAccessor(valueAccessor.instance)) {
-    return current => valueAccessor.instance.__simulateChange(readValue(current));
+    return current => valueAccessor.instance.__simulateChange(readValue(current, valueAccessor.instance));
   }
 
   return undefined;
@@ -109,7 +110,7 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
 
     return;
   }
-  const useListener = hasFormListener(el, ['input', 'change'], methodName ? valueAccessor : undefined);
+  const useListener = hasFormListener(el, ['input', 'change'], valueAccessor, methodName);
   let nativeControl = false;
   if (!valueAccessor) {
     const modelControl = funcGetModelControl(el);
@@ -122,7 +123,9 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
     nativeControl = !useListener && isNativeControl(el);
     valueAccessor = funcGetVca(el, useListener || nativeControl, '__simulateChange') || {};
   }
-  const change = getKnownChange(el, valueAccessor, value);
+  const element = el.nativeElement;
+  const input = element.tagName === 'INPUT' && typeof value === 'boolean' ? element.type : undefined;
+  const change = getKnownChange(el, valueAccessor, input === 'radio' ? value : undefined);
   if (change || useListener || nativeControl) {
     triggerInput(el, value, valueAccessor, change);
     markForNextCheck(el);
@@ -131,7 +134,12 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
   }
 
   const method = getVcaMethod(valueAccessor, keys, methodName);
-  valueAccessor.writeValue(value);
-  valueAccessor[method](value);
+  // Direct callbacks bypass the native events that normally update the checked state.
+  if (input === 'radio' || input === 'checkbox') {
+    element.checked = value;
+  }
+  const model = input === 'radio' ? getRadioValue(el) : value;
+  valueAccessor.writeValue(model);
+  valueAccessor[method](model);
   markForNextCheck(el);
 };

@@ -80,6 +80,85 @@ describe('mock-render-param-ref:output payload', () => {
     expect(params.changed).toBe('second');
   });
 
+  it('replaces an emitted function through a second wrapper without calling it', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(params);
+    const second = factory(first.componentInstance);
+
+    first.point.componentInstance.changed.emit(payload);
+    expect(second.componentInstance.changed).toBe(payload);
+    second.point.componentInstance.changed.emit('second');
+
+    expect(calls).toEqual([]);
+    expect(params.changed).toBe('second');
+  });
+
+  it('preserves a function emitted by the second wrapper as data on both wrappers', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(params);
+    const second = factory(first.componentInstance);
+
+    second.point.componentInstance.changed.emit(payload);
+    expect(params.changed).toBe(payload);
+    expect(first.componentInstance.changed).toBe(payload);
+    expect(second.componentInstance.changed).toBe(payload);
+
+    first.point.componentInstance.changed.emit('next');
+    expect(calls).toEqual([]);
+    expect(params.changed).toBe('next');
+  });
+
+  it('keeps an emitted callback as data through an inherited parameter binding', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const params: { changed?: Payload } = { changed: undefined };
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(params);
+    const inherited: typeof params = Object.create(
+      first.componentInstance,
+    );
+    const second = factory(inherited);
+
+    first.point.componentInstance.changed.emit(payload);
+    expect(second.componentInstance.changed).toBe(payload);
+    second.point.componentInstance.changed.emit('second');
+
+    expect(calls).toEqual([]);
+    expect(params.changed).toBe('second');
+  });
+
+  it('reads the original callback once and calls it on params through a second wrapper', () => {
+    const calls: string[] = [];
+    let receiver: object | undefined;
+    let reads = 0;
+    const handler = function (this: object, value: string) {
+      receiver = this;
+      calls.push(value);
+    };
+    const params = {
+      get changed() {
+        reads += 1;
+        return handler;
+      },
+    };
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(params);
+    const second = factory(first.componentInstance);
+    expect(reads).toBe(0);
+
+    second.point.componentInstance.changed.emit('event');
+
+    expect(receiver === params).toBe(true);
+    expect(reads).toBe(1);
+    expect(calls).toEqual(['event']);
+  });
+
   it('assigns the next event when a setter emits again during the write', () => {
     const calls: string[] = [];
     const payload = (value: string) => calls.push(value);

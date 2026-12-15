@@ -190,8 +190,8 @@
   service. Compare identity before calling `expect` when the assertion library could read a getter.
   Distinguish a copied partial from a callback that returns the live instance.
   Change the [spy factory](tests/auto-spy/faster.spec.ts) before and after the first injection.
-  Check [callback results](tests/auto-spy/callbacks.spec.ts) with nested arrays, cycles and unreadable properties.
-  Keep user getters lazy. Repeat the same runner
+  Check [callback results](tests/auto-spy/callbacks.spec.ts) with arrays, map keys and values, sets and cycles.
+  Distinguish real collections from collection mocks. Keep user getters lazy. Repeat the same runner
   selection across [package entries](e2e/jest/src/esm/package-entries/providers.spec.ts).
 - Compare [binding overrides](tests/mock-render-metadata/own-overrides.spec.ts) with the actual Angular binding.
   View Engine and Ivy can apply `set` and property decorators in a different order.
@@ -255,6 +255,8 @@
   Verify native radio selection, option IDs and blur when a callback name is supplied.
   Check the [selected accessor](tests/ng-mocks-change/native-callbacks.spec.ts) on a native input.
   Compare its own and [inherited listeners](tests/ng-mocks-change/inherited-callbacks.spec.ts) with unrelated listeners.
+  Check [direct registration on NgControl](tests/ng-mocks-change/manual-callbacks.spec.ts) without a provider.
+  Add and remove host listeners through TestBed. Select a radio whose bound option is false.
   For [form model controls](tests/ng-mocks-change/forms-model-controls.spec.ts), check the pending value before
   blur and the committed value after touch. Expose change and touch on separate directives of the same host.
   Run the [disabled fieldset cases](tests/ng-mocks-change/native.spec.ts) with `sh test.sh a5es5`.
@@ -272,7 +274,7 @@
   When an [input and output share an alias](tests/mock-render-factory/shared-alias.spec.ts), check the input
   function by identity and the output receiver after reassignment.
   For [output payloads](tests/mock-render-param-ref/output-payload.spec.ts), emit a function as data and then
-  emit again. Check shared parameters and setters that emit before or after storing the value.
+  emit again. Check shared parameters, inherited wrapper getters and setters that emit during a write.
   Repeat with [a scheduled input](tests/mock-render-factory/zoneless.spec.ts) and an ignored write.
   Compare inferred and explicit bindings for a non-enumerable parameter. Verify which writes update the view.
 - Compare [HTML strings](tests/ng-mocks-format-text/test.spec.ts) with literal text from native nodes
@@ -328,7 +330,8 @@
   [factory dependency](tests/mock-builder-cache/provider-dependencies.spec.ts) between builds. Count real constructions.
   Compare the [selected provider](tests/mock-builder-cache/provider-recipes.spec.ts) with its token's constructor.
   Check the final import order, including [standalone imports](tests/mock-builder-cache/standalone.spec.ts)
-  and [replacements](tests/mock-builder-cache/replacement-providers.spec.ts). Count forward reference calls.
+  and [replacements](tests/mock-builder-cache/replacement-providers.spec.ts). Check the original module
+  alongside a generated sibling. Count forward references per build before Angular compiles the module.
   Distinguish the [native class factory](tests/mock-builder-cache/native-factories.spec.ts) from a custom factory
   when the compiler exposes both.
   Check explicit dependencies and replaced recipes. Reverse the setup order when a

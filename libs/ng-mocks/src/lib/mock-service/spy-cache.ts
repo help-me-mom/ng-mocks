@@ -1,14 +1,14 @@
+import { isReference } from '../common/core.helpers';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import isObjectPrototype from './check.is-object-prototype';
 import { CustomMockFunction } from './types';
 
-const isContainer = (value: unknown): value is object => {
-  if (!value || typeof value !== 'object') {
-    return false;
-  }
+const isContainer = (value: object): boolean => {
   const prototype = Object.getPrototypeOf(value);
-  return Array.isArray(value) || !prototype || isObjectPrototype(prototype);
+  return (
+    Array.isArray(value) || !prototype || isObjectPrototype(prototype) || value instanceof Map || value instanceof Set
+  );
 };
 
 export const createSpyCache = () => {
@@ -28,6 +28,12 @@ export const createSpyCache = () => {
     // A callback can nest mocks in plain containers. Leave getters and unrelated class instances untouched.
     const pending: object[] = [instance];
     const seen = new Set<object>(pending);
+    const enqueue = (child: unknown) => {
+      if (isReference(child) && !seen.has(child) && (generated.has(child) || isContainer(child))) {
+        seen.add(child);
+        pending.push(child);
+      }
+    };
     let index = 0;
     while (index < pending.length) {
       const value = pending[index];
@@ -36,18 +42,24 @@ export const createSpyCache = () => {
         retained.add(generated.get(value));
         continue;
       }
+      // Collection entries have no own descriptors. Bypass any user-defined iteration methods.
+      // Generated collection mocks inherit the prototype without the native storage.
+      if (value instanceof Map && !generated.has(value)) {
+        Map.prototype.forEach.call(value, (item: unknown, key: unknown) => {
+          enqueue(key);
+          enqueue(item);
+        });
+      } else if (value instanceof Set && !generated.has(value)) {
+        Set.prototype.forEach.call(value, enqueue);
+      }
       for (const key of [...Object.getOwnPropertyNames(value), ...Object.getOwnPropertySymbols(value)]) {
-        const child = Object.getOwnPropertyDescriptor(value, key)?.value;
-        if (!seen.has(child) && (generated.has(child) || isContainer(child))) {
-          seen.add(child);
-          pending.push(child);
-        }
+        enqueue(Object.getOwnPropertyDescriptor(value, key)?.value);
       }
     }
   };
 
   const track = (instance: unknown): void => {
-    if (instance && (typeof instance === 'object' || typeof instance === 'function')) {
+    if (isReference(instance)) {
       try {
         trackChildren(instance);
       } catch {
