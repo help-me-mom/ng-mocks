@@ -39,22 +39,18 @@ export function MockBuilder(...args: Array<MockBuilderParam | MockBuilderParam[]
     });
   }
 
-  if (keep) {
-    for (const input of flatten(keep)) {
-      const declaration = funcExtractForwardRef(input);
-      instance.keep(declaration, {
-        export: true,
-        shallow: isStandalone(declaration),
-      });
-    }
+  for (const input of flatten(keep ?? [])) {
+    const declaration = funcExtractForwardRef(input);
+    instance.keep(declaration, {
+      export: true,
+      shallow: isStandalone(declaration),
+    });
   }
-  if (mock) {
-    for (const declaration of flatten(mock)) {
-      instance.mock(declaration, defaultMock, {
-        export: true,
-        exportAll: true,
-      });
-    }
+  for (const declaration of flatten(mock ?? [])) {
+    instance.mock(declaration, defaultMock, {
+      export: true,
+      exportAll: true,
+    });
   }
 
   return instance;

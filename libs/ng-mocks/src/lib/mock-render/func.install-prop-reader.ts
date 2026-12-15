@@ -2,7 +2,7 @@ import coreDefineProperty from '../common/core.define-property';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperMockService from '../mock-service/helper.mock-service';
 
-import { bindingSources, clearOutputValue, isOutputValue } from './func.output-binding';
+import { bindingSources, clearOutputValue, getBindingSource, isOutputValue } from './func.output-binding';
 
 const createProperty = (
   key: keyof any,
@@ -40,6 +40,13 @@ const createProperty = (
   return { get, set };
 };
 
+export const installInputMirror = (instance: object, field: string, input: string): void => {
+  // Keep public bindings and wrapper internals when a field has the same name.
+  if (!Object.getOwnPropertyDescriptor(instance, field)) {
+    helperDefinePropertyDescriptor(instance, field, createProperty(input, instance, instance, [input]));
+  }
+};
+
 // Inferred template bindings and the wrapper proxy must see the same members.
 export const extractParamKeys = (instance: object, extra: Array<keyof any> = []) => {
   const properties: Array<string | symbol> = [];
@@ -73,7 +80,9 @@ export default (
   }
   // A rendered declaration only mirrors string fields. Params and injected services can also use symbols.
   for (const key of extractParamKeys(source, extra)) {
-    if ((!extra && typeof key === 'symbol') || (force !== true && exists.has(key))) {
+    // A supplied parameter can also replace a signal mirror pointing back to this wrapper.
+    const mirror = Array.isArray(force) && getBindingSource(reader, key) === reader;
+    if ((!extra && typeof key === 'symbol') || (force !== true && exists.has(key) && !mirror)) {
       continue;
     }
     helperDefinePropertyDescriptor(reader, key, createProperty(key, reader, source, valueKeys));

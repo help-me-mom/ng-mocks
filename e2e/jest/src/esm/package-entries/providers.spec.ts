@@ -1,4 +1,4 @@
-import { InjectionToken } from '@angular/core';
+import { Injectable, InjectionToken } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { jest } from '@jest/globals';
 import { MockBuilder, ngMocks } from 'ng-mocks';
@@ -6,6 +6,13 @@ import { MockBuilder, ngMocks } from 'ng-mocks';
 const commonJs =
   jest.requireActual<typeof import('ng-mocks')>('ng-mocks');
 const TARGET = new InjectionToken<string>('target');
+
+@Injectable()
+class TargetService {
+  public read(): string {
+    return 'original';
+  }
+}
 
 describe('package entries:provider cache', () => {
   afterEach(ngMocks.reset);
@@ -39,6 +46,27 @@ describe('package entries:provider cache', () => {
 
 describe('package entries:faster provider cache', () => {
   ngMocks.faster();
+
+  it('reuses spies after the same runner is selected again', async () => {
+    commonJs.ngMocks.autoSpy('jest');
+    try {
+      await MockBuilder().mock(TargetService);
+      const instance = TestBed.inject(TargetService);
+      instance.read();
+      expect(instance.read).toHaveBeenCalledTimes(1);
+      TestBed.resetTestingModule();
+
+      commonJs.ngMocks.autoSpy('jest');
+      try {
+        await commonJs.MockBuilder().mock(TargetService);
+        expect(TestBed.inject(TargetService)).toBe(instance);
+      } finally {
+        ngMocks.autoSpy('reset');
+      }
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
 
   it('refreshes a CommonJS factory when its receiver loses a field', async () => {
     const recipe = {

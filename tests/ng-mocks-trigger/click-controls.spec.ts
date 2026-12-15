@@ -99,6 +99,46 @@ describe('ng-mocks-trigger:click-controls', () => {
     expect(changes).toEqual([true]);
   });
 
+  it('forwards a label click to a text input unless the click is canceled', () => {
+    MockRender('<label for="name">Name</label><input id="name" />');
+    const label =
+      ngMocks.find<HTMLLabelElement>('label').nativeElement;
+    const input =
+      ngMocks.find<HTMLInputElement>('input').nativeElement;
+    let clicks = 0;
+    input.addEventListener('click', () => {
+      clicks += 1;
+    });
+    const cancel = (event: Event) => event.preventDefault();
+    label.addEventListener('click', cancel);
+
+    ngMocks.click(label);
+    expect(clicks).toBe(0);
+
+    label.removeEventListener('click', cancel);
+    ngMocks.click(label);
+    expect(clicks).toBe(1);
+  });
+
+  it('forwards a wrapping label click only while the button is enabled', () => {
+    MockRender(
+      '<label>Action<button type="button">Run</button></label>',
+    );
+    const button =
+      ngMocks.find<HTMLButtonElement>('button').nativeElement;
+    let clicks = 0;
+    button.addEventListener('click', () => {
+      clicks += 1;
+    });
+
+    ngMocks.trigger('label', 'click');
+    expect(clicks).toBe(1);
+
+    button.disabled = true;
+    ngMocks.trigger('label', 'click');
+    expect(clicks).toBe(1);
+  });
+
   it('delivers an ordinary click to a label without a control', () => {
     MockRender('<label>Choose</label>');
     const label =

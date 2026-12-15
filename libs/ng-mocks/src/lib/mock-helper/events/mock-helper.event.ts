@@ -30,9 +30,11 @@ const activatesControl = (target: HTMLElement): boolean => {
   // A click on label text can activate the associated input. Interactive descendants handle their own clicks.
   const element =
     typeof target.closest === 'function' ? target.closest('input, label, a[href], button, select, textarea') : target;
-  const control: (Element & { type?: string; form?: HTMLFormElement | null }) | null =
-    element?.tagName === 'LABEL' ? (element as HTMLLabelElement).control : element;
-
+  if (element?.tagName === 'LABEL') {
+    // The browser forwards clicks to any associated control, including ordinary text inputs.
+    return !!(element as HTMLLabelElement).control;
+  }
+  const control: (Element & { type?: string; form?: HTMLFormElement | null }) | null = element;
   if (control?.tagName === 'INPUT' && (control.type === 'checkbox' || control.type === 'radio')) {
     return true;
   }

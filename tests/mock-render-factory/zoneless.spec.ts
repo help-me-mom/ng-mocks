@@ -52,6 +52,20 @@ describe('mock-render-factory:zoneless', () => {
     });
   });
 
+  it('schedules writes through the original name of an aliased input', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const fixture = MockRender(ActionComponent);
+    await fixture.whenStable();
+
+    fixture.componentInstance.current = 'updated';
+    expect(fixture.point.componentInstance.current).toBeNull();
+    await fixture.whenStable();
+
+    expect(ngMocks.input(fixture.point, 'action')).toBe('updated');
+  });
+
   it('recognizes a former payload assigned to a scheduled input as a callback', async () => {
     TestBed.configureTestingModule({
       declarations: [ActionComponent],

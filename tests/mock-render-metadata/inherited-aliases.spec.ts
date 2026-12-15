@@ -114,6 +114,21 @@ describe('mock-render-metadata:inherited-aliases', () => {
     );
   });
 
+  it('keeps a field write made before the first check when both aliases bind it', () => {
+    TestBed.configureTestingModule({
+      declarations: [ChildDirective],
+    });
+    const fixture = MockRender(ChildDirective, undefined, false);
+
+    // Both aliases receive an initial write. The later one must not erase the supplied value.
+    fixture.componentInstance.value = 'first';
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.value).toBe('first');
+    expect(ngMocks.input(fixture.point, 'baseValue')).toBe('first');
+    expect(ngMocks.input(fixture.point, 'childValue')).toBe('first');
+  });
+
   it('binds both inherited and local names to the same fields in Angular', () => {
     TestBed.configureTestingModule({
       declarations: [ChildDirective],

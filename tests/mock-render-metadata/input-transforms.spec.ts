@@ -172,6 +172,19 @@ describe('mock-render-metadata:input-transforms', () => {
     ]);
   });
 
+  it('transforms a write to the original directive field through its public binding', async () => {
+    await MockBuilder(TargetDirective);
+    const fixture = MockRender(TargetDirective);
+    const target = fixture.point.componentInstance;
+
+    fixture.componentInstance.value = '8';
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.value).toBe('8');
+    expect(target.value).toBe(8);
+    expect(ngMocks.input(fixture.point, 'publicValue')).toBe(8);
+  });
+
   it('preserves a class-array-only transform on a real directive clone', async () => {
     await MockBuilder(TargetDirective);
     const fixture = MockRender(TargetDirective, { publicValue: '4' });

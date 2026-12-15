@@ -6,6 +6,7 @@ import { applyPartialMock } from '../mock-helper/mock-helper.stub';
 import mockInstanceApply from '../mock-instance/mock-instance-apply';
 import helperMockService from '../mock-service/helper.mock-service';
 import { rememberBinding } from '../mock-service/helper.replay-instance';
+import { getSpyCache } from '../mock-service/spy-cache';
 
 import coreDefineProperty from './core.define-property';
 import coreForm from './core.form';
@@ -157,6 +158,7 @@ export class Mock {
     Object.setPrototypeOf(this, mockOf.prototype);
 
     applyOverrides(this, mockOf, injector ?? undefined);
+    getSpyCache()?.track(this);
     // Declaration providers are created lazily by Angular during render. Register the fully prepared
     // mock instance here so a previous TestBed.inject seed can replay its overrides onto it.
     resolveMockDeclaration(mockOf, this);

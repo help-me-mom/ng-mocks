@@ -7,7 +7,7 @@ import coreReflectModuleResolve from '../common/core.reflect.module-resolve';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetType from '../common/func.get-type';
 import { isNgDef } from '../common/func.is-ng-def';
-import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
+import { isStringOrInjectionToken } from '../common/func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
 import funcResolveProvider from '../common/func.resolve-provider';
@@ -97,7 +97,7 @@ const createMetaHandler = ({ imports, declarations, provided }: Data, def: any, 
     if (isNgDef(def, 'p') && !provided.has(def)) {
       fallback.add(def);
     }
-  } else if (!isNgInjectionToken(def) && !provided.has(def)) {
+  } else if (!isStringOrInjectionToken(def) && !provided.has(def)) {
     fallback.add(def);
   }
 };
@@ -230,7 +230,7 @@ const handleDestructuring = (data: Data, def: any, callback: any): void => {
 
 const resolveProvider = (data: Data, def: any): void => {
   const token = funcGetType(def);
-  if (!includeProvider(data, token)) {
+  if (isStringOrInjectionToken(def) || !includeProvider(data, token)) {
     return;
   }
 
@@ -311,11 +311,11 @@ const generateDataWithUniverse = (keep: Set<any>, mock: any[], exclude: Set<any>
 };
 
 const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data => {
-  const keep = new Set(flatten(protoKeep || []).map(funcExtractForwardRef));
+  const keep = new Set(flatten(protoKeep ?? []).map(funcExtractForwardRef));
   const mock = [];
   const resolved = new Map<object, object>();
   const seen = new Set();
-  for (const input of flatten(protoMock || [])) {
+  for (const input of flatten(protoMock ?? [])) {
     const def = funcResolveProvider(input, resolved);
     if (def && typeof def === 'object' && 'provide' in def) {
       // Each recipe counts. A later bare class can override this recipe again.
@@ -329,7 +329,7 @@ const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data =
       mock.push({ ...def });
     }
   }
-  const exclude = new Set(flatten(protoExclude || []).map(funcExtractForwardRef));
+  const exclude = new Set(flatten(protoExclude ?? []).map(funcExtractForwardRef));
   const optional = new Map();
   generateDataWithUniverse(keep, mock, exclude, optional);
 

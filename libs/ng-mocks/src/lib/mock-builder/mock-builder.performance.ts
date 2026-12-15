@@ -5,7 +5,9 @@ import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { getNgType } from '../common/func.get-ng-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
+import helperMockService from '../mock-service/helper.mock-service';
 import { getValueDescriptors } from '../mock-service/helper.replace-with-mocks';
+import { createSpyCache, SpyCache } from '../mock-service/spy-cache';
 
 import { buildModule, cloneBuilderData, MockBuilderPromise } from './mock-builder.promise';
 import areEqualConfigParams from './performance/are-equal-config-params';
@@ -104,6 +106,7 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
   ngModule: TestModuleMetadata;
   promise?: Promise<IMockBuilderResult>;
   instances?: Map<unknown, CachedInstance>;
+  spies?: SpyCache;
   partials?: Array<{ source: object; properties: ReturnType<typeof getStubDescriptors> }>;
   buildConfig: BuilderData['configDef'];
   providerDependencies: Set<unknown>;
@@ -113,6 +116,9 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
 };
 
 const matchesConfig = (data: BuilderData, beforeCC: BeforeCompile, cached: CachedConfig): boolean => {
+  if (cached.spies && !cached.spies.matches(helperMockService.mockFunction.customMockFunction)) {
+    return false;
+  }
   if (
     cached.partials?.some(
       ({ source, properties }) => !areEqualMaps(properties, getStubDescriptors(source), equalVariables),
@@ -240,6 +246,7 @@ export class MockBuilderPerformance extends MockBuilderPromise {
     const current: CachedConfig = global.get('builder:config');
     if (global.has('bullet')) {
       current.instances = new Map();
+      current.spies = createSpyCache();
       current.partials = [];
     }
     current.promise = compile(ngModule, this.beforeCC).catch(error => {

@@ -189,6 +189,9 @@
 - For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
   service. Compare identity before calling `expect` when the assertion library could read a getter.
   Distinguish a copied partial from a callback that returns the live instance.
+  Change the [spy factory](tests/auto-spy/faster.spec.ts) before and after the first injection.
+  Check nested mocks and [callback results](tests/auto-spy/callbacks.spec.ts). Repeat the same runner
+  selection across [package entries](e2e/jest/src/esm/package-entries/providers.spec.ts).
 - Compare [binding overrides](tests/mock-render-metadata/own-overrides.spec.ts) with the actual Angular binding.
   View Engine and Ivy can apply `set` and property decorators in a different order.
   Test omitted and explicitly undefined lists. Check [generated mocks](tests/mock-render-metadata/generated-overrides.spec.ts)
@@ -237,6 +240,7 @@
   Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
   For [checkbox and radio clicks](tests/ng-mocks-trigger/click-controls.spec.ts), check selection, cancellation,
   form updates and label forwarding. Compare clicks on label content with native clicks in the same runner.
+  Include a label for a text input and a label around a disabled button.
   Compare [submit and reset buttons](tests/ng-mocks-trigger/form-buttons.spec.ts) with native clicks.
   Cancel native submissions to prevent navigation. Check [named controls](tests/ng-mocks-trigger/form-names.spec.ts)
   that hide DOM properties on the form. For parent traversal in another window, render the iframe with
@@ -249,6 +253,9 @@
   Run the [disabled fieldset cases](tests/ng-mocks-change/native.spec.ts) with `sh test.sh a5es5`.
   Its browser and Jest runners disagree on `:disabled`. Check the first legend and re-enabling the fieldset.
 - Check [symbol parameters](tests/mock-render-factory/property-keys.spec.ts) with explicit and inferred bindings.
+  Write an [aliased input](tests/mock-render-metadata/input-mirrors.spec.ts) by field name and through
+  `ngMocks.stubMember`. Check lifecycle hooks. Supply a separate parameter named after the
+  [signal field](tests/issue-14894/test.spec.ts) and check the signal identity.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
   When an [input and output share an alias](tests/mock-render-factory/shared-alias.spec.ts), check the input
   function by identity and the output receiver after reassignment.
@@ -262,6 +269,8 @@
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
+  Include an [empty string token](tests/mock-builder-cache/string-tokens.spec.ts). Check that
+  [ngMocks.guts](tests/ng-mocks-guts/string-tokens.spec.ts) keeps the recipe without adding a bare token.
   For [forwarded providers](tests/mock-builder-cache/forwarded-providers.spec.ts), change the recipe and its token
   separately between builds. Check registration order, exclusions, and reuse of the same constructor recipe.
   Compare the factory receiver and repeated multi registrations with native TestBed.

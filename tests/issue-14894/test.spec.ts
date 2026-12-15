@@ -6,7 +6,7 @@ import {
   reflectComponentType,
 } from '@angular/core';
 
-import { MockBuilder, MockRender } from 'ng-mocks';
+import { MockBuilder, MockRender, MockRenderFactory } from 'ng-mocks';
 
 @Component({
   selector: 'target-14894',
@@ -39,6 +39,21 @@ describe('issue-14894', () => {
   }
 
   beforeEach(() => MockBuilder(TargetComponent, TargetModule));
+
+  it('preserves a supplied parameter named after the signal field', () => {
+    const render = MockRenderFactory(TargetComponent);
+    const params = { value: 'local' };
+    const fixture = render<{ value: string; count: number }>(params);
+    const signal = fixture.point.componentInstance.value;
+
+    fixture.componentInstance.value = 'edited';
+    fixture.detectChanges();
+
+    expect(params.value).toBe('edited');
+    expect(fixture.point.componentInstance.value).toBe(signal);
+    expect(signal()).toBe('initial');
+    expect(fixture.nativeElement.textContent).toContain('initial:1');
+  });
 
   it('reads and writes an aliased input binding by its original property name', () => {
     const fixture = MockRender(TargetComponent);

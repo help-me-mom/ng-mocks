@@ -18,6 +18,7 @@ import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
 import captureInitialBinding from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
+import { installInputMirror } from './func.install-prop-reader';
 import generateWrapperOutput from './func.output-binding';
 import { getTemplateSelector } from './func.reflect-template';
 
@@ -161,16 +162,9 @@ const generateWrapperComponent = ({
           });
         }
 
-        // Original signal names share the public binding so the component
-        // mirror cannot replace the rendered signal with a binding value.
+        // Signal fields must always expose the binding value instead of the signal instance.
         for (const [input, name] of signalInputs) {
-          if (Object.getOwnPropertyDescriptor(this, name)) {
-            continue;
-          }
-          helperDefinePropertyDescriptor(this, name, {
-            get: () => (this as any)[input],
-            set: (value: any) => ((this as any)[input] = value),
-          });
+          installInputMirror(this, name, input);
         }
       }
     }
@@ -201,6 +195,7 @@ const generateWrapperDirective = (selector: string, providers: Directive['provid
 
 export type RenderWrapper = Type<any> & {
   cacheKey: unknown[];
+  inputAliases: Map<string, string>;
   inputBindings: string[];
   middleware?: Type<unknown>;
   tpl: string;
@@ -237,21 +232,26 @@ const getPublicNames = (definitions: DirectiveIo[]) => {
   return { names, recipients };
 };
 
-const getSignalInputBindings = (inputs: DirectiveIo[]): Map<string, string> => {
-  const result = new Map<string, string>();
+const getInputBindings = (inputs: DirectiveIo[], bindings?: unknown[] | null) => {
+  const signals = new Map<string, string>();
+  const aliases = new Map<string, string>();
   for (const definition of inputs) {
     const { name, alias, isSignal } = funcDirectiveIoParse(definition);
+    if (alias && (!bindings || bindings.indexOf(alias) !== -1)) {
+      // When inherited aliases target one field, the last initial binding wins.
+      aliases.set(name, alias);
+    }
     if (isSignal) {
-      result.set(alias || name, name);
+      signals.set(alias || name, name);
     }
   }
 
-  return result;
+  return { aliases, signals };
 };
 
 const addHostSignals = (hosts: HostSignal[], directive: Type<unknown>, inputs: string[]): void => {
   // Exposures refer to public input names on the host directive.
-  const signals = getSignalInputBindings(resolvePublicBindings(coreReflectDirectiveResolve(directive).inputs!));
+  const { signals } = getInputBindings(resolvePublicBindings(coreReflectDirectiveResolve(directive).inputs!));
   for (const exposed of inputs) {
     const { name, alias } = funcDirectiveIoParse(exposed);
     const field = signals.get(name);
@@ -298,7 +298,7 @@ export default (
   ];
   const inputs = meta.inputs ? resolvePublicBindings(meta.inputs) : [];
   const outputs = meta.outputs ? [...meta.outputs] : [];
-  const signalInputs = getSignalInputBindings(inputs);
+  const { aliases: inputAliases, signals: signalInputs } = getInputBindings(inputs, bindings);
   const hostSignals: HostSignal[] = [];
   // Nested hosts can expose bindings even when the intermediate directive has none.
   const hosts = new Set();
@@ -394,6 +394,7 @@ export default (
     template,
   }) as RenderWrapper;
   coreDefineProperty(ctor, 'cacheKey', cacheKey);
+  coreDefineProperty(ctor, 'inputAliases', inputAliases);
   coreDefineProperty(ctor, 'inputBindings', inputBindings);
   coreDefineProperty(ctor, 'tpl', mockTemplate);
   coreDefineProperty(ctor, 'middleware', middleware);
