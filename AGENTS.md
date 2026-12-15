@@ -213,6 +213,8 @@
   reference to identify the binding recipient. Verify that reading bindings leaves the provider lazy.
   For [signal inputs](tests/mock-render-metadata/host-signal-bindings.spec.ts), count factory and transform
   calls for both the owner and its host directive. Check implicit defaults and explicit values.
+  For [shared bindings](tests/ng-mocks-input/shared-bindings.spec.ts), distinguish a throwing getter from a
+  readable `undefined`. Check the other directive and an exposed host signal.
   When a [host also matches directly](tests/ng-mocks-input/direct-host.spec.ts), check which aliases Angular registered.
   For [selector overrides](tests/mock-render-metadata/own-overrides.spec.ts), verify the rendered element, wrapper
   reuse and the [generated declaration after reset](tests/mock-render-metadata/generated-overrides.spec.ts).
@@ -256,6 +258,9 @@
   Write an [aliased input](tests/mock-render-metadata/input-mirrors.spec.ts) by field name and through
   `ngMocks.stubMember`. Check lifecycle hooks. Supply a separate parameter named after the
   [signal field](tests/issue-14894/test.spec.ts) and check the signal identity.
+  After an object stub, change the original parameter. Check read-only parameters and replaced getters.
+  Check subsequent writes [without Zone.js](tests/mock-render-factory/zoneless.spec.ts) and compare
+  [callable pipe values](tests/mock-render-factory/pipe-values.spec.ts) by identity.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
   When an [input and output share an alias](tests/mock-render-factory/shared-alias.spec.ts), check the input
   function by identity and the output receiver after reassignment.
@@ -314,6 +319,9 @@
   an exclusion. Check reuse of [explicit wrappers](tests/mock-builder-cache/kept-values.spec.ts) independently.
   Change a [decorated import](tests/mock-builder-cache/module-imports.spec.ts) or a
   [factory dependency](tests/mock-builder-cache/provider-dependencies.spec.ts) between builds. Count real constructions.
+  Compare the [selected provider](tests/mock-builder-cache/provider-recipes.spec.ts) with its token's constructor.
+  Check explicit dependencies and replaced recipes. Reverse the setup order when a
+  [node and module](tests/mock-builder-cache/node-dependencies.spec.ts) provide the same token.
   Check shared references across repeated value providers and between `providers` and `viewProviders`.
   Compare identity with native TestBed and repeat after mutating a nested value.
 - For [class queries](tests/ng-mocks-reveal/provider-tokens.spec.ts), put a provider for the directive token
@@ -344,6 +352,8 @@
   to an inherited instance. Check that the direct lookup leaves the parent factory idle.
   Compare [alias chains](tests/ng-mocks-find-instance-token/aliased-providers.spec.ts) in `providers` and
   `viewProviders` with the native injector. Check that lookup does not evaluate forward references again.
+  Compare [inherited primitive aliases](tests/ng-mocks-find-instance-token/primitive-aliases.spec.ts)
+  with equal local values. Distinguish an explicit `undefined` from a missing parent registration.
   Resolve an unrelated child token with the same object as the parent before looking up a forwarded alias.
   Run `sh test.sh a9` for [private provider visibility](tests/ng-mocks-render/private-view-provider.spec.ts).
   Check both content queries and [local aliases](tests/ng-mocks-find-instance-token/view-providers.spec.ts).

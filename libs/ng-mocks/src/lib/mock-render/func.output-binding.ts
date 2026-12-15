@@ -1,3 +1,4 @@
+import coreDefineProperty from '../common/core.define-property';
 import { getGlobalState } from '../common/ng-mocks-universe';
 
 interface OutputValues {
@@ -11,6 +12,19 @@ export const bindingSources = getGlobalState(
   () => new WeakMap<() => unknown, Record<keyof any, unknown>>(),
 );
 const outputValues = getGlobalState('render:outputs', () => new WeakMap<object, Map<keyof any, OutputValues>>());
+
+type Binding = { get: () => unknown; set: (value: unknown) => void };
+
+// An explicit stub of either accessor breaks the generated pair.
+export const markBinding = (binding: Binding): Binding => {
+  coreDefineProperty(binding.set, '__ngMocksProxy', binding.get);
+  return binding;
+};
+
+export const isBinding = (descriptor?: PropertyDescriptor): descriptor is Binding =>
+  !!descriptor?.get &&
+  !!descriptor.set &&
+  Object.getOwnPropertyDescriptor(descriptor.set, '__ngMocksProxy')?.value === descriptor.get;
 
 export const getBindingSource = (instance: object, key: keyof any) => {
   const get = Object.getOwnPropertyDescriptor(instance, key)?.get;

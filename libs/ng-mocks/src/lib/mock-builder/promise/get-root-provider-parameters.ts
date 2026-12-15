@@ -1,6 +1,7 @@
 import coreReflectParametersResolve from '../../common/core.reflect.parameters-resolve';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { NG_MOCKS_ROOT_PROVIDERS } from '../../common/core.tokens';
+import { isNgDef } from '../../common/func.is-ng-def';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 import addDefToRootProviderParameters from './add-def-to-root-provider-parameters';
@@ -12,9 +13,22 @@ import handleProvidedInDependency from './handle-provided-in-dependency';
 import skipRootProviderDependency from './skip-root-provider-dependency';
 import { BuilderData } from './types';
 
+const getParameters = (def: unknown, targets?: Set<unknown>): unknown[][] => {
+  if (!targets) {
+    return coreReflectParametersResolve(def);
+  }
+  // A declaration can also be a provider token. Its own constructor still runs in the view.
+  const result: unknown[][] =
+    isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p') ? [...coreReflectParametersResolve(def)] : [];
+  for (const target of targets) {
+    result.push(...coreReflectParametersResolve(target));
+  }
+  return result;
+};
+
 export default (mockDef: BuilderData['mockDef'], policies?: RootDependencyPolicies): Set<any> => {
   const parameters = new Set();
-  const { buckets } = getRootProvidersData();
+  const { buckets, constructors } = getRootProvidersData(mockDef.has(NG_MOCKS_ROOT_PROVIDERS));
 
   for (const bucket of buckets) {
     // A dependency still needs processing in each bucket that reaches it, in priority order.
@@ -27,7 +41,7 @@ export default (mockDef: BuilderData['mockDef'], policies?: RootDependencyPolici
         addDefToRootProviderParameters(parameters, mockDef, def);
       }
 
-      for (const decorators of coreReflectParametersResolve(def)) {
+      for (const decorators of getParameters(def, constructors.get(def))) {
         const provide: any = extractDep(decorators);
         handleProvidedInDependency(provide);
         if (skipRootProviderDependency(provide)) {

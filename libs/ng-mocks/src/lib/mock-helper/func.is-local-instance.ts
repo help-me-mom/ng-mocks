@@ -16,12 +16,12 @@ const isForwardReference = (key: unknown) =>
 
 // An unrelated value, factory or alias can share an inherited object.
 // Class providers and multi registrations create their own local instance or array.
-const createsInstance = (provider: unknown): boolean =>
+const createsInstance = (provider: unknown, primitive: boolean): boolean =>
   typeof provider === 'function' ||
   (!!provider &&
     typeof provider === 'object' &&
     (!!helperExtractPropertyDescriptor(provider, 'multi')?.value ||
-      !('useExisting' in provider || 'useFactory' in provider || 'useValue' in provider)));
+      (!('useExisting' in provider) && (primitive || !('useFactory' in provider || 'useValue' in provider)))));
 
 const getRecipes = (directives: unknown[]) => {
   const providers: unknown[] = [];
@@ -106,9 +106,10 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean => 
     }
     return false;
   }
+  const primitive = instance === null || (typeof instance !== 'object' && typeof instance !== 'function');
   const ivy = getIvyDirectives(node);
   if (!ivy) {
-    return false;
+    return primitive;
   }
   const directives = getDirectiveTokens(node);
   const all = node.providerTokens;
@@ -117,6 +118,10 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean => 
     return true;
   }
   const { regular, view } = getProviders(tokens, directives);
+  // Without a matching recipe, retain the registered primitive without rerunning a forward reference.
+  if (!view.has(token) && !regular.has(token)) {
+    return primitive;
+  }
   // Follow local aliases until the chain leaves this node. Multi registrations
   // create a local array even if a member is inherited.
   let providers = view;
@@ -138,10 +143,10 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean => 
       const start = ivy.node.directiveStart - tokens.length;
       return all.some((key, index) => {
         const owners = index < privateCount ? view : regular;
-        if ((owners === view && providers !== view) || ivy.instance(start + index) !== instance) {
+        if ((owners === view && providers !== view) || !Object.is(ivy.instance(start + index), instance)) {
           return false;
         }
-        return index >= tokens.length || createsInstance(owners.get(key));
+        return index >= tokens.length || createsInstance(owners.get(key), primitive);
       });
     }
   }

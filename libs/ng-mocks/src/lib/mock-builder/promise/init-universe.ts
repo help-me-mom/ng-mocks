@@ -93,7 +93,8 @@ export default (data: BuilderData): ReturnType<typeof initModules> => {
   // collecting multi flags of providers.
   ngMocksUniverse.config.set('ngMocksMulti', new Set());
   // collecting all deps of providers.
-  ngMocksUniverse.config.set('ngMocksDeps', new Set());
+  ngMocksUniverse.config.set('ngMocksProviderRecipes', new Map());
+  ngMocksUniverse.config.set('ngMocksNodeRecipes', new Map());
   // collecting all declarations of kept modules.
   ngMocksUniverse.config.set('ngMocksDepsSkip', new Set());
   const nodeProviders = new Set<AnyDeclaration<unknown>>();

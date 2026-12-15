@@ -2,7 +2,7 @@ import { flatten } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { AnyDeclaration, Type } from '../../common/core.types';
 import errorJestMock from '../../common/error.jest-mock';
-import funcGetName from '../../common/func.get-name';
+import { getProviderName } from '../../common/func.get-name';
 import { isNgDef } from '../../common/func.is-ng-def';
 import { isStringOrInjectionToken } from '../../common/func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
@@ -146,7 +146,7 @@ export default (
       continue;
     }
 
-    const depName = typeof def === 'string' ? JSON.stringify(def) : funcGetName(def);
+    const depName = getProviderName(def);
     const errorMessages = ['Error:'];
     const defStr = ngMocksUniverse.getResolution(def);
 

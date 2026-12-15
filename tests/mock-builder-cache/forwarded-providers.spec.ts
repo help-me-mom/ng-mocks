@@ -337,6 +337,34 @@ describe('MockBuilder:forwarded providers', () => {
     expect(ngMocks.get(FIRST)).toBe(expected);
   });
 
+  it('reads a dependency list equally for class and factory recipes', () => {
+    class Target {}
+    let reads = 0;
+    const recipe = {
+      provide: FIRST,
+      useClass: Target,
+      get deps() {
+        reads += 1;
+        return [SECOND];
+      },
+    };
+    MockBuilder().provide(recipe).build();
+    const classReads = reads;
+
+    reads = 0;
+    MockBuilder()
+      .provide({
+        provide: FIRST,
+        useFactory: () => new Target(),
+        get deps() {
+          reads += 1;
+          return [SECOND];
+        },
+      })
+      .build();
+    expect(reads).toBe(classReads);
+  });
+
   it('reads factory dependencies as often as class dependencies on build and reuse', () => {
     class Target {}
     let reads = 0;

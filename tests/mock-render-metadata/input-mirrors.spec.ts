@@ -30,6 +30,72 @@ describe('mock-render-metadata:input-mirrors', () => {
     });
   });
 
+  it('replaces an explicit getter locally when the original setter remains', () => {
+    const params = { label: 'original' };
+    const fixture = MockRender('{{ label }}', params);
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'label',
+      () => 'getter',
+      'get',
+    );
+    ngMocks.stub(fixture.componentInstance, { label: 'local' });
+    fixture.detectChanges();
+
+    expect(ngMocks.formatText(fixture)).toBe('local');
+    expect(params.label).toBe('original');
+  });
+
+  it('overrides a missing binding locally when parameters are frozen', () => {
+    const render = MockRenderFactory('{{ label }}', ['label']);
+    const params: { label?: string } = Object.freeze({});
+    const fixture = render(params);
+    ngMocks.stub(fixture.componentInstance, { label: 'local' });
+    fixture.detectChanges();
+
+    expect(params.label).toBeUndefined();
+    expect(ngMocks.formatText(fixture)).toBe('local');
+  });
+
+  it('keeps an object stub local when the parameter has no setter', () => {
+    const params = {
+      get label() {
+        return 'original';
+      },
+    };
+    const fixture = MockRender('{{ label }}', params);
+    ngMocks.stub(fixture.componentInstance, { label: 'local' });
+    fixture.detectChanges();
+
+    expect(params.label).toBe('original');
+    expect(ngMocks.formatText(fixture)).toBe('local');
+  });
+
+  it('keeps object stubs on the public binding', () => {
+    const fixture = MockRender(TargetComponent);
+    ngMocks.stub(fixture.componentInstance, { count: 7 });
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.changes).toEqual([
+      null,
+      7,
+    ]);
+    expect(ngMocks.formatText(fixture)).toBe('7');
+  });
+
+  it('preserves the link to supplied parameters after an object stub', () => {
+    const params = { 'item-count': 2 };
+    const fixture = MockRender(TargetComponent, params);
+    ngMocks.stub(fixture.componentInstance, { 'item-count': 3 });
+    fixture.detectChanges();
+
+    expect(params['item-count']).toBe(3);
+    expect(ngMocks.formatText(fixture)).toBe('3');
+    params['item-count'] = 4;
+    fixture.detectChanges();
+    expect(ngMocks.formatText(fixture)).toBe('4');
+  });
+
   it('keeps stubMember writes on the public binding', () => {
     const fixture = MockRender(TargetComponent);
     ngMocks.stubMember(fixture.componentInstance, 'count', 7);

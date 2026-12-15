@@ -99,6 +99,25 @@ describe('root-providers:declaration-aliases', () => {
     unusedFactoryCalls = 0;
   });
 
+  it('keeps a local root after the test reads a mocked alias', async () => {
+    await MockBuilder()
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(KeptConsumer, { rootDependencies: 'keep' })
+      .provide({ provide: ALIAS, useExisting: RootService });
+
+    const alias = TestBed.inject(ALIAS);
+    expect(isMockOf(alias, RootService)).toBe(true);
+    expect(rootCalls).toBe(0);
+
+    const consumer =
+      TestBed.createComponent(KeptConsumer).componentInstance;
+    expect(consumer.alias).toBe(consumer.direct);
+    expect(consumer.direct).not.toBe(alias);
+    expect(isMockOf(consumer.direct, RootService)).toBe(false);
+    expect(rootCalls).toBe(1);
+    expect(TestBed.inject(ALIAS)).toBe(alias);
+  });
+
   it('uses the root mock for an alias read before the component is created', async () => {
     await MockBuilder()
       .mock(NG_MOCKS_ROOT_PROVIDERS)

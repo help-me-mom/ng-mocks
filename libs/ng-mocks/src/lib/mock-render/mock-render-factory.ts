@@ -237,6 +237,7 @@ const generateFactory = (
       inputBindings = bindings ?? extractParamKeys(source);
     } else if (renderPipe) {
       inputBindings = ['$implicit'];
+      valueKeys.push('$implicit');
     } else if (bindings) {
       inputBindings = inputBindings.filter(input => bindings.indexOf(input) !== -1);
     }

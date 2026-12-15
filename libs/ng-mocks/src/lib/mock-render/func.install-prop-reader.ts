@@ -1,8 +1,7 @@
-import coreDefineProperty from '../common/core.define-property';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperMockService from '../mock-service/helper.mock-service';
 
-import { bindingSources, clearOutputValue, getBindingSource, isOutputValue } from './func.output-binding';
+import { bindingSources, clearOutputValue, getBindingSource, isOutputValue, markBinding } from './func.output-binding';
 
 const createProperty = (
   key: keyof any,
@@ -35,9 +34,8 @@ const createProperty = (
     source[key] = newValue;
   };
   bindingSources.set(get, source);
-  coreDefineProperty(set, '__ngMocksProxy', true);
 
-  return { get, set };
+  return markBinding({ get, set });
 };
 
 export const installInputMirror = (instance: object, field: string, input: string): void => {

@@ -1,6 +1,5 @@
 import CoreDefStack from '../common/core.def-stack';
 import coreDefineProperty from '../common/core.define-property';
-import { extractDependency } from '../common/core.helpers';
 import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { readMockOf } from '../common/func.get-source-of-mock';
@@ -180,10 +179,6 @@ const isPreconfiguredDependency = (provider: any, provide: any): boolean => {
   //  we should not touch excluded providers.
   if (ngMocksUniverse.builtProviders.get(provide) === null || ngMocksUniverse.isExcludedDef(provide)) {
     return true;
-  }
-
-  if (provide !== provider && provider.deps) {
-    extractDependency(provider.deps, ngMocksUniverse.config.get('ngMocksDeps'));
   }
 
   return excludeInterceptors(provider, provide);

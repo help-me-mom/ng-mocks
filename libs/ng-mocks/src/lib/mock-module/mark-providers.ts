@@ -19,6 +19,45 @@ export const touchProvider = (provider: object) => {
   return token;
 };
 
+export type ProviderRecipes = Map<unknown, object[]>;
+
+// A later single provider replaces the constructor and dependencies of the previous recipe.
+export const markProviderRecipe = (
+  provider: unknown,
+  token: unknown,
+  recipes: ProviderRecipes | undefined = ngMocksUniverse.config.get('ngMocksProviderRecipes'),
+): void => {
+  if (!recipes) {
+    return;
+  }
+  if (provider && typeof provider === 'object' && 'provide' in provider) {
+    const previous = 'multi' in provider && provider.multi ? recipes.get(token) : undefined;
+    const entries = previous ?? [];
+    entries.push(provider);
+    recipes.set(token, entries);
+  } else {
+    recipes.delete(token);
+  }
+};
+
+// Node providers are independent of module registrations and of the other visibility scope.
+export const markNodeProviders = (owner: unknown, ...lists: Array<unknown[] | undefined>): void => {
+  const entries: object[] = [];
+  for (const list of lists) {
+    const recipes: ProviderRecipes = new Map();
+    for (const provider of flatten(list ?? [])) {
+      const token = funcGetType(provider);
+      // The module can supply a value for the class while this node constructs it.
+      const recipe = typeof provider === 'function' ? { provide: token, useClass: token } : provider;
+      markProviderRecipe(recipe, token, recipes);
+    }
+    for (const group of recipes.values()) {
+      entries.push(...group);
+    }
+  }
+  ngMocksUniverse.config.get('ngMocksNodeRecipes').set(owner, entries);
+};
+
 // Angular can construct a class that uses inject() without @Injectable.
 export const markServiceProvider = (provider: unknown, token: unknown): void => {
   if (
@@ -32,6 +71,7 @@ export const markServiceProvider = (provider: unknown, token: unknown): void => 
 export default (providers?: any[]): void => {
   for (const provider of flatten(providers ?? [])) {
     const instance = funcGetType(provider);
+    markProviderRecipe(provider, instance);
     markExported(instance);
     ngMocksUniverse.config.get('ngMocksNodeProviders')?.delete(instance);
     // Only registrations in the module injector can share a multi instance with TestBed.

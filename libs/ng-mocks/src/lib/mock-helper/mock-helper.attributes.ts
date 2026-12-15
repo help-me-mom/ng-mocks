@@ -20,29 +20,27 @@ const parseArgs = (args: any[]): [MockedDebugElement | null | undefined, string,
   args.length === 3 ? args[2] : defaultNotFoundValue,
 ];
 
-const resolveAttribute = (
+const resolveAttributes = (
   token: unknown,
   attr: 'inputs' | 'outputs',
   selector: string,
   direct = true,
-): { token: unknown; parsed: DirectiveIoParsed } | undefined => {
+): Array<{ token: unknown; parsed: DirectiveIoParsed }> => {
   const meta = funcParseProviderTokensDirectives(token);
   const parsed = direct && findBinding(meta?.[attr], selector);
-  if (parsed) {
-    return { token, parsed };
-  }
+  const bindings = parsed ? [{ token, parsed }] : [];
 
   for (const host of meta?.hostDirectives || []) {
     if (typeof host === 'object') {
       const exposed = findBinding(host[attr], selector);
       if (exposed) {
         // A real host and its mock can expose different aliases on the same node.
-        return resolveAttribute(funcGetType(host), attr, exposed.name);
+        bindings.push(...resolveAttributes(funcGetType(host), attr, exposed.name));
       }
     }
   }
 
-  return undefined;
+  return bindings;
 };
 
 const detectAttribute = (el: MockedDebugElement | null | undefined, attr: 'inputs' | 'outputs', sel: string) => {
@@ -52,29 +50,31 @@ const detectAttribute = (el: MockedDebugElement | null | undefined, attr: 'input
   for (let index = 0; index < directives.length; index += 1) {
     const token = directives[index];
     const direct = !entries || entries.direct.indexOf(entries.start + index) !== -1;
-    const binding = resolveAttribute(token, attr, sel, direct);
-    if (!binding) {
-      continue;
-    }
-    // A provider for the same token can hide the instance that received the binding.
-    let bound;
-    if (entries) {
-      const target = entries.start + directives.indexOf(binding.token);
-      if (entries.host.indexOf(target) === -1 && entries.direct.indexOf(target) === -1) {
-        continue;
+    for (const binding of resolveAttributes(token, attr, sel, direct)) {
+      // A provider for the same token can hide the instance that received the binding.
+      let bound;
+      if (entries) {
+        const target = entries.start + directives.indexOf(binding.token);
+        if (entries.host.indexOf(target) === -1 && entries.direct.indexOf(target) === -1) {
+          continue;
+        }
+        bound = entries.instance(target);
       }
-      bound = entries.instance(target);
-    }
-    const instance = bound ?? mockHelperGet(el, binding.token);
-    const { parsed } = binding;
-    // Mock models keep their emitters separate from the original signal property.
-    const output =
-      attr === 'outputs' && funcIsMock(instance)
-        ? findBinding(instance.__ngMocksConfig.outputs, parsed.alias || parsed.name)
-        : undefined;
-    const value = instance[output?.name ?? parsed.name];
+      const instance = bound ?? mockHelperGet(el, binding.token);
+      const { parsed } = binding;
+      // Mock models keep their emitters separate from the original signal property.
+      const output =
+        attr === 'outputs' && funcIsMock(instance)
+          ? findBinding(instance.__ngMocksConfig.outputs, parsed.alias || parsed.name)
+          : undefined;
+      try {
+        const value = instance[output?.name ?? parsed.name];
 
-    return attr === 'inputs' && parsed.isSignal && typeof value === 'function' ? value() : value;
+        return attr === 'inputs' && parsed.isSignal && typeof value === 'function' ? value() : value;
+      } catch {
+        // Another directive can expose the same alias when a getter or required signal throws.
+      }
+    }
   }
 
   throw new Error('Not found');
