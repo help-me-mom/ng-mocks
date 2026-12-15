@@ -24,6 +24,91 @@ describe('auto-spy:callbacks', () => {
   beforeEach(() => ngMocks.autoSpy('default'));
   afterEach(() => ngMocks.autoSpy('reset'));
 
+  it('updates a generated method attached to a nested callback', async () => {
+    const token = new InjectionToken<{
+      action: (() => string) & { read: () => string };
+    }>('action');
+    MockInstance(token, () => ({
+      action: Object.assign(() => 'called', {
+        read: MockService(TargetService).read,
+      }),
+    }));
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    expect(previous.action.read()).toBeUndefined();
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      const current = ngMocks.get(token);
+      expect(current.action()).toBe('called');
+      expect(current.action.read()).toBe('custom');
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('tracks a one-shot factory on a method attached to another spy', async () => {
+    const token = new InjectionToken<
+      (() => string) & { read: () => string }
+    >('action');
+    MockInstance(token, () => {
+      const read = MockService(TargetService).read;
+      const action = MockService<() => string>(() => 'real');
+      return Object.assign(action, { read });
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    ngMocks.autoSpy(() => {
+      ngMocks.autoSpy('reset');
+      return () => 'once';
+    });
+    const previous = ngMocks.get(token);
+    expect(previous.read()).toBe('once');
+    expect(previous()).toBeUndefined();
+    TestBed.resetTestingModule();
+
+    await builder;
+    expect(ngMocks.get(token).read()).toBeUndefined();
+  });
+
+  it('keeps a callback with an unrelated prototype and a lazy getter', async () => {
+    const token = new InjectionToken<{ action: () => string }>(
+      'action',
+    );
+    let reads = 0;
+    MockInstance(token, () => {
+      const action = () => 'called';
+      Object.defineProperty(action, 'prototype', {
+        value: { read: MockService(TargetService).read },
+      });
+      Object.defineProperty(action, 'service', {
+        get: () => {
+          reads += 1;
+          return MockService(TargetService);
+        },
+      });
+      return { action };
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      const current = ngMocks.get(token);
+      expect(current.action === previous.action).toBe(true);
+      expect(current.action()).toBe('called');
+      expect(reads).toBe(0);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
   it('updates a generated method inside a nested collection', async () => {
     const token = new InjectionToken<{
       group: { services: TargetService[] };
@@ -292,6 +377,34 @@ describe('auto-spy:callbacks', () => {
     try {
       await builder;
       expect(ngMocks.get(token) === previous).toBe(true);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('updates a generated callback used as a callable replacement', async () => {
+    const token = new InjectionToken<() => string>('callback');
+    MockInstance(token, () => {
+      const callback = () => 'original';
+      return ngMocks.stub(
+        callback,
+        MockService<typeof callback>(callback),
+      );
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    expect(previous()).toBeUndefined();
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(token) === previous).toBe(true);
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(ngMocks.get(token)()).toBe('custom');
+      expect(previous()).toBeUndefined();
     } finally {
       ngMocks.autoSpy('reset');
     }

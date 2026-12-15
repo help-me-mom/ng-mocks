@@ -84,6 +84,17 @@ class ChoiceDirective {}
 describe('ng-mocks-reveal:selector values', () => {
   beforeEach(() => MockBuilder(ChoiceDirective));
 
+  it('keeps a bound DOM type separate from a static selector value', () => {
+    const fixture = MockRender(
+      `<input class="choice" [type]="'radio'"><input type="radio">`,
+    );
+    const inputs = ngMocks.findAll(fixture, 'input');
+    expect(ngMocks.revealAll(fixture, 'input')).toEqual([inputs[1]]);
+    expect(ngMocks.revealAll(fixture, '.choice')).toEqual([
+      inputs[0],
+    ]);
+  });
+
   it('matches the static attribute value of the selected alternative', () => {
     const fixture = MockRender(
       '<input class="choice" type="text"><input type="radio">',

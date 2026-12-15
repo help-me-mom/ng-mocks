@@ -219,6 +219,24 @@ describe('ng-mocks-change:radio-custom:mock', () => {
     expect(radio.nativeElement.value).toBe('native');
   });
 
+  it('uses the updated static option after focus alongside a value listener', () => {
+    const control = new FormControl('current');
+    MockRender(
+      `<input customRadio type="radio" value="Option"
+      (value)="observe()" [formControl]="control">`,
+      { control, observe: () => undefined },
+    );
+    const radio = ngMocks.find(CvaDirective);
+    radio.nativeElement.addEventListener('focus', () => {
+      radio.nativeElement.value = 'updated';
+    });
+
+    ngMocks.change(radio, true);
+
+    expect(control.value).toBe('updated');
+    expect(radio.nativeElement.value).toBe('updated');
+  });
+
   it('uses the native default for an unrelated value listener', () => {
     const control = new FormControl('current');
     MockRender(

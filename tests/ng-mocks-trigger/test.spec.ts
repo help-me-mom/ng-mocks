@@ -107,6 +107,38 @@ describe('ng-mocks-trigger:test', () => {
     expect(events).toEqual(['enter']);
   });
 
+  it('keeps an invalid event on the control unless bubbling is requested', () => {
+    const events: string[] = [];
+    MockRender(
+      `<form ngNoForm (invalid)="record('form')">
+        <input required (invalid)="record('input')" />
+      </form>`,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('input', 'invalid');
+    expect(events).toEqual(['input']);
+
+    ngMocks.trigger('input', 'invalid', { bubbles: true });
+    expect(events).toEqual(['input', 'input', 'form']);
+  });
+
+  it('keeps a resource error on the image unless bubbling is requested', () => {
+    const events: string[] = [];
+    MockRender(
+      `<div (error)="record('parent'); $event.stopPropagation()">
+        <img alt="Example" (error)="record('image')" />
+      </div>`,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('img', 'error');
+    expect(events).toEqual(['image']);
+
+    ngMocks.trigger('img', 'error', { bubbles: true });
+    expect(events).toEqual(['image', 'image', 'parent']);
+  });
+
   it('delivers a reset event to the parent of the form', () => {
     const targets: Array<EventTarget | null> = [];
     const fixture = MockRender(

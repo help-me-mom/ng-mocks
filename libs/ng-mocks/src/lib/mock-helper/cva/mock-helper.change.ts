@@ -17,9 +17,9 @@ import isNativeControl, { hasFormListener, isDisabledControl } from './func.is-n
 import markForNextCheck from './func.mark-for-next-check';
 import triggerInput from './func.trigger-input';
 
-const getRadioValue = (el: DebugElement, mock?: unknown): unknown => {
-  if (mock instanceof coreForm.RadioControlValueAccessor) {
-    return mock.value;
+const getRadioValue = (el: DebugElement, accessor?: unknown): unknown => {
+  if (accessor instanceof coreForm.RadioControlValueAccessor) {
+    return accessor.value;
   }
   // A bound option can be an object or false. Only the radio directive retains its type.
   const { tokens, getInstance } = getControlDirectives(el);
@@ -27,16 +27,16 @@ const getRadioValue = (el: DebugElement, mock?: unknown): unknown => {
     const token = tokens[index];
     if (isNgDef(token, 'd') && getSourceOfMock(token) === coreForm.RadioControlValueAccessor) {
       const option = getInstance(index)!.value;
-      // Custom mocks use the live native value after focus for a static option.
-      // Ivy lists event names alongside bound inputs.
-      if (
-        mock &&
-        (!hasTemplateBinding(el, 'value', option) ||
-          (option === undefined && el.listeners.some(listener => listener.name === 'value')))
-      ) {
-        return el.nativeElement.value;
+      if (!accessor) {
+        return option;
       }
-      return option;
+      // Ivy can list a listener and an input only once. Preserve an explicit undefined
+      // for direct callbacks. A mock with only a listener uses the native default.
+      const bound =
+        option === undefined && !isMockControlValueAccessor(accessor)
+          ? hasTemplateBinding(el, 'value')
+          : hasTemplateBinding(el, 'value', option);
+      return bound ? option : el.nativeElement.value;
     }
   }
 
@@ -149,7 +149,7 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
   if (input === 'radio' || input === 'checkbox') {
     element.checked = value;
   }
-  const model = input === 'radio' ? getRadioValue(el) : value;
+  const model = input === 'radio' ? getRadioValue(el, valueAccessor) : value;
   valueAccessor.writeValue(model);
   valueAccessor[method](model);
   markForNextCheck(el);
