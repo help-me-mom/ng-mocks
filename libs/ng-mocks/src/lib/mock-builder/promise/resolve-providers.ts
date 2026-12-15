@@ -20,13 +20,25 @@ export const createDependencyFilter =
 export default ({ providers, ...data }: BuilderRequest): BuilderData => {
   const providerDef: BuilderData['providerDef'] = new Map();
   const resolved = new Map<object, object>();
+  let forwardedProviders: BuilderData['forwardedProviders'];
+  const resolve = (entry: unknown) => {
+    if (typeof entry === 'function' && forwardedProviders?.has(entry)) {
+      return forwardedProviders.get(entry);
+    }
+    const provider = funcResolveProvider(entry, resolved);
+    if (typeof entry === 'function' && entry !== provider) {
+      forwardedProviders ??= new Map();
+      forwardedProviders.set(entry, provider);
+    }
+    return provider;
+  };
   for (const entry of providers) {
     if ('remove' in entry) {
       providerDef.delete(entry.remove);
       continue;
     }
 
-    const provider = funcResolveProvider(entry.provider, resolved);
+    const provider = resolve(entry.provider);
     const provide = funcGetType(provider);
     if (provider !== provide && provider.multi) {
       const previous = providerDef.get(provide);
@@ -44,8 +56,8 @@ export default ({ providers, ...data }: BuilderRequest): BuilderData => {
     providers:
       entries &&
       flatten(entries)
-        .map(entry => funcResolveProvider(entry, resolved))
+        .map(resolve)
         .filter(provider => include(funcGetType(provider))),
   }));
-  return { ...data, moduleImports, providerDef };
+  return { ...data, moduleImports, providerDef, forwardedProviders };
 };

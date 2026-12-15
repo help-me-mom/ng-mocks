@@ -18,6 +18,11 @@ export default (element: HTMLElement & { disabled?: unknown }): boolean => {
   if (disabled && (typeof disabled !== 'object' || !isForm(element))) {
     return true;
   }
+  if (element.tagName === 'OPTION') {
+    // The option's disabled property reflects only its own attribute.
+    const group = element.parentElement;
+    return group?.tagName === 'OPTGROUP' && (group as HTMLOptGroupElement).disabled;
+  }
   if (['INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'FIELDSET'].indexOf(element.tagName) === -1) {
     return false;
   }

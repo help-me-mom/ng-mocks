@@ -118,6 +118,10 @@ export default (data: BuilderData): ReturnType<typeof initModules> => {
       entries.set(source, { value: source, token: funcGetType(provider) });
     }
   }
+  for (const [reference, provider] of data.forwardedProviders ?? []) {
+    const value = getProviderSource(provider) ?? provider;
+    entries.set(reference, entries.get(value) ?? { value, token: funcGetType(provider) });
+  }
   ngMocksUniverse.config.set('ngMocksModuleEntries', entries);
   ngMocksUniverse.config.set('ngMocksNodeRecipes', new Map());
   // collecting all declarations of kept modules.

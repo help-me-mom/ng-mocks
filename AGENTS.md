@@ -193,6 +193,8 @@
   Check [callback results](tests/auto-spy/callbacks.spec.ts) with arrays, map keys and values, sets and cycles.
   Include cloned callbacks and [generated accessors](tests/auto-spy/accessors.spec.ts).
   Attach a spy from a one-time factory to a function from the default factory.
+  Configure [nested mocks and stubs](tests/auto-spy/instances.spec.ts) before the builder starts.
+  Assign a new mock in the callback. Check the original and new methods after a factory change.
   Distinguish real collections from collection mocks. Keep user getters lazy. Repeat the same runner
   selection across [package entries](e2e/jest/src/esm/package-entries/providers.spec.ts).
 - Compare [binding overrides](tests/mock-render-metadata/own-overrides.spec.ts) with the actual Angular binding.
@@ -244,6 +246,8 @@
   The visible event properties can differ from the flags used by native dispatch.
   Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
   Check [non-bubbling events](tests/ng-mocks-trigger/test.spec.ts) with and without explicit bubbling.
+  Compare [summary clicks](tests/ng-mocks-trigger/click-controls.spec.ts) with native clicks in the same runner.
+  Enable a disabled option group and click the same option again.
   For [checkbox and radio clicks](tests/ng-mocks-trigger/click-controls.spec.ts), check selection, cancellation,
   form updates and label forwarding. Compare clicks on label content with native clicks in the same runner.
   Include a label for a text input and a label around a disabled button.
@@ -287,6 +291,8 @@
 - Compare [HTML strings](tests/ng-mocks-format-text/test.spec.ts) with literal text from native nodes
   and containers. Decode entities only in the original HTML string.
   Format flat and filtered `childNodes` lists and nested arrays. Check separately selected containers for complete content.
+  For [HTML formatting](tests/ng-mocks-format-html/test.spec.ts), place comment markers and tag delimiters
+  inside quoted attributes. Keep a real comment outside the attribute.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
@@ -309,6 +315,8 @@
   Register a host through [standalone siblings](tests/mock-builder-cache/standalone-siblings.spec.ts) in both orders.
   Check getter reads and root dependencies when a later registration removes an import.
   Change a retained provider or import list between `build()` and injection without resetting TestBed.
+  Reuse one [forward reference](tests/mock-builder-cache/replacement-providers.spec.ts) across a wrapper and
+  a bare import. Count getter and callback reads before injection on [retained and discarded paths](tests/mock-builder-cache/standalone-forwarded.spec.ts).
   Compare a standalone host with a separate mock of the same host. Check [root injection](tests/root-providers/module-injection.spec.ts)
   during module construction and when a lazy provider is first requested.
   Repeat with a [node provider](tests/mock-builder-cache/replacement-nodes.spec.ts) in the replacement.

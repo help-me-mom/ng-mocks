@@ -2,13 +2,13 @@ import coreDefineProperty from '../common/core.define-property';
 import funcGetName from '../common/func.get-name';
 
 import helperMockService from './helper.mock-service';
-import { getSpyCache } from './spy-cache';
+import { registerSpyInstance } from './spy-cache';
 import { MockedFunction } from './types';
 
 export default (service: any, prefix?: string): Record<string | symbol, MockedFunction> => {
   const mockName = prefix || funcGetName(service);
   const value: any = {};
-  getSpyCache()?.register(value);
+  registerSpyInstance(value, 'mock');
 
   const properties: Array<string | symbol> = [];
   const methods = helperMockService.extractMethodsFromPrototype(service, properties);

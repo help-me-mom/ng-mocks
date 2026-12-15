@@ -1,9 +1,7 @@
 import { NgModule } from '@angular/core';
 
 import { flatten } from '../../common/core.helpers';
-import { AnyDeclaration } from '../../common/core.types';
-import funcExtractForwardRef from '../../common/func.extract-forward-ref';
-import funcGetType from '../../common/func.get-type';
+import { resolveModuleEntry } from '../../common/func.extract-deps';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import {
@@ -13,24 +11,11 @@ import {
   touchModuleToken,
 } from '../../mock-module/mark-providers';
 import helperExtractPropertyDescriptor from '../../mock-service/helper.extract-property-descriptor';
-import { trackDependencyList, trackValue } from '../../mock-service/helper.replace-with-mocks';
+import { isForwardReference, trackDependencyList, trackValue } from '../../mock-service/helper.replace-with-mocks';
 import collectDeclarations from '../../resolve/collect-declarations';
 
 import { resolveImport } from './init-module';
 import { NgMeta } from './types';
-
-// Reuse the forward references already resolved during dependency discovery.
-export const resolveModuleEntry = (entry: unknown) => {
-  const resolved: Map<unknown, { value: object; token: AnyDeclaration<unknown> }> =
-    ngMocksUniverse.config.get('ngMocksModuleEntries');
-  let registration = resolved.get(entry);
-  if (!registration) {
-    const value = funcExtractForwardRef(entry);
-    registration = resolved.get(value) ?? { value, token: funcGetType(value) };
-    resolved.set(entry, registration);
-  }
-  return registration;
-};
 
 type Entries = Array<ReturnType<typeof resolveModuleEntry>>;
 
@@ -42,6 +27,7 @@ interface Host {
 
 interface Registration {
   imports: Registration[];
+  loadImports?: () => void;
   providers: Entries;
   native?: boolean;
   module?: unknown;
@@ -76,6 +62,22 @@ const addStaticTokens = (source: NgModule, tokens: Set<unknown>) => {
   }
 };
 
+// A sibling can discard this path. Follow known imports first and preserve the original order if the path survives.
+const collectImports = (group: Registration, entries: unknown[], visit: (imports: unknown[]) => void) => {
+  const imports = flatten(entries);
+  const known = imports.filter(entry => {
+    if (isForwardReference(entry)) {
+      return ngMocksUniverse.config.get('ngMocksModuleEntries').has(entry);
+    }
+    const module = entry && typeof entry === 'object' ? helperExtractPropertyDescriptor(entry, 'ngModule') : undefined;
+    return !module?.get && !isForwardReference(module?.value);
+  });
+  if (known.length !== imports.length) {
+    group.loadImports = () => visit(imports);
+  }
+  visit(known);
+};
+
 // A shared wrapper contributes at each import, but its provider getter runs once.
 const loadProviders = (active: Registration[], loaded: Map<NgModule, Entries>) => {
   let updated = false;
@@ -87,7 +89,7 @@ const loadProviders = (active: Registration[], loaded: Map<NgModule, Entries>) =
     let entries = loaded.get(source);
     if (!entries) {
       const providers = source.providers;
-      entries = flatten(providers ?? []).map(resolveModuleEntry);
+      entries = flatten(providers ?? []).map(entry => resolveModuleEntry(entry));
       loaded.set(source, entries);
       if (group.native && !group.module) {
         trackValue(source, ['providers']);
@@ -136,6 +138,18 @@ const resolveHosts = (groups: Registration[]) => {
       }
       seen.add(state);
     } else {
+      let expanded = false;
+      for (const group of active) {
+        if (group.loadImports) {
+          group.loadImports();
+          group.loadImports = undefined;
+          expanded = true;
+        }
+      }
+      if (expanded) {
+        active = orderRegistrations(groups);
+        continue;
+      }
       if (loadProviders(active, loaded)) {
         continue;
       }
@@ -164,8 +178,8 @@ export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unkn
     const groups: Registration[] = [];
     const trailing: Registration[] = [];
     for (const raw of flatten(entries)) {
-      const { value: entry, token: selected } = resolveModuleEntry(raw);
-      if (isNgModuleDefWithProviders(entry)) {
+      const { wrapper: entry, token: selected } = resolveModuleEntry(raw);
+      if (entry) {
         const resolved = definitions.get(entry);
         trailing.push({ imports: [], providers: [], native: !resolved, source: resolved ?? entry });
       }
@@ -190,7 +204,9 @@ export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unkn
             }
           }
         }
-        group.imports = collect([...(definition.imports ?? []), ...(definition.exports ?? [])]);
+        collectImports(group, [...(definition.imports ?? []), ...(definition.exports ?? [])], imports => {
+          group.imports = collect(imports);
+        });
         continue;
       }
       const component = collectDeclarations(selected).Component;
@@ -198,32 +214,34 @@ export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unkn
         continue;
       }
 
-      // A separate mock leaves the original standalone imports intact.
       trackDependencyList(component.imports);
-      const target = ngMocksUniverse.getBuildDeclaration(selected) || selected;
-      if (target !== selected) {
-        group.imports = collect(component.imports);
-        continue;
-      }
-      const original = flatten(component.imports).map(entry => resolveModuleEntry(entry).value);
-      const resolved = original.map(def => (ngMocksUniverse.isExcludedDef(def) ? undefined : resolveImport(def)));
-      const active = resolved.filter(Boolean);
-      if (ngMocksUniverse.touches.has(selected) || requested.has(selected)) {
-        group.imports = collect(active);
-        continue;
-      }
+      collectImports(group, component.imports, imports => {
+        // A separate mock leaves the original standalone imports intact.
+        const target = ngMocksUniverse.getBuildDeclaration(selected) || selected;
+        if (target !== selected) {
+          group.imports = collect(imports);
+          return;
+        }
+        const original = imports.map(entry => resolveModuleEntry(entry).value);
+        const resolved = original.map(def => (ngMocksUniverse.isExcludedDef(def) ? undefined : resolveImport(def)));
+        const active = resolved.filter(Boolean);
+        if (ngMocksUniverse.touches.has(selected) || requested.has(selected)) {
+          group.imports = collect(active);
+          return;
+        }
 
-      // Initially follow only imports shared by both choices. Other branches can register the host.
-      const fixed = original.filter((def, index) => def === resolved[index]);
-      group.imports = collect(fixed);
-      if (fixed.length !== original.length) {
-        group.host = {
-          token: selected,
-          select: overridden => {
-            group.imports = collect(overridden ? active : original);
-          },
-        };
-      }
+        // Initially follow only imports shared by both choices. Other branches can register the host.
+        const fixed = original.filter((def, index) => def === resolved[index]);
+        group.imports = collect(fixed);
+        if (fixed.length !== original.length) {
+          group.host = {
+            token: selected,
+            select: overridden => {
+              group.imports = collect(overridden ? active : original);
+            },
+          };
+        }
+      });
     }
     return [...groups, ...trailing];
   };

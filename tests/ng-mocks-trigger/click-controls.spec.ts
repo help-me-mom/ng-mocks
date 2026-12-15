@@ -10,6 +10,42 @@ describe('ng-mocks-trigger:click-controls', () => {
     }),
   );
 
+  it('matches a native summary click and respects cancellation', () => {
+    MockRender('<details><summary>More</summary></details>');
+    const details =
+      ngMocks.find<HTMLElement>('details').nativeElement;
+    const summary =
+      ngMocks.find<HTMLElement>('summary').nativeElement;
+
+    // Older DOM runners can lack native disclosure behavior.
+    summary.click();
+    const nativeOpen = details.hasAttribute('open');
+    details.removeAttribute('open');
+    const cancel = (event: Event) => event.preventDefault();
+    summary.addEventListener('click', cancel);
+    ngMocks.click(summary);
+    expect(details.hasAttribute('open')).toBe(false);
+
+    summary.removeEventListener('click', cancel);
+    ngMocks.click(summary);
+    expect(details.hasAttribute('open')).toBe(nativeOpen);
+  });
+
+  it('matches a native click on content inside a summary', () => {
+    MockRender(
+      '<details><summary><span>More</span></summary></details>',
+    );
+    const details =
+      ngMocks.find<HTMLElement>('details').nativeElement;
+    const span = ngMocks.find<HTMLElement>('span').nativeElement;
+
+    span.click();
+    const nativeOpen = details.hasAttribute('open');
+    details.removeAttribute('open');
+    ngMocks.trigger(span, 'click');
+    expect(details.hasAttribute('open')).toBe(nativeOpen);
+  });
+
   it('toggles a checkbox and updates its form control once per click', () => {
     const control = new FormControl(false);
     MockRender('<input type="checkbox" [formControl]="control" />', {

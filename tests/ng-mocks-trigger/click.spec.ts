@@ -93,6 +93,45 @@ describe('ng-mocks-trigger:click', () => {
     expect(clicks).toBe(1);
   });
 
+  it('skips an option while its group is disabled', () => {
+    const clicks: string[] = [];
+    MockRender(
+      `<select>
+        <optgroup disabled label="Group">
+          <option (click)="record('option')">Option</option>
+        </optgroup>
+        <option id="other" (click)="record('other')">Other</option>
+      </select>`,
+      { record: (name: string) => clicks.push(name) },
+    );
+
+    ngMocks.click('optgroup option');
+    ngMocks.click('#other');
+    expect(clicks).toEqual(['other']);
+
+    ngMocks.find<HTMLOptGroupElement>(
+      'optgroup',
+    ).nativeElement.disabled = false;
+    ngMocks.click('optgroup option');
+    expect(clicks).toEqual(['other', 'option']);
+  });
+
+  it('respects the disabled state of a detached option', () => {
+    const option = document.createElement('option');
+    let clicks = 0;
+    option.addEventListener('click', () => {
+      clicks += 1;
+    });
+
+    option.disabled = true;
+    ngMocks.click(option);
+    expect(clicks).toBe(0);
+
+    option.disabled = false;
+    ngMocks.click(option);
+    expect(clicks).toBe(1);
+  });
+
   it('allows clicks in the first legend of a disabled fieldset', () => {
     const clicks: string[] = [];
     MockRender(
