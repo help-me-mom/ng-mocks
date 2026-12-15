@@ -6,7 +6,7 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockRender, MockRenderFactory } from 'ng-mocks';
+import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
 
 @Component({
   selector: 'target-shared-alias',
@@ -23,6 +23,23 @@ describe('mock-render-factory:shared alias', () => {
     TestBed.configureTestingModule({
       declarations: [TargetComponent],
     });
+  });
+
+  it('retrieves a stub by its public name after stubbing the input field', () => {
+    const render = MockRenderFactory(TargetComponent);
+    const fixture = render<{
+      action: () => void;
+      callback: () => void;
+      changed: EventEmitter<string>;
+    }>();
+    const wrapper = fixture.componentInstance;
+    const action = () => undefined;
+    ngMocks.stubMember(wrapper, 'callback', action);
+
+    expect(ngMocks.stub(wrapper, 'action')).toBe(action);
+    expect(ngMocks.stub(wrapper, 'callback')).toBe(action);
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.callback).toBe(action);
   });
 
   it('keeps the input method and calls the output on params', () => {

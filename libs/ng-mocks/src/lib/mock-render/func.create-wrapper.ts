@@ -16,10 +16,11 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
+import { markBinding } from './func.binding';
 import captureInitialBinding from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
 import { installInputMirror } from './func.install-prop-reader';
-import generateWrapperOutput, { markBinding } from './func.output-binding';
+import generateWrapperOutput from './func.output-binding';
 import { getTemplateSelector } from './func.reflect-template';
 
 const getInputSignalNode = (value: any): any => {
@@ -101,7 +102,7 @@ const generateWrapperComponent = ({
           const restores = new Set<() => void>();
           let resetBinding: (() => void) | undefined;
           let value: unknown = null;
-          const binding = markBinding({
+          const binding = {
             get: () => {
               if (initialized) {
                 return value;
@@ -149,7 +150,7 @@ const generateWrapperComponent = ({
 
               return value;
             },
-            set: newValue => {
+            set: (newValue: unknown) => {
               resetBinding?.();
               resetBinding = undefined;
               // An explicit write can replace an initializer read before the first check.
@@ -159,8 +160,12 @@ const generateWrapperComponent = ({
               initialized = true;
               value = newValue;
             },
-          });
-          helperDefinePropertyDescriptor(this, input, binding);
+          };
+          helperDefinePropertyDescriptor(
+            this,
+            input,
+            markBinding(binding, () => value),
+          );
         }
 
         // Signal fields must always expose the binding value instead of the signal instance.

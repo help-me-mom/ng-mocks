@@ -109,7 +109,7 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
 
     return;
   }
-  const useListener = hasFormListener(el, ['input', 'change'], valueAccessor && methodName);
+  const useListener = hasFormListener(el, ['input', 'change'], methodName ? valueAccessor : undefined);
   let nativeControl = false;
   if (!valueAccessor) {
     const modelControl = funcGetModelControl(el);

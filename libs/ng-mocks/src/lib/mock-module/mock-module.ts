@@ -148,23 +148,16 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any
   return ngModule;
 };
 
-const getMockProviders = (ngModule: Type<unknown>, ngModuleProviders: NgModule['providers']): NgModule['providers'] => {
-  if (ngModuleProviders) {
-    const [changed, ngModuleDef] = mockNgDef({ providers: ngModuleProviders, skipExports: true }, ngModule);
-
-    return changed ? ngModuleDef.providers : ngModuleProviders;
-  }
-
-  return undefined;
-};
-
-const generateReturn = (module: any, mockModule: AnyType<any>, mockModuleProviders: NgModule['providers']): any => {
-  if (!isNgModuleDefWithProviders(module)) {
-    return mockModule;
-  }
-  return mockModule === module.ngModule && mockModuleProviders === module.providers
-    ? module
-    : { ngModule: mockModule, ...(mockModuleProviders ? { providers: mockModuleProviders } : {}) };
+const wrapModule = (module: NgModuleWithProviders, mockModule: Type<unknown>, providers: NgModule['providers']) => {
+  const resolved = providers && mockNgDef({ providers, skipExports: true }, module.ngModule);
+  const selected = resolved?.[0] ? resolved[1].providers : providers;
+  const wrapper =
+    mockModule === module.ngModule && selected === providers
+      ? module
+      : { ngModule: mockModule, ...(selected ? { providers: selected } : {}) };
+  // Keep the resolved list even when the wrapper retains its original forward references.
+  ngMocksUniverse.config.get('ngMocksModuleDefinitions')?.set(wrapper, resolved?.[1] ?? {});
+  return wrapper;
 };
 
 const resolveModuleClass = (
@@ -222,9 +215,7 @@ export const resolveMockModule = (input: any, wrapperResolver?: CoreDefStack<any
         trackDependencyList(ngModuleProviders);
       }
     }
-    const mockModuleProviders = getMockProviders(ngModule, ngModuleProviders);
-
-    return generateReturn(def, mockModule, mockModuleProviders);
+    return wrapper ? wrapModule(def, mockModule, ngModuleProviders) : mockModule;
   } finally {
     if (ownResolver) {
       ngMocksUniverse.config.delete('mockNgDefResolver');

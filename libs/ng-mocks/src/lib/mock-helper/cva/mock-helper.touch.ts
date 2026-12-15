@@ -74,7 +74,7 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
 
     return;
   }
-  const useListener = hasFormListener(el, ['focus', 'blur'], valueAccessor && methodName);
+  const useListener = hasFormListener(el, ['focus', 'blur'], methodName ? valueAccessor : undefined);
   let nativeControl = false;
   if (!valueAccessor) {
     const modelControl = funcGetModelControl(el);

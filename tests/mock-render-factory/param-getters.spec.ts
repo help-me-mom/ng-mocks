@@ -1,7 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockRender, ngMocks } from 'ng-mocks';
+import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
 
 @Component({
   selector: 'target-param-getters',
@@ -21,6 +21,95 @@ describe('mock-render-factory:param getters', () => {
     ngMocks.stubMember(wrapper, '__ngMocks__source', 'updated');
     expect(params.__ngMocks__source).toBe('updated');
     expect(wrapper.__ngMocks__source).toBe('updated');
+  });
+
+  it('stubs a callback locally without invoking the parameter accessors', () => {
+    let reads = 0;
+    let writes = 0;
+    const params = {
+      get callback() {
+        reads += 1;
+        return () => 'original';
+      },
+      set callback(_next: () => string) {
+        writes += 1;
+      },
+    };
+    const fixture = MockRender('{{ callback() }}', params, false);
+    const wrapper = fixture.componentInstance;
+    const stub = ngMocks.stub(wrapper, 'callback');
+
+    expect(wrapper.callback).toBe(stub);
+    expect(ngMocks.stub(wrapper, 'callback')).toBe(stub);
+    expect(reads).toBe(0);
+    expect(writes).toBe(0);
+  });
+
+  it('keeps the original parameter when copying its own binding back', () => {
+    const read = () => 'original';
+    const params = { read };
+    const wrapper = MockRender('', params).componentInstance;
+    const before = Object.getOwnPropertyDescriptor(params, 'read');
+    ngMocks.stub(params, wrapper);
+
+    // A scheduled parameter can already have its own getter and setter.
+    expect(Object.getOwnPropertyDescriptor(params, 'read')).toEqual(
+      before,
+    );
+    expect(params.read).toBe(read);
+  });
+
+  it('keeps a stub local after a parameter is replaced by its own proxy', () => {
+    const params = { read: () => 'initial' };
+    const wrapper = MockRender('', params).componentInstance;
+    Object.defineProperty(
+      params,
+      'read',
+      Object.getOwnPropertyDescriptor(wrapper, 'read')!,
+    );
+
+    const read = () => 'updated';
+    ngMocks.stubMember(wrapper, 'read', read);
+    expect(wrapper.read).toBe(read);
+  });
+
+  it('does not copy an indirect binding back onto its parameter', () => {
+    const render = MockRenderFactory('', ['read']);
+    const params = { read: () => 'original' };
+    const first = render(params).componentInstance;
+    const second = render(first).componentInstance;
+    const before = Object.getOwnPropertyDescriptor(params, 'read');
+
+    ngMocks.stub(params, second);
+    expect(Object.getOwnPropertyDescriptor(params, 'read')).toEqual(
+      before,
+    );
+  });
+
+  it('does not copy a generated setter back after replacing the getter', () => {
+    const params = { read: () => 'original' };
+    const wrapper = MockRender('', params).componentInstance;
+    const before = Object.getOwnPropertyDescriptor(params, 'read');
+    ngMocks.stubMember(wrapper, 'read', () => () => 'local', 'get');
+
+    ngMocks.stub(params, wrapper);
+    expect(Object.getOwnPropertyDescriptor(params, 'read')).toEqual(
+      before,
+    );
+  });
+
+  it('does not copy a generated getter back through a replaced setter', () => {
+    const render = MockRenderFactory('', ['read']);
+    const params = { read: () => 'original' };
+    const first = render(params).componentInstance;
+    const second = render(first).componentInstance;
+    const before = Object.getOwnPropertyDescriptor(params, 'read');
+    ngMocks.stubMember(first, 'read', () => undefined, 'set');
+
+    ngMocks.stub(params, second);
+    expect(Object.getOwnPropertyDescriptor(params, 'read')).toEqual(
+      before,
+    );
   });
 
   it('reads an input getter once for each wrapper read', () => {

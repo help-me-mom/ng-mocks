@@ -94,6 +94,33 @@ class ServiceModule {}
 describe('root-providers:declaration-node-providers', () => {
   afterEach(() => ngMocks.globalWipe(LocalService));
 
+  it('limits a scoped keep to the component constructor', async () => {
+    @Injectable()
+    class ViewService {
+      public constructor(public readonly root: RootService) {}
+    }
+
+    const view = new InjectionToken<ViewService>('view');
+    @Component({
+      selector: 'root-policy-view',
+      standalone: true,
+      template: '',
+      viewProviders: [{ provide: view, useClass: ViewService }],
+    })
+    class ViewComponent {
+      public constructor(public readonly root: RootService) {}
+    }
+
+    await MockBuilder()
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(ViewComponent, { rootDependencies: 'keep' });
+    const fixture = TestBed.createComponent(ViewComponent);
+
+    expect(fixture.componentInstance.root.value).toBe('real');
+    const local = fixture.debugElement.injector.get(view);
+    expect(isMockOf(local.root, RootService)).toBe(true);
+  });
+
   it('honors a precise root mock without a sibling provider', async () => {
     const supplied = new RootService();
     await MockBuilder(ConsumerComponent).mock(RootService, supplied, {

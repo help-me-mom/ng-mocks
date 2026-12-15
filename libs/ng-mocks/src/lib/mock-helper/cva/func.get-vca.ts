@@ -48,6 +48,10 @@ export default (
   if (valueAccessor && isUsable(valueAccessor, operation)) {
     return valueAccessor;
   }
+  // Angular has connected the model outputs. A direct form write would bypass its update policy.
+  if (optional && ngControl?.customControlHost) {
+    return undefined;
+  }
 
   // A signal field can expose NgControl without a CVA. Its ancestors' legacy controls
   // must not be used as fallbacks for that field.

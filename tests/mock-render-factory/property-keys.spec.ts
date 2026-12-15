@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockRender, MockRenderFactory } from 'ng-mocks';
+import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
 
 const first = Symbol('callback');
 const second = Symbol('callback');
@@ -14,6 +14,21 @@ class TargetService {
 }
 
 describe('mock-render-factory:property-keys', () => {
+  it('retrieves a callback stub through a numeric binding and its parameter', () => {
+    const keys: Array<0> = [0];
+    const render = MockRenderFactory('', keys);
+    const params: Record<number, () => string> = {
+      0: () => 'initial',
+    };
+    const wrapper = render(params).componentInstance;
+    const callback = () => 'replacement';
+    ngMocks.stubMember(wrapper, 0, callback);
+
+    expect(ngMocks.stub(params, 0)).toBe(callback);
+    expect(ngMocks.stub(wrapper, 0)).toBe(callback);
+    expect(wrapper[0]()).toBe('replacement');
+  });
+
   it('discovers own symbol params without an explicit binding list', () => {
     const params = {
       [first]() {

@@ -1,12 +1,19 @@
 import {
   Component,
   forwardRef,
+  Injectable,
   InjectionToken,
   NgModule,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { isMockOf, MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import {
+  isMockOf,
+  MockBuilder,
+  MockRender,
+  NG_MOCKS_ROOT_PROVIDERS,
+  ngMocks,
+} from 'ng-mocks';
 
 @Component({
   selector: 'cache-child',
@@ -39,6 +46,155 @@ class ProviderModule {}
   template: '',
 })
 class ProviderHost {}
+
+describe('MockBuilder:standalone module dependencies', () => {
+  @Injectable({ providedIn: 'root' })
+  class RootService {
+    public readonly value = 'real';
+  }
+
+  const service = new InjectionToken<RootService>('service');
+  @NgModule({
+    providers: [
+      {
+        provide: service,
+        useFactory: (root: RootService) => root,
+        deps: [RootService],
+      },
+    ],
+  })
+  class FactoryModule {}
+
+  @Component({
+    standalone: true,
+    imports: [FactoryModule],
+    template: '',
+  })
+  class FactoryHost {}
+
+  @NgModule({ imports: [FactoryModule] })
+  class ParentModule {}
+
+  @Component({
+    standalone: true,
+    imports: [ParentModule],
+    template: '',
+  })
+  class ParentHost {}
+
+  const supplied = new RootService();
+  @NgModule({ providers: [{ provide: service, useValue: supplied }] })
+  class ValueModule {}
+
+  it('skips a factory superseded by a standalone import', async () => {
+    @Component({
+      standalone: true,
+      imports: [ValueModule],
+      template: '',
+    })
+    class ValueHost {}
+
+    await MockBuilder()
+      .mock(FactoryModule)
+      .keep(ValueHost)
+      .keep(service);
+
+    expect(ngMocks.get(service)).toBe(supplied);
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+
+  it('resolves factory dependencies from a standalone import', async () => {
+    await MockBuilder().keep(FactoryHost).provide(recipe);
+
+    expect(isMockOf(ngMocks.get(service), RootService)).toBe(true);
+    expect(ngMocks.get(service)).toBe(ngMocks.get(RootService));
+  });
+
+  it('ignores dependencies of an excluded standalone import', async () => {
+    await MockBuilder().keep(FactoryHost).exclude(FactoryModule);
+
+    expect(() => ngMocks.get(service)).toThrow();
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+
+  it('ignores an excluded dependency inside a standalone module import', async () => {
+    await MockBuilder().keep(ParentHost).exclude(FactoryModule);
+
+    expect(() => ngMocks.get(service)).toThrow();
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+
+  it('ignores a factory when its token is excluded from a standalone import', async () => {
+    await MockBuilder().keep(FactoryHost).exclude(service);
+
+    expect(() => ngMocks.get(service)).toThrow();
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+
+  it('resolves an imported class independently of a local value for the same token', async () => {
+    @Injectable()
+    class LocalService {
+      public constructor(public readonly root: RootService) {}
+    }
+    @NgModule({ providers: [LocalService] })
+    class ClassModule {}
+    const local = new LocalService(supplied);
+    @Component({
+      standalone: true,
+      imports: [ClassModule],
+      providers: [{ provide: LocalService, useValue: local }],
+      template: '',
+    })
+    class ClassHost {}
+
+    await MockBuilder().keep(ClassHost).mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    const fixture = MockRender(ClassHost);
+    expect(
+      isMockOf(ngMocks.get(LocalService).root, RootService),
+    ).toBe(true);
+    expect(ngMocks.get(fixture.point, LocalService)).toBe(local);
+  });
+
+  it('mocks root dependencies of a class from a standalone import', async () => {
+    @Injectable()
+    class LocalService {
+      public constructor(public readonly root: RootService) {}
+    }
+    const token = new InjectionToken<LocalService>('local');
+    @NgModule({
+      providers: [{ provide: token, useClass: LocalService }],
+    })
+    class ClassModule {}
+    @Component({
+      standalone: true,
+      imports: [ClassModule],
+      template: '',
+    })
+    class ClassHost {}
+
+    await MockBuilder().keep(ClassHost).mock(NG_MOCKS_ROOT_PROVIDERS);
+    expect(isMockOf(ngMocks.get(token).root, RootService)).toBe(true);
+  });
+
+  it('ignores the factory replaced in a standalone import', async () => {
+    await MockBuilder()
+      .keep(FactoryHost)
+      .replace(FactoryModule, ValueModule);
+
+    expect(ngMocks.get(service)).toBe(supplied);
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+
+  it('ignores a replaced factory inside a standalone module import', async () => {
+    await MockBuilder()
+      .keep(ParentHost)
+      .replace(FactoryModule, ValueModule);
+
+    expect(ngMocks.get(service)).toBe(supplied);
+    expect(ngMocks.get(RootService).value).toBe('real');
+  });
+});
 
 describe('MockBuilder:standalone multi providers', () => {
   afterEach(ngMocks.reset);

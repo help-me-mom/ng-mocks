@@ -9,6 +9,12 @@ export default (mockRoots: boolean) => {
   const nodes: ProviderRecipes = ngMocksUniverse.config.get('ngMocksNodeRecipes');
   const dependencies = new Set<unknown>();
   const constructors = new Map<unknown, Set<unknown>>();
+  // A node token is discovered through its owner's recipe. Do not construct it again as a module class.
+  for (const token of ngMocksUniverse.config.get('ngMocksNodeProviders')) {
+    if (ngMocksUniverse.touches.has(token)) {
+      constructors.set(token, new Set());
+    }
+  }
   for (const [token, entries] of [...recipes, ...nodes]) {
     const targets = constructors.get(token) ?? new Set<unknown>();
     for (const provider of entries) {

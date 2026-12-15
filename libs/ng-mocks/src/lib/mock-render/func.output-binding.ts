@@ -1,36 +1,13 @@
-import coreDefineProperty from '../common/core.define-property';
 import { getGlobalState } from '../common/ng-mocks-universe';
+
+import { getBindingSource } from './func.binding';
 
 interface OutputValues {
   events: WeakMap<object, true>;
   writing: boolean;
 }
 
-// Fixtures from different package entries can share a wrapper, its parameters or both.
-export const bindingSources = getGlobalState(
-  'render:sources',
-  () => new WeakMap<() => unknown, Record<keyof any, unknown>>(),
-);
 const outputValues = getGlobalState('render:outputs', () => new WeakMap<object, Map<keyof any, OutputValues>>());
-
-type Binding = { get: () => unknown; set: (value: unknown) => void };
-
-// An explicit stub of either accessor breaks the generated pair.
-export const markBinding = (binding: Binding): Binding => {
-  coreDefineProperty(binding.set, '__ngMocksProxy', binding.get);
-  return binding;
-};
-
-export const isBinding = (descriptor?: PropertyDescriptor): descriptor is Binding =>
-  !!descriptor?.get &&
-  !!descriptor.set &&
-  Object.getOwnPropertyDescriptor(descriptor.set, '__ngMocksProxy')?.value === descriptor.get;
-
-export const getBindingSource = (instance: object, key: keyof any) => {
-  const get = Object.getOwnPropertyDescriptor(instance, key)?.get;
-
-  return get && bindingSources.get(get);
-};
 
 const isReference = (value: unknown): value is object =>
   !!value && (typeof value === 'object' || typeof value === 'function');

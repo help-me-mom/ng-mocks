@@ -93,7 +93,8 @@ export default (data: BuilderData): ReturnType<typeof initModules> => {
   // collecting multi flags of providers.
   ngMocksUniverse.config.set('ngMocksMulti', new Set());
   // collecting all deps of providers.
-  ngMocksUniverse.config.set('ngMocksProviderRecipes', new Map());
+  ngMocksUniverse.config.set('ngMocksModuleDefinitions', new Map());
+  ngMocksUniverse.config.set('ngMocksResolvedProviders', new Map());
   ngMocksUniverse.config.set('ngMocksNodeRecipes', new Map());
   // collecting all declarations of kept modules.
   ngMocksUniverse.config.set('ngMocksDepsSkip', new Set());
@@ -165,9 +166,9 @@ export default (data: BuilderData): ReturnType<typeof initModules> => {
   // Module registration removed shared tokens from this set. A node alone
   // cannot satisfy a request for the same root token outside that node.
   for (const token of nodeProviders) {
+    ngMocksUniverse.config.get('ngMocksDepsSkip').delete(token);
     if (coreReflectProvidedIn(token) === 'root') {
       ngMocksUniverse.touches.delete(token);
-      ngMocksUniverse.config.get('ngMocksDepsSkip').delete(token);
     }
   }
   return modules;

@@ -1,5 +1,6 @@
 import funcGetName, { getFunctionName } from '../common/func.get-name';
 import { getGlobalState } from '../common/ng-mocks-universe';
+import { createsBindingCycle, getStubBinding } from '../mock-render/func.binding';
 
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import helperMockService from './helper.mock-service';
@@ -55,9 +56,16 @@ const createMock = <T>(
   def?: PropertyDescriptor,
   accessType?: 'get' | 'set',
   mockName?: string,
+  binding?: ReturnType<typeof getStubBinding>,
 ): T => {
   const detectedMockName = `${mockName ?? getMockName(instance)}.${String(name)}${accessType ?? ''}`;
   const mock: any = helperMockService.mockFunction(detectedMockName, !!accessType);
+
+  // Generating a method stub must not invoke a user setter.
+  if (binding && !binding.accessor) {
+    binding.set(mock);
+    return mock;
+  }
 
   const mockDef = getMemberDescriptor(def, mock, accessType);
   const getter = getGeneratedGetter(mockDef);
@@ -98,8 +106,19 @@ export const rememberStub = (
   replacements.set(instance, members);
 };
 
+// Explicit values, including callbacks, use the same path as an assignment.
+export const writeBinding = (instance: object, key: string | symbol, value: unknown): boolean => {
+  const binding = getStubBinding(instance, key, Object.getOwnPropertyDescriptor(instance, key));
+  if (!binding) {
+    return false;
+  }
+  binding.set(value);
+  rememberStub(binding.instance, binding.key, { value }, false);
+  return true;
+};
+
 export const copyStub = (target: object, key: string | symbol, def?: PropertyDescriptor, replay = false): void => {
-  if (def) {
+  if (def && !createsBindingCycle(target, key, def)) {
     // Replay preserves an explicitly removed accessor and the remaining function's identity.
     const shared = replay && (!def.get || !def.set);
     if (!shared) {
@@ -126,12 +145,14 @@ const isStub = (value: unknown) =>
 export const stubMember = <T>(instance: object, name: string | symbol, accessType?: 'get' | 'set'): T => {
   const own = Object.getOwnPropertyDescriptor(instance, name);
   const field = accessType ?? 'value';
-  const existing = own?.[field];
+  const binding = accessType ? undefined : getStubBinding(instance, name, own);
+  const existing = binding ? binding.value : own?.[field];
   if (
     own &&
     (!own.configurable ||
       isStub(existing) ||
-      (typeof existing === 'function' && replacements.get(instance)?.get(name)?.[field] === existing))
+      (typeof existing === 'function' &&
+        replacements.get(binding?.instance ?? instance)?.get(binding?.key ?? name)?.[field] === existing))
   ) {
     return existing;
   }
@@ -146,7 +167,7 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
       isolateAccessors(def, name);
     }
   }
-  return createMock(instance, name, def, accessType);
+  return createMock(instance, name, def, accessType, undefined, binding);
 };
 
 export default <T = MockedFunction>(instance: any, name: string | symbol, ...args: Array<string | undefined>): T => {

@@ -22,14 +22,7 @@ export const touchProvider = (provider: object) => {
 export type ProviderRecipes = Map<unknown, object[]>;
 
 // A later single provider replaces the constructor and dependencies of the previous recipe.
-export const markProviderRecipe = (
-  provider: unknown,
-  token: unknown,
-  recipes: ProviderRecipes | undefined = ngMocksUniverse.config.get('ngMocksProviderRecipes'),
-): void => {
-  if (!recipes) {
-    return;
-  }
+export const markProviderRecipe = (provider: unknown, token: unknown, recipes: ProviderRecipes): void => {
   if (provider && typeof provider === 'object' && 'provide' in provider) {
     const previous = 'multi' in provider && provider.multi ? recipes.get(token) : undefined;
     const entries = previous ?? [];
@@ -71,7 +64,7 @@ export const markServiceProvider = (provider: unknown, token: unknown): void => 
 export default (providers?: any[]): void => {
   for (const provider of flatten(providers ?? [])) {
     const instance = funcGetType(provider);
-    markProviderRecipe(provider, instance);
+    ngMocksUniverse.config.get('ngMocksResolvedProviders')?.set(provider, { provider, token: instance });
     markExported(instance);
     ngMocksUniverse.config.get('ngMocksNodeProviders')?.delete(instance);
     // Only registrations in the module injector can share a multi instance with TestBed.

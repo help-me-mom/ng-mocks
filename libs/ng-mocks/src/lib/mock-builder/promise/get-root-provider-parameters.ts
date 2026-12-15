@@ -13,15 +13,14 @@ import handleProvidedInDependency from './handle-provided-in-dependency';
 import skipRootProviderDependency from './skip-root-provider-dependency';
 import { BuilderData } from './types';
 
-const getParameters = (def: unknown, targets?: Set<unknown>): unknown[][] => {
-  if (!targets) {
-    return coreReflectParametersResolve(def);
-  }
-  // A declaration can also be a provider token. Its own constructor still runs in the view.
-  const result: unknown[][] =
-    isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p') ? [...coreReflectParametersResolve(def)] : [];
-  for (const target of targets) {
-    result.push(...coreReflectParametersResolve(target));
+const getParameters = (def: unknown, targets?: Set<unknown>) => {
+  // A scoped keep applies only to the declaration's direct requests.
+  const own = !targets || isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p');
+  const result = own ? coreReflectParametersResolve(def).map(decorators => ({ decorators, direct: true })) : [];
+  for (const target of targets ?? []) {
+    for (const decorators of coreReflectParametersResolve(target)) {
+      result.push({ decorators, direct: false });
+    }
   }
   return result;
 };
@@ -41,7 +40,7 @@ export default (mockDef: BuilderData['mockDef'], policies?: RootDependencyPolici
         addDefToRootProviderParameters(parameters, mockDef, def);
       }
 
-      for (const decorators of getParameters(def, constructors.get(def))) {
+      for (const { decorators, direct } of getParameters(def, constructors.get(def))) {
         const provide: any = extractDep(decorators);
         handleProvidedInDependency(provide);
         if (skipRootProviderDependency(provide)) {
@@ -50,6 +49,7 @@ export default (mockDef: BuilderData['mockDef'], policies?: RootDependencyPolici
         checkRootProviderDependency(provide, bucket, touched);
         // The direct root stays real for this owner. Its own constructor dependencies follow the test-wide policy.
         if (
+          direct &&
           policies?.declarations.get(def) === 'keep' &&
           coreReflectProvidedIn(provide) === 'root' &&
           !ngMocksUniverse.getResolution(provide)

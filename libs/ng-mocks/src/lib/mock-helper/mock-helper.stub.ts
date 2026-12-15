@@ -2,10 +2,8 @@ import ngMocksUniverse from '../common/ng-mocks-universe';
 import { cloneWithDescriptors } from '../mock-service/helper.create-clone';
 import helperExtractMethodsFromPrototype from '../mock-service/helper.extract-methods-from-prototype';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
-import { copyStub, getGeneratedGetter, stubMember } from '../mock-service/helper.mock';
+import { copyStub, getGeneratedGetter, stubMember, writeBinding } from '../mock-service/helper.mock';
 import { MockedFunction } from '../mock-service/types';
-
-import { writeBinding } from './mock-helper.stub-member';
 
 const getStubKeys = (source: object) => {
   const properties: Array<string | symbol> = [];

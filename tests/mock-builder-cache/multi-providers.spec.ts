@@ -384,6 +384,31 @@ describe('MockBuilder:multi providers', () => {
     expect(reads).toBe(1);
   });
 
+  it('reads a nested wrapper provider list only once during a build', () => {
+    let reads = 0;
+    let resolutions = 0;
+    const provider = forwardRef(() => {
+      resolutions += 1;
+      return directRecipe;
+    });
+    @NgModule({
+      imports: [
+        {
+          ngModule: TargetModule,
+          get providers() {
+            reads += 1;
+            return [provider];
+          },
+        },
+      ],
+    })
+    class WrapperGetterModule {}
+
+    MockBuilder(WrapperGetterModule).provide(sharedRecipe).build();
+    expect(reads).toBe(1);
+    expect(resolutions).toBe(1);
+  });
+
   it('preserves a registration forwarded by a nested wrapper', async () => {
     @NgModule({
       imports: [

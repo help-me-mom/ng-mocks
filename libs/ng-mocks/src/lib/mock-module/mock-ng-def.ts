@@ -175,6 +175,9 @@ export default <
       const definition = processMeta(ngModuleDef, resolve, resolveProvider);
       if (!ngModuleDef.skipExports) {
         addExports(resolve, change, ngModuleDef, definition, ngModule);
+        if (ngModule) {
+          ngMocksUniverse.config.get('ngMocksModuleDefinitions')?.set(ngModule, definition);
+        }
       }
       for (const def of ngModule && definition.exports ? (flatten(definition.exports) as Array<any>) : []) {
         markExported(def, ngModule);

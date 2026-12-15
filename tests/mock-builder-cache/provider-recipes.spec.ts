@@ -41,9 +41,79 @@ const SERVICE = new InjectionToken<TargetService>('service');
 })
 class ClassModule {}
 
+@NgModule({})
+class OriginalModule {}
+
+const supplied = new TargetService(new RootDependency());
+
+@NgModule({ providers: [{ provide: SERVICE, useValue: supplied }] })
+class ValueModule {}
+
+const factoryProvider = {
+  provide: SERVICE,
+  useFactory: (dependency: RootDependency) =>
+    new TargetService(dependency),
+  deps: [RootDependency],
+};
+
+@NgModule({ providers: [factoryProvider] })
+class FactoryModule {}
+
 describe('MockBuilder:provider recipes', () => {
   beforeEach(() => {
     constructed = 0;
+  });
+
+  it('resolves constructor dependencies of a directly kept root service', async () => {
+    @Injectable({ providedIn: 'root' })
+    class RootTarget {
+      public constructor(
+        public readonly dependency: RootDependency,
+      ) {}
+    }
+
+    await MockBuilder().keep(RootTarget);
+
+    const service = ngMocks.get(RootTarget);
+    expect(isMockOf(service.dependency, RootDependency)).toBe(true);
+    expect(constructed).toBe(0);
+  });
+
+  it('skips dependencies of a factory replaced by its parent module', async () => {
+    @NgModule({
+      imports: [FactoryModule],
+      providers: [{ provide: SERVICE, useValue: supplied }],
+    })
+    class ParentModule {}
+
+    await MockBuilder().mock(ParentModule).keep(SERVICE);
+
+    expect(ngMocks.get(SERVICE)).toBe(supplied);
+    expect(ngMocks.get(RootDependency).name()).toBe('dependency');
+    expect(constructed).toBe(1);
+  });
+
+  it('resolves a nested wrapper after the bare sibling modules', async () => {
+    @NgModule({})
+    class WrappedModule {}
+
+    @NgModule({
+      imports: [
+        {
+          ngModule: WrappedModule,
+          providers: [factoryProvider],
+        },
+        ValueModule,
+      ],
+    })
+    class HostModule {}
+
+    await MockBuilder().mock(HostModule).keep(SERVICE);
+
+    const service = ngMocks.get(SERVICE);
+    expect(service).not.toBe(supplied);
+    expect(isMockOf(service.dependency, RootDependency)).toBe(true);
+    expect(constructed).toBe(0);
   });
 
   it('mocks constructor dependencies of a supplied useClass recipe', async () => {
@@ -64,6 +134,67 @@ describe('MockBuilder:provider recipes', () => {
 
     const service = ngMocks.get(SERVICE);
     expect(service.name()).toBe('target');
+    expect(isMockOf(service.dependency, RootDependency)).toBe(true);
+    expect(constructed).toBe(0);
+  });
+
+  it('uses the dependencies of the last imported factory', async () => {
+    await MockBuilder()
+      .keep(FactoryModule)
+      .mock(ValueModule)
+      .keep(SERVICE);
+
+    const service = ngMocks.get(SERVICE);
+    expect(service).not.toBe(supplied);
+    expect(isMockOf(service.dependency, RootDependency)).toBe(true);
+    expect(constructed).toBe(0);
+  });
+
+  it('skips the factory replaced by a kept module value', async () => {
+    await MockBuilder()
+      .mock(FactoryModule)
+      .keep(ValueModule)
+      .keep(SERVICE);
+
+    expect(ngMocks.get(SERVICE)).toBe(supplied);
+    expect(ngMocks.get(RootDependency).name()).toBe('dependency');
+    expect(constructed).toBe(1);
+  });
+
+  it('skips the factory overridden by a replacement module', async () => {
+    await MockBuilder()
+      .mock(FactoryModule)
+      .replace(OriginalModule, ValueModule)
+      .keep(SERVICE);
+
+    expect(ngMocks.get(SERVICE)).toBe(supplied);
+    expect(ngMocks.get(RootDependency).name()).toBe('dependency');
+    expect(constructed).toBe(1);
+  });
+
+  it('discovers a forwarded factory on a replacement module', async () => {
+    @NgModule({ providers: [forwardRef(() => factoryProvider)] })
+    class ReplacementModule {}
+
+    await MockBuilder()
+      .replace(OriginalModule, ReplacementModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    expect(
+      isMockOf(ngMocks.get(SERVICE).dependency, RootDependency),
+    ).toBe(true);
+    expect(constructed).toBe(0);
+  });
+
+  it('mocks dependencies of the winning class under an explicit root policy', async () => {
+    await MockBuilder()
+      .mock(ValueModule)
+      .keep(ClassModule)
+      .keep(SERVICE)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    const service = ngMocks.get(SERVICE);
+    expect(service).not.toBe(supplied);
     expect(isMockOf(service.dependency, RootDependency)).toBe(true);
     expect(constructed).toBe(0);
   });

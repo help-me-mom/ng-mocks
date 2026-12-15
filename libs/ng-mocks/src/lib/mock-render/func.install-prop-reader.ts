@@ -1,7 +1,8 @@
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperMockService from '../mock-service/helper.mock-service';
 
-import { bindingSources, clearOutputValue, getBindingSource, isOutputValue, markBinding } from './func.output-binding';
+import { getBindingSource, markBinding } from './func.binding';
+import { clearOutputValue, isOutputValue } from './func.output-binding';
 
 const createProperty = (
   key: keyof any,
@@ -33,9 +34,7 @@ const createProperty = (
     // Use the current setter so every fixture sharing params receives its notification.
     source[key] = newValue;
   };
-  bindingSources.set(get, source);
-
-  return markBinding({ get, set });
+  return markBinding({ get, set }, { source, key: typeof key === 'number' ? String(key) : key });
 };
 
 export const installInputMirror = (instance: object, field: string, input: string): void => {
