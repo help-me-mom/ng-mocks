@@ -2,12 +2,12 @@ import { DebugNode } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
-import { DirectiveIo } from '../../common/core.types';
+import { DirectiveIo, DirectiveIoParsed } from '../../common/core.types';
 import { findBinding } from '../../common/func.directive-io-parse';
 import funcIsMock from '../../common/func.is-mock';
 import { isNgDef } from '../../common/func.is-ng-def';
 import funcGetFromNode from '../func.get-from-node';
-import { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
+import { getDirectiveTokens, getIvyBindings, getIvyDirectives } from '../func.parse-provider-tokens-directives';
 
 import { hasBoundFormField } from './func.has-native-form-field';
 
@@ -16,19 +16,14 @@ interface ModelControl {
   touch?: () => void;
 }
 
-const resolveOutput = (
-  instance: any,
-  outputs: DirectiveIo[],
-  publicName: string,
-): ((value?: any) => void) | undefined => {
-  const declared = findBinding(outputs, publicName);
+const resolveOutput = (instance: any, declared?: DirectiveIoParsed): ((value?: any) => void) | undefined => {
   if (!declared) {
     return undefined;
   }
 
   // Mock model inputs remain signals, with their emitters stored separately.
   const mockOutputs: DirectiveIo[] | undefined = funcIsMock(instance) ? instance.__ngMocksConfig.outputs : undefined;
-  const configured = findBinding(mockOutputs, publicName);
+  const configured = findBinding(mockOutputs, declared.alias || declared.name);
   const output = instance[configured ? configured.name : declared.name];
   for (const key of ['emit', 'set']) {
     const handler = output?.[key];
@@ -38,6 +33,24 @@ const resolveOutput = (
   }
 
   return undefined;
+};
+
+// A selected control can expose its model and touch on different members of its own host group.
+// Without a selected index, each declaration remains an independent candidate.
+const controlGroups = (directives: ReturnType<typeof getIvyDirectives>, tokens: unknown[]): number[][] => {
+  const node = directives?.node;
+  if (!node?.directiveToIndex || node.customControlIndex === undefined || node.customControlIndex < 0) {
+    return tokens.map((_, index) => [index]);
+  }
+  const owner = node.customControlIndex - node.directiveStart;
+  const group = [owner];
+  const range = node.directiveToIndex.get(tokens[owner]);
+  if (Array.isArray(range)) {
+    for (let index = range[1]; index <= range[2]; index += 1) {
+      group.push(index - node.directiveStart);
+    }
+  }
+  return [group];
 };
 
 export default (el: DebugNode): ModelControl | undefined => {
@@ -50,36 +63,65 @@ export default (el: DebugNode): ModelControl | undefined => {
     return undefined;
   }
 
-  for (const token of getDirectiveTokens(el)) {
+  const directives = getIvyDirectives(el);
+  const tokens = getDirectiveTokens(el);
+  const read = (index: number) => {
+    const token = tokens[index];
     if (!isNgDef(token, 'c') && !isNgDef(token, 'd')) {
-      continue;
+      return undefined;
     }
-    const instance = funcGetFromNode<any>([], el, token)[0];
+    // The local injector can also provide an unrelated instance for the control's token.
+    const instance = directives
+      ? directives.instance(directives.node.directiveStart + index)
+      : funcGetFromNode<Record<string, unknown>>([], el, token)[0];
     if (!instance) {
-      continue;
+      return undefined;
     }
     let meta: ReturnType<typeof coreReflectDirectiveResolve>;
     try {
       meta = coreReflectDirectiveResolve(instance.constructor);
     } catch {
-      continue;
+      return undefined;
     }
 
-    const outputs = meta.outputs!;
-    // Angular accepts classic input/output pairs and prefers value over checked.
-    for (const name of ['value', 'checked']) {
-      const input = findBinding(meta.inputs!, name);
-      if (!input || (input.isSignal && typeof instance[input.name] !== 'function')) {
-        continue;
+    const binding = (attr: 'inputs' | 'outputs', name: string) => {
+      const entries = getIvyBindings(el, attr, name);
+      if (!entries || entries.direct.indexOf(entries.start + index) !== -1) {
+        return findBinding(meta[attr], name);
       }
+      // Private hosts can precede the owner. Angular lists exposed hosts as index/name pairs.
+      const position = entries.host.indexOf(entries.start + index);
+      return position === -1 ? undefined : findBinding(meta[attr], String(entries.host[position + 1]));
+    };
+    const output = (name: string) => resolveOutput(instance, binding('outputs', name));
+    const model = (name: string) => {
+      const input = binding('inputs', name);
+      return input && (!input.isSignal || typeof instance[input.name] === 'function')
+        ? output(`${name}Change`)
+        : undefined;
+    };
+    return { model, output };
+  };
 
-      const change = resolveOutput(instance, outputs, `${name}Change`);
-      if (!change) {
-        continue;
+  for (const group of controlGroups(directives, tokens)) {
+    const members = group.map(read).filter(member => member !== undefined);
+    const [owner, ...hosts] = members;
+    const first = (key: 'model' | 'output', name: string) => {
+      for (const member of key === 'model' ? hosts : members) {
+        const handler = member[key](name);
+        if (handler) {
+          return handler;
+        }
       }
+      return undefined;
+    };
 
-      const touch = resolveOutput(instance, outputs, 'touch');
-      const touchedChange = touch ? undefined : resolveOutput(instance, outputs, 'touchedChange');
+    // Angular tries the owner's model before exposed hosts. Each pair belongs to one declaration.
+    const change =
+      owner?.model('value') ?? owner?.model('checked') ?? first('model', 'value') ?? first('model', 'checked');
+    if (change) {
+      const touch = first('output', 'touch');
+      const touchedChange = touch ? undefined : first('output', 'touchedChange');
 
       return {
         change,

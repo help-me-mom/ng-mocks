@@ -55,6 +55,23 @@ describe('MockBuilder:replacement providers', () => {
     expect(ngMocks.get(VALUE)).toBe('');
   });
 
+  it('resolves a replacement provider token once during a build', () => {
+    let reads = 0;
+    const token = forwardRef(() => {
+      reads += 1;
+      return VALUE;
+    });
+    @NgModule({
+      providers: [{ provide: token, useValue: 'supplied' }],
+    })
+    class ForwardedReplacementModule {}
+
+    MockBuilder()
+      .replace(OriginalModule, ForwardedReplacementModule)
+      .build();
+    expect(reads).toBe(1);
+  });
+
   it('does not import a module used only as a provider token in the replacement', async () => {
     // Registering the class as a token does not install its module providers.
     TestBed.configureTestingModule({

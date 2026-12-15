@@ -46,6 +46,18 @@ describe('mock-render-metadata:input-mirrors', () => {
     expect(params.label).toBe('original');
   });
 
+  it('restores a deleted binding on writable parameters', () => {
+    const render = MockRenderFactory('{{ label }}', ['label']);
+    const params: { label?: string } = { label: 'original' };
+    const fixture = render(params);
+    delete params.label;
+    ngMocks.stub(fixture.componentInstance, { label: 'bound' });
+    fixture.detectChanges();
+
+    expect(params).toEqual({ label: 'bound' });
+    expect(ngMocks.formatText(fixture)).toBe('bound');
+  });
+
   it('overrides a missing binding locally when parameters are frozen', () => {
     const render = MockRenderFactory('{{ label }}', ['label']);
     const params: { label?: string } = Object.freeze({});

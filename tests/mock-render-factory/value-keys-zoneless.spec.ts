@@ -31,6 +31,72 @@ describe('mock-render-factory:value-keys-zoneless', () => {
     });
   });
 
+  it('forwards a callable value stub through the scheduled parameter setter', async () => {
+    let current = () => 'initial';
+    const params = {
+      get selected() {
+        return current;
+      },
+      set selected(next: () => string) {
+        current = next;
+      },
+    };
+    const factory = MockRenderFactory(
+      '{{ selected() }}',
+      ['selected'],
+      {
+        valueKeys: ['selected'],
+      },
+    );
+    const fixture = factory(params);
+    await fixture.whenStable();
+
+    const selected = () => 'stubbed';
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'selected',
+      selected,
+    );
+    await fixture.whenStable();
+    expect(params.selected).toBe(selected);
+    expect(ngMocks.formatText(fixture)).toBe('stubbed');
+
+    params.selected = () => 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('forwards a callable partial stub through the scheduled parameter setter', async () => {
+    let current = () => 'initial';
+    const params = {
+      get selected() {
+        return current;
+      },
+      set selected(next: () => string) {
+        current = next;
+      },
+    };
+    const factory = MockRenderFactory(
+      '{{ selected() }}',
+      ['selected'],
+      {
+        valueKeys: ['selected'],
+      },
+    );
+    const fixture = factory(params);
+    await fixture.whenStable();
+
+    const selected = () => 'stubbed';
+    ngMocks.stub(fixture.componentInstance, { selected });
+    await fixture.whenStable();
+    expect(params.selected).toBe(selected);
+    expect(ngMocks.formatText(fixture)).toBe('stubbed');
+
+    params.selected = () => 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
   it('preserves callable values without extending the selected scheduling keys', async () => {
     let receiver: unknown;
     const selected = () => 'selected:initial';

@@ -1,4 +1,9 @@
+import { ClassProvider, ExistingProvider, FactoryProvider, ValueProvider } from '@angular/core';
+
 import collectDeclarations from '../../resolve/collect-declarations';
+
+// Angular still constructs the original class behind a native root factory.
+export const nativeRootProviders = new WeakMap<object, unknown>();
 
 interface InjectableDefinition {
   factory?: () => unknown;
@@ -46,6 +51,7 @@ export default (parameter: unknown) => {
 
   // JIT annotations omit recipe options, but Angular's own root factory retains them.
   const native = parameter as typeof parameter & {
+    ɵfac?: InjectableDefinition['factory'];
     ɵprov?: InjectableDefinition;
     ngInjectableDef?: InjectableDefinition;
   };
@@ -71,5 +77,13 @@ export default (parameter: unknown) => {
   }
 
   const factory = definition.factory;
-  return { provide: parameter, useFactory: () => factory() };
+  const provider: FactoryProvider & Partial<ClassProvider & ExistingProvider & ValueProvider> = {
+    provide: parameter,
+    useFactory: () => factory(),
+  };
+  const classFactory = native.ɵfac;
+  if (!classFactory || classFactory === factory) {
+    nativeRootProviders.set(provider, parameter);
+  }
+  return provider;
 };

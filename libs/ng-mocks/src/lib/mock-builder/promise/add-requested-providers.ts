@@ -6,6 +6,8 @@ import { markProviderRecipe, markServiceProvider, touchProvider } from '../../mo
 import { trackValue } from '../../mock-service/helper.replace-with-mocks';
 import helperResolveProvider from '../../mock-service/helper.resolve-provider';
 
+import getModuleRecipes from './get-module-recipes';
+import { nativeRootProviders } from './get-root-provider-keep-provider';
 import { BuilderData, NgMeta } from './types';
 
 export default (
@@ -15,6 +17,8 @@ export default (
 ): void => {
   // Keep the original multi arrays in TestBed. Track requested recipes
   // separately from earlier providers for the same token.
+  const recipes = getModuleRecipes(ngModule.imports);
+  ngMocksUniverse.config.set('ngMocksProviderRecipes', recipes);
   const providers = flatten(ngModule.providers);
   const requestedStart = providers.length;
   for (const provider of providerDef.values()) {
@@ -29,7 +33,8 @@ export default (
   for (let index = 0; index < providers.length; index += 1) {
     const provider = providers[index];
     const provide = touchProvider(provider);
-    markProviderRecipe(provider, provide);
+    ngMocksUniverse.config.get('ngMocksNodeProviders').delete(provide);
+    markProviderRecipe(nativeRootProviders.get(provider) ?? provider, provide, recipes);
 
     // Directly kept classes and supplied providers bypass the module provider scan.
     if (index >= requestedStart || (provider === provide && keepDef.has(provide))) {

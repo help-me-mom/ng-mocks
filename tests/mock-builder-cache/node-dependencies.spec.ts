@@ -123,6 +123,36 @@ describe('MockBuilder:node dependencies', () => {
     expect(constructions).toBe(0);
   });
 
+  it('resolves a bare node class without a matching module provider', async () => {
+    await MockBuilder().keep(BareComponent);
+    const fixture = MockRender(BareComponent);
+    const local = ngMocks.get(fixture.point, TargetService);
+
+    expect(isMockOf(local.root, RootService)).toBe(true);
+    expect(constructions).toBe(0);
+  });
+
+  it('skips the constructor of a node class supplied as a value', async () => {
+    @Component({
+      selector: 'target-value',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      providers: [{ provide: TargetService, useValue: MODULE_VALUE }],
+    })
+    class ValueComponent {}
+
+    await MockBuilder().keep(ValueComponent);
+    const fixture = MockRender(ValueComponent);
+
+    expect(ngMocks.get(fixture.point, TargetService)).toBe(
+      MODULE_VALUE,
+    );
+    expect(isMockOf(ngMocks.get(RootService), RootService)).toBe(
+      false,
+    );
+    expect(constructions).toBe(1);
+  });
+
   it('keeps the node dependencies when the component is also a provider token', async () => {
     const supplied = new ClassComponent();
     await MockBuilder()

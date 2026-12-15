@@ -1,0 +1,95 @@
+import { getGlobalState } from '../common/ng-mocks-universe';
+import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
+
+type Binding = { get: () => unknown; set: (value: unknown) => void };
+type BindingTarget = { source: Record<keyof any, unknown>; key: string | symbol } | (() => unknown);
+
+// Fixtures from different package entries can share a wrapper, its parameters or both.
+const bindings = getGlobalState(
+  'render:bindings',
+  () => new WeakMap<Binding[keyof Binding], Binding & { target?: BindingTarget }>(),
+);
+
+export const markBinding = (binding: Binding, target?: BindingTarget): Binding => {
+  const entry = { ...binding, target };
+  bindings.set(binding.get, entry);
+  bindings.set(binding.set, entry);
+  return binding;
+};
+
+const getAccessorBinding = (descriptor: PropertyDescriptor | undefined, accessor: keyof Binding) => {
+  const method = descriptor?.[accessor];
+  return method && bindings.get(method);
+};
+
+// An explicit stub of either accessor breaks the generated pair.
+export const getBinding = (descriptor?: PropertyDescriptor) => {
+  const binding = getAccessorBinding(descriptor, 'get');
+  return descriptor && binding && binding.get === descriptor.get && binding.set === descriptor.set
+    ? binding
+    : undefined;
+};
+
+const getBindingTarget = (descriptor: PropertyDescriptor | undefined, accessor: keyof Binding) => {
+  const target = getAccessorBinding(descriptor, accessor)?.target;
+  return typeof target === 'object' ? target : undefined;
+};
+
+export const getBindingSource = (instance: object, key: keyof any) =>
+  getBindingTarget(Object.getOwnPropertyDescriptor(instance, key), 'get')?.source;
+
+// Follow aliases without reading user getters. A copy can introduce a cycle or encounter an existing one.
+const resolveBinding = (owner: object, name: string | symbol, target?: BindingTarget, accessor?: keyof Binding) => {
+  let instance = owner;
+  let key = name;
+  const seen = new Set<BindingTarget>();
+  while (typeof target === 'object') {
+    if ((target.source === owner && target.key === name) || seen.has(target)) {
+      return undefined;
+    }
+    seen.add(target);
+    instance = target.source;
+    key = target.key;
+    const property = helperExtractPropertyDescriptor(instance, key);
+    const nested = accessor ? getAccessorBinding(property, accessor) : getBinding(property);
+    if (!nested) {
+      return { instance, key, property };
+    }
+    target = nested.target;
+  }
+  return { instance, key, read: target };
+};
+
+export const createsBindingCycle = (owner: object, name: string | symbol, descriptor: PropertyDescriptor): boolean => {
+  // A copy retains each accessor independently, even if its counterpart was replaced.
+  const getter = getBindingTarget(descriptor, 'get');
+  const setter = getBindingTarget(descriptor, 'set');
+  return (
+    (!!getter && !resolveBinding(owner, name, getter, 'get')) ||
+    (!!setter && !resolveBinding(owner, name, setter, 'set'))
+  );
+};
+
+export const getStubBinding = (owner: object, name: string | symbol, descriptor?: PropertyDescriptor) => {
+  const binding = getBinding(descriptor);
+  const member = binding && resolveBinding(owner, name, binding.target);
+  if (!binding || !member) {
+    return undefined;
+  }
+  const { set } = binding;
+  const { instance, key } = member;
+  if ('property' in member) {
+    const { property } = member;
+    // A read-only parameter can only be stubbed on the wrapper.
+    if (
+      !property?.set &&
+      ((property && !property.writable) ||
+        (!Object.isExtensible(instance) && !Object.prototype.hasOwnProperty.call(instance, key)))
+    ) {
+      return undefined;
+    }
+    return { instance, key, set, value: property?.value, accessor: !!property?.set };
+  }
+  // Only a generated data binding supplies a safe reader. A scheduled user setter can still accept writes.
+  return { instance, key, set, value: member.read?.(), accessor: !member.read };
+};

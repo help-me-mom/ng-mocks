@@ -100,13 +100,9 @@ export default (
   }
 
   const requested: BuilderData['providerDef'] = ngMocksUniverse.config.get('ngMocksRequestedProviders');
-  // Kept standalone imports normally resolve later, with TestBed overrides. Use the same
-  // resolver here when a direct registration can share a retained module provider.
-  if (
-    standaloneModules.size > 0 &&
-    ([...requested].some(([, providers]) => Array.isArray(providers)) ||
-      moduleImports.some(entry => entry.providers?.length))
-  ) {
+  // Resolve standalone imports before root discovery so nested overrides and shared
+  // multi providers use the same registrations as TestBed.
+  if (standaloneModules.size > 0) {
     ngMocksUniverse.flags.add('skipMock');
     mockNgDef({ imports: [...standaloneModules], skipExports: true });
     ngMocksUniverse.flags.delete('skipMock');

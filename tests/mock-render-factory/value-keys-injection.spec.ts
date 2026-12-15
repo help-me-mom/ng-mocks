@@ -40,6 +40,59 @@ describe('mock-render-factory:value-keys-injection', () => {
     MockBuilder([TargetService, TargetPipe]).provide(TargetPipe),
   );
 
+  it('retrieves a callable member stub without replacing the service binding', () => {
+    const factory = MockRenderFactory(TargetService, ['value'], {
+      valueKeys: ['value'],
+    });
+    const fixture = factory({ value: (): string => 'initial' });
+    const replacement = () => 'configured';
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'value',
+      replacement,
+    );
+
+    expect(ngMocks.stub(fixture.componentInstance, 'value')).toBe(
+      replacement,
+    );
+    expect(fixture.componentInstance.value()).toBe('configured');
+    fixture.point.componentInstance.value = () => 'updated';
+    expect(fixture.componentInstance.value()).toBe('updated');
+  });
+
+  it('retrieves a callable partial stub through the service binding', () => {
+    const factory = MockRenderFactory(TargetService, ['value'], {
+      valueKeys: ['value'],
+    });
+    const fixture = factory({ value: (): string => 'initial' });
+    const value = () => 'configured';
+    ngMocks.stub(fixture.componentInstance, { value });
+
+    expect(ngMocks.stub(fixture.componentInstance, 'value')).toBe(
+      value,
+    );
+    expect(fixture.point.componentInstance.value).toBe(value);
+    fixture.point.componentInstance.value = () => 'updated';
+    expect(fixture.componentInstance.value()).toBe('updated');
+  });
+
+  it('installs a fresh stub after the service replaces a callable value', () => {
+    const factory = MockRenderFactory(TargetService, ['value'], {
+      valueKeys: ['value'],
+    });
+    const fixture = factory({ value: (): string => 'initial' });
+    const value = () => 'configured';
+    ngMocks.stubMember(fixture.componentInstance, 'value', value);
+    fixture.point.componentInstance.value = () => 'updated';
+
+    const stub = ngMocks.stub(fixture.componentInstance, 'value');
+    expect(stub).not.toBe(value);
+    expect(fixture.point.componentInstance.value).toBe(stub);
+    expect(ngMocks.stub(fixture.componentInstance, 'value')).toBe(
+      stub,
+    );
+  });
+
   it('uses the same callable keys for the wrapper and the injected service', () => {
     let reads = 0;
     const factory = MockRenderFactory(TargetService, ['value'], {

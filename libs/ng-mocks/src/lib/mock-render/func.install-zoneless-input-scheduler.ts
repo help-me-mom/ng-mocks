@@ -5,7 +5,8 @@ import { getGlobalState } from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
-import { clearOutputValue, getBindingSource, isBinding, markBinding } from './func.output-binding';
+import { getBinding, getBindingSource, markBinding } from './func.binding';
+import { clearOutputValue } from './func.output-binding';
 
 type Params = Record<keyof any, unknown>;
 
@@ -51,9 +52,10 @@ const observe = (source: Params, input: keyof any): Set<ChangeDetectorRef> | und
     get: descriptor?.get ? Function.prototype.bind.call(descriptor.get, source) : () => value,
     set,
   };
+  markBinding(binding, descriptor?.set ? getBinding(own)?.target : binding.get);
   helperDefinePropertyDescriptor(source, input, {
     enumerable: descriptor?.enumerable ?? true,
-    ...(!descriptor?.set || isBinding(own) ? markBinding(binding) : binding),
+    ...binding,
   });
   subscribers.set(set, listeners);
 

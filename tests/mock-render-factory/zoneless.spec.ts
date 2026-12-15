@@ -79,6 +79,47 @@ describe('mock-render-factory:zoneless', () => {
     expect(ngMocks.formatText(fixture)).toBe('second');
   });
 
+  it('preserves scheduled parameters after retrieving a callable stub', async () => {
+    const params = { read: () => 'initial' };
+    const fixture = MockRender('{{ read() }}', params);
+    await fixture.whenStable();
+
+    const read = () => 'stubbed';
+    ngMocks.stubMember(params, 'read', read);
+    expect(ngMocks.stub(params, 'read')).toBe(read);
+    expect(ngMocks.stub(fixture.componentInstance, 'read')).toBe(
+      read,
+    );
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('stubbed');
+
+    params.read = () => 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('keeps scheduling after stubbing an accessor parameter directly', async () => {
+    let current = 'initial';
+    const params = {
+      get value() {
+        return current;
+      },
+      set value(next: string) {
+        current = next;
+      },
+    };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+
+    ngMocks.stubMember(params, 'value', 'first');
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('first');
+
+    params.value = 'second';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('second');
+  });
+
   it('schedules writes through the original name of an aliased input', async () => {
     TestBed.configureTestingModule({
       declarations: [ActionComponent],
