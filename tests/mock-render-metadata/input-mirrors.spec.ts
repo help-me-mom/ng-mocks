@@ -30,6 +30,27 @@ describe('mock-render-metadata:input-mirrors', () => {
     });
   });
 
+  it('updates the OnPush input without consulting the instance constructor', () => {
+    const fixture = MockRender(TargetComponent);
+    let reads = 0;
+    Object.defineProperty(
+      fixture.point.componentInstance,
+      'constructor',
+      {
+        get: () => {
+          reads += 1;
+          return Object;
+        },
+      },
+    );
+
+    fixture.componentInstance.count = 6;
+    fixture.detectChanges();
+
+    expect(ngMocks.formatText(fixture)).toBe('6');
+    expect(reads).toBe(0);
+  });
+
   it('replaces an explicit getter locally when the original setter remains', () => {
     const params = { label: 'original' };
     const fixture = MockRender('{{ label }}', params);

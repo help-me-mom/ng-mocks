@@ -8,7 +8,6 @@ import { Type } from '../common/core.types';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetName from '../common/func.get-name';
 import { isNgDef } from '../common/func.is-ng-def';
-import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
 import orderImports from '../common/func.order-imports';
 import resolveReplacement from '../common/func.resolve-replacement';
@@ -45,8 +44,9 @@ const normaliseModule = (
   providers?: NgModule['providers'];
 } => {
   const module = funcExtractForwardRef(input);
-  return isNgModuleDefWithProviders(module)
-    ? { def: funcExtractForwardRef(module.ngModule), providers: module.providers }
+  const ngModule = module && typeof module === 'object' && module.ngModule;
+  return typeof ngModule === 'function'
+    ? { def: funcExtractForwardRef(ngModule), providers: module.providers }
     : { def: module, providers: undefined };
 };
 

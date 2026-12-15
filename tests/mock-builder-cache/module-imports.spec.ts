@@ -44,6 +44,22 @@ describe('MockBuilder:cached module imports', () => {
     expect(reads).toBe(2);
   });
 
+  it('keeps the first module returned by a direct wrapper getter', () => {
+    let reads = 0;
+    const wrapper = {
+      get ngModule() {
+        reads += 1;
+        return reads === 1 ? FirstModule : SecondModule;
+      },
+    };
+
+    const metadata = MockBuilder().keep(wrapper).build();
+
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(VALUE)).toBe('first');
+  });
+
   it('reads a mocked wrapper and its shared module reference once before injection', () => {
     let reads = 0;
     let resolutions = 0;

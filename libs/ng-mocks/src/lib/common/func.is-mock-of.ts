@@ -4,10 +4,20 @@ import { MockedComponent } from '../mock-component/types';
 import { MockedDirective } from '../mock-directive/types';
 import { MockedModule } from '../mock-module/types';
 import { MockedPipe } from '../mock-pipe/types';
+import { getConstructorPrototype } from '../mock-service/check.is-object-prototype';
+import { getInstanceConstructor } from '../mock-service/helper.extract-property-descriptor';
 
 import { Type } from './core.types';
 import funcIsMock from './func.is-mock';
 import { isNgDef } from './func.is-ng-def';
+
+const matchesDeclaration = (instance: object, declaration: Type<unknown>) => {
+  const constructor = getInstanceConstructor(instance);
+  // An application callback can replace the constructor on the prototype itself.
+  return constructor
+    ? constructor === declaration
+    : getConstructorPrototype(declaration) === Object.getPrototypeOf(instance);
+};
 
 /**
  * Checks whether the instance derives from a mock module.
@@ -89,7 +99,7 @@ export function isMockOf<T>(instance: any, declaration: Type<T>): instance is T;
 export function isMockOf<T>(instance: any, declaration: Type<T>, ngType?: any): instance is T {
   return (
     funcIsMock(instance) &&
-    instance.constructor === declaration &&
-    (ngType ? isNgDef(instance.constructor, ngType) : isNgDef(instance.constructor))
+    matchesDeclaration(instance, declaration) &&
+    (ngType ? isNgDef(declaration, ngType) : isNgDef(declaration))
   );
 }

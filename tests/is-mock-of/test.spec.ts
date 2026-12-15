@@ -57,6 +57,23 @@ const getPrototypes = (cls: any): any[] => {
 };
 
 describe('isMockOf', () => {
+  it('keeps the original declaration when a getter shadows the constructor', () => {
+    const mock = MockComponent(TargetComponent);
+    const instance = new mock();
+    let reads = 0;
+    Object.defineProperty(instance, 'constructor', {
+      get: () => {
+        reads += 1;
+        return TargetDirective;
+      },
+    });
+
+    expect(isMockOf(instance, TargetComponent)).toBe(true);
+    expect(isMockOf(instance, TargetComponent, 'c')).toBe(true);
+    expect(isMockOf(instance, TargetDirective, 'd')).toBe(false);
+    expect(reads).toBe(0);
+  });
+
   it('detects module', () => {
     const mock = MockModule(TargetModule);
     expect(isMockOf(new mock(), TargetModule, 'm')).toBeTruthy();

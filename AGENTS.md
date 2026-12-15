@@ -236,6 +236,8 @@
   and Angular 5. Give a single query and a list query the same selector. View Engine rejects duplicate references.
 - Declare a real named function at file scope for [function detection](tests/mock-service/test.spec.ts).
   The detector reads the function source with `Function.prototype.toString.call` and ignores a custom `toString`.
+- Distinguish an [application member named constructor](tests/mock-service/property-names.spec.ts) from the
+  constructor of its prototype. Check [mock identity](tests/is-mock-of/injectable.spec.ts) without invoking getters.
 - For [member stubs](tests/ng-mocks-stub/own-members.spec.ts), check the untouched accessor and the parent
   object's state. Retrieve an explicit stub again after [replay](tests/issue-14924/test.spec.ts).
   After copying [one generated accessor](tests/ng-mocks-stub/generated-accessors.spec.ts), add its counterpart
@@ -337,6 +339,9 @@
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
 - For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For [ngMocks.guts](tests/issue-15000/guts.spec.ts), test the same wrapper alone and with a real import.
+  Count [wrapper getter reads](tests/ng-mocks-guts/wrapper-providers.spec.ts) before configuring TestBed.
+  Give a [native replacement wrapper](tests/mock-builder-cache/replacement-providers.spec.ts) a provider setter
+  so TestBed can apply and restore overrides.
   Mixed TestBed configuration can resolve the selected modules again. Check local choices against global defaults.
   Copy both metadata arrays. Test an added import and a real module that supersedes a mock.
   Request an isolated mock before and after the shared imports to check provider scope.
@@ -394,6 +399,8 @@
   For [token lookups](tests/ng-mocks-find-instance-token/fallback.spec.ts), distinguish a missing token from
   an explicit `undefined`. Check the fixture, a container, and its children. Count lazy provider calls.
   Compare scoped and unscoped searches [before rendering](tests/ng-mocks-find-instance-token/without-fixture.spec.ts).
+  Repeat after [destroying the latest fixture](tests/ng-mocks-find/destroyed-fixtures.spec.ts).
+  Check direct host view destruction and the [directive fixture](tests/ng-mocks-find/directive-fixture.spec.ts).
   Compare a [direct child provider](tests/ng-mocks-find-instance-token/local-providers.spec.ts) with an alias
   to an inherited instance. Check that the direct lookup leaves the parent factory idle.
   For [container aliases](tests/ng-mocks-find-instance-token/container-alias.spec.ts), put only the alias target

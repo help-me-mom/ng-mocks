@@ -113,6 +113,79 @@ describe('MockRender', () => {
     expect(checks).toBe(0);
   });
 
+  it('keeps an OnPush point with a shadowed constructor on the wrapper check', () => {
+    // The root runner normally checks both components through the same view.
+    const componentInstance = new OnPushWithoutSelectorComponent();
+    let reads = 0;
+    Object.defineProperty(componentInstance, 'constructor', {
+      get: () => {
+        reads += 1;
+        return Object;
+      },
+    });
+    const checks: string[] = [];
+    const fixture = {
+      hostView: {},
+      point: {
+        componentInstance,
+        injector: {
+          get: () => ({ detectChanges: () => checks.push('point') }),
+        },
+      },
+      detectChanges: () => checks.push('wrapper'),
+      checkNoChanges: () => checks.push('check'),
+    };
+
+    patchPointDetectChanges(fixture);
+    fixture.detectChanges();
+
+    expect(checks).toEqual(['wrapper']);
+    expect(reads).toBe(0);
+  });
+
+  it('does not check the wrapper a second time when it is also the point', () => {
+    let checks = 0;
+    const point = {
+      injector: {
+        get: () => ({ detectChanges: () => (checks += 1) }),
+      },
+    };
+    const fixture = {
+      hostView: {},
+      debugElement: point,
+      point,
+      detectChanges: () => undefined,
+    };
+
+    patchPointDetectChanges(fixture);
+    fixture.detectChanges();
+
+    expect(checks).toBe(0);
+  });
+
+  it('checks a plain object point without reading its constructor field', () => {
+    const componentInstance = {
+      constructor: OnPushWithoutSelectorComponent,
+    };
+    const checks: string[] = [];
+    const fixture = {
+      hostView: {},
+      point: {
+        componentInstance,
+        injector: {
+          get: () => ({ detectChanges: () => checks.push('point') }),
+        },
+      },
+      detectChanges: () => checks.push('wrapper'),
+      checkNoChanges: () => checks.push('check'),
+    };
+
+    patchPointDetectChanges(fixture);
+    fixture.detectChanges();
+
+    expect(checks).toEqual(['wrapper', 'point', 'check']);
+  });
+
   it('keeps wrapper checks when the point injector has no change detector', () => {
     let checks = 0;
     const fixture = {

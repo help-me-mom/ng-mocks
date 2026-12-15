@@ -2,7 +2,7 @@ import { NgModule } from '@angular/core';
 
 import { flatten } from '../../common/core.helpers';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
-import { ModuleEntry, resolveModuleEntry } from '../../common/func.resolve-module-entry';
+import { getModuleProviders, ModuleEntry, resolveModuleEntry } from '../../common/func.resolve-module-entry';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import {
   markProviderRecipe,
@@ -88,10 +88,11 @@ const loadProviders = (active: Registration[], loaded: Map<NgModule, Entries>) =
     }
     let entries = loaded.get(source);
     if (!entries) {
-      const providers = source.providers;
+      const wrapper = group.native && !group.module;
+      const providers = wrapper ? getModuleProviders(resolveModuleEntry(source)) : source.providers;
       entries = flatten(providers ?? []).map(entry => resolveModuleEntry(entry));
       loaded.set(source, entries);
-      if (group.native && !group.module) {
+      if (wrapper) {
         trackValue(source, ['providers']);
       }
       if (group.native && providers) {

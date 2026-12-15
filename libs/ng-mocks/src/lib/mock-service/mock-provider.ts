@@ -61,7 +61,7 @@ const createValueProvider = (provider: any, provide: any) =>
   );
 
 const createClassProvider = (provider: any, provide: any) => {
-  const useClass = funcExtractForwardRef(provider.useClass);
+  const useClass = resolveModuleEntry(provider.useClass).value;
   return ngMocksUniverse.builtProviders.has(useClass) && ngMocksUniverse.builtProviders.get(useClass) === useClass
     ? provider
     : helperUseFactory(provide, () => MockService(useClass));

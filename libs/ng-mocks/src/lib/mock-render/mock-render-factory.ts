@@ -14,6 +14,7 @@ import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';
 import { ngMocks } from '../mock-helper/mock-helper';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
+import { getInstanceConstructor } from '../mock-service/helper.extract-property-descriptor';
 import { MockService } from '../mock-service/mock-service';
 
 import funcCreateWrapper, { getRenderPipeName, RenderWrapper } from './func.create-wrapper';
@@ -117,7 +118,11 @@ const handleFixtureError = (e: any) => {
 const getFixturePointChangeDetectorRef = (fixture: any): undefined | ChangeDetectorRef => {
   const point = fixture.point;
   // Only the compiled definition distinguishes implicit OnPush from explicit Eager.
-  if (!point || point === fixture.debugElement || point.componentInstance?.constructor?.ɵcmp?.onPush === true) {
+  if (!point || point === fixture.debugElement) {
+    return undefined;
+  }
+  const instance = point.componentInstance;
+  if (instance && getInstanceConstructor(instance)?.ɵcmp?.onPush === true) {
     return undefined;
   }
   try {

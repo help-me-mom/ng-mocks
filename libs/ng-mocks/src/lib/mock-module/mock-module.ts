@@ -12,7 +12,7 @@ import funcImportExists from '../common/func.import-exists';
 import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import { isNgDef } from '../common/func.is-ng-def';
 import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
-import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
+import { getModuleProviders, ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import { Mock } from '../common/mock';
 import {
   getModuleResolutions,
@@ -184,7 +184,7 @@ export const resolveMockModule = (input: unknown, wrapperResolver?: CoreDefStack
   const entry = resolveModuleEntry(input);
   funcImportExists(entry.value, 'MockModule');
   const ngModule = entry.token as Type<unknown>;
-  const providers = entry.wrapper?.providers;
+  const providers = getModuleProviders(entry);
   const flags = preProcessFlags(ngModule);
   try {
     const mockModule = resolveModuleClass(ngModule, flags.isRootModule, wrapperResolver);

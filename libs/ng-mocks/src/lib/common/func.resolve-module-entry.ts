@@ -11,7 +11,16 @@ export interface ModuleEntry {
   wrapper?: NgModuleWithProviders;
   // Compare the original wrapper field with the selected class without reading its getter again.
   module?: Type<unknown>;
+  providers?: NgModuleWithProviders['providers'];
 }
+
+// Direct imports and nested imports can share a wrapper. Leave excluded provider lists unread.
+export const getModuleProviders = (entry: ModuleEntry) => {
+  if (!('providers' in entry)) {
+    entry.providers = entry.wrapper?.providers;
+  }
+  return entry.providers;
+};
 
 // Imports, re-exports and wrappers can refer to the same entry directly or through forwardRef.
 export const resolveModuleEntry = (entry: unknown, register = true): ModuleEntry => {
