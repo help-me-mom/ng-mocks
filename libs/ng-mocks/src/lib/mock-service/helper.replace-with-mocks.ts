@@ -42,7 +42,7 @@ const visitProperties = (source: object, visit: (key: string | symbol, descripto
   }
 };
 
-const isForwardReference = (value: unknown) => typeof value === 'function' && '__forward_ref__' in value;
+export const isForwardReference = (value: unknown) => typeof value === 'function' && '__forward_ref__' in value;
 
 export const getValueDescriptors = (source: object, fields: string[]) => {
   const properties = new Map<string | symbol, PropertyDescriptor>();

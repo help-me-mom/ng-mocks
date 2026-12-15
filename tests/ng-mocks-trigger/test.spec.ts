@@ -107,6 +107,22 @@ describe('ng-mocks-trigger:test', () => {
     expect(events).toEqual(['enter']);
   });
 
+  it('keeps a toggle on the disclosure unless bubbling is requested', () => {
+    const events: string[] = [];
+    MockRender(
+      `<div (toggle)="record('parent')">
+        <details (toggle)="record('details')"><summary>More</summary></details>
+      </div>`,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('details', 'toggle');
+    expect(events).toEqual(['details']);
+
+    ngMocks.trigger('details', 'toggle', { bubbles: true });
+    expect(events).toEqual(['details', 'details', 'parent']);
+  });
+
   it('keeps an invalid event on the control unless bubbling is requested', () => {
     const events: string[] = [];
     MockRender(

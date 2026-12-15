@@ -92,6 +92,66 @@ describe('MockBuilder:replacement providers', () => {
     expect(reads).toBe(1);
   });
 
+  it('resolves a shared replacement import and re-export once per build', () => {
+    let reads = 0;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return SiblingModule;
+    });
+    @NgModule({ imports: [dependency], exports: [dependency] })
+    class ReexportReplacement {}
+
+    const builder = MockBuilder().replace(
+      OriginalModule,
+      ReexportReplacement,
+    );
+    builder.build();
+    expect(reads).toBe(1);
+    builder.build();
+    expect(reads).toBe(2);
+  });
+
+  it('resolves a module reference shared by a wrapper and a bare import once', () => {
+    let reads = 0;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return SiblingModule;
+    });
+    @NgModule({
+      imports: [dependency, { ngModule: dependency, providers: [] }],
+    })
+    class WrappedDependencyModule {}
+
+    MockBuilder()
+      .replace(OriginalModule, WrappedDependencyModule)
+      .build();
+    expect(reads).toBe(1);
+  });
+
+  it('reads the module getter of an active wrapper once before injection', () => {
+    let reads = 0;
+    @NgModule({
+      imports: [
+        {
+          get ngModule() {
+            reads += 1;
+            return SiblingModule;
+          },
+          providers: [{ provide: REPLACEMENT, useValue: 'wrapper' }],
+        },
+      ],
+    })
+    class GetterModule {}
+
+    const metadata = MockBuilder()
+      .replace(OriginalModule, GetterModule)
+      .build();
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(VALUE)).toBe('sibling');
+    expect(ngMocks.get(REPLACEMENT)).toBe('wrapper');
+  });
+
   it('resolves a replacement provider token once during a build', () => {
     let reads = 0;
     const token = forwardRef(() => {
@@ -107,6 +167,29 @@ describe('MockBuilder:replacement providers', () => {
       .replace(OriginalModule, ForwardedReplacementModule)
       .build();
     expect(reads).toBe(1);
+  });
+
+  it('resolves a forwarded provider shared by replacement modules once per build', () => {
+    let reads = 0;
+    const provider = forwardRef(() => {
+      reads += 1;
+      return { provide: VALUE, useValue: 'shared' };
+    });
+    @NgModule({ providers: [provider] })
+    class LeftModule {}
+    @NgModule({ providers: [provider] })
+    class RightModule {}
+    @NgModule({ imports: [LeftModule, RightModule] })
+    class SharedReplacement {}
+
+    const builder = MockBuilder().replace(
+      OriginalModule,
+      SharedReplacement,
+    );
+    builder.build();
+    expect(reads).toBe(1);
+    builder.build();
+    expect(reads).toBe(2);
   });
 
   it('does not import a module used only as a provider token in the replacement', async () => {

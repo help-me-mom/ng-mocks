@@ -11,6 +11,7 @@ const preventBubble = [
   'load',
   'unload',
   'scroll',
+  'toggle',
   'mouseenter',
   'mouseleave',
   'pointerenter',
@@ -29,9 +30,14 @@ const customEvent = (event: string, params: CustomEventInit) => {
 const hasEventConstructor = typeof Event === 'function';
 
 const activatesControl = (target: HTMLElement): boolean => {
-  // A click on label text can activate the associated input. Interactive descendants handle their own clicks.
+  // Label and summary content can activate the parent. Interactive descendants handle their own clicks.
   const element =
-    typeof target.closest === 'function' ? target.closest('input, label, a[href], button, select, textarea') : target;
+    typeof target.closest === 'function'
+      ? target.closest('input, label, summary, a[href], button, select, textarea')
+      : target;
+  if (element?.tagName === 'SUMMARY') {
+    return true;
+  }
   if (element?.tagName === 'LABEL') {
     // The browser forwards clicks to any associated control, including ordinary text inputs.
     return !!(element as HTMLLabelElement).control;
@@ -45,7 +51,7 @@ const activatesControl = (target: HTMLElement): boolean => {
 };
 
 const eventCtor = (event: string, init: CustomEventInit, target?: HTMLElement): Event => {
-  // Let the browser run the form control's default action unless the click is canceled.
+  // Let the browser run the default action unless the click is canceled.
   if (event === 'click' && target && activatesControl(target)) {
     if (typeof MouseEvent === 'function') {
       return new MouseEvent(event, init);

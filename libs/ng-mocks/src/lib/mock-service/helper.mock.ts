@@ -6,6 +6,7 @@ import { resetOutputValue } from '../mock-render/func.output-binding';
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import { getGeneratedAccessor } from './helper.mock-accessor';
 import helperMockService from './helper.mock-service';
+import { registerSpyInstance } from './spy-cache';
 import { MockedFunction } from './types';
 
 const getMockName = (instance: object) => {
@@ -52,8 +53,7 @@ const createMock = <T>(
   const detectedMockName = `${mockName ?? getMockName(instance)}.${String(name)}${accessType ?? ''}`;
   const mock: any = helperMockService.mockFunction(detectedMockName, !!accessType);
 
-  // Generating a method stub must not invoke a user setter.
-  if (binding && !binding.accessor) {
+  if (binding) {
     binding.set(mock);
     return mock;
   }
@@ -80,6 +80,7 @@ const replacements = getGlobalState(
 const sharedAccessors = getGlobalState('stub:accessors', () => new WeakMap<object, true>());
 
 const recordStub = (instance: object, key: string | symbol, descriptor: PropertyDescriptor, shared: boolean): void => {
+  registerSpyInstance(instance, 'stub');
   const accessor = descriptor.get ?? descriptor.set;
   if (!accessor && typeof descriptor.value !== 'function') {
     return;
@@ -167,7 +168,11 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
       isolateAccessors(def, name);
     }
   }
-  return createMock(instance, name, def, accessType, undefined, binding);
+  // Generating a method stub must not invoke a user setter.
+  const target = binding?.accessor ? undefined : binding;
+  const stub = createMock<T>(instance, name, def, accessType, undefined, target);
+  registerSpyInstance(target?.instance ?? instance, 'stub');
+  return stub;
 };
 
 export default <T = MockedFunction>(instance: any, name: string | symbol, ...args: Array<string | undefined>): T => {

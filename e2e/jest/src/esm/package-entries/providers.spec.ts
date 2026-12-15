@@ -104,6 +104,43 @@ describe('package entries:faster provider cache', () => {
     }
   });
 
+  it('tracks a nested CommonJS accessor configured before the ESM build', async () => {
+    class Client {
+      public service = new TargetService();
+    }
+
+    const client = new Client();
+    const token = new InjectionToken<{ client: Client }>('client');
+    commonJs.ngMocks.stub(client, 'service', 'get');
+    commonJs.ngMocks.stub(client, 'service', 'set');
+    commonJs.MockInstance.remember();
+    ngMocks.autoSpy('default');
+    try {
+      commonJs.MockInstance(token, () => {
+        client.service = commonJs.MockService(TargetService);
+        return { client };
+      });
+      await MockBuilder().mock(token);
+      const previous = TestBed.inject(token).client.service;
+      expect(previous.read()).toBeUndefined();
+      TestBed.resetTestingModule();
+
+      ngMocks.autoSpy(() => () => 'updated');
+      try {
+        await commonJs.MockBuilder().mock(token);
+        expect(TestBed.inject(token).client.service.read()).toBe(
+          'updated',
+        );
+        expect(previous.read()).toBeUndefined();
+      } finally {
+        commonJs.ngMocks.autoSpy('reset');
+      }
+    } finally {
+      ngMocks.autoSpy('reset');
+      commonJs.MockInstance.restore();
+    }
+  });
+
   it('refreshes a CommonJS factory when its receiver loses a field', async () => {
     const recipe = {
       provide: TARGET,

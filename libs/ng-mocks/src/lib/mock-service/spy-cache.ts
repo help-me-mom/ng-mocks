@@ -1,9 +1,19 @@
 import { isReference } from '../common/core.helpers';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 
 import isObjectPrototype from './check.is-object-prototype';
 import { getGeneratedAccessor } from './helper.mock-accessor';
 import { CustomMockFunction } from './types';
+
+// Mocks and stubs can predate the builder or come from a different package entry.
+const instances = getGlobalState('spy:instances', () => new WeakMap<object, 'mock' | 'stub'>());
+
+export const registerSpyInstance = (instance: object, kind: 'mock' | 'stub'): void => {
+  // Stubbing a generated collection does not give it native storage.
+  if (!instances.has(instance)) {
+    instances.set(instance, kind);
+  }
+};
 
 const isContainer = (value: object): boolean => {
   if (typeof value === 'function') {
@@ -34,7 +44,7 @@ export const createSpyCache = () => {
     const pending: object[] = [instance];
     const seen = new Set<object>(pending);
     const enqueue = (child: unknown) => {
-      if (isReference(child) && !seen.has(child) && (generated.has(child) || isContainer(child))) {
+      if (isReference(child) && !seen.has(child) && (instances.has(child) || isContainer(child))) {
         seen.add(child);
         pending.push(child);
       }
@@ -52,12 +62,12 @@ export const createSpyCache = () => {
       }
       // Collection entries have no own descriptors. Bypass any user-defined iteration methods.
       // Generated collection mocks inherit the prototype without the native storage.
-      if (value instanceof Map && !generated.has(value)) {
+      if (value instanceof Map && instances.get(value) !== 'mock') {
         Map.prototype.forEach.call(value, (item: unknown, key: unknown) => {
           enqueue(key);
           enqueue(item);
         });
-      } else if (value instanceof Set && !generated.has(value)) {
+      } else if (value instanceof Set && instances.get(value) !== 'mock') {
         Set.prototype.forEach.call(value, enqueue);
       }
       for (const key of [...Object.getOwnPropertyNames(value), ...Object.getOwnPropertySymbols(value)]) {

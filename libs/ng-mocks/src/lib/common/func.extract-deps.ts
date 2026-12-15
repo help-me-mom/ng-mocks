@@ -8,7 +8,38 @@ import { AnyDeclaration, Type } from './core.types';
 import funcExtractForwardRef from './func.extract-forward-ref';
 import { getNgType } from './func.get-ng-type';
 import funcGetType from './func.get-type';
+import { isNgDef } from './func.is-ng-def';
+import { NgModuleWithProviders } from './func.is-ng-module-def-with-providers';
 import ngMocksUniverse from './ng-mocks-universe';
+
+interface ModuleEntry {
+  value: object;
+  token: AnyDeclaration<unknown>;
+  wrapper?: NgModuleWithProviders;
+}
+
+// Imports, re-exports and wrappers can refer to the same entry directly or through forwardRef.
+export const resolveModuleEntry = (entry: unknown, register = true): ModuleEntry => {
+  const entries: Map<unknown, ModuleEntry> | undefined = ngMocksUniverse.config.get('ngMocksModuleEntries');
+  let registration = entries?.get(entry);
+  if (!registration) {
+    const value = funcExtractForwardRef(entry);
+    registration = entries?.get(value);
+    if (!registration) {
+      // Read the wrapper once. Its module can also occur as a separate forwarded import.
+      const module = value && typeof value === 'object' && !('provide' in value) && value.ngModule;
+      registration =
+        typeof module === 'function'
+          ? { value, token: resolveModuleEntry(module, register).token, wrapper: value }
+          : { value, token: funcGetType(value) };
+    }
+    if (register && entries) {
+      entries.set(entry, registration);
+      entries.set(value, registration);
+    }
+  }
+  return registration;
+};
 
 export const funcExtractDeps = (
   def: any,
@@ -51,13 +82,9 @@ export const funcExtractDeps = (
       // Capture each list before filtering. Re-exports and declarations also affect the generated module.
       trackDependencyList(dependencies);
       for (const entry of flatten(dependencies)) {
-        const item = funcExtractForwardRef(entry);
-        const entries = ngMocksUniverse.config.get('ngMocksModuleEntries');
-        const itemType = entries?.get(item)?.token ?? funcGetType(item);
-        // A replacement or standalone import can bypass MockModule. Reuse its resolved entries during this build.
-        if (field === 'imports' || field === 'exports' || (type === 'NgModule' && field === 'providers')) {
-          entries?.set(entry, { value: item, token: itemType });
-        }
+        const moduleEntry =
+          field === 'imports' || field === 'exports' || (type === 'NgModule' && field === 'providers');
+        const itemType = resolveModuleEntry(entry, moduleEntry).token;
         // A declaration used as a token affects cache reuse without importing its replacement.
         const declarationToken =
           provider && (getNgType(itemType) === 'NgModule' || ngMocksUniverse.getResolution(itemType) === 'replace');
@@ -75,7 +102,7 @@ export const funcExtractDeps = (
         if (!recursive || (shouldTraverse && !shouldTraverse(itemType, standaloneImport))) {
           continue;
         }
-        if (standaloneModules && standaloneImport && getNgType(itemType) === 'NgModule') {
+        if (standaloneModules && standaloneImport && isNgDef(itemType, 'm')) {
           standaloneModules.add(itemType);
         }
         // A provider token can itself be a module. Only an import brings in

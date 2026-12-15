@@ -3,6 +3,7 @@ import { Provider } from '@angular/core';
 import CoreDefStack from '../../common/core.def-stack';
 import { flatten } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
+import { resolveModuleEntry } from '../../common/func.extract-deps';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import { getProviderSource } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
@@ -10,7 +11,7 @@ import { markProviderRecipe, markServiceProvider, touchProvider } from '../../mo
 import { trackValue } from '../../mock-service/helper.replace-with-mocks';
 import helperResolveProvider from '../../mock-service/helper.resolve-provider';
 
-import getModuleRecipes, { resolveModuleEntry } from './get-module-recipes';
+import getModuleRecipes from './get-module-recipes';
 import { nativeRootProviders } from './get-root-provider-keep-provider';
 import { BuilderData, NgMeta } from './types';
 

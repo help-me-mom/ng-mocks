@@ -322,6 +322,57 @@ describe('MockBuilder:multi providers', () => {
     expect(reads).toBe(1);
   });
 
+  it('resolves the token once when a replacement lists a forwarded recipe before the same recipe', () => {
+    let reads = 0;
+    const recipe = {
+      provide: forwardRef(() => {
+        reads += 1;
+        return DIRECT;
+      }),
+      multi: true,
+      useClass: TargetService,
+    };
+    @NgModule({ providers: [forwardRef(() => recipe), recipe] })
+    class RepeatedRecipeModule {}
+
+    const metadata = MockBuilder()
+      .replace(TargetModule, RepeatedRecipeModule)
+      .build();
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(DIRECT).length).toBe(2);
+  });
+
+  it('resolves the token once when a replacement wrapper repeats a forwarded recipe directly', () => {
+    let reads = 0;
+    const recipe = {
+      provide: forwardRef(() => {
+        reads += 1;
+        return DIRECT;
+      }),
+      multi: true,
+      useClass: TargetService,
+    };
+    @NgModule({})
+    class ReplacedRecipeModule {}
+    @NgModule({
+      imports: [
+        {
+          ngModule: TargetModule,
+          providers: [forwardRef(() => recipe), recipe],
+        },
+      ],
+    })
+    class RepeatedWrapperRecipeModule {}
+
+    const metadata = MockBuilder()
+      .replace(ReplacedRecipeModule, RepeatedWrapperRecipeModule)
+      .build();
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(DIRECT).length).toBe(2);
+  });
+
   it('resolves a token shared with a replacement wrapper getter once', () => {
     let reads = 0;
     const recipe = {
@@ -351,6 +402,43 @@ describe('MockBuilder:multi providers', () => {
       .provide(recipe)
       .build();
     expect(reads).toBe(1);
+  });
+
+  it('resolves one forward reference shared by a direct provider and a replacement wrapper', () => {
+    let reads = 0;
+    const provider = forwardRef(() => {
+      reads += 1;
+      return sharedRecipe;
+    });
+    @NgModule({})
+    class DirectWrapperModule {}
+    @NgModule({
+      imports: [{ ngModule: TargetModule, providers: [provider] }],
+    })
+    class DirectWrapperReplacement {}
+
+    const metadata = MockBuilder()
+      .replace(DirectWrapperModule, DirectWrapperReplacement)
+      .provide(provider)
+      .build();
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(SHARED).length).toBe(2);
+  });
+
+  it('resolves a repeated direct forward reference once and registers both multi entries', () => {
+    let reads = 0;
+    const provider = forwardRef(() => {
+      reads += 1;
+      return sharedRecipe;
+    });
+    const metadata = MockBuilder()
+      .provide(provider)
+      .provide(provider)
+      .build();
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(SHARED).length).toBe(2);
   });
 
   it('resolves a shared wrapper provider in a replacement once per build', () => {

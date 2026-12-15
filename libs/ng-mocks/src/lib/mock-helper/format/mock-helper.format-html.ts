@@ -5,15 +5,48 @@ import handleText from './handle-text';
 import isHtmlElement from './is-html-element';
 import isText from './is-text';
 
-const normalizeValue = (html: string | undefined): string =>
-  html
-    ? html
-        .replace(new RegExp('\\s+', 'mg'), ' ')
-        .replace(new RegExp('<!--(.|\\n|\\r)*?-->|<!--(.|\\n|\\r)*', 'mg'), '')
-        .replace(new RegExp('\\s+', 'mg'), ' ')
-        .replace(new RegExp('>\\s+<', 'mg'), '><')
-        .replace(new RegExp('"\\s+>', 'mg'), '">')
-    : '';
+const normalizeValue = (html = ''): string => {
+  const source = html.replace(/\s+/g, ' ');
+  let result = '';
+  let inTag = false;
+  let space = false;
+  let previous = '';
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (char === ' ') {
+      space = true;
+      continue;
+    }
+    if (char === '<' && source.slice(index, index + 4) === '<!--') {
+      const end = source.indexOf('-->', index + 4);
+      if (end === -1) {
+        break;
+      }
+      index = end + 2;
+      continue;
+    }
+    if (space && !(previous === '>' && char === '<') && !(inTag && previous === '"' && char === '>')) {
+      result += ' ';
+    }
+    space = false;
+    previous = char;
+    // Comment markers and tag boundaries inside an attribute are literal data.
+    if (inTag && (char === '"' || char === "'")) {
+      const end = source.indexOf(char, index + 1);
+      if (end === -1) {
+        return result + source.slice(index);
+      }
+      result += source.slice(index, end + 1);
+      index = end;
+      continue;
+    }
+    if (char === '<' || char === '>') {
+      inTag = char === '<' && /[a-z]/i.test(source.charAt(index + 1));
+    }
+    result += char;
+  }
+  return space ? result + ' ' : result;
+};
 
 const normalizeText = (text: string): string =>
   text

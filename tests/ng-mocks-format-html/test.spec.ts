@@ -3,6 +3,51 @@ import { ElementRef } from '@angular/core';
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-format-html', () => {
+  it('keeps comment markers inside quoted attributes', () => {
+    const html =
+      '<div title="<!-- keep -->" data-label=\'a > < b\'><!-- remove --><b> text </b> </div>';
+
+    expect(ngMocks.formatHtml(html)).toBe(
+      '<div title="<!-- keep -->" data-label=\'a > < b\'><b> text </b></div>',
+    );
+  });
+
+  it('keeps the rest of the markup after an opening comment marker in an attribute', () => {
+    const html = '<span title="<!--">first</span> <b>last</b>';
+
+    expect(ngMocks.formatHtml(html)).toBe(
+      '<span title="<!--">first</span><b>last</b>',
+    );
+  });
+
+  it('distinguishes a closing attribute quote from quoted text before a greater-than sign', () => {
+    const html = '<p title="price" >"today" > "yesterday"</p>';
+
+    expect(ngMocks.formatHtml(html)).toBe(
+      '<p title="price">"today" > "yesterday"</p>',
+    );
+  });
+
+  it('removes a comment after a comparison and an apostrophe in text', () => {
+    expect(
+      ngMocks.formatHtml("<p>1 < 2 and it's fine<!-- remove --></p>"),
+    ).toBe("<p>1 < 2 and it's fine</p>");
+  });
+
+  it('keeps the remaining text of an incomplete quoted attribute', () => {
+    expect(ngMocks.formatHtml('<b title="a <!-- b')).toBe(
+      '<b title="a <!-- b',
+    );
+  });
+
+  it('removes comments between quoted text nodes and an unfinished trailing comment', () => {
+    const html = '<div>"first"<!-- remove --> "second"</div><!-- end';
+
+    expect(ngMocks.formatHtml(html)).toBe(
+      '<div>"first" "second"</div>',
+    );
+  });
+
   it('formats a native form with a control named debugElement', () => {
     const form = document.createElement('form');
     form.innerHTML = '<input name="debugElement"><span>value</span>';
