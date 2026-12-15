@@ -4,7 +4,6 @@ import CoreDefStack from '../../common/core.def-stack';
 import { flatten } from '../../common/core.helpers';
 import coreReflectMeta from '../../common/core.reflect.meta';
 import { Type } from '../../common/core.types';
-import funcExtractForwardRef from '../../common/func.extract-forward-ref';
 import funcGetType from '../../common/func.get-type';
 import { isNgDef } from '../../common/func.is-ng-def';
 import { getProviderSource } from '../../common/func.resolve-provider';
@@ -14,6 +13,7 @@ import { MockModule } from '../../mock-module/mock-module';
 import mockNgDef from '../../mock-module/mock-ng-def';
 import collectDeclarations from '../../resolve/collect-declarations';
 
+import { resolveModuleEntry } from './get-module-recipes';
 import { getMockOverrideDef } from './get-override-def';
 import tryMockDeclaration from './try-mock-declaration';
 import { BuilderData } from './types';
@@ -123,7 +123,9 @@ export default (
       pending = false;
       const registrations = [...moduleProviders];
       for (const entry of registrations) {
-        moduleProviders.add(funcExtractForwardRef(entry));
+        if (typeof entry === 'function') {
+          moduleProviders.add(resolveModuleEntry(entry).value);
+        }
       }
     }
     return moduleProviders.has(source) ? source : provider;

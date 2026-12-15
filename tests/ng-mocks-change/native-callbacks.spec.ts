@@ -45,6 +45,35 @@ class CvaDirective extends BaseAccessor {}
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
+      useExisting: StandardDirective,
+      multi: true,
+    },
+  ],
+  selector: 'input[standardControl]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class StandardDirective implements ControlValueAccessor {
+  public readonly writes: string[] = [];
+  public onChange: (value: string) => void = () => undefined;
+  public onTouched: () => void = () => undefined;
+
+  public registerOnChange(callback: (value: string) => void): void {
+    this.onChange = callback;
+  }
+
+  public registerOnTouched(callback: () => void): void {
+    this.onTouched = callback;
+  }
+
+  public writeValue(value: string): void {
+    this.writes.push(value);
+  }
+}
+
+@Directive({
+  providers: [
+    {
+      provide: NG_VALUE_ACCESSOR,
       useExisting: ListeningDirective,
       multi: true,
     },
@@ -94,6 +123,146 @@ describe('ng-mocks-change:native callbacks', () => {
     });
   });
 
+  it('uses the selected onChange callback without a method name', () => {
+    TestBed.configureTestingModule({
+      declarations: [StandardDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input standardControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(StandardDirective);
+    const accessor = ngMocks.get(element, StandardDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+
+    ngMocks.change(element, 'updated');
+
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.untouched).toBe(true);
+    expect(accessor.writes).toEqual(['initial', 'updated']);
+  });
+
+  it('commits a pending edit through the selected onTouched callback', () => {
+    TestBed.configureTestingModule({
+      declarations: [StandardDirective],
+    });
+    const control = new FormControl('initial', { updateOn: 'blur' });
+    MockRender('<input standardControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(StandardDirective);
+    // Queue the edit directly to exercise touch independently of change.
+    ngMocks.get(element, StandardDirective).onChange('pending');
+    expect(control.value).toBe('initial');
+    expect(control.untouched).toBe(true);
+
+    ngMocks.touch(element);
+
+    expect(control.value).toBe('pending');
+    expect(control.touched).toBe(true);
+    expect(control.dirty).toBe(true);
+  });
+
+  it('passes the selected radio option to a named callback', () => {
+    const control = new FormControl('initial');
+    const events: string[] = [];
+    MockRender(
+      `<input customControl type="radio" value="option"
+      [formControl]="control" (change)="events.push('change')">`,
+      { control, events },
+    );
+    const element = ngMocks.find(CvaDirective);
+
+    ngMocks.change(element, true, 'customChange');
+
+    expect(element.nativeElement.checked).toBe(true);
+    expect(element.nativeElement.value).toBe('option');
+    expect(control.value).toBe('option');
+    expect(control.dirty).toBe(true);
+    expect(ngMocks.get(element, CvaDirective).writes).toEqual([
+      'initial',
+      'option',
+    ]);
+    expect(events).toEqual([]);
+  });
+
+  it('passes a bound false option to the radio callback when selected', () => {
+    const control = new FormControl(true);
+    MockRender(
+      `<input customControl type="radio" [value]="false"
+      [formControl]="control">`,
+      { control },
+    );
+    const element = ngMocks.find(CvaDirective);
+    const nativeValue = element.nativeElement.value;
+
+    ngMocks.change(element, true, 'customChange');
+
+    expect(element.nativeElement.checked).toBe(true);
+    expect(element.nativeElement.value).toBe(nativeValue);
+    expect(control.value).toBe(false);
+    expect(control.dirty).toBe(true);
+  });
+
+  it('uses the DOM option when a dynamic radio has no radio directive', () => {
+    const control = new FormControl('initial');
+    MockRender(
+      `<input customControl [type]="type" value="native"
+      [formControl]="control">`,
+      { control, type: 'radio' },
+    );
+    const element = ngMocks.find(CvaDirective);
+
+    ngMocks.change(element, true, 'customChange');
+
+    expect(element.nativeElement.checked).toBe(true);
+    expect(control.value).toBe('native');
+    expect(control.dirty).toBe(true);
+  });
+
+  it('unchecks a radio without sending a selection to its callback', () => {
+    const control = new FormControl('option');
+    MockRender(
+      `<input customControl type="radio" value="option" checked
+      [formControl]="control">`,
+      { control },
+    );
+    const element = ngMocks.find(CvaDirective);
+    expect(element.nativeElement.checked).toBe(true);
+
+    ngMocks.change(element, false, 'customChange');
+
+    expect(element.nativeElement.checked).toBe(false);
+    expect(element.nativeElement.value).toBe('option');
+    expect(control.value).toBe('option');
+    expect(control.pristine).toBe(true);
+    expect(ngMocks.get(element, CvaDirective).writes).toEqual([
+      'option',
+    ]);
+  });
+
+  it('updates the checkbox and its named callback without dispatching change', () => {
+    const control = new FormControl(false);
+    const events: string[] = [];
+    MockRender(
+      `<input customControl type="checkbox" value="option"
+      [formControl]="control" (change)="events.push('change')">`,
+      { control, events },
+    );
+    const element = ngMocks.find(CvaDirective);
+
+    ngMocks.change(element, true, 'customChange');
+
+    expect(element.nativeElement.checked).toBe(true);
+    expect(element.nativeElement.value).toBe('option');
+    expect(control.value).toBe(true);
+    expect(control.dirty).toBe(true);
+    expect(events).toEqual([]);
+  });
+
   it('uses the named change callback on the selected accessor', () => {
     const control = new FormControl('initial');
     const events: string[] = [];
@@ -127,6 +296,48 @@ describe('ng-mocks-change:native callbacks', () => {
       'initial',
     ]);
     expect(events).toEqual([]);
+  });
+
+  it('dispatches to an input listener added by TestBed', () => {
+    TestBed.overrideDirective(CvaDirective, {
+      add: {
+        host: {
+          '(input)': 'customChange($event.target.value.trim())',
+        },
+      },
+    });
+    const control = new FormControl('initial');
+    MockRender('<input customControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(CvaDirective);
+
+    ngMocks.change(element, ' updated ', 'customChange');
+
+    expect(element.nativeElement.value).toBe(' updated ');
+    expect(control.value).toBe('updated');
+    expect(ngMocks.get(element, CvaDirective).writes).toEqual([
+      'initial',
+    ]);
+  });
+
+  it('uses the callback after TestBed removes the blur listener', () => {
+    TestBed.configureTestingModule({
+      declarations: [InputComponent],
+    }).overrideComponent(InputComponent, {
+      remove: { host: { '(blur)': 'onBlur()' } },
+    });
+    const control = new FormControl('initial');
+    MockRender('<input componentControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(InputComponent);
+
+    ngMocks.touch(element, 'customTouch');
+
+    expect(ngMocks.get(element, InputComponent).blurs).toBe(0);
+    expect(control.touched).toBe(true);
+    expect(control.pristine).toBe(true);
   });
 
   it('lets the selected component handle its own blur event', () => {

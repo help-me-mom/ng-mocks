@@ -23,11 +23,28 @@ const getAccessorBinding = (descriptor: PropertyDescriptor | undefined, accessor
 };
 
 // An explicit stub of either accessor breaks the generated pair.
-export const getBinding = (descriptor?: PropertyDescriptor) => {
+const getBinding = (descriptor?: PropertyDescriptor) => {
   const binding = getAccessorBinding(descriptor, 'get');
   return descriptor && binding && binding.get === descriptor.get && binding.set === descriptor.set
     ? binding
     : undefined;
+};
+
+export const markScheduledBinding = (binding: Binding, descriptor?: PropertyDescriptor): void => {
+  const getter = getAccessorBinding(descriptor, 'get');
+  const setter = getAccessorBinding(descriptor, 'set');
+  if (getter === setter) {
+    markBinding(binding, descriptor?.set ? getter?.target : binding.get);
+    return;
+  }
+
+  // Scheduling wraps both accessors. Keep the surviving proxy's origin without restoring a broken pair.
+  if (getter) {
+    bindings.set(binding.get, getter);
+  }
+  if (setter) {
+    bindings.set(binding.set, setter);
+  }
 };
 
 const getBindingTarget = (descriptor: PropertyDescriptor | undefined, accessor: keyof Binding) => {
@@ -58,6 +75,13 @@ const resolveBinding = (owner: object, name: string | symbol, target?: BindingTa
     target = nested.target;
   }
   return { instance, key, read: target };
+};
+
+// All wrappers reading the same parameter share its emitted values, even after a setter is replaced.
+export const getOutputBinding = (instance: object, key: keyof any) => {
+  const name = typeof key === 'number' ? String(key) : key;
+  const target = getBindingTarget(helperExtractPropertyDescriptor(instance, name), 'get');
+  return (target && resolveBinding(instance, name, target, 'get')) ?? { instance, key: name };
 };
 
 export const createsBindingCycle = (owner: object, name: string | symbol, descriptor: PropertyDescriptor): boolean => {

@@ -55,6 +55,43 @@ describe('MockBuilder:replacement providers', () => {
     expect(ngMocks.get(VALUE)).toBe('');
   });
 
+  it('resolves a forwarded replacement import once per build', async () => {
+    let reads = 0;
+    let current = SiblingModule;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return current;
+    });
+    @NgModule({ imports: [dependency] })
+    class ParentReplacement {}
+
+    const builder = MockBuilder().replace(
+      OriginalModule,
+      ParentReplacement,
+    );
+    builder.build();
+    expect(reads).toBe(1);
+
+    // Change the reference before Angular compiles the replacement module.
+    current = ReplacementModule;
+    await builder;
+    expect(ngMocks.get(REPLACEMENT)).toBe('replacement');
+    expect(() => ngMocks.get(VALUE)).toThrow();
+  });
+
+  it('resolves a forwarded replacement export once per build', () => {
+    let reads = 0;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return SiblingModule;
+    });
+    @NgModule({ exports: [dependency] })
+    class ExportReplacement {}
+
+    MockBuilder().replace(OriginalModule, ExportReplacement).build();
+    expect(reads).toBe(1);
+  });
+
   it('resolves a replacement provider token once during a build', () => {
     let reads = 0;
     const token = forwardRef(() => {

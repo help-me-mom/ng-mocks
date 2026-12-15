@@ -196,18 +196,18 @@ export const resolveTemplateOverride = (
     : undefined;
 };
 
-// Generated templates need the effective selector or pipe name before compilation.
-export const resolveQueuedName = (
+// TestBed replaces non-array metadata on set and add. It compares the complete value on remove.
+export const resolveQueuedValue = <K extends 'selector' | 'name' | 'host'>(
   type: Type<unknown>,
-  key: 'selector' | 'name',
-  original?: string,
-): string | undefined => {
+  key: K,
+  original: Partial<Component & Pipe>[K],
+) => {
   let value = original;
   for (const [, { set, add, remove }] of overrides.get(type) ?? []) {
     const change = set ?? add;
     if (change && key in change) {
       value = change[key];
-    } else if (remove && remove[key] === value) {
+    } else if (remove && key in remove && JSON.stringify(remove[key]) === JSON.stringify(value)) {
       value = undefined;
     }
   }

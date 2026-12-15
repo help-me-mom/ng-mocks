@@ -33,7 +33,6 @@ export default (
   for (let index = 0; index < providers.length; index += 1) {
     const provider = providers[index];
     const provide = touchProvider(provider);
-    ngMocksUniverse.config.get('ngMocksNodeProviders').delete(provide);
     markProviderRecipe(nativeRootProviders.get(provider) ?? provider, provide, recipes);
 
     // Directly kept classes and supplied providers bypass the module provider scan.

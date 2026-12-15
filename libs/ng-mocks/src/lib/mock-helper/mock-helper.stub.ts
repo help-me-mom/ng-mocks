@@ -1,3 +1,4 @@
+import { isReference } from '../common/core.helpers';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { cloneWithDescriptors } from '../mock-service/helper.create-clone';
 import helperExtractMethodsFromPrototype from '../mock-service/helper.extract-methods-from-prototype';
@@ -67,12 +68,7 @@ const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?
 // Each copied partial can change independently before a cached injector is reused.
 export const applyPartialMock = (instance: unknown, overrides: unknown) => {
   const partials = ngMocksUniverse.global.get('builder:config')?.partials;
-  if (
-    partials &&
-    overrides !== instance &&
-    overrides &&
-    (typeof overrides === 'object' || typeof overrides === 'function')
-  ) {
+  if (partials && overrides !== instance && isReference(overrides)) {
     partials.push({ source: overrides, properties: getStubDescriptors(overrides) });
   }
 

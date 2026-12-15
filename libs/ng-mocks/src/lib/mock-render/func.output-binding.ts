@@ -1,6 +1,7 @@
+import { isReference } from '../common/core.helpers';
 import { getGlobalState } from '../common/ng-mocks-universe';
 
-import { getBindingSource } from './func.binding';
+import { getBindingSource, getOutputBinding } from './func.binding';
 
 interface OutputValues {
   events: WeakMap<object, true>;
@@ -8,9 +9,6 @@ interface OutputValues {
 }
 
 const outputValues = getGlobalState('render:outputs', () => new WeakMap<object, Map<keyof any, OutputValues>>());
-
-const isReference = (value: unknown): value is object =>
-  !!value && (typeof value === 'object' || typeof value === 'function');
 
 // A custom setter can ignore the assignment and retain the previous event.
 export const clearOutputValue = (source: object, key: keyof any, value: unknown): void => {
@@ -20,8 +18,8 @@ export const clearOutputValue = (source: object, key: keyof any, value: unknown)
   }
 };
 
-export const isOutputValue = (source: object, key: keyof any, value: object): boolean =>
-  !!outputValues.get(source)?.get(key)?.events.has(value);
+export const isOutputValue = ({ instance, key }: ReturnType<typeof getOutputBinding>, value: object): boolean =>
+  !!outputValues.get(instance)?.get(key)?.events.has(value);
 
 const assignOutput = (
   source: object,
@@ -72,7 +70,8 @@ export default <T extends object>(instance: T) =>
     const params = getBindingSource(instance, key);
     const source = params ?? instance;
     const value: unknown = params ? params[key] : instance[key];
-    const previous = isReference(value) && isOutputValue(source, key, value) ? value : undefined;
+    const binding = getOutputBinding(source, key);
+    const previous = isReference(value) && isOutputValue(binding, value) ? value : undefined;
     if (!previous && isReference(value)) {
       let handler: unknown = value;
       if (typeof value === 'object') {
@@ -82,12 +81,12 @@ export default <T extends object>(instance: T) =>
       }
       if (typeof handler === 'function') {
         // The callback can have its own property named call.
-        outputValues.get(source)?.delete(key);
+        outputValues.get(binding.instance)?.delete(binding.key);
         return Function.prototype.call.call(handler, typeof value === 'function' ? source : value, event);
       }
     }
 
-    assignOutput(source, key, previous, event, () => {
+    assignOutput(binding.instance, binding.key, previous, event, () => {
       instance[key] = event;
     });
   };

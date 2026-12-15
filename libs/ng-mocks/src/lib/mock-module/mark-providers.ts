@@ -1,9 +1,15 @@
 import { flatten } from '../common/core.helpers';
+import { AnyDeclaration } from '../common/core.types';
 import funcGetType from '../common/func.get-type';
 import { getProviderSource, providerKeys } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import markExported from '../mock/mark-exported';
 import { trackValue } from '../mock-service/helper.replace-with-mocks';
+
+export const touchModuleToken = (token: AnyDeclaration<unknown>): void => {
+  ngMocksUniverse.touches.add(token);
+  ngMocksUniverse.config.get('ngMocksNodeProviders').delete(token);
+};
 
 export const touchProvider = (provider: object) => {
   // A caller can edit a resolved copy returned by build() without changing the supplied recipe.
@@ -15,7 +21,7 @@ export const touchProvider = (provider: object) => {
     );
   }
   const token = funcGetType(provider);
-  ngMocksUniverse.touches.add(token);
+  touchModuleToken(token);
   return token;
 };
 
@@ -64,7 +70,7 @@ export const markServiceProvider = (provider: unknown, token: unknown): void => 
 export default (providers?: any[]): void => {
   for (const provider of flatten(providers ?? [])) {
     const instance = funcGetType(provider);
-    ngMocksUniverse.config.get('ngMocksResolvedProviders')?.set(provider, { provider, token: instance });
+    ngMocksUniverse.config.get('ngMocksModuleEntries')?.set(provider, { value: provider, token: instance });
     markExported(instance);
     ngMocksUniverse.config.get('ngMocksNodeProviders')?.delete(instance);
     // Only registrations in the module injector can share a multi instance with TestBed.

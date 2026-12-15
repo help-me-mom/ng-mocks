@@ -9,6 +9,9 @@ import funcExtractForwardRef from './func.extract-forward-ref';
 import funcGetName from './func.get-name';
 import ngMocksUniverse from './ng-mocks-universe';
 
+export const isReference = (value: unknown): value is object =>
+  !!value && (typeof value === 'object' || typeof value === 'function');
+
 /**
  * It will be removed from public interface with the next release: A14
  * Use ngMocks.get(token) instead.

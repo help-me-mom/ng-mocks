@@ -51,6 +51,165 @@ describe('auto-spy:callbacks', () => {
     }
   });
 
+  it('updates a generated method stored in a map value', async () => {
+    const token = new InjectionToken<Map<string, TargetService>>(
+      'services',
+    );
+    MockInstance(
+      token,
+      () => new Map([['service', MockService(TargetService)]]),
+    );
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    expect(previous.get('service')!.read()).toBeUndefined();
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(token)).toBe(previous);
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(ngMocks.get(token).get('service')!.read()).toBe(
+        'custom',
+      );
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('updates a mock used as a nested map key', async () => {
+    const token = new InjectionToken<{
+      byService: Map<TargetService, string>;
+    }>('labels');
+    MockInstance(token, () => ({
+      byService: new Map([[MockService(TargetService), 'label']]),
+    }));
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    expect(
+      previous.byService.keys().next().value!.read(),
+    ).toBeUndefined();
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      const current = ngMocks.get(token);
+      expect(current.byService.keys().next().value!.read()).toBe(
+        'custom',
+      );
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('updates a mock inside a nested set', async () => {
+    const token = new InjectionToken<{
+      services: Set<TargetService>;
+    }>('services');
+    MockInstance(token, () => ({
+      services: new Set([MockService(TargetService)]),
+    }));
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    expect(
+      previous.services.values().next().value!.read(),
+    ).toBeUndefined();
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(
+        ngMocks.get(token).services.values().next().value!.read(),
+      ).toBe('custom');
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('reuses a mock map until the spy factory changes', async () => {
+    const token = new InjectionToken<Map<string, string>>('mock map');
+    MockInstance(token, () =>
+      MockService<Map<string, string>>(new Map<string, string>()),
+    );
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    expect(previous.get('key')).toBeUndefined();
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(token) === previous).toBe(true);
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(ngMocks.get(token).get('key')).toBe('custom');
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('reuses a mock set without calling its methods', async () => {
+    const token = new InjectionToken<Set<string>>('mock set');
+    let calls = 0;
+    MockInstance(token, () => {
+      const mock = MockService<Set<string>>(new Set<string>());
+      mock.forEach = () => {
+        calls += 1;
+      };
+      return mock;
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    TestBed.resetTestingModule();
+    await builder;
+
+    expect(ngMocks.get(token) === previous).toBe(true);
+    expect(calls).toBe(0);
+  });
+
+  it('reuses cyclic maps and sets without invoking custom iterators', async () => {
+    let reads = 0;
+    const token = new InjectionToken<Map<string, Set<object>>>(
+      'cycle',
+    );
+    const nested = new Set<object>();
+    const collection = new Map([['nested', nested]]);
+    nested.add(collection);
+    Object.defineProperty(nested, 'forEach', {
+      get: () => {
+        reads += 1;
+        throw new Error('unexpected read');
+      },
+    });
+    let creations = 0;
+    MockInstance(token, () => {
+      creations += 1;
+      return collection;
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(ngMocks.get(token) === previous).toBe(true);
+      expect(creations).toBe(1);
+      expect(reads).toBe(0);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
   it('reuses cyclic containers without reading nested getters', async () => {
     const token = new InjectionToken<{ items: object[] }>('items');
     let reads = 0;
