@@ -1,4 +1,9 @@
-import { Component, Directive, input } from '@angular/core';
+import {
+  Component,
+  Directive,
+  forwardRef,
+  input,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
@@ -27,6 +32,11 @@ class HostDirective {
 })
 class TargetComponent {
   public readonly value = 'component';
+}
+
+@Directive({ standalone: true })
+class AlternateHostDirective {
+  public readonly value = input(11, { alias: 'original' });
 }
 
 @Directive({ standalone: true })
@@ -284,6 +294,47 @@ describe('mock-render-metadata:host-signal-bindings', () => {
       MockRender(TargetComponent);
       expect(calls).toBe(0);
     });
+  });
+
+  it('uses the current signal host when its forwarded target changes under the same alias', () => {
+    let target: typeof AlternateHostDirective | typeof HostDirective =
+      AlternateHostDirective;
+    const host = {
+      directive: forwardRef(() => target),
+      inputs: ['original: publicValue'],
+    };
+    TestBed.configureTestingModule({
+      imports: [TargetComponent],
+    }).overrideComponent(TargetComponent, {
+      set: { hostDirectives: [host] },
+    });
+    const render = MockRenderFactory(TargetComponent, undefined, {
+      configureTestBed: false,
+    });
+    const original = render.declaration;
+
+    // The exposure is unchanged, but the wrapper must query the new host for its initializer.
+    target = HostDirective;
+    const fixture = render();
+    const current = ngMocks.findInstance(fixture, HostDirective);
+    expect(render.declaration).not.toBe(original);
+    expect(MockRenderFactory(TargetComponent).declaration).toBe(
+      render.declaration,
+    );
+    expect(
+      ngMocks.findInstance(
+        fixture,
+        AlternateHostDirective,
+        undefined,
+      ),
+    ).toBeUndefined();
+    expect(current.value()).toBe(7);
+    expect(transforms).toBe(0);
+
+    fixture.componentRef.setInput('publicValue', '4');
+    fixture.detectChanges();
+    expect(current.value()).toBe(8);
+    expect(transforms).toBe(1);
   });
 
   it('updates the wrapper bindings when TestBed renames a host input', () => {

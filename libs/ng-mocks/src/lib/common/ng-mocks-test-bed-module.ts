@@ -8,9 +8,8 @@ import { NG_MOCKS_ROOT_PROVIDERS } from './core.tokens';
 import { AnyDeclaration, AnyType } from './core.types';
 import { funcExtractDeps } from './func.extract-deps';
 import funcExtractForwardRef from './func.extract-forward-ref';
-import { getSourceOfMock } from './func.get-source-of-mock';
+import { readMockOf } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
-import { isMockNgDef } from './func.is-mock-ng-def';
 import { isNgDef } from './func.is-ng-def';
 import { isNgInjectionToken } from './func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
@@ -23,18 +22,19 @@ type Selections = Map<AnyDeclaration<any>, { isMock: boolean; start: number }>;
 const collectEntries = (moduleDef: TestModuleMetadata) => {
   const entries = [];
   for (const key of ['imports', 'declarations'] as const) {
+    let previous: unknown;
     for (const input of flatten(moduleDef[key])) {
       const entry = funcExtractForwardRef(input);
-      if (entry) {
-        const def = funcGetType(entry);
-        entries.push({
-          def,
-          entry,
-          isImport: key === 'imports',
-          isMock: isMockNgDef(def),
-          source: getSourceOfMock(def),
-        });
+      if (!entry || entry === previous) {
+        continue;
       }
+      const def = funcGetType(entry);
+      const mockOf = readMockOf(def);
+      const isImport = key === 'imports';
+      // MockBuilder already keeps one bare import. Each wrapper or temporary
+      // provider module still contributes its own providers in order.
+      previous = isImport && typeof entry === 'function' && def === entry && !getGutsChoices(entry) ? entry : undefined;
+      entries.push({ def, entry, isImport, isMock: !!mockOf, source: mockOf || def });
     }
   }
 

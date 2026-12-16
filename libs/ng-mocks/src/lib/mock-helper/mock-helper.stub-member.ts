@@ -1,3 +1,4 @@
+import { createsBindingCycle, getBindingKey } from '../mock-render/func.binding';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 import {
   getMemberDescriptor,
@@ -8,7 +9,12 @@ import {
 } from '../mock-service/helper.mock';
 
 export default <T extends object>(instance: T, key: any, value: any, encapsulation?: 'get' | 'set'): any => {
-  const name = typeof key === 'number' ? String(key) : key;
+  const name = getBindingKey(key);
+  const descriptor = { [encapsulation ?? 'value']: value };
+  // A copied wrapper accessor can point back to this parameter through other wrappers.
+  if (encapsulation && createsBindingCycle(instance, name, descriptor)) {
+    return value;
+  }
   if (!encapsulation && writeBinding(instance, name, value)) {
     return value;
   }
@@ -19,7 +25,7 @@ export default <T extends object>(instance: T, key: any, value: any, encapsulati
   }
   Object.defineProperty(instance, key, getMemberDescriptor(def, value, encapsulation));
   const shared = !!encapsulation && getStubValue(def, encapsulation) !== value;
-  rememberStub(instance, name, { [encapsulation ?? 'value']: value }, shared);
+  rememberStub(instance, name, descriptor, shared);
 
   return value;
 };

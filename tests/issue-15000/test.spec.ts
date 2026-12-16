@@ -262,6 +262,21 @@ describe('issue-15000', () => {
     expectProviderOrder();
   });
 
+  it('keeps repeated wrapper providers next to repeated bare imports', () => {
+    TestBed.configureTestingModule({
+      imports: [
+        TargetModule,
+        TargetModule,
+        firstWrapper,
+        firstWrapper,
+        MockModule(BoundaryModule),
+      ],
+    });
+
+    // Angular loads the module once. Each wrapper contributes its providers.
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first', 'first']);
+  });
+
   it('uses the position of a real module that supersedes a mock', () => {
     TestBed.configureTestingModule({
       imports: [MockModule(PlainModule), TargetModule, PlainModule],

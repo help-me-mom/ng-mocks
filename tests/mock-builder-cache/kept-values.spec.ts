@@ -277,6 +277,23 @@ describe('MockBuilder:kept values', () => {
     expect(source.page).toBe(PageComponent);
   });
 
+  it('ignores a hidden multi flag added to a returned remapped recipe', async () => {
+    const builder = MockBuilder()
+      .keep({
+        ngModule: TargetModule,
+        providers: [{ provide: OPTIONS, useValue: new Options() }],
+      })
+      .mock(PageComponent);
+    const recipe = builder.build().imports![0].providers[0];
+    Object.defineProperty(recipe, 'multi', { value: true });
+    await builder;
+
+    expect(ngMocks.get(OPTIONS).page).toBe(
+      getMockedNgDefOf(PageComponent, 'c'),
+    );
+    expect(recipe.multi).toBe(true);
+  });
+
   it('reuses a wrapper with an unchanged forwarded provider token', () => {
     const recipe = {
       provide: forwardRef(() => OPTIONS),

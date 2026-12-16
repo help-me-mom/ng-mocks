@@ -12,7 +12,7 @@ import { isStandalone } from '../common/func.is-standalone';
 import orderImports from '../common/func.order-imports';
 import resolveReplacement from '../common/func.resolve-replacement';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import { getValueDescriptors } from '../mock-service/helper.replace-with-mocks';
+import { TrackedValues } from '../mock-service/helper.replace-with-mocks';
 
 import { mockBuilderProvider } from './mock-builder';
 import { MockBuilderStash } from './mock-builder-stash';
@@ -141,7 +141,7 @@ export const buildModule = ({ forwardRefs, ...data }: ResolvedBuilderData) => {
   try {
     const params = getBuildParams(data);
     const providerDependencies = new Set<unknown>();
-    const remappedValues = new Map<object, ReturnType<typeof getValueDescriptors>>();
+    const remappedValues: TrackedValues = new Map();
     ngMocksUniverse.config.set('ngMocksProviderDependencies', providerDependencies);
     ngMocksUniverse.config.set('ngMocksRemappedValues', remappedValues);
     ngMocksUniverse.config.set('ngMocksRequestedProviders', params.providerDef);

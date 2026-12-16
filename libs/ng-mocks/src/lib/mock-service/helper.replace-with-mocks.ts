@@ -4,6 +4,8 @@ import { AnyDeclaration } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import areEqualMaps from '../mock-builder/performance/are-equal-maps';
+import equalVariables from '../mock-builder/performance/equal-variables';
 
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 
@@ -44,7 +46,7 @@ const visitProperties = (source: object, visit: (key: string | symbol, descripto
 
 export const isForwardReference = (value: unknown) => typeof value === 'function' && '__forward_ref__' in value;
 
-export const getValueDescriptors = (source: object, fields: string[]) => {
+const getValueDescriptors = (source: object, fields: string[]) => {
   const properties = new Map<string | symbol, PropertyDescriptor>();
   visitProperties(source, (key, descriptor) => properties.set(key, descriptor));
   // Angular also reads inherited or hidden recipe and module wrapper fields.
@@ -66,13 +68,34 @@ export const getValueDescriptors = (source: object, fields: string[]) => {
   return { properties, prototype: Object.getPrototypeOf(source), fields, dynamic };
 };
 
-export const trackValue = (source: object, fields: string[] = []) => {
-  const values = ngMocksUniverse.config.get('ngMocksRemappedValues');
+export type TrackedValues = Map<object, ReturnType<typeof getValueDescriptors>>;
+
+// Kept values can change in place without changing their provider recipe.
+export const hasChangedValues = (values: TrackedValues): boolean => {
+  for (const [source, snapshot] of values) {
+    const current = getValueDescriptors(source, snapshot.fields);
+    if (
+      snapshot.dynamic ||
+      current.dynamic ||
+      snapshot.prototype !== current.prototype ||
+      !areEqualMaps(snapshot.properties, current.properties, equalVariables)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+export const trackValue = (
+  source: object,
+  fields: string[] = [],
+  values: TrackedValues | undefined = ngMocksUniverse.config.get('ngMocksRemappedValues'),
+) => {
   if (!values) {
     return undefined;
   }
   // A recipe can also appear in ordinary data. Preserve its additional tracked fields.
-  const previous: ReturnType<typeof getValueDescriptors> | undefined = values.get(source);
+  const previous = values.get(source);
   const hasNewFields = previous && fields.some(key => previous.fields.indexOf(key) === -1);
   if (previous && !hasNewFields) {
     return previous;
@@ -80,6 +103,29 @@ export const trackValue = (source: object, fields: string[] = []) => {
   const snapshot = getValueDescriptors(source, previous ? [...new Set([...previous.fields, ...fields])] : fields);
   values.set(source, snapshot);
   return snapshot;
+};
+
+// Direct mocks own separate dependency snapshots. MockBuilder tracks the whole build.
+export const trackRemappedValue = (source: object, fields?: string[]): void => {
+  const choices = ngMocksUniverse.config.get('ngMocksGutsDependencies');
+  if (choices) {
+    choices.remappedValues ??= new Map();
+  }
+  trackValue(source, fields, choices?.remappedValues);
+};
+
+const hostBindings = ['inputs', 'outputs'];
+const hostFields = ['directive', ...hostBindings];
+
+// These references select the module, mock class or alias. Leave excluded providers lazy.
+const getDependencyFields = (entry: object): string[] => {
+  if ('provide' in entry) {
+    return ['provide', 'multi', 'useClass', 'useExisting', 'deps'];
+  }
+  if (getDependencyFlag(entry) === 'Inject') {
+    return ['token'];
+  }
+  return 'directive' in entry && !('ngModule' in entry) ? hostFields : ['ngModule'];
 };
 
 // A dependency can change inside a nested array without changing the outer list.
@@ -102,20 +148,20 @@ export const trackDependencyList = (list: unknown[]): void => {
     if (Array.isArray(entry)) {
       trackDependencyList(entry);
     } else if (entry && typeof entry === 'object') {
-      // These references select the module, mock class or alias. Leave excluded providers lazy.
-      const fields =
-        'provide' in entry
-          ? ['provide', 'multi', 'useClass', 'useExisting', 'deps']
-          : getDependencyFlag(entry) === 'Inject'
-            ? ['token']
-            : ['ngModule', 'directive'];
+      const fields = getDependencyFields(entry);
       const recipe = trackValue(entry, fields)!;
-      if (fields.some(key => isForwardReference(recipe.properties.get(key)?.value))) {
-        snapshot.dynamic = true;
+      for (const key of fields) {
+        if (isForwardReference(recipe.properties.get(key)?.value)) {
+          snapshot.dynamic = true;
+          break;
+        }
       }
-      const deps = recipe.properties.get('deps')?.value;
-      if (Array.isArray(deps)) {
-        trackDependencyList(deps);
+      // The generated owner copies these lists, so an in-place edit changes its bindings.
+      for (const key of fields === hostFields ? ['deps', ...hostBindings] : ['deps']) {
+        const values = recipe.properties.get(key)?.value;
+        if (Array.isArray(values)) {
+          trackDependencyList(values);
+        }
       }
     }
   }
@@ -248,7 +294,7 @@ const replaceWithMocksWrapper = (value: any, shared = new Map<object, object>())
 
   const replacements = new Map<unknown, unknown>();
   for (const [original, entry] of cache) {
-    trackValue(original);
+    trackRemappedValue(original);
     if (entry.updated) {
       Object.setPrototypeOf(entry.mock, Object.getPrototypeOf(original));
       shared.set(original, entry.mock);
@@ -266,7 +312,7 @@ const replaceWithMocksWrapper = (value: any, shared = new Map<object, object>())
         }
       });
       // A caller can edit a remapped value without changing the source or its recipe.
-      trackValue(container);
+      trackRemappedValue(container);
     }
   }
   cache.clear();

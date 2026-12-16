@@ -66,14 +66,13 @@ const isExportedOnRoot = (
   configDef: Map<any, any>,
 ): undefined | Type<any> => {
   const cnfInstance = configInstance.get(def);
-  const cnfDef = configDef.get(def);
-
-  // An explicit root import keeps its position even if a later module re-exports it.
-  if (isNgDef(def, 'm') && (cnfDef.onRoot || !cnfDef.dependency)) {
+  if (!cnfInstance?.exported) {
     return def;
   }
 
-  if (!cnfInstance?.exported) {
+  // An explicit root import keeps its position even if a later module re-exports it.
+  const cnfDef = configDef.get(def);
+  if (isNgDef(def, 'm') && (cnfDef.onRoot || !cnfDef.dependency)) {
     return def;
   }
 
@@ -88,23 +87,33 @@ const isExportedOnRoot = (
   return undefined;
 };
 
-export default (
-  { configDefault, keepDef, mockDef, replaceDef }: BuilderData,
-  entriesByModule: Map<any, BuilderData['moduleImports']>,
-) => {
+// Resolve modules first without repeating metadata lookups in a sort comparator.
+const orderDefinitions = ({ mockDef, keepDef, replaceDef }: BuilderData) => {
+  const modules = [];
+  const declarations = [];
+  for (const group of [mockDef, keepDef, replaceDef]) {
+    for (const def of group) {
+      if (isNgDef(def, 'm')) {
+        modules.push(def);
+      } else {
+        declarations.push(def);
+      }
+    }
+  }
+  return [...modules, ...declarations];
+};
+
+export default (data: BuilderData, entriesByModule: Map<any, BuilderData['moduleImports']>) => {
+  const { configDefault, keepDef } = data;
   const meta: NgMeta = { imports: [], declarations: [], providers: [] };
 
   const processed = new Set<AnyDeclaration<any>>();
   const forgotten: AnyDeclaration<any>[] = [];
 
-  const defs = [...mockDef, ...keepDef, ...replaceDef];
-  // Resolve replacement modules before the declarations that use them.
-  defs.sort((a, b) => Number(isNgDef(b, 'm')) - Number(isNgDef(a, 'm')));
-
   // Adding suitable leftovers.
-  for (const originalDef of defs) {
+  for (const originalDef of orderDefinitions(data)) {
     const def =
-      isNgDef(originalDef, 'm') && entriesByModule.get(originalDef)?.some(entry => entry.providers)
+      entriesByModule.get(originalDef)?.some(entry => entry.providers) && isNgDef(originalDef, 'm')
         ? originalDef
         : isExportedOnRoot(originalDef, ngMocksUniverse.configInstance, ngMocksUniverse.config);
     if (def === undefined || processed.has(def)) {

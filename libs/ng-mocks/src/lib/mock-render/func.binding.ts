@@ -32,6 +32,14 @@ const getBinding = (descriptor?: PropertyDescriptor) => {
     : undefined;
 };
 
+// A scheduler can wrap a setter independently of the getter that reads this field.
+export const copySetterBinding = (set: Binding['set'], original: Binding['set']): void => {
+  const binding = bindings.get(original);
+  if (binding) {
+    bindings.set(set, binding);
+  }
+};
+
 export const markScheduledBinding = (binding: Binding, descriptor?: PropertyDescriptor) => {
   const getter = getAccessorBinding(descriptor, 'get');
   const setter = getAccessorBinding(descriptor, 'set');
@@ -54,8 +62,13 @@ const getBindingTarget = (descriptor: PropertyDescriptor | undefined, accessor: 
   return typeof target === 'object' ? target : undefined;
 };
 
-export const getBindingSource = (instance: object, key: keyof any) =>
-  getBindingTarget(Object.getOwnPropertyDescriptor(instance, key), 'get')?.source;
+// JavaScript treats numeric property keys and their string forms as the same field.
+export const getBindingKey = (key: keyof any) => (typeof key === 'number' ? String(key) : key);
+
+export const getBindingReader = (instance: object, key: keyof any) =>
+  getBindingTarget(Object.getOwnPropertyDescriptor(instance, key), 'get');
+
+export const getBindingSource = (instance: object, key: keyof any) => getBindingReader(instance, key)?.source;
 
 export const getPairedSetter = (descriptor?: PropertyDescriptor) => getAccessorBinding(descriptor, 'get')?.set;
 
@@ -104,9 +117,16 @@ export const getBindingMembers = (instance: object, name: string | symbol, descr
 
 // A custom setter can write locally while the surviving getter still reads the shared parameter.
 export const getReadBinding = (instance: object, key: keyof any) => {
-  const name = typeof key === 'number' ? String(key) : key;
+  const name = getBindingKey(key);
   const descriptor = helperExtractPropertyDescriptor(instance, name);
   return resolveReadBinding(instance, name, descriptor) ?? { instance, key: name, path: undefined };
+};
+
+// A copied setter can store an emitted value on a different field from the one read by the getter.
+export const getWriteBinding = (instance: object, key: keyof any) => {
+  const name = getBindingKey(key);
+  const target = getBindingTarget(helperExtractPropertyDescriptor(instance, name), 'set');
+  return target && resolveBinding(instance, name, target, 'set');
 };
 
 export const createsBindingCycle = (owner: object, name: string | symbol, descriptor: PropertyDescriptor): boolean => {

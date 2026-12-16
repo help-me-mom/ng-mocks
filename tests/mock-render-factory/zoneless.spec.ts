@@ -234,6 +234,38 @@ describe('mock-render-factory:zoneless', () => {
     expect(ngMocks.input(fixture.point, 'action')).toBe('updated');
   });
 
+  it('keeps an emitted function as data when a scheduled input uses a copied setter', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const params: { action?: Action; alias?: Action } = {
+      action: undefined,
+      alias: undefined,
+    };
+    const fixture = MockRender(ActionComponent, params);
+    const wrapper = fixture.componentInstance;
+    const alias = Object.getOwnPropertyDescriptor(wrapper, 'alias')!;
+    const target = fixture.point.componentInstance;
+
+    // Only action is scheduled. Its new setter writes through the unscheduled alias.
+    ngMocks.stubMember(wrapper, 'action', alias.set!, 'set');
+    target.changed.emit(payload);
+    expect(params.action).toBeUndefined();
+    expect(params.alias).toBe(payload);
+    expect(wrapper.alias).toBe(payload);
+
+    ngMocks.stubMember(wrapper, 'action', alias.get!, 'get');
+    await fixture.whenStable();
+    expect(target.current).toBe(payload);
+    target.changed.emit('next');
+    await fixture.whenStable();
+    expect(calls).toEqual([]);
+    expect(params.alias).toBe('next');
+    expect(target.current).toBe('next');
+  });
+
   it('recognizes a former payload assigned to a scheduled input as a callback', async () => {
     TestBed.configureTestingModule({
       declarations: [ActionComponent],
@@ -546,6 +578,21 @@ describe('mock-render-factory:zoneless', () => {
     expect(writers.length).toBe(2);
     expect(writers[0] === params).toBe(true);
     expect(writers[1] === params).toBe(true);
+  });
+
+  it('schedules a replacement getter for an explicit numeric binding', async () => {
+    const keys: Array<0> = [0];
+    const render = MockRenderFactory('{{ this[0] }}', keys);
+    const params = { 0: 'initial' };
+    const fixture = render(params);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+
+    // The numeric binding and the string property name identify the same field.
+    ngMocks.stubMember(params, 0, () => 'updated', 'get');
+    await fixture.whenStable();
+    expect(fixture.componentInstance[0]).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
   });
 
   it('schedules a template update when a symbol parameter changes', async () => {

@@ -159,6 +159,93 @@ describe('mock-render-param-ref:output payload', () => {
     expect(calls).toEqual(['event']);
   });
 
+  it('uses the callback selected by a wrapper getter copied from another key', () => {
+    const calls: string[] = [];
+    let receiver: object | undefined;
+    let reads = 0;
+    const params = {
+      get changed() {
+        reads += 1;
+        return (value: string) => calls.push('original:' + value);
+      },
+      onChange(value: string) {
+        receiver = this;
+        calls.push(value);
+      },
+    };
+    const fixture = MockRender(TargetComponent, params);
+    const wrapper = fixture.componentInstance;
+    const getter = Object.getOwnPropertyDescriptor(
+      wrapper,
+      'onChange',
+    )!.get!;
+
+    // The output name stays the same, but its getter now reads params.onChange.
+    ngMocks.stubMember(wrapper, 'changed', getter, 'get');
+    fixture.point.componentInstance.changed.emit('event');
+
+    expect(calls).toEqual(['event']);
+    expect(receiver === params).toBe(true);
+    expect(reads).toBe(0);
+  });
+
+  it('keeps a function as data on the original output after copying only a getter', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const params: { changed?: Payload; alias?: Payload } = {
+      changed: undefined,
+      alias: undefined,
+    };
+    const render = MockRenderFactory(TargetComponent, ['changed']);
+    const first = render(params);
+    const second = render(params);
+    const getter = Object.getOwnPropertyDescriptor(
+      first.componentInstance,
+      'alias',
+    )!.get!;
+
+    // The retained setter writes to changed, which the second fixture still reads.
+    ngMocks.stubMember(
+      first.componentInstance,
+      'changed',
+      getter,
+      'get',
+    );
+    first.point.componentInstance.changed.emit(payload);
+    expect(params.alias).toBeUndefined();
+    expect(params.changed).toBe(payload);
+    expect(second.componentInstance.changed).toBe(payload);
+
+    second.point.componentInstance.changed.emit('next');
+    expect(calls).toEqual([]);
+    expect(params.changed).toBe('next');
+  });
+
+  it('keeps a function as data at the destination of a copied setter', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const params: { changed?: Payload; alias?: Payload } = {
+      changed: undefined,
+      alias: undefined,
+    };
+    const fixture = MockRender(TargetComponent, params);
+    const wrapper = fixture.componentInstance;
+    const alias = Object.getOwnPropertyDescriptor(wrapper, 'alias')!;
+    const output = fixture.point.componentInstance.changed;
+
+    ngMocks.stubMember(wrapper, 'changed', alias.set!, 'set');
+    output.emit(payload);
+    expect(params.changed).toBeUndefined();
+    expect(params.alias).toBe(payload);
+    expect(wrapper.alias).toBe(payload);
+
+    // Point the reader at the same field after the first event was stored.
+    ngMocks.stubMember(wrapper, 'changed', alias.get!, 'get');
+    output.emit('next');
+    expect(calls).toEqual([]);
+    expect(params.alias).toBe('next');
+  });
+
   it('keeps the original output receiver through a wrapper with explicit value keys', () => {
     let receiver: object | undefined;
     const events: string[] = [];

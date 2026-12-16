@@ -7,7 +7,7 @@ import { getNgType } from '../common/func.get-ng-type';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
 import helperMockService from '../mock-service/helper.mock-service';
-import { getValueDescriptors } from '../mock-service/helper.replace-with-mocks';
+import { hasChangedValues, TrackedValues } from '../mock-service/helper.replace-with-mocks';
 import { createSpyCache, SpyCache } from '../mock-service/spy-cache';
 
 import { buildModule, cloneBuilderData, MockBuilderPromise } from './mock-builder.promise';
@@ -119,7 +119,7 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
   constructorRefs: Map<unknown, unknown>;
   providerDependencies: Set<unknown>;
   moduleProviders: Set<object>;
-  remappedValues: Map<object, ReturnType<typeof getValueDescriptors>>;
+  remappedValues: TrackedValues;
   rootDependencies: RootDependencySettings;
 };
 
@@ -170,17 +170,8 @@ const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cache
       return false;
     }
   }
-  // Kept values can change in place without changing their provider recipe.
-  for (const [source, snapshot] of cached.remappedValues) {
-    const current = getValueDescriptors(source, snapshot.fields);
-    if (
-      snapshot.dynamic ||
-      current.dynamic ||
-      snapshot.prototype !== current.prototype ||
-      !areEqualMaps(snapshot.properties, current.properties, equalVariables)
-    ) {
-      return false;
-    }
+  if (hasChangedValues(cached.remappedValues)) {
+    return false;
   }
   const matches = createProviderMatches(cached.moduleProviders, data.forwardRefs);
   const compareProviders = (previous: unknown, current: unknown) => areEqualProviders(previous, current, matches);

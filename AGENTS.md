@@ -178,10 +178,15 @@
   [forwarded host directive](tests/mock-builder-cache/host-directives.spec.ts) without replacing the wrapper.
   Check constructor calls and the actual host binding.
   Edit exposed input and output names separately. Render the original and new owners with a kept directive too.
+  Repeat with a shallow builder. Count host getter reads during dependency discovery and decoration.
   Change the [missing dependency policy](tests/issue-2647/cache.spec.ts) with a missing dependency and a
   complete module. Check compilation counts with `ngMocks.faster()`. Reuse a builder after
   [reset](tests/mock-builder-cache/reset.spec.ts) and an existing factory after
   [reducing the wrapper cache](tests/mock-render-factory/cache.spec.ts).
+- For mixed TestBed performance, compare the [existing benchmark](tests-e2e/src/performance/ng-mocks.spec.ts)
+  before and after the change with `sh test.sh e2e`. Keep the workload and limits unchanged.
+  Check [binding reads](tests/mock-builder-cache/kept-bindings.spec.ts) and
+  [wrapper order](tests/issue-15000/test.spec.ts) separately.
 - For module cache changes, run `sh test.sh jest` to check [CommonJS and ESM reuse](e2e/jest/src/esm/issue-15749/test.spec.ts).
   Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
   For [shared setup](e2e/jest/src/esm/package-entries), configure ESM before loading CommonJS.
@@ -261,6 +266,8 @@
   Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
   Pass a native event from an iframe. Check its detail, dispatch flags and target after dispatch.
   Check [non-bubbling events](tests/ng-mocks-trigger/test.spec.ts) with and without explicit bubbling.
+  Check cancellation of [media events](https://html.spec.whatwg.org/multipage/media.html#mediaevents)
+  through `preventDefault()`.
   Repeat a native event name on an unrelated element. Preserve custom event propagation.
   Compare [summary clicks](tests/ng-mocks-trigger/click-controls.spec.ts) with native clicks in the same runner.
   Enable a disabled option group and click the same option again.
@@ -309,6 +316,8 @@
   Install [accessors](tests/mock-render-factory/accessors-zoneless.spec.ts) before and after rendering.
   Copy only the scheduled getter. Preserve the target setter and update the source after its fixture is destroyed.
   Restore the original getter. Rebind an intermediate wrapper before and after teardown.
+  Copy each accessor back onto its own parameter with `stubMember`. Check the descriptor before reading it.
+  Compare a numeric binding with its string name in `valueKeys` and after zoneless scheduling.
   Repeat with a copied parameter whose setter was replaced before rendering.
   Replace the source of a live copy. Check notifications after wrapper reuse and fixture destruction.
   Copy an unscheduled field into a live input. Check a sibling after writing through a nested wrapper.
@@ -319,6 +328,7 @@
   function by identity and the output receiver after reassignment.
   For [output payloads](tests/mock-render-param-ref/output-payload.spec.ts), emit a function as data and then
   emit again. Check shared parameters, inherited wrapper getters and setters that emit during a write.
+  Copy the getter and setter separately from another key. Check the callback receiver and the stored value.
   Reinstall a payload as a handler with `stub` and `stubMember`. Check shared and independent parameters.
   Repeat with [a scheduled input](tests/mock-render-factory/zoneless.spec.ts) and an ignored write.
   Emit through one copy of the input and receive the next event through another. Check an event stored
@@ -466,6 +476,10 @@
   Compare the declaration injector, the [outlet injector](tests/ng-mocks-find-instance-token/embedded-injector.spec.ts)
   and the insertion anchor. Keep the structural directive accessible.
   Check a template at its own anchor on Angular 9. Early Ivy links the anchor to its template.
+  Search for [template references](tests/ng-mocks-find-instance-token/template-ref.spec.ts) across ordinary
+  nodes and structural anchors. Count each template once.
+  Compare errors from a declaring container with errors outside the scope of a separate outlet.
+  Let the outlet delegate to the anchor. Check the first error and count factory calls.
   Check outlet providers on Angular 14 and the latest target. Some injectors forward `SkipSelf` to the outlet.
   Return a fresh object on every outlet lookup. Count reads inside a nested component as well.
   For [host tag names](tests/ng-mocks-find-instance-token/host-tag-name.spec.ts), nest equal tags.
@@ -692,6 +706,7 @@
 - Prefer module-level helper functions in the library. Use `protected` only when a class needs the member and
   subclass access preserves the published contract. Preserve required privacy on exported types.
   Specs can use private members when the use case requires them.
+- Split independent decisions into named functions before a block reaches the ESLint complexity limit.
 - Prefer `undefined` for absent values. Preserve `null` when Angular or another API uses it.
   Keep explicit `null` in tests that check that value.
 - Prefer existing library helpers with the required semantics, including in tests. One example is

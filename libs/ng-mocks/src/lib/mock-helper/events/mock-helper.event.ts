@@ -17,19 +17,41 @@ const preventBubble = [
   'pointerenter',
   'pointerleave',
 ];
-const playbackEvents = ['play', 'playing', 'pause', 'ended'];
+// https://html.spec.whatwg.org/multipage/media.html#mediaevents
+const mediaEvents = new Set([
+  'abort',
+  'canplay',
+  'canplaythrough',
+  'durationchange',
+  'emptied',
+  'ended',
+  'error',
+  'loadeddata',
+  'loadedmetadata',
+  'loadstart',
+  'pause',
+  'play',
+  'playing',
+  'progress',
+  'ratechange',
+  'seeked',
+  'seeking',
+  'stalled',
+  'suspend',
+  'timeupdate',
+  'volumechange',
+  'waiting',
+]);
 const dispatchFlags = ['bubbles', 'cancelable', 'composed'] as const;
 
 // Keep custom events with the same names bubbling on unrelated elements.
-const bubblesByDefault = (name: string, target?: HTMLElement): boolean => {
+const eventDefaults = (name: string, target?: HTMLElement): CustomEventInit => {
   const tag = target?.tagName;
-  if (tag === 'DIALOG' && (name === 'close' || name === 'cancel')) {
-    return false;
+  if ((tag === 'AUDIO' || tag === 'VIDEO') && mediaEvents.has(name)) {
+    return { bubbles: false, cancelable: false };
   }
-  if ((tag === 'AUDIO' || tag === 'VIDEO') && playbackEvents.indexOf(name) !== -1) {
-    return false;
-  }
-  return preventBubble.indexOf(name) === -1;
+  const dialog = tag === 'DIALOG' && (name === 'close' || name === 'cancel');
+  return { bubbles: !dialog && preventBubble.indexOf(name) === -1, cancelable: true };
 };
 
 // istanbul ignore next
@@ -173,11 +195,8 @@ const createEvent = (event: string, init?: CustomEventInit, overrides?: EventIni
   const dot = event.indexOf('.');
   const [name, eventPayload] = dot === -1 ? [event] : [event.slice(0, Math.max(0, dot)), event.slice(dot + 1)];
   const eventName = eventPayload && /^key(down|up)$/i.test(name) ? name.toLowerCase() : name;
-  const options: CustomEventInit = {
-    bubbles: bubblesByDefault(eventName, target),
-    cancelable: true,
-    detail: init?.detail,
-  };
+  const options = eventDefaults(eventName, target);
+  options.detail = init?.detail;
   // Dispatch uses the flags set at construction. Leave payload getters lazy.
   for (const key of dispatchFlags) {
     const value = overrides?.[key] ?? init?.[key];
