@@ -112,6 +112,214 @@ describe('mock-render-factory:value-keys', () => {
     expect(receiver === other).toBe(true);
   });
 
+  it('preserves callable inputs when copying a callback from another wrapper', () => {
+    const source = MockRenderFactory('', ['publicValue', 'extra']);
+    const render = MockRenderFactory(
+      TargetComponent,
+      ['publicValue', 'extra'],
+      { valueKeys: ['extra'] },
+    );
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = {
+      publicValue: () => 'source',
+      extra: () => 'extra',
+    };
+    const first = source(params);
+    const second = render({
+      publicValue: (): string => 'target',
+      extra: (): string => 'target',
+    });
+    const callback = first.componentInstance.publicValue;
+
+    // Both the aliased input and the explicit value key belong to the target.
+    ngMocks.stub(second.componentInstance, first.componentInstance);
+    second.detectChanges();
+    expect(second.point.componentInstance.value).toBe(
+      params.publicValue,
+    );
+    expect(second.componentInstance.extra).toBe(params.extra);
+    expect(first.componentInstance.publicValue).toBe(callback);
+    expect(callback).not.toBe(params.publicValue);
+
+    first.destroy();
+    params.publicValue = () => 'updated';
+    second.detectChanges();
+    expect(second.point.componentInstance.value).toBe(
+      params.publicValue,
+    );
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('calls a copied value as a template method on the original params', () => {
+    const source = MockRenderFactory('{{ action() }}', ['action'], {
+      valueKeys: ['action'],
+    });
+    const render = MockRenderFactory('{{ action() }}', ['action']);
+    expect(render.declaration).toBe(source.declaration);
+    let receiver: object | undefined;
+    const params = {
+      action() {
+        receiver = this;
+        return 'source';
+      },
+    };
+    const first = source(params);
+    const second = render({ action: (): string => 'target' });
+
+    // The factories share a declaration, but only the first treats action as data.
+    ngMocks.stub(second.componentInstance, first.componentInstance);
+    second.detectChanges();
+    expect(ngMocks.formatText(second)).toBe('source');
+    expect(receiver === params).toBe(true);
+    const callback = second.componentInstance.action;
+    expect(callback).not.toBe(params.action);
+    expect(first.componentInstance.action).toBe(params.action);
+    expect(second.componentInstance.action).toBe(callback);
+
+    const replacement = function (this: object) {
+      receiver = this;
+      return 'updated';
+    };
+    second.componentInstance.action = replacement;
+    second.detectChanges();
+    expect(receiver === params).toBe(true);
+    expect(ngMocks.formatText(second)).toBe('updated');
+    expect(first.componentInstance.action).toBe(replacement);
+  });
+
+  it('preserves a callable input when its getter comes from a different key', () => {
+    const source = MockRenderFactory('', ['read'], {
+      valueKeys: ['read'],
+    });
+    const copy = MockRenderFactory(TargetComponent, ['publicValue']);
+    source.configureTestBed();
+    copy.configureTestBed();
+    const params = { read: () => 'source' };
+    const first = source(params);
+    const second = copy({ publicValue: (): string => 'target' });
+    const getter = Object.getOwnPropertyDescriptor(
+      first.componentInstance,
+      'read',
+    )!.get!;
+
+    // The target preserves the function under its public input name.
+    ngMocks.stubMember(
+      second.componentInstance,
+      'publicValue',
+      getter,
+      'get',
+    );
+    second.detectChanges();
+    expect(second.point.componentInstance.value).toBe(params.read);
+    expect(ngMocks.formatText(second)).toBe('source');
+    expect(first.componentInstance.read).toBe(params.read);
+  });
+
+  it('keeps the callback receiver when the old getter name is a value key on the target', () => {
+    const source = MockRenderFactory('', ['read']);
+    const render = MockRenderFactory(
+      '{{ action() }}',
+      ['read', 'action'],
+      { valueKeys: ['read'] },
+    );
+    source.configureTestBed();
+    render.configureTestBed();
+    let receiver: object | undefined;
+    const params = {
+      read() {
+        receiver = this;
+        return 'source';
+      },
+    };
+    const first = source(params);
+    const read = () => 'local';
+    let reads = 0;
+    const second = render({
+      get read() {
+        reads += 1;
+        return read;
+      },
+      action: (): string => 'target',
+    });
+    const getter = Object.getOwnPropertyDescriptor(
+      first.componentInstance,
+      'read',
+    )!.get!;
+
+    // Only the target's own read field is data. The template calls action as a method.
+    ngMocks.stubMember(
+      second.componentInstance,
+      'action',
+      getter,
+      'get',
+    );
+    second.detectChanges();
+    expect(receiver === params).toBe(true);
+    expect(ngMocks.formatText(second)).toBe('source');
+    expect(reads).toBe(0);
+    expect(second.componentInstance.read).toBe(read);
+    expect(second.componentInstance.action).not.toBe(params.read);
+  });
+
+  it('reads one getter as both a callable value and a method on the same wrapper', () => {
+    const render = MockRenderFactory(
+      '{{ action() }}',
+      ['read', 'action'],
+      {
+        valueKeys: ['read'],
+      },
+    );
+    let receiver: object | undefined;
+    const params = {
+      read() {
+        receiver = this;
+        return 'source';
+      },
+      action: (): string => 'target',
+    };
+    const fixture = render(params);
+    const wrapper = fixture.componentInstance;
+    const getter = Object.getOwnPropertyDescriptor(
+      wrapper,
+      'read',
+    )!.get!;
+
+    ngMocks.stubMember(wrapper, 'action', getter, 'get');
+    fixture.detectChanges();
+
+    expect(ngMocks.formatText(fixture)).toBe('source');
+    expect(receiver === params).toBe(true);
+    expect(wrapper.read).toBe(params.read);
+    expect(wrapper.action).not.toBe(params.read);
+    expect(ngMocks.stub(wrapper, 'action', 'get')).toBe(getter);
+  });
+
+  it('restores a renamed getter to its original key after copying the wrapper', () => {
+    const render = MockRenderFactory('', ['read', 'action'], {
+      valueKeys: ['read'],
+    });
+    const params = { read: () => 'value', action: () => 'method' };
+    const source = render(params).componentInstance;
+    const target = render({ ...params }).componentInstance;
+    const getter = Object.getOwnPropertyDescriptor(
+      source,
+      'read',
+    )!.get!;
+    ngMocks.stubMember(source, 'action', getter, 'get');
+    ngMocks.stub(target, source);
+
+    const renamed = Object.getOwnPropertyDescriptor(
+      target,
+      'action',
+    )!.get!;
+    ngMocks.stubMember(target, 'read', renamed, 'get');
+
+    expect(target.read).toBe(params.read);
+    expect(ngMocks.stub(target, 'action', 'get')).toBe(getter);
+    expect(target.action).not.toBe(params.read);
+  });
+
   it('retains a callback replacement made while cloning the previous method', () => {
     const render = MockRenderFactory('', ['action']);
     const params = { action: () => 'initial' };

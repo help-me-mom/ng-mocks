@@ -1,4 +1,4 @@
-import { createsBindingCycle, getBindingKey } from '../mock-render/func.binding';
+import { createsBindingCycle, getBindingKey, renameBindingGetter } from '../mock-render/func.binding';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 import {
   getMemberDescriptor,
@@ -23,7 +23,8 @@ export default <T extends object>(instance: T, key: any, value: any, encapsulati
   if (encapsulation && !Object.prototype.hasOwnProperty.call(instance, key)) {
     isolateAccessors(def, key);
   }
-  Object.defineProperty(instance, key, getMemberDescriptor(def, value, encapsulation));
+  const member = encapsulation === 'get' ? renameBindingGetter(value, name) : value;
+  Object.defineProperty(instance, key, getMemberDescriptor(def, member, encapsulation));
   const shared = !!encapsulation && getStubValue(def, encapsulation) !== value;
   rememberStub(instance, name, descriptor, shared);
 

@@ -55,8 +55,8 @@ const assignOutput = (
     write();
   } finally {
     state.writing = nested;
-    // A data property exposes the committed value without a second call to a user getter.
-    if (!nested && previous) {
+    // A copied reader's storage key can name an unrelated field on this instance.
+    if (!nested && previous && source === instance) {
       const property = Object.getOwnPropertyDescriptor(instance, key);
       if (property && 'value' in property && property.value !== previous) {
         state.events.delete(previous);

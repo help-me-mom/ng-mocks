@@ -1,4 +1,5 @@
 import {
+  FactoryProvider,
   forwardRef,
   Injectable,
   InjectionToken,
@@ -29,6 +30,28 @@ const TARGET = new InjectionToken<FirstService | SecondService>(
 describe('MockBuilder:cached provider dependencies', () => {
   beforeEach(() => {
     constructions = 0;
+  });
+
+  it('isolates an edit to the generated factory for a root dependency', async () => {
+    const recipe = {
+      provide: TARGET,
+      useFactory: (service: SecondService) => service,
+      deps: [SecondService],
+    };
+    const builder = MockBuilder().provide(recipe);
+    // Global mocks can precede the supplied factory and its dependency.
+    const providers = builder
+      .build()
+      .providers!.filter(entry => entry.provide === SecondService);
+    expect(providers.length).toBe(1);
+    const provider: FactoryProvider = providers[0];
+    expect(builder.build().providers!.indexOf(provider)).not.toBe(-1);
+
+    provider.useFactory = () => new SecondService();
+    await MockBuilder().provide(recipe);
+
+    expect(isMockOf(ngMocks.get(TARGET), SecondService)).toBe(true);
+    expect(constructions).toBe(0);
   });
 
   it('mocks a changed dependency of a kept module factory', async () => {

@@ -1,4 +1,5 @@
 import { Component, DebugNode, forwardRef } from '@angular/core';
+import { getTestBed } from '@angular/core/testing';
 
 import { flatten } from '../common/core.helpers';
 import getViewEngineProvider, { getElementDefinition } from '../common/func.get-view-engine-provider';
@@ -40,6 +41,7 @@ const getRecipes = (directives: unknown[]) => {
 
 // Ivy exposes resolved tokens. Match the recipes without evaluating getters or forward references again.
 const getProviders = (tokens: unknown[], directives: unknown[]) => {
+  const { compiler } = getTestBed() as unknown as { compiler: { providerOverridesByToken: Map<unknown, unknown> } };
   const available = new Set(tokens);
   const tokenCount = available.size;
   const references = new Set<unknown>();
@@ -56,7 +58,8 @@ const getProviders = (tokens: unknown[], directives: unknown[]) => {
       provider && typeof provider === 'object'
         ? helperExtractPropertyDescriptor(provider, 'provide')
         : { value: provider };
-    const key: unknown = descriptor?.value;
+    // Replacing a provider leaves one slot. A token getter can only name the sole registered token.
+    const key: unknown = descriptor?.get && tokenCount === 1 ? tokens[0] : descriptor?.value;
     if (isForwardReference(key)) {
       // A reference to the whole recipe can also return an array.
       ordered = ordered && provider !== key;
@@ -83,7 +86,10 @@ const getProviders = (tokens: unknown[], directives: unknown[]) => {
       regular.clear();
       view.clear();
     } else {
-      registered.set(token, provider);
+      // TestBed replaces public providers by their original token before Ivy resolves forward references.
+      const override =
+        registered === regular ? compiler.providerOverridesByToken.get((key ?? token) || provider) : undefined;
+      registered.set(token, override ?? provider);
     }
   }
   return { regular, view };

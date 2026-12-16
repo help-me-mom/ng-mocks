@@ -1,6 +1,6 @@
 import funcGetName, { getFunctionName } from '../common/func.get-name';
 import { getGlobalState } from '../common/ng-mocks-universe';
-import { createsBindingCycle, getStubBinding } from '../mock-render/func.binding';
+import { createsBindingCycle, getStubBinding, getStubGetter } from '../mock-render/func.binding';
 import { getBindingOwner, replacements } from '../mock-render/func.binding-values';
 import { getStubSetter, observeStub } from '../mock-render/func.install-zoneless-input-scheduler';
 import { resetOutputValue } from '../mock-render/func.output-binding';
@@ -27,7 +27,7 @@ export const getMemberDescriptor = (
 });
 
 export const getStubValue = (def: PropertyDescriptor | undefined, field: 'get' | 'set' | 'value') =>
-  field === 'set' ? getStubSetter(def?.set) : def?.[field];
+  field === 'set' ? getStubSetter(def?.set) : field === 'get' ? getStubGetter(def) : def?.value;
 
 // Copy a generated pair and its current value without sharing future writes.
 export const isolateAccessors = (def: PropertyDescriptor, key: string | symbol): void => {
@@ -165,8 +165,10 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
     (!own.configurable ||
       isStub(existing) ||
       (typeof existing === 'function' &&
-        replacements.get(binding ? getBindingOwner(binding) : instance)?.get(binding?.key ?? name)?.[field] ===
-          existing))
+        getStubValue(
+          replacements.get(binding ? getBindingOwner(binding) : instance)?.get(binding?.key ?? name),
+          field,
+        ) === existing))
   ) {
     return existing;
   }

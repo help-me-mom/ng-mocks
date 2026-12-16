@@ -31,6 +31,35 @@ describe('mock-render-factory:value-keys-zoneless', () => {
     });
   });
 
+  it('preserves the getter and earlier copies when scheduling a renamed pair', async () => {
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory('{{ action() }}', ['action']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const first = source({ read: () => 'source' });
+    const pair = Object.getOwnPropertyDescriptor(
+      first.componentInstance,
+      'read',
+    )!;
+    const target = { action: () => 'target' };
+    ngMocks.stubMember(target, 'action', pair.get!, 'get');
+    ngMocks.stubMember(target, 'action', pair.set!, 'set');
+    const copy = ngMocks.stub({ action: () => 'copy' }, target);
+
+    const second = render(target);
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('source');
+    expect(ngMocks.stub(target, 'action', 'get')).toBe(pair.get);
+    target.action = () => 'updated';
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('updated');
+
+    // Only the rendered parameter receives a scheduled setter.
+    ngMocks.stubMember(copy, 'action', () => 'replacement');
+    expect(target.action()).toBe('replacement');
+    expect(first.componentInstance.read()).toBe('replacement');
+  });
+
   it('retrieves a callable stub installed before copying a scheduled parameter', async () => {
     const source = { selected: () => 'initial' };
     const selected = () => 'stubbed';
@@ -86,6 +115,31 @@ describe('mock-render-factory:value-keys-zoneless', () => {
     expect(ngMocks.stub(copy, 'selected')).not.toBe(selected);
     expect(ngMocks.stub(other, 'selected')).toBe(copy.selected);
     expect(source.selected).toBe(selected);
+  });
+
+  it('retrieves a callable stub through either name of a copied parameter', () => {
+    const source = { selected: () => 'initial' };
+    const target = { alias: () => 'copy' };
+    const factory = MockRenderFactory('', ['selected']);
+    const fixture = factory(source);
+    const binding = Object.getOwnPropertyDescriptor(
+      source,
+      'selected',
+    )!;
+    ngMocks.stubMember(target, 'alias', binding.get!, 'get');
+    ngMocks.stubMember(target, 'alias', binding.set!, 'set');
+
+    const selected = () => 'stubbed';
+    ngMocks.stubMember(source, 'selected', selected);
+    expect(ngMocks.stub(target, 'alias')).toBe(selected);
+    expect(source.selected).toBe(selected);
+
+    // Both names still access the same callable after the fixture is gone.
+    fixture.destroy();
+    const replacement = () => 'updated';
+    ngMocks.stubMember(target, 'alias', replacement);
+    expect(ngMocks.stub(source, 'selected')).toBe(replacement);
+    expect(target.alias).toBe(replacement);
   });
 
   it('keeps the callable stub that makes a read-only parameter writable', async () => {

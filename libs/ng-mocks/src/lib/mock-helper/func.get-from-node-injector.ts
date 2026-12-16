@@ -60,7 +60,7 @@ const readInjectorField = (injector: Injector, key: string) => helperExtractProp
 
 // An outlet can delegate to the anchor through one or more Injector.create parents.
 // In that case compare only the providers between the child and the anchor.
-const getOutletInjector = (outlet: OutletInjector, anchor: { node: object; view: unknown }): Injector | undefined => {
+const getOutletInjector = (outlet: OutletInjector, anchor: Injector): Injector | undefined => {
   const chain = new Set<OutletInjector>();
   let current = outlet;
   while (readInjectorField(current, 'records') instanceof Map) {
@@ -71,7 +71,12 @@ const getOutletInjector = (outlet: OutletInjector, anchor: { node: object; view:
     chain.add(current);
     current = parent;
   }
-  if (readInjectorField(current, '_tNode') !== anchor.node || readInjectorField(current, '_lView') !== anchor.view) {
+  // An outlet can inherit both anchor fields and still override get.
+  if (
+    readInjectorField(current, '_tNode') !== readInjectorField(anchor, '_tNode') ||
+    readInjectorField(current, '_lView') !== readInjectorField(anchor, '_lView') ||
+    readInjectorField(current, 'get') !== readInjectorField(anchor, 'get')
+  ) {
     return outlet;
   }
   if (chain.size === 0) {
@@ -110,7 +115,7 @@ const getContainerScope = (node: DebugNode, container: DebugNode): { declared: b
     const slot = declaration + 6;
     const declared = declaration !== -1;
     const outlet = declared && slot < view[1].firstChild.index && view[slot];
-    return { declared, outlet: outlet ? getOutletInjector(outlet, owner) : undefined };
+    return { declared, outlet: outlet ? getOutletInjector(outlet, container.injector) : undefined };
   }
   const child = getViewEngineView(node);
   const declared =

@@ -168,7 +168,7 @@ const generateWrapperComponent = ({
             },
           };
           internal.delete(input);
-          helperDefinePropertyDescriptor(this, input, markBinding(binding, read));
+          helperDefinePropertyDescriptor(this, input, markBinding(binding, { read, key: input }));
         }
 
         // Signal fields must always expose the binding value instead of the signal instance.

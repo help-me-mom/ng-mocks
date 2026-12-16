@@ -174,6 +174,8 @@
   cached. Check behavior flags, provider tokens, recipes, dependencies, multi flags, and falsy values when they
   contribute to the cached result. After mutating a provider, also request its original value with a
   [new builder and a fresh recipe](tests/mock-builder-cache/providers.spec.ts).
+  Edit a generated provider in the metadata returned by `build()`. Check a root dependency and a
+  [wrapper class provider](tests/issue-15764/test.spec.ts). Verify reuse before the edit and isolation after it.
   Change the token inside [Inject](tests/mock-builder-cache/inject-dependencies.spec.ts) and the target of a
   [forwarded host directive](tests/mock-builder-cache/host-directives.spec.ts) without replacing the wrapper.
   Check constructor calls and the actual host binding.
@@ -282,6 +284,7 @@
   `MockRender`. The commit hook converts `appendChild` to `append`, which Angular 5 and 6 types lack.
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
   Check the final key, code and location after a modifier.
+  For [pointer events](tests/ng-mocks-trigger/pointer.spec.ts), check bubbling and cancellation independently.
   For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
   Compare the form value with an equivalent input set by the browser.
   Check [named callbacks](tests/ng-mocks-change/explicit-callbacks.spec.ts) with observing host listeners.
@@ -326,6 +329,8 @@
   Share sealed parameters between two live fixtures. Count notifications for a nested write.
   Change the [callback owner](tests/mock-render-factory/value-keys.spec.ts) while keeping the same function.
   Copy a whole wrapper. Check the template method receiver and replace only the copy's output handler.
+  Copy one getter under a different name. Use it as both a method and a value on the receiving wrapper.
+  For a scheduled input, check the stored payload and explicit stubs after a copy changes the key.
   Keep the [view context](tests/issue-3811/test.spec.ts) on its fixture. Include inherited wrappers and
   public fields that shadow generated members.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
@@ -413,6 +418,7 @@
   so TestBed can apply and restore overrides.
   Mixed TestBed configuration can resolve the selected modules again. Check local choices against global defaults.
   Copy both metadata arrays. Test an added import and a real module that supersedes a mock.
+  Repeat with a bare nested import. Reuse its mock when an explicit choice matches a global default.
   Request an isolated mock before and after the shared imports to check provider scope.
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
@@ -488,6 +494,7 @@
   Compare errors from a declaring container with errors outside the scope of a separate outlet.
   Let the outlet delegate to the anchor through nested injectors. Run singular lookups before the plural search.
   Check the first error and count factory calls. Preserve intermediate providers and inherited injector fields.
+  Inherit the anchor fields and replace only the outlet's `get` method.
   Check outlet providers on Angular 14 and the latest target. Some injectors forward `SkipSelf` to the outlet.
   Return a fresh object on every outlet lookup. Count reads inside a nested component as well.
   For [host tag names](tests/ng-mocks-find-instance-token/host-tag-name.spec.ts), nest equal tags.
@@ -501,6 +508,7 @@
   `viewProviders` with the native injector. Check that lookup does not evaluate forward references again.
   Compare [inherited primitive aliases](tests/ng-mocks-find-instance-token/primitive-aliases.spec.ts)
   with equal local values. Distinguish an explicit `undefined` from a missing parent registration.
+  Replace a provider through a token getter. Check getter reads and a direct TestBed override.
   Resolve an unrelated child token with the same object as the parent before looking up a forwarded alias.
   Run `sh test.sh a9` for [private provider visibility](tests/ng-mocks-render/private-view-provider.spec.ts).
   Check both content queries and [local aliases](tests/ng-mocks-find-instance-token/view-providers.spec.ts).
