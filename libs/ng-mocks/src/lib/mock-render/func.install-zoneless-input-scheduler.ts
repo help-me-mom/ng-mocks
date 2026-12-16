@@ -5,7 +5,14 @@ import { getGlobalState } from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
-import { getBindingSource, getPairedSetter, getReadBinding, markScheduledBinding } from './func.binding';
+import {
+  copySetterBinding,
+  getBindingKey,
+  getBindingSource,
+  getPairedSetter,
+  getReadBinding,
+  markScheduledBinding,
+} from './func.binding';
 import { moveBindingValues } from './func.binding-values';
 import { clearOutputValue } from './func.output-binding';
 
@@ -136,6 +143,7 @@ export const observeStub = (source: object, input: keyof any, descriptor: Proper
   } else if (stub && !current) {
     // A custom setter can update the parameter shared by sibling fixtures.
     const set = createSetter(source, input, parameter ?? subscription, stub);
+    copySetterBinding(set, stub);
     setters.set(set, { subscription, stub });
     Object.defineProperty(source, input, { set });
   }
@@ -198,7 +206,8 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
 
 export default (fixture: ComponentFixture<Params>, inputs: Array<keyof any>): void => {
   const { changeDetectorRef, componentInstance, componentRef } = fixture;
-  for (const input of inputs) {
+  for (const key of inputs) {
+    const input = getBindingKey(key);
     const source = getBindingSource(componentInstance, input) ?? componentInstance;
     let subscription = observe(source, input, observeReadBinding(source, input).owner);
     if (source !== componentInstance) {

@@ -3,6 +3,7 @@ import { flatten } from '../common/core.helpers';
 import { AnyDeclaration } from '../common/core.types';
 import { getHostAliases, ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { hasChangedValues, TrackedValues } from '../mock-service/helper.replace-with-mocks';
 
 import { hasChangedList, ProviderSource } from './clone-providers';
 
@@ -10,6 +11,7 @@ interface Choices extends Map<AnyDeclaration<unknown>, string | undefined> {
   dependencies?: Map<unknown[], unknown[]>;
   wrappers?: Map<unknown, ModuleEntry>;
   providers?: Map<ProviderSource, ModuleEntry[]>;
+  remappedValues?: TrackedValues;
 }
 
 type Selection = { choices: Choices; scoped: boolean; skipMock: boolean };
@@ -70,6 +72,10 @@ const includeLists = (parent: Choices, choices: Choices): void => {
     parent.providers ??= new Map();
     parent.providers.set(list, entries);
   }
+  for (const [source, snapshot] of choices.remappedValues ?? []) {
+    parent.remappedValues ??= new Map();
+    parent.remappedValues.set(source, snapshot);
+  }
 };
 
 const includeChoices = (parent: Choices, choices: Choices): void => {
@@ -127,7 +133,7 @@ const hasChangedChoices = (choices: Choices, previous?: Set<AnyDeclaration<unkno
       return true;
     }
   }
-  return false;
+  return !!choices.remappedValues && hasChangedValues(choices.remappedValues);
 };
 
 // A sibling can reuse a previous selection without resolving its dependencies again.

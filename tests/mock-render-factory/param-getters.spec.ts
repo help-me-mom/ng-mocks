@@ -59,6 +59,44 @@ describe('mock-render-factory:param getters', () => {
     expect(params.read).toBe(read);
   });
 
+  it('keeps the parameter when stubbing it with its own wrapper getter', () => {
+    const params = { count: 1 };
+    const wrapper = MockRender('', params).componentInstance;
+    const getter = Object.getOwnPropertyDescriptor(
+      wrapper,
+      'count',
+    )!.get!;
+    const before = Object.getOwnPropertyDescriptor(params, 'count');
+
+    // Installing this getter on params would make it read itself.
+    expect(ngMocks.stubMember(params, 'count', getter, 'get')).toBe(
+      getter,
+    );
+    expect(Object.getOwnPropertyDescriptor(params, 'count')).toEqual(
+      before,
+    );
+  });
+
+  it('keeps the parameter when stubbing it with a nested wrapper setter', () => {
+    const render = MockRenderFactory('', ['count']);
+    const params = { count: 1 };
+    const first = render(params).componentInstance;
+    const second = render(first).componentInstance;
+    const setter = Object.getOwnPropertyDescriptor(
+      second,
+      'count',
+    )!.set!;
+    const before = Object.getOwnPropertyDescriptor(params, 'count');
+
+    // The setter still writes to params through the first wrapper.
+    expect(ngMocks.stubMember(params, 'count', setter, 'set')).toBe(
+      setter,
+    );
+    expect(Object.getOwnPropertyDescriptor(params, 'count')).toEqual(
+      before,
+    );
+  });
+
   it('keeps a stub local after a parameter is replaced by its own proxy', () => {
     const params = { read: () => 'initial' };
     const wrapper = MockRender('', params).componentInstance;

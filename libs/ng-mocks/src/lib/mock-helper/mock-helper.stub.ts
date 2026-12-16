@@ -1,5 +1,6 @@
 import { isReference } from '../common/core.helpers';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { getBindingKey } from '../mock-render/func.binding';
 import { cloneWithDescriptors } from '../mock-service/helper.create-clone';
 import helperExtractMethodsFromPrototype from '../mock-service/helper.extract-methods-from-prototype';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
@@ -49,7 +50,7 @@ export const applyStubOverrides = (
 
 const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?: 'get' | 'set'): T => {
   if (typeof override === 'string' || typeof override === 'symbol' || typeof override === 'number') {
-    return stubMember(instance, typeof override === 'number' ? String(override) : override, style);
+    return stubMember(instance, getBindingKey(override), style);
   }
 
   // if someone is giving us a function, then we should swap instance and overrides.

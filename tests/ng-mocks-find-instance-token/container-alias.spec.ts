@@ -208,6 +208,81 @@ describe('ng-mocks-find-instance-token:container-alias', () => {
     expect(calls).toBe(1);
   });
 
+  it('collects a separate outlet alias when the declaration ancestor fails', () => {
+    TestBed.configureTestingModule({
+      imports: [CommonModule],
+    }).overrideDirective(LazyAncestor, {
+      set: {
+        providers: [
+          Service,
+          {
+            provide: token,
+            useFactory: () => {
+              calls += 1;
+              throw new Error('declaration ancestor failed');
+            },
+          },
+        ],
+      },
+    });
+    const fixture = MockRender(`
+      <div lazyAncestor>
+        <ng-template #body><span childAlias></span></ng-template>
+      </div>
+      <ng-container #outlet containerAlias [ngTemplateOutlet]="body"></ng-container>
+    `);
+    const child = ngMocks.find(fixture, 'span');
+    const outlet = ngMocks.reveal(fixture, '#outlet');
+    const service = ngMocks
+      .find(fixture, 'div')
+      .injector.get(Service);
+    const other = outlet.injector.get(token);
+    expect(child.injector.get(token)).toBe(service);
+    expect(other).not.toBe(service);
+    expect(calls).toBe(0);
+
+    // The outlet is in scope. The declaration ancestor is only a comparison.
+    const instances = ngMocks.findInstances(child, token);
+    expect(instances.length).toBe(2);
+    expect(instances[0]).toBe(service);
+    expect(instances[1]).toBe(other);
+    expect(calls).toBe(1);
+  });
+
+  it('propagates the first failure when the template renders at its own anchor', () => {
+    const failure = new Error('anchor factory failed');
+    TestBed.configureTestingModule({
+      imports: [CommonModule],
+      providers: [Service],
+    }).overrideDirective(LazyAncestor, {
+      set: {
+        providers: [
+          {
+            provide: token,
+            useFactory: () => {
+              calls += 1;
+              throw failure;
+            },
+          },
+        ],
+      },
+    });
+    const fixture = MockRender(`
+      <ng-template #body lazyAncestor [ngTemplateOutlet]="body">
+        <span childAlias></span>
+      </ng-template>
+    `);
+    const child = ngMocks.find(fixture, 'span');
+    expect(ngMocks.get(child, token)).toBe(ngMocks.get(Service));
+    expect(calls).toBe(0);
+
+    // A comparison that swallows this error would retry the same provider.
+    expect(() => ngMocks.findInstances(child, token)).toThrow(
+      failure,
+    );
+    expect(calls).toBe(1);
+  });
+
   it('uses the resolved container service without evaluating a forwarded alias again', () => {
     const fixture = MockRender(
       '<div lazyAncestor><ng-container serviceOnly><span forwardedChild></span></ng-container></div>',

@@ -262,6 +262,141 @@ describe('MockComponent:kept host directives', () => {
 });
 
 describe('MockBuilder:cached host directives', () => {
+  it('updates input and output aliases edited in place between shallow builds', () => {
+    @Directive({ standalone: true })
+    class BindingDirective {
+      @Input() public value?: string;
+      @Output() public changed = new EventEmitter<string>();
+    }
+
+    const wrapper = {
+      directive: BindingDirective,
+      inputs: ['value: exposed'],
+      outputs: ['changed: exposedChange'],
+    };
+    @Component({
+      selector: 'cache-shallow-host',
+      standalone: true,
+      template: '',
+      hostDirectives: [wrapper],
+    })
+    class ShallowHostComponent {}
+
+    const builder = MockBuilder().mock(ShallowHostComponent, {
+      shallow: true,
+    });
+    const original = builder.build();
+    expect(builder.build().imports![0]).toBe(original.imports![0]);
+
+    // Neither edit replaces the wrapper or its lists.
+    wrapper.inputs[0] = 'value: renamed';
+    const inputOnly = builder.build();
+    expect(inputOnly.imports![0]).not.toBe(original.imports![0]);
+    wrapper.outputs[0] = 'changed: renamedChange';
+    const current = builder.build();
+    expect(current.imports![0]).not.toBe(inputOnly.imports![0]);
+    expect(builder.build().imports![0]).toBe(current.imports![0]);
+
+    TestBed.configureTestingModule(current);
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<cache-shallow-host renamed="bound" (renamedChange)="record($event)"></cache-shallow-host>',
+      { record: (event: string) => events.push(event) },
+    );
+    const el = ngMocks.find(fixture, 'cache-shallow-host');
+    expect(ngMocks.get(el, BindingDirective).value).toBe('bound');
+    expect(ngMocks.input(el, 'renamed')).toBe('bound');
+    ngMocks.output<string>(el, 'renamedChange').emit('sent');
+    expect(events).toEqual(['sent']);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule(original);
+    const retained = MockRender(
+      '<cache-shallow-host exposed="original"></cache-shallow-host>',
+    );
+    const first = ngMocks.find(retained, 'cache-shallow-host');
+    expect(ngMocks.input(first, 'exposed')).toBe('original');
+    expect(ngMocks.output(first, 'exposedChange')).toBe(
+      ngMocks.get(first, BindingDirective).changed,
+    );
+  });
+
+  it('refreshes an exposed host name supplied by an array getter', () => {
+    let alias = 'value: exposed';
+    let reads = 0;
+    const inputs = [alias];
+    Object.defineProperty(inputs, 0, {
+      get: () => {
+        reads += 1;
+        return alias;
+      },
+    });
+    @Component({
+      selector: 'cache-shallow-alias',
+      standalone: true,
+      template: '',
+      hostDirectives: [{ directive: FirstDirective, inputs }],
+    })
+    class DynamicAliasComponent {}
+
+    const builder = MockBuilder().mock(DynamicAliasComponent, {
+      shallow: true,
+    });
+    builder.build();
+    alias = 'value: renamed';
+    reads = 0;
+
+    // Only the new mock needs to read the name. The getter itself is unchanged.
+    const current = builder.build();
+    expect(reads).toBe(1);
+
+    TestBed.configureTestingModule(current);
+    const fixture = MockRender(
+      '<cache-shallow-alias renamed="bound"></cache-shallow-alias>',
+    );
+    expect(ngMocks.findInstance(fixture, FirstDirective).value).toBe(
+      'bound',
+    );
+  });
+
+  it('uses the same host getter result for discovery and a shallow mock', () => {
+    let reads = 0;
+    @Component({
+      selector: 'cache-shallow-getter',
+      standalone: true,
+      template: '',
+      hostDirectives: [
+        {
+          get directive() {
+            reads += 1;
+            return reads === 1 ? FirstDirective : SecondDirective;
+          },
+          inputs: ['value: exposed'],
+        },
+      ],
+    })
+    class ShallowGetterComponent {}
+
+    // Let Angular compile the host before counting builder reads.
+    reflectComponentType(ShallowGetterComponent);
+    reads = 0;
+    const metadata = MockBuilder()
+      .mock(ShallowGetterComponent, { shallow: true })
+      .build();
+    expect(reads).toBe(1);
+
+    TestBed.configureTestingModule(metadata);
+    const fixture = MockRender(
+      '<cache-shallow-getter exposed="bound"></cache-shallow-getter>',
+    );
+    expect(
+      ngMocks.findInstance(fixture, SecondDirective, undefined),
+    ).toBeUndefined();
+    expect(ngMocks.findInstance(fixture, FirstDirective).value).toBe(
+      'bound',
+    );
+  });
+
   it('resolves a forwarded host directive once during a shallow build', () => {
     let reads = 0;
     @Component({

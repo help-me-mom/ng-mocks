@@ -1,11 +1,11 @@
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperMockService from '../mock-service/helper.mock-service';
 
-import { getBindingSource, getReadBinding, markBinding } from './func.binding';
+import { getBindingKey, getBindingSource, getReadBinding, markBinding } from './func.binding';
 import { clearOutputValue, isOutputValue } from './func.output-binding';
 
 const createProperty = (
-  key: keyof any,
+  key: string | symbol,
   reader: Record<keyof any, any>,
   source: Record<keyof any, any>,
   valueKeys: Array<keyof any>,
@@ -39,7 +39,7 @@ const createProperty = (
     // Use the current setter so every fixture sharing params receives its notification.
     source[key] = newValue;
   };
-  return markBinding({ get, set }, { source, key: typeof key === 'number' ? String(key) : key });
+  return markBinding({ get, set }, { source, key });
 };
 
 export const installInputMirror = (instance: object, field: string, input: string): void => {
@@ -57,7 +57,11 @@ export const extractParamKeys = (instance: object, extra: Array<keyof any> = [])
     Object.prototype.propertyIsEnumerable.call(instance, key),
   );
 
-  return [...new Set([...Object.keys(instance), ...symbols, ...properties, ...methods, ...extra])];
+  const keys = new Set([...Object.keys(instance), ...symbols, ...properties, ...methods]);
+  for (const key of extra) {
+    keys.add(getBindingKey(key));
+  }
+  return [...keys];
 };
 
 const extractOwnKeys = (instance: object) =>

@@ -15,7 +15,7 @@ import { originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import helperMockService from './helper.mock-service';
-import { trackValue } from './helper.replace-with-mocks';
+import { trackRemappedValue } from './helper.replace-with-mocks';
 import mockProvider from './mock-provider';
 
 // A keep sentinel preserves the original recipe. Only a concrete override replaces an alias.
@@ -88,16 +88,18 @@ const excludeInterceptors = (entry: ModuleEntry): boolean => {
 };
 
 // if the provider is a value, we need to go through the value and to replace all mock instances.
+const valueFields = ['provide', 'multi', 'useValue'];
+
 const replaceWithMocks = (provider: any, provide: any, mockDef: any, shared: Map<object, object>) => {
   if (provide !== provider && mockDef && typeof mockDef === 'object' && 'useValue' in mockDef) {
     // The recipe can point at a different value without mutating its previous object.
-    trackValue(originalProvider(mockDef), ['provide', 'multi', 'useValue']);
+    trackRemappedValue(originalProvider(mockDef), valueFields);
     const original = mockDef.useValue;
     const useValue = helperMockService.replaceWithMocks(original, shared);
     if (!Object.is(useValue, original)) {
       // Copy only the value recipe. Other enumerable properties can be getters.
       const recipe = mockDef.multi ? { provide, useValue, multi: true } : { provide, useValue };
-      trackValue(recipe);
+      trackRemappedValue(recipe, valueFields);
       return recipe;
     }
   }

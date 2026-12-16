@@ -149,6 +149,55 @@ describe('ng-mocks-find-instance-token:fallback', () => {
     expect(ngMocks.findInstances(child, token)).toEqual([instance]);
   });
 
+  it('keeps the child alias when a provider outside the searched container fails', () => {
+    class Service {}
+    const token = new InjectionToken<object>('alias');
+    let calls = 0;
+    @Directive({
+      selector: '[failingAncestor]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        Service,
+        {
+          provide: token,
+          useFactory: () => {
+            calls += 1;
+            throw new Error('ancestor factory failed');
+          },
+        },
+      ],
+    })
+    class FailingAncestor {}
+
+    @Directive({
+      selector: '[childAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [{ provide: token, useExisting: Service }],
+    })
+    class ChildAlias {}
+
+    TestBed.configureTestingModule({
+      declarations: [FailingAncestor, ChildAlias],
+    });
+    const fixture = MockRender(
+      '<div failingAncestor><ng-container #group><span childAlias></span></ng-container></div>',
+    );
+    const parent = ngMocks.find(fixture, 'div');
+    const group = ngMocks.reveal(fixture, '#group');
+    const child = ngMocks.find(fixture, 'span');
+    const service = parent.injector.get(Service);
+    expect(parent.providerTokens).toContain(token);
+    expect(group.providerTokens).not.toContain(token);
+    expect(child.injector.get(token)).toBe(service);
+    expect(calls).toBe(0);
+
+    // The parent token is only a comparison. The container has no registration to collect.
+    const instances = ngMocks.findInstances(child, token);
+    expect(instances.length).toBe(1);
+    expect(instances[0]).toBe(service);
+    expect(calls).toBe(1);
+  });
+
   it('propagates the first container error when collecting both registrations', () => {
     const token = new InjectionToken<object>('failing container');
     let calls = 0;

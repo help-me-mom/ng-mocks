@@ -123,6 +123,67 @@ describe('MockModule:explicit declarations', () => {
     expect(ngMocks.find(child, ChildComponent)).toBeDefined();
   });
 
+  it('remaps a kept route after its component changes in place', () => {
+    ngMocks.globalKeep(ROUTE);
+    const route = { component: ChildComponent };
+    @NgModule({
+      declarations: [ChildComponent, EntryComponent],
+      providers: [{ provide: ROUTE, useValue: route }],
+    })
+    class MutableRouteModule {}
+
+    const original = MockModule(MutableRouteModule);
+    expect(MockModule(MutableRouteModule)).toBe(original);
+    route.component = EntryComponent;
+    const current = MockModule(MutableRouteModule);
+    expect(MockModule(MutableRouteModule)).toBe(current);
+
+    TestBed.configureTestingModule({ imports: [current] });
+    expect(ngMocks.get(ROUTE).component).toBe(
+      getMockedNgDefOf(EntryComponent, 'c'),
+    );
+    expect(route.component).toBe(EntryComponent);
+
+    // The original module still owns the route it remapped during the first build.
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ imports: [original] });
+    expect(ngMocks.get(ROUTE).component).toBe(
+      getMockedNgDefOf(ChildComponent, 'c'),
+    );
+  });
+
+  it('updates a cached parent when an imported provider replaces its route', () => {
+    ngMocks.globalKeep(ROUTE);
+    const recipe = {
+      provide: ROUTE,
+      useValue: { component: ChildComponent },
+    };
+    @NgModule({ imports: [DependencyModule], providers: [recipe] })
+    class ImportedRouteModule {}
+    @NgModule({ imports: [ImportedRouteModule] })
+    class RouteParentModule {}
+
+    // The parent must inherit the dependencies of an already cached import.
+    const imported = MockModule(ImportedRouteModule);
+    const original = MockModule(RouteParentModule);
+    expect(MockModule(ImportedRouteModule)).toBe(imported);
+    recipe.useValue = { component: EntryComponent };
+    const current = MockModule(RouteParentModule);
+    expect(MockModule(RouteParentModule)).toBe(current);
+
+    TestBed.configureTestingModule({ imports: [current] });
+    expect(ngMocks.get(ROUTE).component).toBe(
+      getMockedNgDefOf(EntryComponent, 'c'),
+    );
+    expect(recipe.useValue.component).toBe(EntryComponent);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ imports: [original] });
+    expect(ngMocks.get(ROUTE).component).toBe(
+      getMockedNgDefOf(ChildComponent, 'c'),
+    );
+  });
+
   it('uses the retained component in a kept route after the cache changes', () => {
     const retained = MockModule(DependencyModule);
     const child = MockComponent(ChildComponent);

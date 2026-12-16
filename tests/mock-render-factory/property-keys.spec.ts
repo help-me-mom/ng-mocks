@@ -14,6 +14,20 @@ class TargetService {
 }
 
 describe('mock-render-factory:property-keys', () => {
+  it('preserves a callable value selected by the string name of a numeric binding', () => {
+    const keys: Array<0> = [0];
+    const render = MockRenderFactory('', keys, { valueKeys: ['0'] });
+    const params = { 0: () => 'initial' };
+    const wrapper = render(params).componentInstance;
+
+    // Both names refer to the same parameter, including after a write.
+    expect(wrapper[0]).toBe(params[0]);
+    const replacement = () => 'updated';
+    wrapper[0] = replacement;
+    expect(params[0]).toBe(replacement);
+    expect(wrapper[0]).toBe(replacement);
+  });
+
   it('retrieves a callback stub through a numeric binding and its parameter', () => {
     const keys: Array<0> = [0];
     const render = MockRenderFactory('', keys);

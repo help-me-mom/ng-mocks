@@ -313,6 +313,141 @@ describe('ng-mocks-find-instance-token:embedded-injector', () => {
     expect(instances[0]).toBe(anchorValue);
   });
 
+  it('collects the child and anchor when the outlet comparison fails', () => {
+    let calls = 0;
+    const anchorValue = {};
+    @Directive({
+      selector: '[anchorValue]',
+      standalone: false,
+      providers: [{ provide: VALUE, useValue: anchorValue }],
+    })
+    class AnchorValue {}
+
+    TestBed.configureTestingModule({
+      declarations: [AnchorValue, ProjectedAlias],
+      imports: [CommonModule],
+    });
+    const outletInjector = Injector.create({
+      providers: [
+        { provide: SOURCE, useValue: shared },
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            throw new Error('outlet comparison failed');
+          },
+        },
+      ],
+    });
+    const fixture = MockRender(
+      `
+        <ng-template #body anchorValue [ngTemplateOutlet]="body"
+          [ngTemplateOutletInjector]="outletInjector">
+          <span projectedAlias></span>
+        </ng-template>
+      `,
+      { outletInjector },
+    );
+    const child = ngMocks.find(fixture, 'span');
+
+    // The outlet supplies SOURCE, but its own VALUE is outside the search.
+    expect(child.injector.get(VALUE)).toBe(shared);
+    expect(calls).toBe(0);
+    const instances = ngMocks.findInstances(child, VALUE);
+    expect(instances.length).toBe(2);
+    expect(instances[0]).toBe(shared);
+    expect(instances[1]).toBe(anchorValue);
+    expect(calls).toBe(1);
+  });
+
+  it('preserves the first anchor error when the outlet has no matching provider', () => {
+    let calls = 0;
+    const failure = new Error('anchor failed');
+    @Directive({
+      selector: '[failingAnchor]',
+      standalone: false,
+      providers: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            throw failure;
+          },
+        },
+      ],
+    })
+    class FailingAnchor {}
+
+    TestBed.configureTestingModule({
+      declarations: [FailingAnchor, ProjectedAlias],
+      imports: [CommonModule],
+    });
+    const outletInjector = Injector.create({
+      providers: [{ provide: SOURCE, useValue: shared }],
+    });
+    const fixture = MockRender(
+      `
+        <ng-template #body failingAnchor [ngTemplateOutlet]="body"
+          [ngTemplateOutletInjector]="outletInjector">
+          <span projectedAlias></span>
+        </ng-template>
+      `,
+      { outletInjector },
+    );
+    const child = ngMocks.find(fixture, 'span');
+
+    expect(child.injector.get(VALUE)).toBe(shared);
+    expect(() => ngMocks.findInstances(child, VALUE)).toThrow(
+      failure,
+    );
+    expect(calls).toBe(1);
+  });
+
+  it('does not retry the anchor factory through a delegating outlet injector', () => {
+    let calls = 0;
+    const failure = new Error('anchor failed');
+    @Directive({
+      selector: '[outletAnchor]',
+      standalone: false,
+      exportAs: 'outletAnchor',
+      providers: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            throw failure;
+          },
+        },
+      ],
+    })
+    class OutletAnchor {
+      public readonly injector = Injector.create({
+        providers: [{ provide: SOURCE, useValue: shared }],
+        parent: inject(Injector),
+      });
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [OutletAnchor, ProjectedAlias],
+      imports: [CommonModule],
+    });
+    const fixture = MockRender(`
+      <ng-template #body outletAnchor #anchor="outletAnchor"
+        [ngTemplateOutlet]="body" [ngTemplateOutletInjector]="anchor.injector">
+        <span projectedAlias></span>
+      </ng-template>
+    `);
+    const child = ngMocks.find(fixture, 'span');
+
+    // The outlet supplies SOURCE but delegates VALUE to the anchor.
+    expect(child.injector.get(VALUE)).toBe(shared);
+    expect(calls).toBe(0);
+    expect(() => ngMocks.findInstances(child, VALUE)).toThrow(
+      failure,
+    );
+    expect(calls).toBe(1);
+  });
+
   it('leaves the anchor factory lazy when the outlet uses the anchor injector', () => {
     let calls = 0;
     const anchorValue = {};

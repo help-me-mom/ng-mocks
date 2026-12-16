@@ -155,6 +155,51 @@ const getParentWithInjector = (node: DebugNode, parent: DebugNode | null, token:
   return injector;
 };
 
+// A missing provider must not match an explicitly provided undefined.
+const matchesInjector = (injector: Injector | undefined, token: unknown, instance: unknown): boolean =>
+  !!injector && Object.is(instance, coreInjector(token, injector, {}));
+
+const matchesParent = (
+  node: DebugNode,
+  proto: AnyDeclaration<unknown>,
+  instance: unknown,
+  { registered, optionalPipe, mode }: { registered: boolean; optionalPipe: boolean; mode: 'all' | 'first' },
+): boolean => {
+  const local = registered && resolveLocalInstance(node, proto, instance);
+  if (local === true) {
+    return false;
+  }
+
+  // A DOM parent skips ng-container and the anchors of embedded views.
+  const parent = node.nativeNode ? nestedCheckParent(node, undefined) : undefined;
+  const scope = registered && parent?.nativeNode.nodeName === '#comment' ? getContainerScope(node, parent) : undefined;
+  if (parent && scope?.declared) {
+    const tokens = parent.providerTokens;
+    const hasToken = tokens.indexOf(proto) !== -1;
+    if (hasToken && mode === 'all') {
+      // The search includes the anchor. Resolve it first so an outlet that delegates
+      // to the anchor cannot consume its factory error during the optional comparison.
+      const anchor = parent.injector.get(proto, {});
+      return Object.is(instance, scope.outlet ? coreInjector(proto, scope.outlet, anchor) : anchor);
+    }
+
+    // The container can own the requested token or just the target of an alias.
+    const ownsToken = hasToken && resolveLocalInstance(parent, proto, instance) === true;
+    const hasTarget = local && (local.target === undefined || tokens.indexOf(local.target) !== -1);
+    if (ownsToken || (hasTarget && resolveLocalInstance(parent, local.target, instance) === true)) {
+      // Only a custom outlet can shadow the local value. Keep the anchor lazy.
+      return matchesInjector(scope.outlet, proto, instance);
+    }
+  }
+
+  const injector = getParentWithInjector(node, parent || node.parent, proto);
+  // The fixture root also owns module token values, including undefined.
+  if (!registered && instance === undefined && (optionalPipe || !node.nativeNode || injector)) {
+    return true;
+  }
+  return matchesInjector(injector, proto, instance);
+};
+
 export default <T>(
   result: T[],
   node: DebugNode & Node,
@@ -178,56 +223,25 @@ export default <T>(
   // Pipes found in views can require a node-specific ChangeDetectorRef. Their
   // unrelated module provider is only a fallback probe, as in issue-4344.
   const tokens = node.providerTokens;
-  const optionalPipe = isNgDef(proto, 'p') && (!tokens || tokens.indexOf(proto) === -1);
+  const listed = tokens && tokens.indexOf(proto) !== -1;
+  const optionalPipe = isNgDef(proto, 'p') && !listed;
   const instance = optionalPipe ? coreInjector(proto, node.injector) : node.injector.get(proto, notFoundValue);
   if (instance === notFoundValue) {
     return;
   }
-  const token = typeof proto === 'string' || isNgDef(proto, 't');
   // View Engine also reports the enclosing element's providers on text nodes.
   const context = node._debugContext;
-  const registered = (!context || context.nodeDef === context.elDef) && tokens && tokens.indexOf(proto) !== -1;
+  const registered = listed && (!context || context.nodeDef === context.elDef);
   // An outlet can supply fresh inherited values on every read.
   if (!registered && inheritsUnregisteredToken(node, proto)) {
     return;
   }
-  const local = registered && resolveLocalInstance(node, proto, instance);
-  if (local !== true) {
-    // A DOM parent skips ng-container and the anchors of embedded views.
-    const parent = node.nativeNode ? nestedCheckParent(node, undefined) : undefined;
-    const container = parent?.nativeNode.nodeName === '#comment' ? parent : undefined;
-    // A container can own just the target of an alias. When both nodes register
-    // the requested token, only a plural search needs to compare their values.
-    const containerTokens = container?.providerTokens ?? [];
-    const hasToken = containerTokens.indexOf(proto) !== -1;
-    const scope =
-      registered && container && (mode === 'first' || !hasToken) ? getContainerScope(node, container) : undefined;
-    const localContainer =
-      container &&
-      scope?.declared &&
-      ((hasToken && resolveLocalInstance(container, proto, instance) === true) ||
-        (local &&
-          (local.target === undefined || containerTokens.indexOf(local.target) !== -1) &&
-          resolveLocalInstance(container, local.target, instance) === true));
-    // A custom outlet can shadow the anchor. Compare only with that injector to keep the anchor lazy.
-    const parentInjector = localContainer ? scope.outlet : getParentWithInjector(node, parent || node.parent, proto);
-    // The fixture root also owns module token values, including undefined.
-    if (!registered && instance === undefined && (optionalPipe || !node.nativeNode || parentInjector)) {
-      return;
-    }
-    if (parentInjector) {
-      // Plural searches also visit the container. Propagate its first factory error.
-      const parentValue =
-        mode === 'all' && container
-          ? parentInjector.get(proto, notFoundValue)
-          : coreInjector(proto, parentInjector, notFoundValue);
-      if (Object.is(parentValue, instance)) {
-        return;
-      }
-    }
+  if (matchesParent(node, proto, instance, { registered, optionalPipe, mode })) {
+    return;
   }
 
   // Distinct node providers can supply the same token value.
+  const token = typeof proto === 'string' || isNgDef(proto, 't');
   if (token || result.indexOf(instance) === -1) {
     result.push(instance);
   }

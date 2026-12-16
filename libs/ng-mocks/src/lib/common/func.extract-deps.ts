@@ -51,9 +51,13 @@ export const funcExtractDeps = (
       // Capture each list before filtering. Re-exports and declarations also affect the generated module.
       trackDependencyList(dependencies);
       for (const entry of flatten(dependencies)) {
-        const moduleEntry =
-          field === 'imports' || field === 'exports' || (type === 'NgModule' && field === 'providers');
-        const itemType = resolveModuleEntry(entry, moduleEntry).token;
+        // Discovery and decoration must reuse the same result from a wrapper getter.
+        const shared =
+          field === 'imports' ||
+          field === 'exports' ||
+          field === 'hostDirectives' ||
+          (type === 'NgModule' && field === 'providers');
+        const itemType = resolveModuleEntry(entry, shared).token;
         // A declaration used as a token affects cache reuse without importing its replacement.
         const declarationToken =
           provider && (getNgType(itemType) === 'NgModule' || ngMocksUniverse.getResolution(itemType) === 'replace');

@@ -336,7 +336,11 @@ export default (
     const { name, alias, isSignal, required, transform } = funcDirectiveIoParse(input);
     cacheKey.push(name, alias, isSignal, required, transform);
   }
-  cacheKey.push(...outputs, ...hosts);
+  cacheKey.push(...outputs, ...hosts, hostSignals.length);
+  // The same exposure can forward to a different signal host or field.
+  for (const { directive, input, name } of hostSignals) {
+    cacheKey.push(directive, input, name);
+  }
   // A factory still owns its wrapper when the shared cache is disabled or has evicted it.
   const matches = (entry: RenderWrapper) => {
     if (entry.cacheKey.length !== cacheKey.length) {

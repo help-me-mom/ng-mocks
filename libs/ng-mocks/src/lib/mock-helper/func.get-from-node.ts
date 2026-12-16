@@ -1,5 +1,6 @@
-import { DebugNode } from '@angular/core';
+import { DebugNode, TemplateRef } from '@angular/core';
 
+import coreInjector from '../common/core.injector';
 import { AnyDeclaration } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
 
@@ -46,6 +47,18 @@ export default <T>(
   proto: AnyDeclaration<T>,
   mode: 'all' | 'first' = 'all',
 ): T[] => {
+  // Ivy throws for a missing native TemplateRef even with a fallback. Only a
+  // template anchor owns the reference. Named views also store a separate copy.
+  if (proto === TemplateRef && node.providerTokens.indexOf(proto) === -1) {
+    if (node.nativeNode.nodeName === '#comment') {
+      const template = coreInjector(TemplateRef, node.injector);
+      if (template?.elementRef.nativeElement === node.nativeNode) {
+        result.push(template);
+      }
+    }
+    return result;
+  }
+
   funcGetFromNodeInjector(result, node, proto, mode);
   // Singular lookups already have their result; view scans only add more instances.
   if (mode === 'first' && result.length > 0) {

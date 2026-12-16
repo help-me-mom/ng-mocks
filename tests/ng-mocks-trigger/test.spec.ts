@@ -159,6 +159,69 @@ describe('ng-mocks-trigger:test', () => {
     expect(events).toEqual(['playing', 'pause']);
   });
 
+  it('keeps loading and seeking events on the video element', () => {
+    const events: string[] = [];
+    MockRender(
+      `<div (loadedmetadata)="record('parent metadata')" (seeked)="record('parent seek')">
+        <video (loadedmetadata)="record('metadata')" (seeked)="record('seek')"></video>
+      </div>`,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('video', 'loadedmetadata');
+    ngMocks.trigger('video', 'seeked');
+
+    expect(events).toEqual(['metadata', 'seek']);
+  });
+
+  it('bubbles audio updates only when requested', () => {
+    const events: string[] = [];
+    MockRender(
+      `<div (timeupdate)="record('parent time')" (volumechange)="record('parent volume')">
+        <audio (timeupdate)="record('time')" (volumechange)="record('volume')"></audio>
+      </div>`,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('audio', 'timeupdate');
+    ngMocks.trigger('audio', 'volumechange');
+    expect(events).toEqual(['time', 'volume']);
+
+    ngMocks.trigger('audio', 'timeupdate', { bubbles: true });
+    expect(events).toEqual(['time', 'volume', 'time', 'parent time']);
+  });
+
+  it('respects explicit cancellation options on a media event', () => {
+    const events: Event[] = [];
+    MockRender('<video (progress)="record($event)"></video>', {
+      record: (event: Event) => {
+        event.preventDefault();
+        events.push(event);
+      },
+    });
+
+    ngMocks.trigger('video', 'progress');
+    expect(events[0].bubbles).toBe(false);
+    expect(events[0].defaultPrevented).toBe(false);
+
+    ngMocks.trigger('video', 'progress', { cancelable: true });
+    expect(events[1].defaultPrevented).toBe(true);
+  });
+
+  it('keeps a custom progress event bubbling outside media elements', () => {
+    const events: string[] = [];
+    MockRender(
+      '<div (progress)="record($event.type)"><span></span></div>',
+      {
+        record: (name: string) => events.push(name),
+      },
+    );
+
+    ngMocks.trigger('span', 'progress');
+
+    expect(events).toEqual(['progress']);
+  });
+
   it('keeps a close event on the dialog unless bubbling is requested', () => {
     const events: string[] = [];
     MockRender(

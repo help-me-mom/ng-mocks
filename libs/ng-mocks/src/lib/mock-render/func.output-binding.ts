@@ -1,6 +1,6 @@
 import { isReference } from '../common/core.helpers';
 
-import { getBindingSource, getReadBinding } from './func.binding';
+import { getBindingReader, getReadBinding, getWriteBinding } from './func.binding';
 import { getBindingOwner, outputValues } from './func.binding-values';
 
 type OutputBinding = ReturnType<typeof getReadBinding>;
@@ -67,10 +67,10 @@ const assignOutput = (
 
 export default <T extends object>(instance: T) =>
   (key: keyof T, event: T[keyof T]): void => {
-    const params = getBindingSource(instance, key);
-    const source = params ?? instance;
-    const value: unknown = params ? params[key] : instance[key];
-    const binding = getReadBinding(source, key);
+    // A copied getter can read a different parameter from the public output name.
+    const target = getBindingReader(instance, key);
+    const value: unknown = target ? target.source[target.key] : instance[key];
+    const binding = getReadBinding(target?.source ?? instance, target?.key ?? key);
     const previous = isReference(value) && isOutputValue(binding, value) ? value : undefined;
     if (!previous && isReference(value)) {
       let handler: unknown = value;
@@ -86,7 +86,7 @@ export default <T extends object>(instance: T) =>
       }
     }
 
-    assignOutput(binding, previous, event, () => {
+    assignOutput(getWriteBinding(instance, key) ?? binding, previous, event, () => {
       instance[key] = event;
     });
   };
