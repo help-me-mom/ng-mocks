@@ -304,6 +304,8 @@
   Check a write through the wrapper when the parameter is sealed or its setter is replaced.
   After replacing a setter, write directly to the parameters. Copy a generated pair and check both owners.
   Install [accessors](tests/mock-render-factory/accessors-zoneless.spec.ts) before and after rendering.
+  Copy only the scheduled getter. Preserve the target setter and update the source after its fixture is destroyed.
+  Repeat with a copied parameter whose setter was replaced before rendering.
   Replace the source of a live copy. Check notifications after wrapper reuse and fixture destruction.
   Copy an unscheduled field into a live input. Check a sibling after writing through a nested wrapper.
   Share sealed parameters between two live fixtures. Count notifications for a nested write.
@@ -381,6 +383,8 @@
 - For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For [ngMocks.guts](tests/issue-15000/guts.spec.ts), test the same wrapper alone and with a real import.
   Count [wrapper getter reads](tests/ng-mocks-guts/wrapper-providers.spec.ts) before configuring TestBed.
+  Switch the [forwarded wrapper or its module](tests/mock-module/cached-wrapper-targets.spec.ts) during cache reuse.
+  Count provider reads on discarded wrappers and after a retained sibling excludes the module.
   Compare [multi provider identity](tests/ng-mocks-guts/multi-providers.spec.ts) with native TestBed
   for imports and [re-exports without an import](tests/ng-mocks-guts/reexports.spec.ts).
   Give a [native replacement wrapper](tests/mock-builder-cache/replacement-providers.spec.ts) a provider setter
@@ -459,6 +463,8 @@
   Check a template at its own anchor on Angular 9. Early Ivy links the anchor to its template.
   Check outlet providers on Angular 14 and the latest target. Some injectors forward `SkipSelf` to the outlet.
   Resolve the child's own directive again after the inherited lookup.
+  Use the same object on the anchor and in the outlet. Repeat with the anchor's own injector.
+  Check which factories run during singular and plural lookups.
   For [container aliases](tests/ng-mocks-find-instance-token/container-alias.spec.ts), put only the alias target
   on the container. Count ancestor factory calls and forward reference reads for singular and plural lookups.
   Compare [alias chains](tests/ng-mocks-find-instance-token/aliased-providers.spec.ts) in `providers` and

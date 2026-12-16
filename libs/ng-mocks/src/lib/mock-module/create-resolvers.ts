@@ -4,7 +4,7 @@ import CoreDefStack from '../common/core.def-stack';
 import { isNgDef } from '../common/func.is-ng-def';
 import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import checkGutsCache, { reuseGutsSelection } from '../mock/check-guts-cache';
+import checkGutsCache, { rememberGutsWrapper, reuseGutsSelection } from '../mock/check-guts-cache';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockDirective } from '../mock-directive/mock-directive';
 import { MockPipe } from '../mock-pipe/mock-pipe';
@@ -68,6 +68,10 @@ const createResolve =
   (input: unknown) => {
     const entry = resolveModuleEntry(input);
     const { value: def, token: detectedDef } = entry;
+    // Even a sibling's cached exclusion depends on the wrapper's current module.
+    if (entry.wrapper) {
+      rememberGutsWrapper(input, entry);
+    }
     if (resolutions.has(def)) {
       return createResolveExisting(def, resolutions, change);
     }

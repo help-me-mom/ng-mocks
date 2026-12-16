@@ -1,11 +1,12 @@
 import CoreDefStack from '../common/core.def-stack';
 import { AnyDeclaration } from '../common/core.types';
-import { ModuleEntry } from '../common/func.resolve-module-entry';
+import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import { hasChangedList, ProviderSource } from './clone-providers';
 
 interface Choices extends Map<AnyDeclaration<unknown>, string | undefined> {
+  wrappers?: Map<unknown, ModuleEntry>;
   providers?: Map<ProviderSource, ModuleEntry[]>;
 }
 
@@ -34,9 +35,20 @@ const getSelection = (target: unknown): Selection | undefined =>
 const isKept = (source: unknown, selected: unknown): boolean =>
   ngMocksUniverse.flags.has('skipMock') || (selected === source && ngMocksUniverse.getResolution(source) === 'keep');
 
-const includeChoices = (parent: Choices, choices: Choices): void => {
-  for (const [def, choice] of choices) {
-    parent.set(def, choice);
+export const rememberGutsWrapper = (
+  input: unknown,
+  entry: ModuleEntry,
+  choices: Choices | undefined = ngMocksUniverse.config.get('ngMocksGutsDependencies'),
+): void => {
+  if (choices) {
+    choices.wrappers ??= new Map();
+    choices.wrappers.set(input, entry);
+  }
+};
+
+const includeLists = (parent: Choices, choices: Choices): void => {
+  for (const [input, entry] of choices.wrappers ?? []) {
+    rememberGutsWrapper(input, entry, parent);
   }
   for (const [list, entries] of choices.providers ?? []) {
     parent.providers ??= new Map();
@@ -44,9 +56,24 @@ const includeChoices = (parent: Choices, choices: Choices): void => {
   }
 };
 
+const includeChoices = (parent: Choices, choices: Choices): void => {
+  for (const [def, choice] of choices) {
+    parent.set(def, choice);
+  }
+  includeLists(parent, choices);
+};
+
 const hasChangedChoices = (choices: Choices, previous?: Set<AnyDeclaration<unknown>>): boolean => {
   for (const [def, choice] of choices) {
     if (previous?.has(def) || choice !== ngMocksUniverse.getResolution(def)) {
+      return true;
+    }
+  }
+  // A forward reference can change either the wrapper or its module. Check both
+  // before reading providers from a displaced or excluded wrapper.
+  for (const [input, entry] of choices.wrappers ?? []) {
+    const current = resolveModuleEntry(input);
+    if (current.value !== entry.value || current.token !== entry.token) {
       return true;
     }
   }
@@ -99,8 +126,8 @@ export default <T extends object | undefined>(source: unknown, resolve: () => T)
     ) {
       cacheDeclarations.delete(source);
       current.clear();
-    } else if (cached?.choices.providers) {
-      current.providers = new Map(cached.choices.providers);
+    } else if (cached) {
+      includeLists(current, cached.choices);
     }
     // Providers can depend on an earlier sibling or wait for the module's own imports.
     // Keep these classes available for lookup without reusing them in isolation.

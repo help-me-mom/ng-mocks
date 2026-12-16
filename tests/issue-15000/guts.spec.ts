@@ -231,6 +231,35 @@ describe('issue-15000:guts', () => {
     }
   });
 
+  it('leaves providers unread when a retained import excludes the wrapper module', () => {
+    let reads = 0;
+    const wrapper = {
+      ngModule: BaseModule,
+      get providers() {
+        reads += 1;
+        return first.providers;
+      },
+    };
+    @NgModule({ imports: [BaseModule] })
+    class ExcludingParent {}
+
+    ngMocks.globalExclude(BaseModule);
+    try {
+      const retained = MockModule(ExcludingParent);
+      ngMocks.globalWipe(BaseModule);
+      // The first import supplies the exclusion even after the global choice expires.
+      const metadata = ngMocks.guts(MULTI, [
+        { ngModule: retained },
+        wrapper,
+      ]);
+      expect(reads).toBe(0);
+      TestBed.configureTestingModule(metadata);
+      expect(() => ngMocks.get(MULTI)).toThrow();
+    } finally {
+      ngMocks.globalWipe(BaseModule);
+    }
+  });
+
   it('drops the choices of a wrapper superseded in the original array', () => {
     const metadata = ngMocks.guts(MULTI, first, CONFIG);
     metadata.imports!.push(BaseModule);

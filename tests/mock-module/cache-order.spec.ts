@@ -139,6 +139,32 @@ describe('MockModule:cache order', () => {
     expect(ngMocks.get(importOrder)).toBe('first');
   });
 
+  it('leaves a wrapper getter idle after a cached sibling excluded its module', () => {
+    let reads = 0;
+    const wrapper = {
+      ngModule: PipeModule,
+      get providers() {
+        reads += 1;
+        return [{ provide: importOrder, useValue: 'wrapper' }];
+      },
+    };
+    @NgModule({ imports: [FirstModule, wrapper] })
+    class LazyWrapperModule {}
+
+    ngMocks.globalWipe(FirstModule);
+    ngMocks.globalExclude(PipeModule);
+    const first = MockModule(FirstModule);
+    ngMocks.globalWipe(PipeModule);
+    ngMocks.globalReplace(FirstModule, first);
+
+    // The global exclusion has expired. Only the first sibling still records it.
+    const current = MockModule(LazyWrapperModule);
+    expect(MockModule(LazyWrapperModule)).toBe(current);
+    expect(reads).toBe(0);
+    TestBed.configureTestingModule({ imports: [current] });
+    expect(ngMocks.get(importOrder)).toBe('first');
+  });
+
   it('keeps the same provider when a cached parent is imported again', () => {
     MockModule(RelayModule);
     MockModule(ParentModule);

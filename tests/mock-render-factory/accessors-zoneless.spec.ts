@@ -308,6 +308,110 @@ describe('mock-render-factory:accessors-zoneless', () => {
     expect(ngMocks.formatText(fixture)).toBe('through the copy');
   });
 
+  it('keeps a replacement setter when a second factory starts observing the wrapper', async () => {
+    const source = MockRenderFactory('', [], {
+      configureTestBed: false,
+    });
+    const render = MockRenderFactory(TargetComponent, ['value'], {
+      configureTestBed: false,
+    });
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = { value: 'initial' };
+    const wrapper = source(params).componentInstance;
+    const setter = (next: string) => {
+      params.value = 'stubbed:' + next;
+    };
+    ngMocks.stubMember(wrapper, 'value', setter, 'set');
+
+    // The getter still reads params when the second factory schedules the setter.
+    const fixture = render(wrapper);
+    await fixture.whenStable();
+    const copy = ngMocks.stub({ value: '' }, wrapper);
+    expect(ngMocks.stub(copy, 'value', 'set')).toBe(setter);
+    expect(ngMocks.stub(wrapper, 'value', 'set')).toBe(setter);
+
+    wrapper.value = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('stubbed:updated');
+  });
+
+  it('observes a copied parameter when its setter was replaced before rendering', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'initial' };
+    const first = factory(source);
+    const copy = ngMocks.stub({ value: '' }, source);
+    const setter = () => undefined;
+    ngMocks.stubMember(copy, 'value', setter, 'set');
+    const second = factory(copy);
+    await second.whenStable();
+    first.destroy();
+    await second.whenStable();
+
+    // The local setter intercepts writes. The copied getter still reads the source.
+    expect(ngMocks.stub(copy, 'value', 'set')).toBe(setter);
+    copy.value = 'ignored';
+    await second.whenStable();
+    expect(source.value).toBe('initial');
+    expect(ngMocks.formatText(second)).toBe('initial');
+
+    source.value = 'updated';
+    await second.whenStable();
+    expect(copy.value).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('updates a live input after copying a parameter with a local setter', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'source' };
+    const target = { value: 'target' };
+    const first = factory(source);
+    const fixture = factory(target);
+    const copy = ngMocks.stub({ value: '' }, source);
+    ngMocks.stubMember(copy, 'value', () => undefined, 'set');
+
+    // The target already has listeners when its getter starts reading the source.
+    ngMocks.stub(target, copy);
+    first.destroy();
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('source');
+
+    source.value = 'updated';
+    await fixture.whenStable();
+    expect(target.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('updates a live input after copying only the scheduled getter', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'source' };
+    const target = { value: 'target' };
+    const first = factory(source);
+    const fixture = factory(target);
+    const getter = Object.getOwnPropertyDescriptor(
+      source,
+      'value',
+    )!.get!;
+    const setter = Object.getOwnPropertyDescriptor(
+      target,
+      'value',
+    )!.set;
+
+    // The target keeps its own setter while the source supplies the displayed value.
+    ngMocks.stubMember(target, 'value', getter, 'get');
+    first.destroy();
+    await fixture.whenStable();
+    expect(
+      Object.getOwnPropertyDescriptor(target, 'value')!.set,
+    ).toBe(setter);
+    expect(ngMocks.formatText(fixture)).toBe('source');
+
+    source.value = 'updated';
+    await fixture.whenStable();
+    expect(target.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
   it('can render swapped parameter bindings again after teardown', async () => {
     const factory = MockRenderFactory(TargetComponent, ['value']);
     const left = { value: 'left' };

@@ -200,7 +200,11 @@ NgModule()(WrapperModule);
 const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void => {
   const entry = resolveModuleEntry(def);
   const source = entry.token;
-  if (data.exclude.has(source)) {
+  // Keep the wrapper in import order without declaring an earlier bare module's contents twice.
+  const ngModule = data.destructured.has(source) ? WrapperModule : source;
+  const keep = data.keep.has(source);
+  // A retained sibling can already have excluded the module that the wrapper would use.
+  if (data.exclude.has(source) || (!keep && data.resolver.has(ngModule) && !data.resolver.get(ngModule))) {
     return;
   }
 
@@ -214,8 +218,6 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
   }
   data.skip.add(source);
 
-  // Keep the wrapper in import order without declaring an earlier bare module's contents twice.
-  const ngModule = data.destructured.has(source) ? WrapperModule : source;
   // Keep plain wrappers intact. Snapshot getters and give repeated View Engine imports distinct identities.
   const changed =
     ngModule !== entry.module ||
@@ -223,11 +225,7 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
     ['ngModule', 'providers'].some(key => helperExtractPropertyDescriptor(def, key)?.get) ||
     data.imports.indexOf(def) !== -1;
   const wrapper = changed ? { ngModule, providers } : def;
-  const resolved = data.keep.has(source) ? wrapper : resolveMockModule(wrapper, data.resolver);
-  // A retained sibling can already have excluded this wrapper's module.
-  if (!resolved) {
-    return;
-  }
+  const resolved = keep ? wrapper : resolveMockModule(wrapper, data.resolver);
   if (!nested) {
     if (changed && resolved.providers) {
       trackProviderList(data, resolved.providers);
