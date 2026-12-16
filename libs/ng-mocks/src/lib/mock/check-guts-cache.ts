@@ -1,11 +1,13 @@
 import CoreDefStack from '../common/core.def-stack';
+import { flatten } from '../common/core.helpers';
 import { AnyDeclaration } from '../common/core.types';
-import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
+import { getHostAliases, ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import { hasChangedList, ProviderSource } from './clone-providers';
 
 interface Choices extends Map<AnyDeclaration<unknown>, string | undefined> {
+  dependencies?: Map<unknown[], unknown[]>;
   wrappers?: Map<unknown, ModuleEntry>;
   providers?: Map<ProviderSource, ModuleEntry[]>;
 }
@@ -35,6 +37,17 @@ const getSelection = (target: unknown): Selection | undefined =>
 const isKept = (source: unknown, selected: unknown): boolean =>
   ngMocksUniverse.flags.has('skipMock') || (selected === source && ngMocksUniverse.getResolution(source) === 'keep');
 
+export const rememberGutsList = (
+  list: unknown[],
+  entries: unknown[],
+  choices: Choices | undefined = ngMocksUniverse.config.get('ngMocksGutsDependencies'),
+): void => {
+  if (choices) {
+    choices.dependencies ??= new Map();
+    choices.dependencies.set(list, entries);
+  }
+};
+
 export const rememberGutsWrapper = (
   input: unknown,
   entry: ModuleEntry,
@@ -47,6 +60,9 @@ export const rememberGutsWrapper = (
 };
 
 const includeLists = (parent: Choices, choices: Choices): void => {
+  for (const [list, entries] of choices.dependencies ?? []) {
+    rememberGutsList(list, entries, parent);
+  }
   for (const [input, entry] of choices.wrappers ?? []) {
     rememberGutsWrapper(input, entry, parent);
   }
@@ -63,9 +79,28 @@ const includeChoices = (parent: Choices, choices: Choices): void => {
   includeLists(parent, choices);
 };
 
+const hasChangedEntries = (current: unknown[] = [], previous: unknown[] = []): boolean => {
+  if (current.length !== previous.length) {
+    return true;
+  }
+  for (let index = 0; index < current.length; index += 1) {
+    if (current[index] !== previous[index]) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const hasChangedChoices = (choices: Choices, previous?: Set<AnyDeclaration<unknown>>): boolean => {
   for (const [def, choice] of choices) {
     if (previous?.has(def) || choice !== ngMocksUniverse.getResolution(def)) {
+      return true;
+    }
+  }
+  // Compare raw entries first. A removed wrapper must stay idle and an unchanged
+  // bare forward reference must not run again on a cache hit.
+  for (const [list, entries] of choices.dependencies ?? []) {
+    if (hasChangedEntries(flatten(list), entries)) {
       return true;
     }
   }
@@ -75,6 +110,15 @@ const hasChangedChoices = (choices: Choices, previous?: Set<AnyDeclaration<unkno
     const current = resolveModuleEntry(input);
     if (current.value !== entry.value || current.token !== entry.token) {
       return true;
+    }
+    if (entry.hostAliases) {
+      const { inputs, outputs } = getHostAliases(current);
+      if (
+        hasChangedEntries(inputs, entry.hostAliases.inputs) ||
+        hasChangedEntries(outputs, entry.hostAliases.outputs)
+      ) {
+        return true;
+      }
     }
   }
   // A cached parent also owns the provider lists of its generated imports and declarations.

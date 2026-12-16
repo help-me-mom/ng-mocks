@@ -108,6 +108,19 @@ const createSetter = (source: object, input: keyof any, subscription: Subscripti
 // Keep the getter intact and return the supplied stub when it is requested again.
 export const getStubSetter = (set?: Setter) => (set && setters.get(set)?.stub) ?? set;
 
+// Subscribe from the parameter back through each wrapper. An intermediate getter
+// can be replaced independently, including after its original fixture was destroyed.
+const observeReadBinding = (source: object, input: keyof any) => {
+  const path = [...(getReadBinding(source, input).path ?? [])];
+  let owner: Subscription | undefined;
+  let parameter: Subscription | undefined;
+  for (let index = path.length - 1; index >= 0; index -= 1) {
+    owner = observe(path[index].source, path[index].key, owner);
+    parameter ??= owner;
+  }
+  return { owner, parameter };
+};
+
 export const observeStub = (source: object, input: keyof any, descriptor: PropertyDescriptor): void => {
   const subscription = observers.get(source)?.get(input);
   if (!subscription || !isObserved(subscription)) {
@@ -115,22 +128,19 @@ export const observeStub = (source: object, input: keyof any, descriptor: Proper
   }
   // Read the property just installed. A getter-only stub retains the shared setter.
   const stub = Object.getOwnPropertyDescriptor(source, input)!.set;
-  let owner = stub && setters.get(stub)?.subscription;
+  const current = stub && setters.get(stub);
+  const { owner, parameter } = observeReadBinding(source, input);
   if ('value' in descriptor) {
     // A read-only parameter can become writable after the fixture starts observing it.
     observe(source, input);
-  } else if (stub && !owner) {
-    // A copied getter can reach a parameter that its original template never observed.
-    const { instance, key } = getReadBinding(source, input);
-    if (instance !== source || key !== input) {
-      owner = observe(instance, key);
-    }
-    const set = createSetter(source, input, owner ?? subscription, stub);
+  } else if (stub && !current) {
+    // A custom setter can update the parameter shared by sibling fixtures.
+    const set = createSetter(source, input, parameter ?? subscription, stub);
     setters.set(set, { subscription, stub });
     Object.defineProperty(source, input, { set });
   }
   if ('value' in descriptor || 'get' in descriptor) {
-    linkCopy(subscription, getReaderSubscription(descriptor) ?? owner);
+    linkCopy(subscription, owner ?? getReaderSubscription(descriptor) ?? current?.subscription);
     // Installing a copied getter can change the current value without calling a setter.
     notify(subscription);
   }
@@ -148,7 +158,7 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
   // Each wrapper can be rebound without disconnecting the other users of its parameters.
   const subscription = properties.get(input) ?? { listeners: new Set<ChangeDetectorRef>(), writing: false };
   properties.set(input, subscription);
-  linkCopy(subscription, getReaderSubscription(descriptor) ?? current?.subscription ?? shared);
+  linkCopy(subscription, shared ?? getReaderSubscription(descriptor) ?? current?.subscription);
   if (current) {
     return subscription;
   }
@@ -190,11 +200,7 @@ export default (fixture: ComponentFixture<Params>, inputs: Array<keyof any>): vo
   const { changeDetectorRef, componentInstance, componentRef } = fixture;
   for (const input of inputs) {
     const source = getBindingSource(componentInstance, input) ?? componentInstance;
-    const { instance, key } = getReadBinding(source, input);
-    let subscription = observe(instance, key);
-    if (instance !== source || key !== input) {
-      subscription = observe(source, input, subscription);
-    }
+    let subscription = observe(source, input, observeReadBinding(source, input).owner);
     if (source !== componentInstance) {
       subscription = observe(componentInstance, input, subscription);
     }

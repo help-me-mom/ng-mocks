@@ -3,17 +3,18 @@ import { NgModule, Provider } from '@angular/core';
 import CoreDefStack, { DefResolutions } from '../common/core.def-stack';
 import { flatten } from '../common/core.helpers';
 import { dependencyKeys, Type } from '../common/core.types';
-import { ModuleEntry, resolveModuleEntry, withMockResolver } from '../common/func.resolve-module-entry';
+import { getHostAliases, ModuleEntry, resolveModuleEntry, withMockResolver } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { rememberGutsList, rememberGutsWrapper } from '../mock/check-guts-cache';
 import { getProviderEntry, rememberProviderList } from '../mock/clone-providers';
 import markExported from '../mock/mark-exported';
 
 import createResolvers from './create-resolvers';
 import markProviders from './mark-providers';
 
-const flatToExisting = <T, R>(data: T | T[], callback: (arg: T) => R | undefined, entries?: ModuleEntry[]): R[] => {
+const resolveList = <T, R>(data: T[], callback: (arg: T) => R | undefined, entries?: ModuleEntry[]): R[] => {
   const result: R[] = [];
-  for (const input of flatten(data)) {
+  for (const input of data) {
     entries?.push(getProviderEntry(input));
     const item = callback(input);
     if (item) {
@@ -31,19 +32,18 @@ const configureProcessMetaKeys = (
   [
     'hostDirectives',
     <T>(data: T) => {
-      const def = resolveModuleEntry(data).token;
+      const entry = resolveModuleEntry(data);
+      const def = entry.token;
+      // A host wrapper can forward another directive without changing its list entry.
+      if (entry.value !== def) {
+        rememberGutsWrapper(data, entry);
+      }
       const directive = resolve(def);
       if (!directive) {
         return undefined;
       }
-      return directive === def
-        ? data
-        : data == def
-          ? directive
-          : {
-              ...data,
-              directive,
-            };
+      // The owner retains its exposed names even when the directive itself is kept.
+      return entry.value === def ? directive : { directive, ...getHostAliases(entry) };
     },
   ],
   ['imports', resolve],
@@ -80,12 +80,16 @@ const processMeta = <
       // Routes need local mock classes before imports. Class providers need both sets of declarations.
       resolver.afterImports = key === 'declarations' ? afterImports : undefined;
       const list = ngModule[key];
+      const inputs = list && flatten(list);
+      if (inputs && callback !== resolveProvider) {
+        rememberGutsList(list, inputs);
+      }
       const entries =
         key === 'providers' || key === 'viewProviders'
           ? (ngModule.wrapperEntries ?? rememberProviderList(list))
           : undefined;
       if (list?.length) {
-        mockModuleDef[key] = flatToExisting(list, callback, entries);
+        mockModuleDef[key] = resolveList(inputs, callback, entries);
       }
       if (key === 'imports') {
         for (const update of afterImports) {

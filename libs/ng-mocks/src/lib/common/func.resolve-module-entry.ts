@@ -19,9 +19,15 @@ export const withMockResolver = <T>(resolve: () => T): T => {
   }
 };
 
+interface HostAliases {
+  inputs?: string[];
+  outputs?: string[];
+}
+
 export interface ModuleEntry {
   value: object;
   token: AnyDeclaration<unknown>;
+  hostAliases?: HostAliases;
   wrapper?: NgModuleWithProviders;
   // Compare the original wrapper field with the selected class without reading its getter again.
   module?: Type<unknown>;
@@ -33,6 +39,13 @@ export interface ModuleEntry {
   hasDeps?: boolean;
   multi?: boolean;
 }
+
+// Only a generated host wrapper needs its own copy of the exposed names.
+export const getHostAliases = (entry: ModuleEntry) => {
+  const host: HostAliases = entry.value;
+  entry.hostAliases ??= { inputs: host.inputs?.slice(), outputs: host.outputs?.slice() };
+  return entry.hostAliases;
+};
 
 // Check the original alias before resolving it. A forward reference can return an empty string.
 export const getProviderAlias = (entry: ModuleEntry) => {

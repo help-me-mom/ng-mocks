@@ -177,6 +177,7 @@
   Change the token inside [Inject](tests/mock-builder-cache/inject-dependencies.spec.ts) and the target of a
   [forwarded host directive](tests/mock-builder-cache/host-directives.spec.ts) without replacing the wrapper.
   Check constructor calls and the actual host binding.
+  Edit exposed input and output names separately. Render the original and new owners with a kept directive too.
   Change the [missing dependency policy](tests/issue-2647/cache.spec.ts) with a missing dependency and a
   complete module. Check compilation counts with `ngMocks.faster()`. Reuse a builder after
   [reset](tests/mock-builder-cache/reset.spec.ts) and an existing factory after
@@ -258,6 +259,7 @@
 - Check [event options](tests/ng-mocks-trigger/click.spec.ts) through a parent listener and `preventDefault()`.
   The visible event properties can differ from the flags used by native dispatch.
   Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
+  Pass a native event from an iframe. Check its detail, dispatch flags and target after dispatch.
   Check [non-bubbling events](tests/ng-mocks-trigger/test.spec.ts) with and without explicit bubbling.
   Repeat a native event name on an unrelated element. Preserve custom event propagation.
   Compare [summary clicks](tests/ng-mocks-trigger/click-controls.spec.ts) with native clicks in the same runner.
@@ -274,6 +276,7 @@
   For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
   Compare the form value with an equivalent input set by the browser.
   Check [named callbacks](tests/ng-mocks-change/explicit-callbacks.spec.ts) with observing host listeners.
+  Distinguish built-in methods from application callbacks with the same name. Check writes after errors.
   Count callback getter reads. Check the receiver and [OnPush rendering after touch](tests/ng-mocks-touch/on-push-accessor.spec.ts).
   Verify native radio selection, option IDs and blur when a callback name is supplied.
   Check the [selected accessor](tests/ng-mocks-change/native-callbacks.spec.ts) on a native input.
@@ -305,6 +308,7 @@
   After replacing a setter, write directly to the parameters. Copy a generated pair and check both owners.
   Install [accessors](tests/mock-render-factory/accessors-zoneless.spec.ts) before and after rendering.
   Copy only the scheduled getter. Preserve the target setter and update the source after its fixture is destroyed.
+  Restore the original getter. Rebind an intermediate wrapper before and after teardown.
   Repeat with a copied parameter whose setter was replaced before rendering.
   Replace the source of a live copy. Check notifications after wrapper reuse and fixture destruction.
   Copy an unscheduled field into a live input. Check a sibling after writing through a nested wrapper.
@@ -385,6 +389,7 @@
   Count [wrapper getter reads](tests/ng-mocks-guts/wrapper-providers.spec.ts) before configuring TestBed.
   Switch the [forwarded wrapper or its module](tests/mock-module/cached-wrapper-targets.spec.ts) during cache reuse.
   Count provider reads on discarded wrappers and after a retained sibling excludes the module.
+  Modify a nested import in place. Add a re-export to an empty list. Render the original and current mocks.
   Compare [multi provider identity](tests/ng-mocks-guts/multi-providers.spec.ts) with native TestBed
   for imports and [re-exports without an import](tests/ng-mocks-guts/reexports.spec.ts).
   Give a [native replacement wrapper](tests/mock-builder-cache/replacement-providers.spec.ts) a provider setter
@@ -462,6 +467,9 @@
   and the insertion anchor. Keep the structural directive accessible.
   Check a template at its own anchor on Angular 9. Early Ivy links the anchor to its template.
   Check outlet providers on Angular 14 and the latest target. Some injectors forward `SkipSelf` to the outlet.
+  Return a fresh object on every outlet lookup. Count reads inside a nested component as well.
+  For [host tag names](tests/ng-mocks-find-instance-token/host-tag-name.spec.ts), nest equal tags.
+  Include containers and text nodes.
   Resolve the child's own directive again after the inherited lookup.
   Use the same object on the anchor and in the outlet. Repeat with the anchor's own injector.
   Check which factories run during singular and plural lookups.

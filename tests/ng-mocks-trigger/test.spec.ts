@@ -175,6 +175,36 @@ describe('ng-mocks-trigger:test', () => {
     expect(events).toEqual(['dialog', 'dialog', 'parent']);
   });
 
+  it('keeps cancel on the dialog unless bubbling is requested', () => {
+    const events: string[] = [];
+    MockRender(
+      `<div (cancel)="record('parent')">
+        <dialog (cancel)="record('dialog')"></dialog>
+      </div>`,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('dialog', 'cancel');
+    expect(events).toEqual(['dialog']);
+
+    ngMocks.trigger('dialog', 'cancel', { bubbles: true });
+    expect(events).toEqual(['dialog', 'dialog', 'parent']);
+  });
+
+  it('lets a file picker cancellation reach the parent', () => {
+    const targets: Array<EventTarget | null> = [];
+    MockRender(
+      '<div (cancel)="record($event)"><input type="file" /></div>',
+      { record: (event: Event) => targets.push(event.target) },
+    );
+    const input = ngMocks.find('input');
+
+    ngMocks.trigger(input, 'cancel');
+
+    expect(targets.length).toBe(1);
+    expect(targets[0]).toBe(input.nativeElement);
+  });
+
   it('keeps custom event names bubbling on unrelated elements', () => {
     const events: string[] = [];
     MockRender(
@@ -198,6 +228,27 @@ describe('ng-mocks-trigger:test', () => {
     ngMocks.trigger('span', event);
     expect(events.length).toBe(1);
     expect(events[0]).toBe(event);
+  });
+
+  it('uses the detail of a native override without dispatching the override', () => {
+    const events: CustomEvent[] = [];
+    MockRender('<div (update)="record($event)"></div>', {
+      record: (event: CustomEvent) => events.push(event),
+    });
+    const detail = { id: 1 };
+    const override = new CustomEvent('other', { detail });
+    const event = ngMocks.event(
+      'update',
+      { detail: 'initial' },
+      override,
+    );
+
+    ngMocks.trigger('div', event);
+
+    expect(events.length).toBe(1);
+    expect(event).toBe(events[0]);
+    expect(events[0].detail).toBe(detail);
+    expect(override.target).toBeNull();
   });
 
   it('keeps an invalid event on the control unless bubbling is requested', () => {

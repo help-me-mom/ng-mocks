@@ -6,6 +6,9 @@ import { isMockControlValueAccessor } from '../../common/func.is-mock-control-va
 import { MockControlValueAccessor } from '../../common/mock-control-value-accessor';
 import { MockControlValueAccessorProxy } from '../../common/mock-control-value-accessor-proxy';
 import helperExtractMethodsFromPrototype from '../../mock-service/helper.extract-methods-from-prototype';
+import helperExtractPropertyDescriptor, {
+  getInstanceConstructor,
+} from '../../mock-service/helper.extract-property-descriptor';
 
 const message = [
   'Cannot find ControlValueAccessor on the element.',
@@ -28,6 +31,14 @@ export const getVcaMethod = (accessor: Record<string, unknown>, keys: string[], 
   const candidates = methodName ? [methodName] : keys;
   for (const key of candidates) {
     const callback = accessor[key];
+    // An accessor can shadow a built-in name with an application callback.
+    if (
+      key in Object.prototype &&
+      (!helperExtractPropertyDescriptor(accessor, key) ||
+        (key === 'constructor' && callback === getInstanceConstructor(accessor)))
+    ) {
+      continue;
+    }
     if (typeof callback === 'function') {
       // A getter can return a different callback after writeValue.
       return (...args: [] | [unknown]) => Function.prototype.apply.call(callback, accessor, args);

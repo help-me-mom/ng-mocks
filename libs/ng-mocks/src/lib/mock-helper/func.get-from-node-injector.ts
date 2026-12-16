@@ -30,11 +30,22 @@ const elementTokens = new Set<unknown>([
   TemplateRef,
   ViewContainerRef,
 ]);
+
+// Ivy supplies newer references through a node factory. Ordinary providers have numeric IDs.
+const hasNodeFactory = (token: object): boolean =>
+  typeof Object.getOwnPropertyDescriptor(token, '__NG_ELEMENT_ID__')?.value === 'function';
+
 export const isElementToken = (token: unknown): boolean =>
-  // Ivy also supplies newer references through a node factory. Ordinary providers have numeric IDs.
-  (typeof token === 'function' &&
-    typeof Object.getOwnPropertyDescriptor(token, '__NG_ELEMENT_ID__')?.value === 'function') ||
-  elementTokens.has(token);
+  (typeof token === 'function' && hasNodeFactory(token)) || elementTokens.has(token);
+
+// Root views, including dynamically created components, can have their own external injector.
+const inheritsUnregisteredToken = (node: DebugNode, token: unknown): boolean => {
+  if (isElementToken(token)) {
+    return false;
+  }
+  const type = getIvyDirectives(node)?.view?.[1]?.type;
+  return type === 1 /* Component */ || type === 2; /* Embedded */
+};
 
 const getViewEngineView = (node: DebugNode) =>
   (node.injector as { view?: { parent?: unknown; parentNodeDef?: { element?: unknown } } }).view;
@@ -104,9 +115,6 @@ const getParentWithInjector = (node: DebugNode, parent: DebugNode | null, token:
   if (!element && !isElementToken(token)) {
     // Both elements and containers can insert an embedded view under a different injector.
     if (child?.view?.[1]?.type === 2 /* Embedded */ && Array.isArray(child.view)) {
-      if (child.node.injectorIndex < 0 || node.providerTokens.indexOf(token) === -1) {
-        return node.injector;
-      }
       // Some injectors forward SkipSelf to the outlet. Hide only the local injector
       // on a copy of the view. Ivy uses null for an uninitialized parent slot.
       const inherited: Injector = Object.create(node.injector);
@@ -130,8 +138,7 @@ const getParentWithInjector = (node: DebugNode, parent: DebugNode | null, token:
     const tokens = parent.providerTokens;
     const index = tokens.indexOf(token);
     if (owner && index !== -1 && index < owner.viewProviderCount(tokens.length)) {
-      // Without a local registration the child's injector already sees the inherited value.
-      return node.providerTokens.indexOf(token) < 0 ? node.injector : getPublicInjector(node, child.node.parent);
+      return getPublicInjector(node, child.node.parent);
     }
   }
   const injector = parent.injector;
@@ -158,6 +165,14 @@ export default <T>(
     return;
   }
 
+  // Host tokens such as HOST_TAG_NAME belong to each element, even when adjacent tags match.
+  if (typeof proto === 'object' && hasNodeFactory(proto)) {
+    if (node.nativeNode.nodeType === 1) {
+      result.push(node.injector.get(proto));
+    }
+    return;
+  }
+
   // Resolve the requested provider before optional parent probes can consume its error.
   const notFoundValue = {};
   // Pipes found in views can require a node-specific ChangeDetectorRef. Their
@@ -172,6 +187,10 @@ export default <T>(
   // View Engine also reports the enclosing element's providers on text nodes.
   const context = node._debugContext;
   const registered = (!context || context.nodeDef === context.elDef) && tokens && tokens.indexOf(proto) !== -1;
+  // An outlet can supply fresh inherited values on every read.
+  if (!registered && inheritsUnregisteredToken(node, proto)) {
+    return;
+  }
   const local = registered && resolveLocalInstance(node, proto, instance);
   if (local !== true) {
     // A DOM parent skips ng-container and the anchors of embedded views.

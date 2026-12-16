@@ -171,6 +171,45 @@ describe('ng-mocks-change:explicit callbacks', () => {
     expect(events).toEqual([]);
   });
 
+  it('rejects the accessor constructor before writing to the control', () => {
+    const control = new FormControl('initial');
+    MockRender(template, { control, events: [] });
+    const element = ngMocks.find(CvaComponent);
+    const accessor = ngMocks.get(element, CvaComponent);
+
+    expect(() =>
+      ngMocks.change(element, 'ignored', 'constructor'),
+    ).toThrow();
+    expect(accessor.writes).toEqual(['initial']);
+    expect(control.value).toBe('initial');
+    expect(control.pristine).toBe(true);
+  });
+
+  it('rejects an inherited Object method as a touch callback', () => {
+    const control = new FormControl('initial');
+    MockRender(template, { control, events: [] });
+    const element = ngMocks.find(CvaComponent);
+
+    expect(() => ngMocks.touch(element, 'toString')).toThrow();
+    expect(control.untouched).toBe(true);
+  });
+
+  it('uses an application callback that shadows an Object method', () => {
+    const control = new FormControl('initial');
+    MockRender(template, { control, events: [] });
+    const element = ngMocks.find(CvaComponent);
+    const accessor = ngMocks.get(element, CvaComponent);
+    Object.defineProperty(accessor, 'valueOf', {
+      value: accessor.customChange,
+    });
+
+    ngMocks.change(element, 'updated', 'valueOf');
+
+    expect(control.value).toBe('updated');
+    expect(accessor.writes).toEqual(['initial', 'updated']);
+    expect(control.dirty).toBe(true);
+  });
+
   it('dispatches the usual events when no callback name is supplied', () => {
     const control = new FormControl('initial');
     const events: string[] = [];

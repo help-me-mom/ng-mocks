@@ -10,6 +10,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   isMockOf,
   MockBuilder,
+  MockComponent,
   MockRender,
   NG_MOCKS_ROOT_PROVIDERS,
   ngMocks,
@@ -46,6 +47,31 @@ class ProviderModule {}
   template: '',
 })
 class ProviderHost {}
+
+describe('MockComponent:standalone module dependencies', () => {
+  afterEach(() => ngMocks.globalWipe(MULTI));
+
+  it('discards the providers of a removed standalone import', () => {
+    // Mock modules omit multi providers unless the token is kept.
+    ngMocks.globalKeep(MULTI);
+    const imports = [ProviderModule];
+    @Component({ standalone: true, imports, template: '' })
+    class MutableImportsHost {}
+
+    const original = MockComponent(MutableImportsHost);
+    expect(MockComponent(MutableImportsHost)).toBe(original);
+    imports.pop();
+    const current = MockComponent(MutableImportsHost);
+    expect(MockComponent(MutableImportsHost)).toBe(current);
+
+    TestBed.configureTestingModule({ imports: [current] });
+    expect(() => ngMocks.get(MULTI)).toThrow();
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ imports: [original] });
+    expect(ngMocks.get(MULTI).length).toBe(1);
+  });
+});
 
 describe('MockBuilder:standalone module dependencies', () => {
   @Injectable({ providedIn: 'root' })
