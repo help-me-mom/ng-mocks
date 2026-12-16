@@ -24,27 +24,29 @@ const getAccessorBinding = (descriptor: PropertyDescriptor | undefined, accessor
 
 // An explicit stub of either accessor breaks the generated pair.
 const getBinding = (descriptor?: PropertyDescriptor) => {
-  const binding = getAccessorBinding(descriptor, 'get');
+  // Each scheduled setter is unique. Two parameters can share a user getter.
+  const binding = getAccessorBinding(descriptor, 'set');
   return descriptor && binding && binding.get === descriptor.get && binding.set === descriptor.set
     ? binding
     : undefined;
 };
 
-export const markScheduledBinding = (binding: Binding, descriptor?: PropertyDescriptor): void => {
+export const markScheduledBinding = (binding: Binding, descriptor?: PropertyDescriptor) => {
   const getter = getAccessorBinding(descriptor, 'get');
   const setter = getAccessorBinding(descriptor, 'set');
+  if (!getter && !setter && descriptor?.set) {
+    // Keep an existing accessor pair available for stubbing and copying.
+    bindings.set(binding.set, binding);
+    return descriptor.set;
+  }
   if (getter === setter) {
-    markBinding(binding, descriptor?.set ? getter?.target : binding.get);
-    return;
-  }
-
-  // Scheduling wraps both accessors. Keep the surviving proxy's origin without restoring a broken pair.
-  if (getter) {
-    bindings.set(binding.get, getter);
-  }
-  if (setter) {
+    markBinding(binding, getter ? getter.target : binding.get);
+  } else if (setter) {
+    // Keep the surviving proxy's origin without restoring a broken pair.
     bindings.set(binding.set, setter);
   }
+
+  return undefined;
 };
 
 const getBindingTarget = (descriptor: PropertyDescriptor | undefined, accessor: keyof Binding) => {

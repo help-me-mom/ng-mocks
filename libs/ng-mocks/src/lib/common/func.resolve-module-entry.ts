@@ -12,7 +12,26 @@ export interface ModuleEntry {
   // Compare the original wrapper field with the selected class without reading its getter again.
   module?: Type<unknown>;
   providers?: NgModuleWithProviders['providers'];
+  useClass?: unknown;
+  useExisting?: unknown;
+  multi?: boolean;
 }
+
+// A cache comparison and the new mock must select the same target, including for inherited getters.
+export const getProviderTarget = (entry: ModuleEntry, key: 'useExisting' | 'useClass') => {
+  if (!(key in entry)) {
+    const recipe: Partial<Record<typeof key, unknown>> = entry.value;
+    entry[key] = resolveForwardRef(recipe[key], ngMocksUniverse.config.get('mockNgDefResolver')?.forwardRefs);
+  }
+  return entry[key];
+};
+
+export const isMultiProvider = (entry: ModuleEntry): boolean => {
+  if (entry.multi === undefined) {
+    entry.multi = 'multi' in entry.value && !!entry.value.multi;
+  }
+  return entry.multi;
+};
 
 // Direct imports and nested imports can share a wrapper. Leave excluded provider lists unread.
 export const getModuleProviders = (entry: ModuleEntry) => {

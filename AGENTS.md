@@ -296,6 +296,8 @@
   Reuse a wrapper as parameters for another fixture. Destroy the first fixture and update the original field or alias.
   Check a write through the wrapper when the parameter is sealed or its setter is replaced.
   After replacing a setter, write directly to the parameters. Copy a generated pair and check both owners.
+  Install [accessors](tests/mock-render-factory/accessors-zoneless.spec.ts) before and after rendering.
+  Replace the source of a live copy. Check notifications after wrapper reuse and fixture destruction.
   Share sealed parameters between two live fixtures. Count notifications for a nested write.
   Change the [callback owner](tests/mock-render-factory/value-keys.spec.ts) while keeping the same function.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
@@ -311,6 +313,7 @@
   Format flat and filtered `childNodes` lists and nested arrays. Check separately selected containers for complete content.
   For [HTML formatting](tests/ng-mocks-format-html/test.spec.ts), place comment markers and tag delimiters
   inside quoted attributes. Keep a real comment outside the attribute.
+  Compare both quote styles before `>`. Preserve spaces in quoted text.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
@@ -352,6 +355,9 @@
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
   Count [forwarded node aliases](tests/mock-builder-cache/node-aliases.spec.ts) before configuring TestBed.
   Change the [alias target](tests/issue-15764/providers.spec.ts) between a direct mock and a module build.
+  Change a [provider token](tests/issue-15764/provider-tokens.spec.ts) or move a recipe between
+  [providers and viewProviders](tests/issue-15764/provider-lists.spec.ts). Check the multi flag before
+  resolving a class reference. Count calls to discarded references.
 - For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For [ngMocks.guts](tests/issue-15000/guts.spec.ts), test the same wrapper alone and with a real import.
   Count [wrapper getter reads](tests/ng-mocks-guts/wrapper-providers.spec.ts) before configuring TestBed.
@@ -412,6 +418,7 @@
   only by `$` and `_`. Check the rendered `data-key` and `data-prop` labels.
   For [pipe lookups](tests/ng-mocks-find-instances/pipe.spec.ts), use a binding without a text node.
   Include a component host that also injects `ViewContainerRef`.
+  Compare a text binding with a parent property binding and a sibling `ng-container`.
   For [selector alternatives](tests/ng-mocks-reveal/compound-selectors.spec.ts), put different matches in one fixture.
   Distinguish the static selector from classes added by a binding.
   Give [class selectors](tests/ng-mocks-find/class-selectors.spec.ts) a static `injector` or `nativeElement`.

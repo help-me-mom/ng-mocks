@@ -70,6 +70,43 @@ describe('ng-mocks-find-instances:pipe', () => {
     expect(pipe.reads).toBe(0);
   });
 
+  it('limits a text pipe lookup to the selected container', () => {
+    TestBed.configureTestingModule({ declarations: [TitlePipe] });
+    const fixture = MockRender(`
+      <div>
+        <ng-container #first>{{ 'first' | title }}</ng-container>
+        <ng-container #second>{{ 'second' | title }}</ng-container>
+      </div>
+    `);
+    const parent = ngMocks.find(fixture, 'div');
+    const first = ngMocks.reveal(fixture, '#first');
+    const second = ngMocks.reveal(fixture, '#second');
+
+    // Both text nodes have the same DOM parent and separate Angular containers.
+    const pipes = ngMocks.findInstances(parent, TitlePipe);
+    expect(pipes.length).toBe(2);
+    expect(pipes[0].value).toBe('first');
+    expect(pipes[1].value).toBe('second');
+    expect(ngMocks.findInstances(first, TitlePipe)).toEqual([
+      pipes[0],
+    ]);
+    expect(ngMocks.findInstance(second, TitlePipe)).toBe(pipes[1]);
+    expect(ngMocks.findInstances(second, TitlePipe)).toEqual([
+      pipes[1],
+    ]);
+  });
+
+  it('distinguishes a text binding from an earlier pipe on the parent element', () => {
+    TestBed.configureTestingModule({ declarations: [TitlePipe] });
+    const fixture = MockRender(
+      `<span [title]="'attribute' | title">{{ 'text' | title }}</span>`,
+    );
+    const parent = ngMocks.find(fixture, 'span');
+    const text = parent.childNodes[0];
+    expect(ngMocks.get(parent, TitlePipe).value).toBe('attribute');
+    expect(ngMocks.get(text, TitlePipe).value).toBe('text');
+  });
+
   it('finds a pipe on the element with the property binding only', () => {
     TestBed.configureTestingModule({ declarations: [TitlePipe] });
     const fixture = MockRender(

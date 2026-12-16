@@ -5,6 +5,8 @@ import handleText from './handle-text';
 import isHtmlElement from './is-html-element';
 import isText from './is-text';
 
+const isQuote = (char: string): boolean => char === '"' || char === "'";
+
 const normalizeValue = (html = ''): string => {
   const source = html.replace(/\s+/g, ' ');
   let result = '';
@@ -25,13 +27,13 @@ const normalizeValue = (html = ''): string => {
       index = end + 2;
       continue;
     }
-    if (space && !(previous === '>' && char === '<') && !(inTag && previous === '"' && char === '>')) {
+    if (space && !(previous === '>' && char === '<') && !(inTag && isQuote(previous) && char === '>')) {
       result += ' ';
     }
     space = false;
     previous = char;
     // Comment markers and tag boundaries inside an attribute are literal data.
-    if (inTag && (char === '"' || char === "'")) {
+    if (inTag && isQuote(char)) {
       const end = source.indexOf(char, index + 1);
       if (end === -1) {
         return result + source.slice(index);

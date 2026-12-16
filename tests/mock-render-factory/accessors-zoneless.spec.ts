@@ -1,0 +1,257 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Input,
+  provideZonelessChangeDetection,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'target-mock-render-factory-accessors-zoneless',
+  standalone: false,
+  template: '{{ value }}',
+})
+class TargetComponent {
+  @Input() public value?: string;
+}
+
+describe('mock-render-factory:accessors-zoneless', () => {
+  // Some included runners load Zone.js, so explicit zoneless setup emits NG0914.
+  ngMocks.ignoreOnConsole('warn');
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+      providers: [provideZonelessChangeDetection()],
+    });
+  });
+
+  it('observes a read-only parameter made writable without rendering again', async () => {
+    const params = { value: 'initial' };
+    Object.defineProperty(params, 'value', { writable: false });
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+
+    ngMocks.stubMember(params, 'value', 'first');
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('first');
+
+    params.value = 'second';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('second');
+  });
+
+  it('keeps an active fixture listening after copying another scheduled binding', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'source' };
+    const target = { value: 'target' };
+    const first = factory(source);
+    const second = factory(target);
+    await second.whenStable();
+
+    // Both fixtures already have listeners when their parameters start sharing a value.
+    ngMocks.stub(target, source);
+    first.destroy();
+    await second.whenStable();
+    source.value = 'updated';
+    await second.whenStable();
+    expect(target.value).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+
+    target.value = 'shared';
+    await second.whenStable();
+    expect(source.value).toBe('shared');
+    expect(ngMocks.formatText(second)).toBe('shared');
+
+    let checks = 0;
+    ngMocks.stubMember(
+      second.changeDetectorRef,
+      'markForCheck',
+      () => {
+        checks += 1;
+      },
+    );
+    second.destroy();
+    source.value = 'after destruction';
+    expect(checks).toBe(0);
+  });
+
+  it('keeps a copied binding live after stubbing only the wrapper setter', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'source' };
+    const target = { value: 'target' };
+    factory(source);
+    const fixture = factory(target);
+    ngMocks.stub(target, source);
+    await fixture.whenStable();
+
+    // The setter intercepts writes, but the wrapper getter still reads the copy.
+    ngMocks.stub(fixture.componentInstance, 'value', 'set');
+    fixture.componentInstance.value = 'ignored';
+    await fixture.whenStable();
+    expect(source.value).toBe('source');
+    expect(ngMocks.formatText(fixture)).toBe('source');
+
+    source.value = 'updated';
+    await fixture.whenStable();
+    expect(fixture.componentInstance.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('keeps another fixture subscribed when one wrapper gets a local getter', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'source' };
+    factory(source);
+    const target = ngMocks.stub({ value: 'target' }, source);
+    const first = factory(target);
+    const second = factory(target);
+    await second.whenStable();
+
+    ngMocks.stubMember(
+      first.componentInstance,
+      'value',
+      () => 'local',
+      'get',
+    );
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('local');
+    expect(ngMocks.formatText(second)).toBe('source');
+
+    source.value = 'updated';
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('local');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('keeps both target fixtures on the latest copied binding', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'source' };
+    const replacement = { value: 'replacement' };
+    const target = { value: 'target' };
+    factory(source);
+    factory(replacement);
+    const first = factory(target);
+    ngMocks.stub(target, source);
+    await first.whenStable();
+    expect(ngMocks.formatText(first)).toBe('source');
+    // A second fixture observes the copied setter while the first fixture is still live.
+    const second = factory(target);
+    await second.whenStable();
+    ngMocks.stub(target, replacement);
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('replacement');
+    expect(ngMocks.formatText(second)).toBe('replacement');
+
+    const detector = first.changeDetectorRef;
+    const mark = detector.markForCheck.bind(detector);
+    let checks = 0;
+    ngMocks.stubMember(detector, 'markForCheck', () => {
+      checks += 1;
+      mark();
+    });
+    source.value = 'detached';
+    expect(checks).toBe(0);
+
+    first.componentInstance.value = 'updated';
+    expect(checks).toBe(1);
+    await second.whenStable();
+    expect(replacement.value).toBe('updated');
+    expect(ngMocks.formatText(first)).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('keeps a copied binding live when another fixture uses the wrapper', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'source' };
+    const target = { value: 'target' };
+    factory(source);
+    const first = factory(target);
+    ngMocks.stub(target, source);
+    await first.whenStable();
+
+    const second = factory(first.componentInstance);
+    await second.whenStable();
+    source.value = 'shared';
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('shared');
+    expect(ngMocks.formatText(second)).toBe('shared');
+  });
+
+  it('isolates a generated pair installed before rendering', async () => {
+    const params = { value: '' };
+    const getter = ngMocks.stub(params, 'value', 'get');
+    const setter = ngMocks.stub(params, 'value', 'set');
+    params.value = 'initial';
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+
+    // A copy of generated accessors owns its value even when the source has a live fixture.
+    const copy = ngMocks.stub({ value: '' }, params);
+    expect(copy.value).toBe('initial');
+    copy.value = 'local';
+    expect(params.value).toBe('initial');
+    expect(ngMocks.stub(params, 'value', 'get')).toBe(getter);
+    expect(ngMocks.stub(params, 'value', 'set')).toBe(setter);
+
+    params.value = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+    expect(copy.value).toBe('local');
+  });
+
+  it('pairs a generated setter installed before rendering with a later getter', async () => {
+    const params = { value: '' };
+    const setter = ngMocks.stub(params, 'value', 'set');
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+
+    ngMocks.stub(params, 'value', 'get');
+    params.value = 'updated';
+    await fixture.whenStable();
+
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+    expect(ngMocks.stub(params, 'value', 'set')).toBe(setter);
+  });
+
+  it('pairs a generated getter installed before rendering with a later setter', async () => {
+    const params = { value: '' };
+    const getter = ngMocks.stub(params, 'value', 'get');
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+
+    ngMocks.stub(params, 'value', 'set');
+    params.value = 'updated';
+    await fixture.whenStable();
+
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+    expect(ngMocks.stub(params, 'value', 'get')).toBe(getter);
+  });
+
+  it('keeps explicit accessors installed before rendering', async () => {
+    let current = 'initial';
+    const getter = () => current;
+    const setter = (next: string) => {
+      current = `stubbed:${next}`;
+    };
+    const params = { value: '' };
+    ngMocks.stubMember(params, 'value', getter, 'get');
+    ngMocks.stubMember(params, 'value', setter, 'set');
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+
+    const copy = ngMocks.stub({ value: '' }, params);
+    expect(ngMocks.stub(copy, 'value', 'get')).toBe(getter);
+    expect(ngMocks.stub(copy, 'value', 'set')).toBe(setter);
+    expect(ngMocks.stub(params, 'value', 'get')).toBe(getter);
+    expect(ngMocks.stub(params, 'value', 'set')).toBe(setter);
+    params.value = 'updated';
+    await fixture.whenStable();
+    expect(current).toBe('stubbed:updated');
+    expect(ngMocks.formatText(fixture)).toBe('stubbed:updated');
+  });
+});

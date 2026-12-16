@@ -3,7 +3,12 @@ import { Provider } from '@angular/core';
 import { Type } from '../common/core.types';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { isNeverMockProvider } from '../common/func.is-never-mock-provider';
-import { resolveModuleEntry } from '../common/func.resolve-module-entry';
+import {
+  getProviderTarget,
+  isMultiProvider,
+  ModuleEntry,
+  resolveModuleEntry,
+} from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import helperDefinePropertyDescriptor from './helper.define-property-descriptor';
@@ -60,11 +65,11 @@ const createValueProvider = (provider: any, provide: any) =>
       : normalizePrimitives(provider.useValue),
   );
 
-const createClassProvider = (provider: any, provide: any) => {
-  const useClass = resolveModuleEntry(provider.useClass).value;
+const createClassProvider = (entry: ModuleEntry) => {
+  const useClass = getProviderTarget(entry, 'useClass')!;
   return ngMocksUniverse.builtProviders.has(useClass) && ngMocksUniverse.builtProviders.get(useClass) === useClass
-    ? provider
-    : helperUseFactory(provide, () => MockService(useClass));
+    ? entry.value
+    : helperUseFactory(entry.token, () => MockService(useClass));
 };
 
 const createMockProvider = (provider: any, provide: any, cacheProviders?: Map<any, any>): Provider | undefined => {
@@ -83,11 +88,12 @@ const createMockProvider = (provider: any, provide: any, cacheProviders?: Map<an
 // The main problem is that providing undefined to HTTP_INTERCEPTORS and others breaks their code.
 // If a testing module / component requires omitted tokens then they should be provided manually
 // during creation of TestBed module.
-const handleProvider = (provider: any, provide: any, useFactory: boolean) => {
+const handleProvider = (entry: ModuleEntry, useFactory: boolean) => {
+  const { value: provider, token: provide } = entry;
   if (provide === provider) {
     return useFactory ? helperUseFactory(provider, () => undefined) : undefined;
   }
-  if (provider.multi) {
+  if (isMultiProvider(entry)) {
     ngMocksUniverse.config.get('ngMocksMulti')?.add(provide);
 
     return undefined;
@@ -100,7 +106,7 @@ const handleProvider = (provider: any, provide: any, useFactory: boolean) => {
   } else if ('useExisting' in provider) {
     mockProvider = provider;
   } else if ('useClass' in provider) {
-    mockProvider = createClassProvider(provider, provide);
+    mockProvider = createClassProvider(entry);
   } else if ('useFactory' in provider) {
     mockProvider = helperUseFactory(provide, () => ({}));
   }
@@ -109,7 +115,8 @@ const handleProvider = (provider: any, provide: any, useFactory: boolean) => {
 };
 
 export default (provider: any, useFactory = false): Provider | undefined => {
-  const { token: provide } = resolveModuleEntry(provider);
+  const entry = resolveModuleEntry(provider);
+  const { token: provide } = entry;
 
   if (ngMocksUniverse.getResolution(provide) !== 'mock' && isNeverMockProvider(provide)) {
     return typeof provide === 'function' ? provider : undefined;
@@ -124,5 +131,5 @@ export default (provider: any, useFactory = false): Provider | undefined => {
     return cacheProviders.get(provide);
   }
 
-  return createMockProvider(provider, provide, cacheProviders) || handleProvider(provider, provide, useFactory);
+  return createMockProvider(provider, provide, cacheProviders) || handleProvider(entry, useFactory);
 };

@@ -4,7 +4,7 @@ import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
 import { resolveForwardRef } from '../common/func.extract-forward-ref';
 import { readMockOf } from '../common/func.get-source-of-mock';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
-import { resolveModuleEntry } from '../common/func.resolve-module-entry';
+import { isMultiProvider, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import { originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
@@ -199,8 +199,9 @@ export default (
   changed?: () => void,
   shared = new Map<object, object>(),
 ) => {
-  const { value: provider, token: provide } = resolveModuleEntry(input);
-  const multi = provider !== provide && 'multi' in provider && !!provider.multi;
+  const entry = resolveModuleEntry(input);
+  const { value: provider, token: provide } = entry;
+  const multi = provider !== provide && isMultiProvider(entry);
   const change = () => changed?.();
   if (isPreconfiguredDependency(provider, provide, resolutions.forwardRefs)) {
     return change();

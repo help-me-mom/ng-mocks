@@ -1,7 +1,7 @@
 import funcGetName, { getFunctionName } from '../common/func.get-name';
 import { getGlobalState } from '../common/ng-mocks-universe';
 import { createsBindingCycle, getStubBinding } from '../mock-render/func.binding';
-import { getStubSetter, observeStubSetter } from '../mock-render/func.install-zoneless-input-scheduler';
+import { getStubSetter, observeStub } from '../mock-render/func.install-zoneless-input-scheduler';
 import { resetOutputValue } from '../mock-render/func.output-binding';
 
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
@@ -74,9 +74,8 @@ const createMock = <T>(
   }
 
   Object.defineProperty(instance, name, mockDef);
-  if (mockDef.set) {
-    observeStubSetter(instance, name, mockDef.set);
-  }
+  // Replacing only the setter keeps the getter subscribed to its original source.
+  observeStub(instance, name, accessType === 'set' ? { set: mock } : mockDef);
 
   return mock;
 };
@@ -114,9 +113,7 @@ export const rememberStub = (
   if ('value' in descriptor || 'get' in descriptor) {
     resetOutputValue(instance, key);
   }
-  if (descriptor.set) {
-    observeStubSetter(instance, key, descriptor.set);
-  }
+  observeStub(instance, key, descriptor);
   recordStub(instance, key, descriptor, shared);
 };
 
