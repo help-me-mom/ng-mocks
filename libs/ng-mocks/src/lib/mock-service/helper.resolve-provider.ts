@@ -1,7 +1,7 @@
 import CoreDefStack from '../common/core.def-stack';
 import coreDefineProperty from '../common/core.define-property';
 import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
-import funcExtractForwardRef, { resolveForwardRef } from '../common/func.extract-forward-ref';
+import { resolveForwardRef } from '../common/func.extract-forward-ref';
 import { readMockOf } from '../common/func.get-source-of-mock';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import { resolveModuleEntry } from '../common/func.resolve-module-entry';
@@ -64,13 +64,14 @@ const isSuitableProvider = (provider: any, provide: any): boolean =>
   provide.toString() === 'InjectionToken HTTP_INTERCEPTORS' &&
   provide !== provider;
 
-const excludeInterceptors = (provider: any, provide: any): boolean => {
+const excludeInterceptors = (provider: any, provide: any, references: Map<unknown, unknown>): boolean => {
   if (isSuitableProvider(provider, provide)) {
     if (provider.useFactory || 'useValue' in provider) {
       return true;
     }
-    const interceptor = funcExtractForwardRef(provider.useExisting || provider.useClass);
-    if (provider.useExisting && ngMocksUniverse.config.get('ngMocksRequestedProviders')?.has(interceptor)) {
+    const existing = provider.useExisting;
+    const interceptor = resolveForwardRef(existing || provider.useClass, references);
+    if (existing && ngMocksUniverse.config.get('ngMocksRequestedProviders')?.has(interceptor)) {
       return false;
     }
     return !ngMocksUniverse.builtProviders.get(interceptor) && !ngMocksUniverse.isProvidedDef(interceptor);
@@ -153,13 +154,13 @@ const areEqualDefs = (mockDef: any, provider: any, provide: any): boolean => {
   return !providerDiffers;
 };
 
-const isPreconfiguredDependency = (provider: any, provide: any): boolean => {
+const isPreconfiguredDependency = (provider: any, provide: any, references: Map<unknown, unknown>): boolean => {
   //  we should not touch excluded providers.
   if (ngMocksUniverse.builtProviders.get(provide) === null || ngMocksUniverse.isExcludedDef(provide)) {
     return true;
   }
 
-  return excludeInterceptors(provider, provide);
+  return excludeInterceptors(provider, provide, references);
 };
 
 const isPreconfiguredUseExisting = (provider: any, provide: any, references: Map<unknown, unknown>): boolean => {
@@ -201,7 +202,7 @@ export default (
   const { value: provider, token: provide } = resolveModuleEntry(input);
   const multi = provider !== provide && 'multi' in provider && !!provider.multi;
   const change = () => changed?.();
-  if (isPreconfiguredDependency(provider, provide)) {
+  if (isPreconfiguredDependency(provider, provide, resolutions.forwardRefs)) {
     return change();
   }
   if (isPreconfiguredUseExisting(provider, provide, resolutions.forwardRefs)) {

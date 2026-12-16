@@ -10,6 +10,7 @@ import funcGetPublicProviderKeys from './crawl/func.get-public-provider-keys';
 type BindingTable = Record<string, Array<number | string> | undefined>;
 
 interface BindingNode {
+  parent?: BindingNode | null;
   directiveStart: number;
   directiveEnd: number;
   customControlIndex?: number;

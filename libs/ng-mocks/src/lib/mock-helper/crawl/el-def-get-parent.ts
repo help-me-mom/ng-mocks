@@ -55,5 +55,12 @@ const scanViewRef = (node: DebugElement) => {
 };
 
 export default (node: any) => {
-  return elDefGetNode(node, true) || scanViewRef(node) || (node.parent ? elDefGetNode(node.parent) : undefined);
+  const declared = elDefGetNode(node, true);
+  // Projected content can render inside a wrapper around ng-content.
+  // Follow the rendered parent for elements, but keep structural anchors.
+  const element = declared && node._debugContext ? declared.renderElement : declared;
+  if (element?.nodeType === 1 && element !== node.nativeNode.parentNode && node.parent) {
+    return elDefGetNode(node.parent);
+  }
+  return declared || scanViewRef(node) || (node.parent ? elDefGetNode(node.parent) : undefined);
 };

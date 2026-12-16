@@ -197,6 +197,8 @@
   Attach a spy from a one-time factory to a function from the default factory.
   Configure [nested mocks and stubs](tests/auto-spy/instances.spec.ts) before the builder starts.
   Assign a new mock in the callback. Check the original and new methods after a factory change.
+  Check [inherited spies](tests/auto-spy/inherited.spec.ts) on a nested mock and on a subclass.
+  Hide the inherited method with an own replacement. Check [scheduled setters](tests/auto-spy/zoneless.spec.ts).
   Distinguish real collections from collection mocks. Keep user getters lazy. Repeat the same runner
   selection across [package entries](e2e/jest/src/esm/package-entries/providers.spec.ts).
 - Compare [binding overrides](tests/mock-render-metadata/own-overrides.spec.ts) with the actual Angular binding.
@@ -293,6 +295,7 @@
   [callable pipe values](tests/mock-render-factory/pipe-values.spec.ts) by identity.
   Reuse a wrapper as parameters for another fixture. Destroy the first fixture and update the original field or alias.
   Check a write through the wrapper when the parameter is sealed or its setter is replaced.
+  After replacing a setter, write directly to the parameters. Copy a generated pair and check both owners.
   Share sealed parameters between two live fixtures. Count notifications for a nested write.
   Change the [callback owner](tests/mock-render-factory/value-keys.spec.ts) while keeping the same function.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
@@ -347,11 +350,13 @@
 - When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
   Test the active fixture and reuse after reset. Inject component and directive mocks before rendering.
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
+  Count [forwarded node aliases](tests/mock-builder-cache/node-aliases.spec.ts) before configuring TestBed.
+  Change the [alias target](tests/issue-15764/providers.spec.ts) between a direct mock and a module build.
 - For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For [ngMocks.guts](tests/issue-15000/guts.spec.ts), test the same wrapper alone and with a real import.
   Count [wrapper getter reads](tests/ng-mocks-guts/wrapper-providers.spec.ts) before configuring TestBed.
   Compare [multi provider identity](tests/ng-mocks-guts/multi-providers.spec.ts) with native TestBed
-  for imports and re-exports.
+  for imports and [re-exports without an import](tests/ng-mocks-guts/reexports.spec.ts).
   Give a [native replacement wrapper](tests/mock-builder-cache/replacement-providers.spec.ts) a provider setter
   so TestBed can apply and restore overrides.
   Mixed TestBed configuration can resolve the selected modules again. Check local choices against global defaults.
@@ -400,12 +405,16 @@
   The injector can point to an element outside the text node's view.
   For [projected templates](tests/mock-component-render/reduced.spec.ts), reorder the query before a partial
   render or hide. Check the surviving view and its context.
+  Check [projected nodes](tests/ng-mocks-crawl/projected-content.spec.ts) under their rendered parent.
+  Keep [private view providers](tests/ng-mocks-find-instance-token/view-providers.spec.ts) lazy.
+  Include an [outlet injector](tests/ng-mocks-find-instance-token/embedded-injector.spec.ts).
   Give two [template references](tests/rerender-rendered-content-child/selectors.spec.ts) names that differ
   only by `$` and `_`. Check the rendered `data-key` and `data-prop` labels.
   For [pipe lookups](tests/ng-mocks-find-instances/pipe.spec.ts), use a binding without a text node.
   Include a component host that also injects `ViewContainerRef`.
   For [selector alternatives](tests/ng-mocks-reveal/compound-selectors.spec.ts), put different matches in one fixture.
   Distinguish the static selector from classes added by a binding.
+  Give [class selectors](tests/ng-mocks-find/class-selectors.spec.ts) a static `injector` or `nativeElement`.
   Run `sh test.sh a10` for [tag matches](tests/ng-mocks-reveal-all/317.spec.ts).
   Early Ivy stores the tag in `tagName`. Later records use `value`.
   For [token lookups](tests/ng-mocks-find-instance-token/fallback.spec.ts), distinguish a missing token from

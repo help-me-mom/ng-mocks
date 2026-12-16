@@ -7,7 +7,7 @@ const findDebugElement = (el: any): DebugElement | undefined => {
   if (isFixture(el)) {
     return findDebugElement(el.debugElement);
   }
-  if (el && el.injector && el.query) {
+  if (el && typeof el === 'object' && el.injector && el.query) {
     return el;
   }
 

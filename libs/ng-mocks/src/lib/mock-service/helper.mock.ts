@@ -1,6 +1,7 @@
 import funcGetName, { getFunctionName } from '../common/func.get-name';
 import { getGlobalState } from '../common/ng-mocks-universe';
 import { createsBindingCycle, getStubBinding } from '../mock-render/func.binding';
+import { getStubSetter, observeStubSetter } from '../mock-render/func.install-zoneless-input-scheduler';
 import { resetOutputValue } from '../mock-render/func.output-binding';
 
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
@@ -24,8 +25,15 @@ export const getMemberDescriptor = (
   enumerable: true,
 });
 
+export const getStubValue = (def: PropertyDescriptor | undefined, field: 'get' | 'set' | 'value') =>
+  field === 'set' ? getStubSetter(def?.set) : def?.[field];
+
 // Copy a generated pair and its current value without sharing future writes.
 export const isolateAccessors = (def: PropertyDescriptor, key: string | symbol): void => {
+  // Copy the stub itself. The notification belongs to the source fixture.
+  if (def.set) {
+    def.set = getStubSetter(def.set);
+  }
   const getter = getGeneratedAccessor(def.get);
   const setter = getGeneratedAccessor(def.set);
   if (!getter && !setter) {
@@ -60,12 +68,15 @@ const createMock = <T>(
 
   const mockDef = getMemberDescriptor(def, mock, accessType);
   const getter = getGeneratedAccessor(mockDef.get);
-  const setter = getGeneratedAccessor(mockDef.set);
+  const setter = getGeneratedAccessor(getStubSetter(mockDef.set));
   if (getter && setter) {
     setter.target = getter;
   }
 
   Object.defineProperty(instance, name, mockDef);
+  if (mockDef.set) {
+    observeStubSetter(instance, name, mockDef.set);
+  }
 
   return mock;
 };
@@ -102,6 +113,9 @@ export const rememberStub = (
   // Only a new value or getter replaces the source of a previous output payload.
   if ('value' in descriptor || 'get' in descriptor) {
     resetOutputValue(instance, key);
+  }
+  if (descriptor.set) {
+    observeStubSetter(instance, key, descriptor.set);
   }
   recordStub(instance, key, descriptor, shared);
 };
@@ -147,7 +161,7 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
   const own = Object.getOwnPropertyDescriptor(instance, name);
   const field = accessType ?? 'value';
   const binding = accessType ? undefined : getStubBinding(instance, name, own);
-  const existing = binding ? binding.value : own?.[field];
+  const existing = binding ? binding.value : getStubValue(own, field);
   if (
     own &&
     (!own.configurable ||
@@ -161,7 +175,7 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
   // Replacing one accessor must preserve the other, even on a prototype.
   const def = own ?? (accessType && helperExtractPropertyDescriptor(instance, name));
   if (def && accessType) {
-    const other = accessType === 'get' ? def.set : def.get;
+    const other = getStubValue(def, accessType === 'get' ? 'set' : 'get');
     if (other && (!own || sharedAccessors.has(other))) {
       // Only the retained accessor needs a local copy before pairing.
       def[accessType] = undefined;
