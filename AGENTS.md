@@ -124,6 +124,8 @@
 - Check standalone, signals, and defer support against the tables in `README.md` and `docs/articles/index.md`.
   Extend a support claim only when the implementation and both tables change together.
 - Follow the library runtime restrictions in `eslint.config.mjs`. An API's ES version alone does not establish compatibility.
+  If the library needs a blocked API, you can relax its lint rule. Verify the built package on the Angular 5
+  Node.js image with `sh test.sh a5es5` and `sh test.sh a5es2015`.
 - In the library, use the data and APIs available on the declaration, injector, or fixture.
   Avoid Angular version checks and substitute version flags. Keep test compatibility gates in `test-spread.conf`.
 - When enabling recommended lint rules, keep fixes compatible with all supported Angular, Node.js, and ES targets.
