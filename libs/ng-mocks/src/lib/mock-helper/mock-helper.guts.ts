@@ -9,7 +9,12 @@ import { isNgDef } from '../common/func.is-ng-def';
 import { isStringOrInjectionToken } from '../common/func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
-import { getModuleProviders, resolveModuleEntry } from '../common/func.resolve-module-entry';
+import {
+  getModuleProviders,
+  getProviderAlias,
+  getProviderTarget,
+  resolveModuleEntry,
+} from '../common/func.resolve-module-entry';
 import funcResolveProvider, {
   canShareRecipe,
   getProviderSource,
@@ -284,7 +289,8 @@ const handleDestructuring = (data: Data, def: any, callback: any): void => {
 };
 
 const resolveProvider = (data: Data, def: any): void => {
-  const token = resolveModuleEntry(def).token;
+  const entry = resolveModuleEntry(def);
+  const { token } = entry;
   if (isStringOrInjectionToken(def) || !includeProvider(data, token)) {
     return;
   }
@@ -293,9 +299,9 @@ const resolveProvider = (data: Data, def: any): void => {
   const keep =
     data.keep.has(token) ||
     (def !== token &&
-      def.useExisting &&
       ngMocksUniverse.getResolution(token) !== 'mock' &&
-      data.keep.has(resolveForwardRef(def.useExisting, data.resolver.forwardRefs)));
+      getProviderAlias(entry) &&
+      data.keep.has(getProviderTarget(entry, 'useExisting')));
   const providerDef = keep ? def : mockProvider(def);
   if (providerDef) {
     data.providers.push(

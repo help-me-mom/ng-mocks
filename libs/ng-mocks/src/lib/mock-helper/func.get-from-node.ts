@@ -3,7 +3,8 @@ import { DebugNode } from '@angular/core';
 import { AnyDeclaration } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
 
-import funcGetFromNodeInjector from './func.get-from-node-injector';
+import { getDeclaredParent } from './crawl/el-def-get-parent';
+import funcGetFromNodeInjector, { isElementToken } from './func.get-from-node-injector';
 import funcGetFromNodeIvy from './func.get-from-node-ivy';
 import funcGetFromNodeStandard from './func.get-from-node-standard';
 
@@ -27,6 +28,17 @@ export interface Node {
   };
   parent?: (DebugNode & Node) | null;
 }
+
+// A separate insertion outlet can supply its own providers. Probing its ancestors can run unrelated factories.
+export const isContainerProvider = (
+  node: DebugNode,
+  parent: DebugNode | undefined,
+  token: unknown,
+): parent is DebugNode =>
+  parent?.nativeNode.nodeName === '#comment' &&
+  (parent.providerTokens.indexOf(token) !== -1 ||
+    (node.providerTokens.indexOf(token) === -1 &&
+      (getDeclaredParent(node).element === parent.nativeNode || isElementToken(token) || isNgDef(token, 'p'))));
 
 export default <T>(
   result: T[],

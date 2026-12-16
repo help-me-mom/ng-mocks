@@ -1,6 +1,8 @@
+import { CommonModule, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   Directive,
+  ElementRef,
   forwardRef,
   InjectionToken,
 } from '@angular/core';
@@ -96,6 +98,194 @@ describe('ng-mocks-find-instance-token:local-providers', () => {
       providers: [{ provide: VALUE, useExisting: Service }],
     })
     class ProjectedAlias {}
+
+    @Directive({
+      selector: '[serviceOnly]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [Service],
+    })
+    class ServiceOnly {}
+
+    it('includes the native element reference of a structural parent', () => {
+      TestBed.configureTestingModule({ declarations: [ServiceOnly] });
+      const fixture = MockRender(
+        '<ng-container serviceOnly><span></span></ng-container>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const references = ngMocks.findInstances(child, ElementRef);
+
+      // Angular creates these references without listing them in providerTokens.
+      expect(references.length).toBe(2);
+      expect(references[0].nativeElement).toBe(child.nativeElement);
+      expect(references[1].nativeElement.nodeName).toBe('#comment');
+    });
+
+    it('includes the native element reference of a separate insertion outlet', () => {
+      TestBed.configureTestingModule({ imports: [CommonModule] });
+      const fixture = MockRender(`
+        <ng-template #body><span></span></ng-template>
+        <ng-container [ngTemplateOutlet]="body"></ng-container>
+      `);
+      const child = ngMocks.find(fixture, 'span');
+      const references = ngMocks.findInstances(child, ElementRef);
+
+      expect(references.length).toBe(2);
+      expect(references[0].nativeElement).toBe(child.nativeElement);
+      expect(references[1].nativeElement.nodeName).toBe('#comment');
+    });
+
+    it('ignores a matching alias target on a separate insertion outlet', () => {
+      TestBed.configureTestingModule({
+        declarations: [ServiceOnly, ProjectedAlias],
+        imports: [CommonModule],
+        providers: [
+          Service,
+          { provide: VALUE, useExisting: Service },
+        ],
+      });
+      const fixture = MockRender(`
+        <ng-template #body><span projectedAlias></span></ng-template>
+        <ng-container serviceOnly [ngTemplateOutlet]="body"></ng-container>
+      `);
+      const child = ngMocks.find(fixture, 'span');
+      const inherited = ngMocks.get(Service);
+
+      // The outlet has its own service. The template still aliases the root instance.
+      expect(child.injector.get(VALUE)).toBe(inherited);
+      expect(ngMocks.get(child, Service)).not.toBe(inherited);
+      expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+      expect(
+        ngMocks.findInstance(child, VALUE, undefined),
+      ).toBeUndefined();
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+    });
+
+    it('keeps an alias to a service supplied beside the template declaration', () => {
+      TestBed.configureTestingModule({
+        declarations: [ServiceOnly, ProjectedAlias],
+        imports: [CommonModule],
+        providers: [
+          Service,
+          { provide: VALUE, useExisting: Service },
+        ],
+      });
+      const fixture = MockRender(`
+        <section serviceOnly>
+          <ng-template #body><span projectedAlias></span></ng-template>
+        </section>
+        <ng-container [ngTemplateOutlet]="body"></ng-container>
+      `);
+      const child = ngMocks.find(fixture, 'span');
+      const local = ngMocks
+        .find(fixture, 'section')
+        .injector.get(Service);
+
+      expect(child.injector.get(VALUE)).toBe(local);
+      expect(local).not.toBe(ngMocks.get(Service));
+      expect(ngMocks.get(child, VALUE)).toBe(local);
+      expect(ngMocks.findInstance(child, VALUE)).toBe(local);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([local]);
+    });
+
+    it('keeps inherited tokens on the declaration side of a template outlet', () => {
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ProjectedAlias],
+        imports: [CommonModule],
+        providers: [
+          Service,
+          { provide: VALUE, useExisting: Service },
+        ],
+      });
+      const fixture = MockRender(`
+        <ng-template #body><span></span><i projectedAlias></i></ng-template>
+        <section lazyParent><ng-container [ngTemplateOutlet]="body"></ng-container></section>
+      `);
+      const child = ngMocks.find(fixture, 'span');
+      const alias = ngMocks.find(fixture, 'i');
+      const inherited = fixture.debugElement.injector.get(VALUE);
+
+      // The outlet renders the view but the template supplies its injection context.
+      expect(child.injector.get(VALUE)).toBe(inherited);
+      expect(alias.injector.get(VALUE)).toBe(inherited);
+      expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+      expect(
+        ngMocks.findInstance(alias, VALUE, undefined),
+      ).toBeUndefined();
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+      expect(ngMocks.findInstances(alias, VALUE)).toEqual([]);
+      expect(calls).toBe(0);
+
+      // The outlet directive itself remains available through the structural parent.
+      const outlet = ngMocks.get(child, NgTemplateOutlet);
+      expect(ngMocks.findInstance(alias, NgTemplateOutlet)).toBe(
+        outlet,
+      );
+      expect(ngMocks.findInstances(child, NgTemplateOutlet)).toEqual([
+        outlet,
+      ]);
+
+      const wrapper = ngMocks.find(fixture, 'section');
+      expect(ngMocks.get(wrapper, VALUE)).not.toBe(inherited);
+      expect(calls).toBe(1);
+    });
+
+    it('uses the template declaration when the outlet is an element', () => {
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ProjectedAlias],
+        imports: [CommonModule],
+        providers: [
+          Service,
+          { provide: VALUE, useExisting: Service },
+        ],
+      });
+      const fixture = MockRender(`
+        <ng-template #body><span projectedAlias></span></ng-template>
+        <section lazyParent><b [ngTemplateOutlet]="body"></b></section>
+      `);
+      const child = ngMocks.find(fixture, 'span');
+      expect(child.injector.get(VALUE)).toBe(ngMocks.get(Service));
+      expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+      expect(calls).toBe(0);
+    });
+
+    it('keeps the outlet ancestor lazy when an embedded root inherits a service', () => {
+      TestBed.configureTestingModule({
+        declarations: [LazyParent],
+        imports: [CommonModule],
+        providers: [Service],
+      }).overrideDirective(LazyParent, {
+        set: {
+          providers: [
+            {
+              provide: Service,
+              useFactory: () => {
+                calls += 1;
+                return new Service();
+              },
+            },
+          ],
+        },
+      });
+      const fixture = MockRender(`
+        <ng-template #body><span></span></ng-template>
+        <section lazyParent><ng-container [ngTemplateOutlet]="body"></ng-container></section>
+      `);
+      const child = ngMocks.find(fixture, 'span');
+      expect(child.injector.get(Service)).toBe(ngMocks.get(Service));
+      expect(ngMocks.get(child, Service, undefined)).toBeUndefined();
+      expect(
+        ngMocks.findInstance(child, Service, undefined),
+      ).toBeUndefined();
+      expect(ngMocks.findInstances(child, Service)).toEqual([]);
+      expect(calls).toBe(0);
+
+      const wrapper = ngMocks.find(fixture, 'section');
+      expect(ngMocks.get(wrapper, Service)).not.toBe(
+        ngMocks.get(Service),
+      );
+      expect(calls).toBe(1);
+    });
 
     it('does not probe the rendered wrapper for an inherited token on projected content', () => {
       TestBed.configureTestingModule({

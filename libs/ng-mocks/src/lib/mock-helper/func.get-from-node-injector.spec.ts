@@ -151,6 +151,113 @@ describe('func.get-from-node-injector', () => {
     expect(injector.elDef).toBe(host);
   });
 
+  it('uses the View Engine declaration view without changing the embedded root injector', () => {
+    // The root runtime uses Ivy. View Engine checks the element before the declaration view.
+    const token = new InjectionToken<object>('embedded');
+    const value = {};
+    const elDef = {};
+    const probes: Array<object | undefined> = [];
+    const injector = {
+      elDef,
+      view: { parentNodeDef: { element: {} } },
+      get() {
+        probes.push(this.elDef);
+        return value;
+      },
+    };
+    const node = {
+      injector,
+      providerTokens: [],
+      parent: {
+        nativeNode: { nodeName: '#comment' },
+        injector: Injector.create({ providers: [] }),
+      },
+    };
+    const result: object[] = [];
+
+    funcGetFromNodeInjector(result, node as never, token);
+    expect(result).toEqual([]);
+    expect(probes).toEqual([elDef, undefined]);
+    expect(injector.elDef).toBe(elDef);
+  });
+
+  it('matches a View Engine alias target to its own declaration anchor', () => {
+    // The root runtime uses Ivy. View Engine shares anchor definitions across repeated views.
+    const token = new InjectionToken<object>('alias');
+    const link = new InjectionToken<object>('link');
+    const value = {};
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      alias: {
+        parent: elDef,
+        flags: 2048,
+        provider: { token, deps: [{ token: link }] },
+      },
+    };
+    const anchor = { nodeIndex: 0, element: { publicProviders: {} } };
+    anchor.element.publicProviders = {
+      link: { parent: anchor, flags: 256, provider: { token: link } },
+    };
+    const declaration = { nodes: [{}] };
+    const probes: Array<object | undefined> = [];
+    const node = {
+      nativeNode: document.createElement('span'),
+      providerTokens: [token],
+      injector: {
+        elDef,
+        view: { parentNodeDef: anchor, parent: declaration },
+        get() {
+          probes.push(this.elDef);
+          return value;
+        },
+      },
+      parent: {
+        nativeNode: document.createComment('anchor'),
+        providerTokens: [link],
+        injector: { elDef: anchor, view: declaration },
+      },
+    };
+    const result: object[] = [];
+
+    funcGetFromNodeInjector(result, node as never, token);
+    expect(result).toEqual([value]);
+    expect(probes).toEqual([elDef]);
+
+    // Moving the view to another copy of the anchor requires the inherited value comparison.
+    node.parent.injector.view = { nodes: [{}] };
+    const moved: object[] = [];
+    funcGetFromNodeInjector(moved, node as never, token);
+    expect(moved).toEqual([]);
+    expect(probes).toEqual([elDef, elDef, undefined]);
+  });
+
+  it('compares the parent value when a custom injector has no view metadata', () => {
+    const token = new InjectionToken<object>('custom');
+    const value = {};
+    const anchor = { element: { publicProviders: {} } };
+    anchor.element.publicProviders = {
+      custom: { parent: anchor, flags: 256, provider: { token } },
+    };
+    const parent = Injector.create({
+      providers: [{ provide: token, useValue: value }],
+    });
+    coreDefineProperty(parent, 'elDef', anchor);
+    const node = {
+      nativeNode: document.createElement('span'),
+      providerTokens: [token],
+      injector: Injector.create({ providers: [], parent }),
+      parent: {
+        nativeNode: document.createComment('anchor'),
+        providerTokens: [token],
+        injector: parent,
+      },
+    };
+    const result: object[] = [];
+
+    funcGetFromNodeInjector(result, node as never, token, 'first');
+    expect(result).toEqual([]);
+  });
+
   it('skips the projected node without mutating a two-argument Ivy injector', () => {
     const token = new InjectionToken<object>('projected');
     const value = {};

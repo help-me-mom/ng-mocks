@@ -55,7 +55,7 @@ export default <D, I>(
 
     const result = applyCallback(def, instance, callbacks, injector, overrides);
     // Token callbacks and precise replacements can discard the original mock.
-    getSpyCache()?.track(result);
+    getSpyCache()?.track(result, injector);
     return result;
   },
 });

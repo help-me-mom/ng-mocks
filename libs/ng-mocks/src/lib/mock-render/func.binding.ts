@@ -71,7 +71,8 @@ const resolveBinding = (owner: object, name: string | symbol, target?: BindingTa
     key = target.key;
     const property = helperExtractPropertyDescriptor(instance, key);
     const nested = accessor ? getAccessorBinding(property, accessor) : getBinding(property);
-    if (!nested) {
+    // A scheduled user setter has no target. Its property still exposes the underlying stub.
+    if (!nested || (accessor === 'set' && !nested.target)) {
       return { instance, key, property };
     }
     target = nested.target;
@@ -79,11 +80,31 @@ const resolveBinding = (owner: object, name: string | symbol, target?: BindingTa
   return { instance, key, read: target };
 };
 
+const resolveReadBinding = (instance: object, name: string | symbol, descriptor?: PropertyDescriptor) => {
+  const target = getAccessorBinding(descriptor, 'get')?.target;
+  return target && resolveBinding(instance, name, target, 'get');
+};
+
+// Follow copied accessors independently. Only generated readers can safely expose their stored value.
+export const getBindingMembers = (instance: object, name: string | symbol, descriptor: PropertyDescriptor) => {
+  const getter = resolveReadBinding(instance, name, descriptor);
+  const target = getBindingTarget(descriptor, 'set');
+  const setter = target && resolveBinding(instance, name, target, 'set');
+  if (!getter && !setter) {
+    return descriptor;
+  }
+  return {
+    value: getter?.read ? getter.read() : getter?.property?.value,
+    get: getter?.property?.get ?? descriptor.get,
+    set: setter?.property?.set ?? descriptor.set,
+  };
+};
+
 // A custom setter can write locally while the surviving getter still reads the shared parameter.
 export const getReadBinding = (instance: object, key: keyof any) => {
   const name = typeof key === 'number' ? String(key) : key;
-  const target = getAccessorBinding(helperExtractPropertyDescriptor(instance, name), 'get')?.target;
-  return (target && resolveBinding(instance, name, target, 'get')) ?? { instance, key: name };
+  const descriptor = helperExtractPropertyDescriptor(instance, name);
+  return resolveReadBinding(instance, name, descriptor) ?? { instance, key: name };
 };
 
 export const createsBindingCycle = (owner: object, name: string | symbol, descriptor: PropertyDescriptor): boolean => {
@@ -117,5 +138,5 @@ export const getStubBinding = (owner: object, name: string | symbol, descriptor?
     return { instance, key, set, value: property?.value, accessor: !!property?.set };
   }
   // Only a generated data binding supplies a safe reader. A scheduled user setter can still accept writes.
-  return { instance, key, set, value: member.read?.(), accessor: !member.read };
+  return { instance, key, set, read: member.read, value: member.read?.(), accessor: !member.read };
 };

@@ -1,6 +1,7 @@
 import funcGetName, { getFunctionName } from '../common/func.get-name';
 import { getGlobalState } from '../common/ng-mocks-universe';
 import { createsBindingCycle, getStubBinding } from '../mock-render/func.binding';
+import { getBindingOwner, replacements } from '../mock-render/func.binding-values';
 import { getStubSetter, observeStub } from '../mock-render/func.install-zoneless-input-scheduler';
 import { resetOutputValue } from '../mock-render/func.output-binding';
 
@@ -80,16 +81,16 @@ const createMock = <T>(
   return mock;
 };
 
-// A callback supplied as a stub can still be a real method on another object.
-const replacements = getGlobalState(
-  'stub:replacements',
-  () => new WeakMap<object, Map<string | symbol, PropertyDescriptor>>(),
-);
-
 // A replayed or explicitly supplied accessor can gain its counterpart on either object.
 const sharedAccessors = getGlobalState('stub:accessors', () => new WeakMap<object, true>());
 
-const recordStub = (instance: object, key: string | symbol, descriptor: PropertyDescriptor, shared: boolean): void => {
+const recordStub = (
+  instance: object,
+  key: string | symbol,
+  descriptor: PropertyDescriptor,
+  shared: boolean,
+  owner = instance,
+): void => {
   registerSpyInstance(instance, 'stub');
   const accessor = descriptor.get ?? descriptor.set;
   if (!accessor && typeof descriptor.value !== 'function') {
@@ -98,9 +99,9 @@ const recordStub = (instance: object, key: string | symbol, descriptor: Property
   if (shared && accessor) {
     sharedAccessors.set(accessor, true);
   }
-  const members = replacements.get(instance) ?? new Map();
+  const members = replacements.get(owner) ?? new Map();
   members.set(key, { ...members.get(key), ...descriptor });
-  replacements.set(instance, members);
+  replacements.set(owner, members);
 };
 
 export const rememberStub = (
@@ -113,8 +114,8 @@ export const rememberStub = (
   if ('value' in descriptor || 'get' in descriptor) {
     resetOutputValue(instance, key);
   }
-  observeStub(instance, key, descriptor);
   recordStub(instance, key, descriptor, shared);
+  observeStub(instance, key, descriptor);
 };
 
 // Explicit values, including callbacks, use the same path as an assignment.
@@ -125,7 +126,7 @@ export const writeBinding = (instance: object, key: string | symbol, value: unkn
   }
   binding.set(value);
   // The binding clears the old payload before its setter can emit another event.
-  recordStub(binding.instance, binding.key, { value }, false);
+  recordStub(binding.instance, binding.key, { value }, false, getBindingOwner(binding));
   return true;
 };
 
@@ -164,7 +165,8 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
     (!own.configurable ||
       isStub(existing) ||
       (typeof existing === 'function' &&
-        replacements.get(binding?.instance ?? instance)?.get(binding?.key ?? name)?.[field] === existing))
+        replacements.get(binding ? getBindingOwner(binding) : instance)?.get(binding?.key ?? name)?.[field] ===
+          existing))
   ) {
     return existing;
   }

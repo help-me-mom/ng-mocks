@@ -1,5 +1,6 @@
 import { isReference } from '../common/core.helpers';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
+import { getBindingMembers } from '../mock-render/func.binding';
 import { getStubSetter } from '../mock-render/func.install-zoneless-input-scheduler';
 
 import isObjectPrototype from './check.is-object-prototype';
@@ -85,9 +86,10 @@ const visitMembers = (value: object, visit: (child: unknown) => void): void => {
     }
     const descriptor = getDescriptor(value, key);
     if (descriptor) {
-      visit(descriptor.value);
-      visit(descriptor.get);
-      visit(getStubSetter(descriptor.set));
+      const members = getBindingMembers(value, key, descriptor);
+      visit(members.value);
+      visit(members.get);
+      visit(getStubSetter(members.set));
     }
   }
 };
@@ -106,38 +108,37 @@ export const createSpyCache = () => {
     generated.set(mock, factory);
   };
 
-  const trackChildren = (instance: object): void => {
-    const pending: object[] = [instance];
-    const seen = new Set<object>(pending);
+  const trackChildren = (instance: object, injector?: object | null): void => {
+    // Set iteration includes newly discovered members and visits each reference once.
+    const pending = new Set([instance]);
     const enqueue = (child: unknown) => {
-      if (isReference(child) && !seen.has(child)) {
-        seen.add(child);
-        pending.push(child);
+      if (isReference(child)) {
+        pending.add(child);
       }
     };
-    const enqueueSpy = (child: unknown) => {
-      if (
-        isReference(child) &&
-        (instances.has(child) ||
-          generated.has(child) ||
-          delegates.has(child) ||
-          getGeneratedAccessor(child) ||
-          getSpyPrototype(child))
-      ) {
-        enqueue(child);
-      }
-    };
-    // A nested service can hold mocks directly or in a collection. Avoid walking its dependency graph.
+    // Follow nested containers on a service, stopping at unrelated class dependencies.
+    const fields = new Set<object>();
     const inspectField = (child: unknown) => {
-      enqueueSpy(child);
-      if (isReference(child) && !seen.has(child) && isContainer(child)) {
-        visitMembers(child, enqueueSpy);
+      if (!isReference(child) || pending.has(child)) {
+        return;
+      }
+      if (
+        instances.has(child) ||
+        generated.has(child) ||
+        delegates.has(child) ||
+        getGeneratedAccessor(child) ||
+        getSpyPrototype(child)
+      ) {
+        pending.add(child);
+      } else if (isContainer(child)) {
+        fields.add(child);
       }
     };
-    let index = 0;
-    while (index < pending.length) {
-      const value = pending[index];
-      index += 1;
+    for (const value of pending) {
+      // The injector belongs to Angular. Its records include unrelated services and views.
+      if (value === injector) {
+        continue;
+      }
       if (typeof value === 'function') {
         if (generated.has(value)) {
           retained.add(generated.get(value));
@@ -145,14 +146,22 @@ export const createSpyCache = () => {
         enqueue(delegates.get(value));
         enqueue(getGeneratedAccessor(value)?.value);
       }
-      visitMembers(value, value === instance || instances.has(value) || isContainer(value) ? enqueue : inspectField);
+      if (value === instance || instances.has(value) || isContainer(value)) {
+        visitMembers(value, enqueue);
+      } else {
+        fields.add(value);
+        for (const field of fields) {
+          visitMembers(field, inspectField);
+        }
+        fields.clear();
+      }
     }
   };
 
-  const track = (instance: unknown): void => {
+  const track = (instance: unknown, injector?: object | null): void => {
     if (isReference(instance)) {
       try {
-        trackChildren(instance);
+        trackChildren(instance, injector);
       } catch {
         // A proxy can hide generated methods. Rebuild instead of rejecting an otherwise usable value.
         opaque = true;

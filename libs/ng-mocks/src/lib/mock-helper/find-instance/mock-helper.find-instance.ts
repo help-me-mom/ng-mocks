@@ -4,7 +4,7 @@ import { Type } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import mockHelperCrawl from '../crawl/mock-helper.crawl';
 import mockHelperFind from '../find/mock-helper.find';
-import funcGetFromNode from '../func.get-from-node';
+import funcGetFromNode, { isContainerProvider } from '../func.get-from-node';
 import funcGetLastFixture from '../func.get-last-fixture';
 import funcParseFindArgs from '../func.parse-find-args';
 import funcParseFindArgsName from '../func.parse-find-args-name';
@@ -40,7 +40,7 @@ export default <T>(...args: any[]): T => {
         if (result.length > 0 && result[0] === undefined && node.providerTokens.indexOf(declaration) === -1) {
           notFoundValue = result.pop();
         }
-        if (result.length === 0 && parent && parent.nativeNode.nodeName === '#comment') {
+        if (result.length === 0 && isContainerProvider(node, parent, declaration)) {
           funcGetFromNode(result, parent, declaration, 'first');
         }
 

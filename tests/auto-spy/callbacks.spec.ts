@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   MockBuilder,
   MockInstance,
+  MockRenderFactory,
   MockService,
   ngMocks,
 } from 'ng-mocks';
@@ -23,6 +24,103 @@ describe('auto-spy:callbacks', () => {
 
   beforeEach(() => ngMocks.autoSpy('default'));
   afterEach(() => ngMocks.autoSpy('reset'));
+
+  it('updates a generated method behind a wrapper without scheduled inputs', async () => {
+    const params: { read: () => string; removed?: () => string } = {
+      read: () => 'original',
+      removed: () => 'removed',
+    };
+    const copy = { ...params };
+    const token = new InjectionToken<typeof copy>('copy');
+    MockInstance(token, () => {
+      params.read = MockService<() => string>(() => 'real');
+      return copy;
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const render = MockRenderFactory('', [], {
+      valueKeys: ['read', 'removed'],
+    });
+    const fixture = render(params);
+    ngMocks.stub(copy, fixture.componentInstance);
+    // Both getters survive on the copy, but only one still has a source field.
+    delete params.removed;
+    const previous = ngMocks.get(token);
+    const read = previous.read;
+    expect(previous.removed).toBeUndefined();
+    expect(read).toBe(params.read);
+    expect(read()).toBeUndefined();
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(ngMocks.get(token).read()).toBe('custom');
+      expect(read()).toBeUndefined();
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('updates a generated getter behind a copied wrapper binding', async () => {
+    const params = { label: 'real' };
+    const copy = { ...params };
+    const token = new InjectionToken<typeof copy>('getter');
+    MockInstance(token, () => {
+      ngMocks.stubMember(
+        params,
+        'label',
+        MockService(TargetService).read,
+        'get',
+      );
+      return copy;
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const fixture = MockRenderFactory('', [])(params);
+    ngMocks.stub(copy, fixture.componentInstance);
+    expect(ngMocks.get(token).label).toBeUndefined();
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(ngMocks.get(token).label).toBe('custom');
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('updates a generated setter behind a copied wrapper binding', async () => {
+    const params = { label: 'real' };
+    const copy = { ...params };
+    const token = new InjectionToken<typeof copy>('setter');
+    const writes: string[] = [];
+    MockInstance(token, () => {
+      ngMocks.stubMember(
+        params,
+        'label',
+        MockService(TargetService).read,
+        'set',
+      );
+      return copy;
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const fixture = MockRenderFactory('', [])(params);
+    ngMocks.stub(copy, fixture.componentInstance);
+    ngMocks.get(token).label = 'previous';
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => (value: string) => writes.push(value));
+    try {
+      await builder;
+      ngMocks.get(token).label = 'current';
+      expect(writes).toEqual(['current']);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
 
   it('updates a generated method attached to a nested callback', async () => {
     const token = new InjectionToken<{

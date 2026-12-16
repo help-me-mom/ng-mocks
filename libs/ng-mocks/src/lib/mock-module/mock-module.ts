@@ -12,7 +12,12 @@ import funcImportExists from '../common/func.import-exists';
 import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import { isNgDef } from '../common/func.is-ng-def';
 import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
-import { getModuleProviders, ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
+import {
+  getModuleProviders,
+  ModuleEntry,
+  resolveModuleEntry,
+  withMockResolver,
+} from '../common/func.resolve-module-entry';
 import { Mock } from '../common/mock';
 import {
   getModuleResolutions,
@@ -21,6 +26,7 @@ import {
 } from '../common/ng-mocks-module-resolutions';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import checkGutsCache, { reuseGutsSelection } from '../mock/check-guts-cache';
+import { rememberProviderList } from '../mock/clone-providers';
 import returnCachedMock from '../mock/return-cached-mock';
 import { trackDependencyList, trackValue } from '../mock-service/helper.replace-with-mocks';
 
@@ -145,7 +151,9 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any
 };
 
 const wrapModule = (entry: ModuleEntry, mockModule: Type<unknown>, providers: NgModule['providers']) => {
-  const resolved = providers && mockNgDef({ providers, skipExports: true }, entry.token as Type<unknown>);
+  const wrapperEntries = rememberProviderList(entry.wrapper);
+  const resolved =
+    providers && mockNgDef({ providers, wrapperEntries, skipExports: true }, entry.token as Type<unknown>);
   const selected = resolved?.[0] ? resolved[1].providers : providers;
   const wrapper =
     mockModule === entry.module && selected === providers
@@ -244,14 +252,5 @@ export function MockModule<T>(ngModule: Type<T>): Type<T>;
 export function MockModule<T>(ngModule: NgModuleWithProviders<T>): NgModuleWithProviders<T>;
 
 export function MockModule(def: any): any {
-  if (ngMocksUniverse.config.has('mockNgDefResolver')) {
-    return resolveMockModule(def);
-  }
-  // A direct call can share a reference between the wrapper, its module and their providers.
-  ngMocksUniverse.config.set('mockNgDefResolver', new CoreDefStack());
-  try {
-    return resolveMockModule(def);
-  } finally {
-    ngMocksUniverse.config.delete('mockNgDefResolver');
-  }
+  return withMockResolver(() => resolveMockModule(def));
 }

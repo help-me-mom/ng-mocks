@@ -21,6 +21,156 @@ describe('auto-spy:zoneless', () => {
   beforeEach(() => ngMocks.autoSpy('default'));
   afterEach(() => ngMocks.autoSpy('reset'));
 
+  it('updates a generated method stored in a scheduled parameter', async () => {
+    const params = { read: () => 'original' };
+    const token = new InjectionToken<typeof params>('params');
+    MockInstance(token, () => {
+      const read = MockService<() => string>(() => 'real');
+      ngMocks.stubMember(params, 'read', read);
+      return params;
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    // The scheduler already owns the field when the token installs its method.
+    const fixture = MockRender('{{ read() }}', params);
+    await fixture.whenStable();
+    const previous = ngMocks.get(token).read;
+    expect(previous()).toBeUndefined();
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(token).read).toBe(previous);
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(ngMocks.get(token).read()).toBe('custom');
+      expect(previous()).toBeUndefined();
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('updates a generated method reached through a copied wrapper binding', async () => {
+    const params = { read: () => 'original' };
+    const copy = { read: () => 'copy' };
+    const token = new InjectionToken<typeof copy>('copy');
+    MockInstance(token, () => {
+      const read = MockService<() => string>(() => 'real');
+      ngMocks.stubMember(params, 'read', read);
+      return copy;
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
+    const fixture = MockRender('{{ read() }}', params, {
+      valueKeys: ['read'],
+    });
+    await fixture.whenStable();
+    ngMocks.stub(copy, fixture.componentInstance);
+    const previous = ngMocks.get(token).read;
+    expect(previous).toBe(params.read);
+    expect(previous()).toBeUndefined();
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(ngMocks.get(token).read()).toBe('custom');
+      expect(previous()).toBeUndefined();
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('reuses scheduled parameters without calling a user getter during cache checks', async () => {
+    let reads = 0;
+    let current = () => 'original';
+    const params = {
+      get read() {
+        reads += 1;
+        return current;
+      },
+      set read(value: () => string) {
+        current = value;
+      },
+    };
+    const token = new InjectionToken<{ params: typeof params }>(
+      'params',
+    );
+    MockInstance(token, () => ({ params }));
+    const builder = MockBuilder().mock(token);
+    await builder;
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
+    const fixture = MockRender('{{ read() }}', params);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('original');
+
+    // Rendering reads the getter. Tracking and reusing the token must leave it idle.
+    reads = 0;
+    const previous = ngMocks.get(token);
+    expect(reads).toBe(0);
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(ngMocks.get(token) === previous).toBe(true);
+      expect(reads).toBe(0);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('tracks a copied setter after replacing only the getter', async () => {
+    const writes: string[] = [];
+    const setter = Object.assign(
+      (value: string): void => setter.write(value),
+      { write: (value: string): void => void value },
+    );
+    const params = { value: 'initial' };
+    const copy = { value: 'copy' };
+    const token = new InjectionToken<typeof copy>('copy');
+    ngMocks.stubMember(params, 'value', setter, 'set');
+    MockInstance(token, () => {
+      setter.write = MockService<(value: string) => void>(
+        () => undefined,
+      );
+      return copy;
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
+    const fixture = MockRender('{{ value }}', params);
+    await fixture.whenStable();
+    ngMocks.stub(copy, fixture.componentInstance);
+    // The local getter leaves the original scheduled setter in place.
+    ngMocks.stubMember(copy, 'value', () => 'local', 'get');
+    ngMocks.get(token).value = 'first';
+    expect(copy.value).toBe('local');
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => (value: string) => writes.push(value));
+    try {
+      await builder;
+      ngMocks.get(token).value = 'next';
+      expect(writes).toEqual(['next']);
+      expect(copy.value).toBe('local');
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
   it('updates a generated setter wrapped by a zoneless input scheduler', async () => {
     const params = { value: 'initial' };
     const token = new InjectionToken<typeof params>('params');

@@ -3,17 +3,25 @@ import { NgModule, Provider } from '@angular/core';
 import CoreDefStack, { DefResolutions } from '../common/core.def-stack';
 import { flatten } from '../common/core.helpers';
 import { dependencyKeys, Type } from '../common/core.types';
-import { resolveModuleEntry } from '../common/func.resolve-module-entry';
+import { ModuleEntry, resolveModuleEntry, withMockResolver } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { getProviderEntry, rememberProviderList } from '../mock/clone-providers';
 import markExported from '../mock/mark-exported';
 
 import createResolvers from './create-resolvers';
 import markProviders from './mark-providers';
 
-const flatToExisting = <T, R>(data: T | T[], callback: (arg: T) => R | undefined): R[] =>
-  flatten(data)
-    .map(callback)
-    .filter((item): item is R => !!item);
+const flatToExisting = <T, R>(data: T | T[], callback: (arg: T) => R | undefined, entries?: ModuleEntry[]): R[] => {
+  const result: R[] = [];
+  for (const input of flatten(data)) {
+    entries?.push(getProviderEntry(input));
+    const item = callback(input);
+    if (item) {
+      result.push(item);
+    }
+  }
+  return result;
+};
 
 const configureProcessMetaKeys = (
   resolve: (def: any) => any,
@@ -50,6 +58,7 @@ const configureProcessMetaKeys = (
 const processMeta = <
   T extends Partial<Record<dependencyKeys, any>> & {
     skipMarkProviders?: boolean;
+    wrapperEntries?: ModuleEntry[];
   },
 >(
   ngModule: T,
@@ -70,8 +79,13 @@ const processMeta = <
     for (const [key, callback] of keys) {
       // Routes need local mock classes before imports. Class providers need both sets of declarations.
       resolver.afterImports = key === 'declarations' ? afterImports : undefined;
-      if (ngModule[key]?.length) {
-        mockModuleDef[key] = flatToExisting(ngModule[key], callback);
+      const list = ngModule[key];
+      const entries =
+        key === 'providers' || key === 'viewProviders'
+          ? (ngModule.wrapperEntries ?? rememberProviderList(list))
+          : undefined;
+      if (list?.length) {
+        mockModuleDef[key] = flatToExisting(list, callback, entries);
       }
       if (key === 'imports') {
         for (const update of afterImports) {
@@ -158,18 +172,13 @@ export default <
 >(
   ngModuleDef: T,
   ngModule?: Type<any>,
-): [boolean, Partial<T>, DefResolutions<any, any>] => {
-  const hasResolver = ngMocksUniverse.config.has('mockNgDefResolver');
-  if (!hasResolver) {
-    ngMocksUniverse.config.set('mockNgDefResolver', new CoreDefStack());
-  }
-  const resolver: CoreDefStack<any, any> = ngMocksUniverse.config.get('mockNgDefResolver');
-
-  let changed = !ngMocksUniverse.flags.has('skipMock');
-  const change = (flag = true) => {
-    changed = changed || flag;
-  };
-  try {
+) =>
+  withMockResolver<[boolean, Partial<T>, DefResolutions<any, any>]>(() => {
+    const resolver: CoreDefStack<any, any> = ngMocksUniverse.config.get('mockNgDefResolver');
+    let changed = !ngMocksUniverse.flags.has('skipMock');
+    const change = (flag = true) => {
+      changed = changed || flag;
+    };
     const [mockModuleDef, resolutions] = resolver.capture(() => {
       const { resolve, resolveProvider } = createResolvers(change, resolver, ngModule);
       const definition = processMeta(ngModuleDef, resolve, resolveProvider);
@@ -185,9 +194,4 @@ export default <
 
     resolver.include(resolutions);
     return [changed, mockModuleDef, resolutions];
-  } finally {
-    if (!hasResolver) {
-      ngMocksUniverse.config.delete('mockNgDefResolver');
-    }
-  }
-};
+  });

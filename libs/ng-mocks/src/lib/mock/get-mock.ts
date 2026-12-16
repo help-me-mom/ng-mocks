@@ -2,6 +2,7 @@ import CoreDefStack from '../common/core.def-stack';
 import { extendClass } from '../common/core.helpers';
 import funcImportExists from '../common/func.import-exists';
 import { isMockNgDef } from '../common/func.is-mock-ng-def';
+import { withMockResolver } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import checkGutsCache from './check-guts-cache';
@@ -9,12 +10,12 @@ import { hasChangedSelection } from './clone-providers';
 import returnCachedMock from './return-cached-mock';
 
 const resolve = (def: any, cacheFlag: string, base: any, decorator: any) => {
-  const resolver: CoreDefStack<unknown, unknown> | undefined = ngMocksUniverse.config.get('mockNgDefResolver');
+  const resolver: CoreDefStack<unknown, unknown> = ngMocksUniverse.config.get('mockNgDefResolver');
   // A module can select different class providers. Leave the earlier mock intact.
   if (
     ngMocksUniverse.flags.has(cacheFlag) &&
     ngMocksUniverse.cacheDeclarations.has(def) &&
-    (!resolver?.afterImports || !hasChangedSelection(def, ngMocksUniverse.cacheDeclarations.get(def)))
+    (!resolver.afterImports || !hasChangedSelection(def, ngMocksUniverse.cacheDeclarations.get(def)))
   ) {
     return returnCachedMock(def);
   }
@@ -56,5 +57,7 @@ const resolve = (def: any, cacheFlag: string, base: any, decorator: any) => {
 export default (def: any, type: any, func: string, cacheFlag: string, base: any, decorator: any) => {
   funcImportExists(def, func);
 
-  return isMockNgDef(def, type) ? def : checkGutsCache(def, () => resolve(def, cacheFlag, base, decorator));
+  return isMockNgDef(def, type)
+    ? def
+    : withMockResolver(() => checkGutsCache(def, () => resolve(def, cacheFlag, base, decorator)));
 };

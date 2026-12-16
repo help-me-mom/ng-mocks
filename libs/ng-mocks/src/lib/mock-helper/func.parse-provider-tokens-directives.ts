@@ -24,7 +24,12 @@ interface BindingNode {
 interface NodeInjector extends Injector {
   _tNode?: BindingNode;
   _lView?: Record<number, Record<string, unknown>> & {
-    1: { blueprint: Array<{ canSeeViewProviders: boolean }>; data: Array<{ type: Type<unknown> }> };
+    1: {
+      type: number;
+      declTNode?: BindingNode;
+      blueprint: Array<{ canSeeViewProviders: boolean }>;
+      data: Array<{ type: Type<unknown> }>;
+    };
   };
 }
 
