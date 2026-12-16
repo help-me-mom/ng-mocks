@@ -166,6 +166,48 @@ describe('ng-mocks-find-instance-token:container-alias', () => {
     expect(calls).toBe(0);
   });
 
+  it('leaves a template anchor factory lazy when the child aliases a module service', () => {
+    const service = new Service();
+    const anchor = { value: 'anchor' };
+    @Directive({
+      selector: '[anchorOnly]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: token,
+          useFactory: () => {
+            calls += 1;
+            return anchor;
+          },
+        },
+      ],
+    })
+    class AnchorOnly {}
+
+    TestBed.configureTestingModule({
+      declarations: [AnchorOnly],
+      imports: [CommonModule],
+      providers: [{ provide: Service, useValue: service }],
+    });
+    const fixture = MockRender(`
+      <ng-template #body anchorOnly [ngTemplateOutlet]="body">
+        <span childAlias></span>
+      </ng-template>
+    `);
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(token)).toBe(service);
+    expect(ngMocks.get(child, token)).toBe(service);
+    expect(ngMocks.findInstance(child, token)).toBe(service);
+    expect(calls).toBe(0);
+
+    // Only the plural search needs to resolve both registrations.
+    const instances = ngMocks.findInstances(child, token);
+    expect(instances.length).toBe(2);
+    expect(instances[0]).toBe(service);
+    expect(instances[1]).toBe(anchor);
+    expect(calls).toBe(1);
+  });
+
   it('uses the resolved container service without evaluating a forwarded alias again', () => {
     const fixture = MockRender(
       '<div lazyAncestor><ng-container serviceOnly><span forwardedChild></span></ng-container></div>',

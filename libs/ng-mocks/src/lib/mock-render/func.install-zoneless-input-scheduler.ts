@@ -5,7 +5,7 @@ import { getGlobalState } from '../common/ng-mocks-universe';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
-import { getBindingSource, getReadBinding, markScheduledBinding } from './func.binding';
+import { getBindingSource, getPairedSetter, getReadBinding, markScheduledBinding } from './func.binding';
 import { moveBindingValues } from './func.binding-values';
 import { clearOutputValue } from './func.output-binding';
 
@@ -39,6 +39,12 @@ const detach = (target: Subscription): void => {
       break;
     }
   }
+};
+
+// A copied parameter can retain the scheduled getter after its setter was replaced.
+const getReaderSubscription = (descriptor?: PropertyDescriptor) => {
+  const set = getPairedSetter(descriptor);
+  return set && setters.get(set)?.subscription;
 };
 
 const linkCopy = (target: Subscription, source?: Subscription): void => {
@@ -124,7 +130,7 @@ export const observeStub = (source: object, input: keyof any, descriptor: Proper
     Object.defineProperty(source, input, { set });
   }
   if ('value' in descriptor || 'get' in descriptor) {
-    linkCopy(subscription, owner);
+    linkCopy(subscription, getReaderSubscription(descriptor) ?? owner);
     // Installing a copied getter can change the current value without calling a setter.
     notify(subscription);
   }
@@ -137,15 +143,15 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
     observers.set(source, properties);
   }
   const own = Object.getOwnPropertyDescriptor(source, input);
+  const descriptor = own ?? helperExtractPropertyDescriptor(source, input);
   const current = own?.set && setters.get(own.set);
   // Each wrapper can be rebound without disconnecting the other users of its parameters.
   const subscription = properties.get(input) ?? { listeners: new Set<ChangeDetectorRef>(), writing: false };
   properties.set(input, subscription);
-  linkCopy(subscription, current?.subscription ?? shared);
+  linkCopy(subscription, getReaderSubscription(descriptor) ?? current?.subscription ?? shared);
   if (current) {
     return subscription;
   }
-  const descriptor = own ?? helperExtractPropertyDescriptor(source, input);
   if (
     (!own && !Object.isExtensible(source)) ||
     own?.configurable === false ||

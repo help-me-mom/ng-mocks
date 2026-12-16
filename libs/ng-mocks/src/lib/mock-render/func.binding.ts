@@ -37,16 +37,15 @@ export const markScheduledBinding = (binding: Binding, descriptor?: PropertyDesc
   if (!getter && !setter && descriptor?.set) {
     // Keep an existing accessor pair available for stubbing and copying.
     bindings.set(binding.set, binding);
-    return descriptor.set;
-  }
-  if (getter === setter) {
+  } else if (getter === setter) {
     markBinding(binding, getter ? getter.target : binding.get);
   } else if (setter) {
     // Keep the surviving proxy's origin without restoring a broken pair.
     bindings.set(binding.set, setter);
   }
 
-  return undefined;
+  // A replacement setter still belongs to the user when the proxy getter survives.
+  return setter ? undefined : descriptor?.set;
 };
 
 const getBindingTarget = (descriptor: PropertyDescriptor | undefined, accessor: keyof Binding) => {
@@ -56,6 +55,8 @@ const getBindingTarget = (descriptor: PropertyDescriptor | undefined, accessor: 
 
 export const getBindingSource = (instance: object, key: keyof any) =>
   getBindingTarget(Object.getOwnPropertyDescriptor(instance, key), 'get')?.source;
+
+export const getPairedSetter = (descriptor?: PropertyDescriptor) => getAccessorBinding(descriptor, 'get')?.set;
 
 // Follow aliases without reading user getters. A copy can introduce a cycle or encounter an existing one.
 const resolveBinding = (owner: object, name: string | symbol, target?: BindingTarget, accessor?: keyof Binding) => {

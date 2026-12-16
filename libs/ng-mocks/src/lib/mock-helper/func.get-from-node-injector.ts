@@ -39,10 +39,10 @@ export const isElementToken = (token: unknown): boolean =>
 const getViewEngineView = (node: DebugNode) =>
   (node.injector as { view?: { parent?: unknown; parentNodeDef?: { element?: unknown } } }).view;
 
-const isDeclarationContainer = (node: DebugNode, container: DebugNode): boolean => {
+const getContainerScope = (node: DebugNode, container: DebugNode): { declared: boolean; outlet?: Injector } => {
   const { element } = getDeclaredParent(node);
   if (element) {
-    return element === container.nativeNode;
+    return { declared: element === container.nativeNode };
   }
   // Embedded roots have no parent within their view. Repeated templates share the
   // anchor definition, so also check the declaration view without assuming its slot.
@@ -50,19 +50,25 @@ const isDeclarationContainer = (node: DebugNode, container: DebugNode): boolean 
   if (view) {
     const owner = getIvyDirectives(container);
     // Early Ivy stores the link from the anchor to its template.
-    return (
-      !!owner &&
-      (view[1].declTNode === owner.node || owner.node.tViews === view[1]) &&
-      Array.isArray(view) &&
-      view.indexOf(owner.view) !== -1
-    );
+    if (!owner || !Array.isArray(view) || (view[1].declTNode !== owner.node && owner.node.tViews !== view[1])) {
+      return { declared: false };
+    }
+    // The outlet injector follows the declaration view by six header slots.
+    // Shorter headers already contain template nodes at that index.
+    const declaration = view.indexOf(owner.view);
+    const slot = declaration + 6;
+    const declared = declaration !== -1;
+    const outlet = declared && slot < view[1].firstChild.index && view[slot];
+    // The outlet can also point back to the anchor itself.
+    const anchor = outlet && outlet._tNode === owner.node && outlet._lView === owner.view;
+    return { declared, outlet: outlet && !anchor ? outlet : undefined };
   }
   const child = getViewEngineView(node);
-  return (
+  const declared =
     !!child?.parentNodeDef &&
     child.parentNodeDef === getElementDefinition(container.injector) &&
-    child.parent === getViewEngineView(container)
-  );
+    child.parent === getViewEngineView(container);
+  return { declared };
 };
 
 const getPublicInjector = (node: DebugNode, parent: object): Injector => {
@@ -175,17 +181,17 @@ export default <T>(
     // the requested token, only a plural search needs to compare their values.
     const containerTokens = container?.providerTokens ?? [];
     const hasToken = containerTokens.indexOf(proto) !== -1;
+    const scope =
+      registered && container && (mode === 'first' || !hasToken) ? getContainerScope(node, container) : undefined;
     const localContainer =
-      registered &&
       container &&
-      // An outlet can supply the same token without declaring the embedded child.
-      isDeclarationContainer(node, container) &&
-      (mode === 'first' || !hasToken) &&
+      scope?.declared &&
       ((hasToken && resolveLocalInstance(container, proto, instance) === true) ||
         (local &&
           (local.target === undefined || containerTokens.indexOf(local.target) !== -1) &&
           resolveLocalInstance(container, local.target, instance) === true));
-    const parentInjector = localContainer ? undefined : getParentWithInjector(node, parent || node.parent, proto);
+    // A custom outlet can shadow the anchor. Compare only with that injector to keep the anchor lazy.
+    const parentInjector = localContainer ? scope.outlet : getParentWithInjector(node, parent || node.parent, proto);
     // The fixture root also owns module token values, including undefined.
     if (!registered && instance === undefined && (optionalPipe || !node.nativeNode || parentInjector)) {
       return;

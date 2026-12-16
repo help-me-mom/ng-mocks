@@ -8,6 +8,7 @@ import {
   MockBuilder,
   MockInstance,
   MockRender,
+  MockRenderFactory,
   MockService,
   ngMocks,
 } from 'ng-mocks';
@@ -166,6 +167,55 @@ describe('auto-spy:zoneless', () => {
       ngMocks.get(token).value = 'next';
       expect(writes).toEqual(['next']);
       expect(copy.value).toBe('local');
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('tracks a replacement setter scheduled through a second wrapper', async () => {
+    const writes: string[] = [];
+    const setter = Object.assign(
+      (value: string): void => setter.write(value),
+      { write: (value: string): void => void value },
+    );
+    const copy = { value: 'copy' };
+    const token = new InjectionToken<typeof copy>('copy');
+    MockInstance(token, () => {
+      setter.write = MockService<(value: string) => void>(
+        () => undefined,
+      );
+      return copy;
+    });
+    const builder = MockBuilder().mock(token);
+    await builder;
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
+    const source = MockRenderFactory('', [], {
+      configureTestBed: false,
+    });
+    const render = MockRenderFactory('{{ value }}', ['value'], {
+      configureTestBed: false,
+    });
+    source.configureTestBed();
+    render.configureTestBed();
+    const wrapper = source({ value: 'initial' }).componentInstance;
+    ngMocks.stubMember(wrapper, 'value', setter, 'set');
+    const fixture = render(wrapper);
+    await fixture.whenStable();
+
+    // The copied setter reaches the stub through the first wrapper's scheduled setter.
+    ngMocks.stub(copy, fixture.componentInstance);
+    ngMocks.get(token).value = 'first';
+    expect(copy.value).toBe('initial');
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => (value: string) => writes.push(value));
+    try {
+      await builder;
+      ngMocks.get(token).value = 'next';
+      expect(writes).toEqual(['next']);
+      expect(copy.value).toBe('initial');
     } finally {
       ngMocks.autoSpy('reset');
     }

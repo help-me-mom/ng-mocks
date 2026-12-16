@@ -192,13 +192,14 @@ export const resolveMockModule = (input: unknown, wrapperResolver?: CoreDefStack
   const entry = resolveModuleEntry(input);
   funcImportExists(entry.value, 'MockModule');
   const ngModule = entry.token as Type<unknown>;
-  const providers = getModuleProviders(entry);
   const flags = preProcessFlags(ngModule);
   try {
     const mockModule = resolveModuleClass(ngModule, flags.isRootModule, wrapperResolver);
+    // A cached sibling can exclude the module. Leave its wrapper providers unread.
     if (!mockModule) {
       return undefined;
     }
+    const providers = getModuleProviders(entry);
     // istanbul ignore else
     if (ngMocksUniverse.flags.has('cacheModule')) {
       ngMocksUniverse.cacheDeclarations.set(ngModule, mockModule);
