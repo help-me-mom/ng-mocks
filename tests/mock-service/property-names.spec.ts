@@ -257,6 +257,116 @@ describe('mock-service:property names', () => {
     expect(source.load()).toBe('real');
   });
 
+  it('shares a method stub with an instance field that aliases it', () => {
+    class Service {
+      public readonly load = this.read;
+
+      public read(): string {
+        return 'original';
+      }
+    }
+
+    const source = new Service();
+    const mock = MockService<Service>(source);
+    const sibling = MockService<Service>(source);
+
+    expect(mock.load).toBe(mock.read);
+    expect(mock.load()).toBeUndefined();
+    expect(sibling.load).toBe(sibling.read);
+    expect(sibling.read).not.toBe(mock.read);
+    expect(source.load()).toBe('original');
+  });
+
+  it('shares a method stub between two names on the prototype', () => {
+    class Service {
+      public read(): string {
+        return 'original';
+      }
+
+      public load(): string {
+        return 'other';
+      }
+    }
+    Service.prototype.load = Service.prototype.read;
+
+    const mock = MockService(Service);
+    expect(mock.load).toBe(mock.read);
+    expect(mock.read()).toBeUndefined();
+    expect(new Service().load()).toBe('original');
+  });
+
+  it('keeps method aliases local to each service in one mock graph', () => {
+    class Service {
+      public readonly load = this.read;
+
+      public read(): string {
+        return 'original';
+      }
+    }
+
+    const first = new Service();
+    const source = { first, same: first, second: new Service() };
+    const mock = MockService<typeof source>(source);
+    expect(mock.same).toBe(mock.first);
+    expect(mock.first.load).toBe(mock.first.read);
+    expect(mock.second.load).toBe(mock.second.read);
+    expect(mock.first.read).not.toBe(mock.second.read);
+  });
+
+  it('shares method aliases referenced before and after the service in a mock graph', () => {
+    class Service {
+      public readonly load = this.read;
+      public readonly save = this.write;
+
+      public read(): string {
+        return 'original';
+      }
+
+      public write(): string {
+        return 'saved';
+      }
+    }
+
+    const client = new Service();
+    const source = {
+      request: client.load,
+      client,
+      submit: client.save,
+    };
+    const mock = MockService<typeof source>(source);
+    expect(mock.request).toBe(mock.client.load);
+    expect(mock.client.load).toBe(mock.client.read);
+    expect(mock.submit).toBe(mock.client.save);
+    expect(mock.client.save).toBe(mock.client.write);
+    expect(mock.request).not.toBe(mock.submit);
+    expect(mock.request()).toBeUndefined();
+    expect(mock.submit()).toBeUndefined();
+  });
+
+  it('keeps method aliases in nested options local to their owner', () => {
+    class Service {
+      public readonly load = this.read;
+      public readonly options: { load: () => string };
+
+      public constructor(public readonly child?: Service) {
+        // The child has its own stub for the same prototype method.
+        this.options = { load: this.load };
+      }
+
+      public read(): string {
+        return 'original';
+      }
+    }
+
+    const source = new Service(new Service());
+    const mock = MockService<Service>(source);
+    expect(mock.options.load).toBe(mock.load);
+    expect(mock.child!.options.load).toBe(mock.child!.load);
+    expect(mock.options.load).not.toBe(mock.child!.options.load);
+    expect(mock.options.load()).toBeUndefined();
+    expect(source.options.load()).toBe('original');
+  });
+
   it('keeps a method hidden by a non-enumerable own getter without reading it', () => {
     let reads = 0;
     class Service {

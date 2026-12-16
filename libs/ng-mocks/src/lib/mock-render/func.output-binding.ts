@@ -7,8 +7,21 @@ interface OutputValues {
   events: WeakMap<object, true>;
   writing: boolean;
 }
+type OutputBinding = ReturnType<typeof getReadBinding>;
 
 const outputValues = getGlobalState('render:outputs', () => new WeakMap<object, Map<keyof any, OutputValues>>());
+
+// Copies of a scheduled data property share its storage, but callbacks still run on their own params.
+const getOutputOwner = (binding: OutputBinding) => ('read' in binding && binding.read) || binding.instance;
+
+export const moveOutputValue = (source: object, key: keyof any, read: () => unknown): void => {
+  const values = outputValues.get(source);
+  const state = values?.get(key);
+  if (state) {
+    outputValues.set(read, new Map([[key, state]]));
+    values!.delete(key);
+  }
+};
 
 export const resetOutputValue = (source: object, key: keyof any): void => {
   outputValues.get(source)?.delete(key);
@@ -22,12 +35,11 @@ export const clearOutputValue = (source: object, key: keyof any, value: unknown)
   }
 };
 
-export const isOutputValue = ({ instance, key }: ReturnType<typeof getReadBinding>, value: object): boolean =>
-  !!outputValues.get(instance)?.get(key)?.events.has(value);
+export const isOutputValue = (binding: OutputBinding, value: object): boolean =>
+  !!outputValues.get(getOutputOwner(binding))?.get(binding.key)?.events.has(value);
 
 const assignOutput = (
-  source: object,
-  key: keyof any,
+  binding: OutputBinding,
   previous: object | undefined,
   event: unknown,
   write: () => void,
@@ -37,6 +49,8 @@ const assignOutput = (
     return;
   }
 
+  const { instance, key } = binding;
+  const source = getOutputOwner(binding);
   let values = outputValues.get(source);
   if (!values) {
     values = new Map();
@@ -61,7 +75,7 @@ const assignOutput = (
     state.writing = nested;
     // A data property exposes the committed value without a second call to a user getter.
     if (!nested && previous) {
-      const property = Object.getOwnPropertyDescriptor(source, key);
+      const property = Object.getOwnPropertyDescriptor(instance, key);
       if (property && 'value' in property && property.value !== previous) {
         state.events.delete(previous);
       }
@@ -85,12 +99,12 @@ export default <T extends object>(instance: T) =>
       }
       if (typeof handler === 'function') {
         // The callback can have its own property named call.
-        resetOutputValue(binding.instance, binding.key);
+        resetOutputValue(getOutputOwner(binding), binding.key);
         return Function.prototype.call.call(handler, typeof value === 'function' ? binding.instance : value, event);
       }
     }
 
-    assignOutput(binding.instance, binding.key, previous, event, () => {
+    assignOutput(binding, previous, event, () => {
       instance[key] = event;
     });
   };

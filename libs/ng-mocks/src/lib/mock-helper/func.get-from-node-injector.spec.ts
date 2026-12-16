@@ -121,6 +121,36 @@ describe('func.get-from-node-injector', () => {
     expect(calls).toBe(0);
   });
 
+  it('uses the public View Engine provider map without changing the host injector', () => {
+    // The root runtime uses Ivy. View Engine selects a map on the element definition.
+    const token = new InjectionToken<object>('projected');
+    const inherited = {};
+    const privateValue = {};
+    const host = {
+      element: {
+        publicProviders: { value: inherited },
+        allProviders: { value: privateValue },
+      },
+    };
+    const injector = {
+      elDef: host,
+      get() {
+        return this.elDef.element.allProviders.value;
+      },
+    };
+    const node = {
+      injector: { elDef: { parent: host }, get: () => inherited },
+      providerTokens: [],
+      parent: { injector },
+    };
+    const result: object[] = [];
+
+    funcGetFromNodeInjector(result, node as never, token);
+    expect(result).toEqual([]);
+    expect(injector.get()).toBe(privateValue);
+    expect(injector.elDef).toBe(host);
+  });
+
   it('skips the projected node without mutating a two-argument Ivy injector', () => {
     const token = new InjectionToken<object>('projected');
     const value = {};

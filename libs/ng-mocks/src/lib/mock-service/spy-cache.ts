@@ -66,6 +66,32 @@ const isContainer = (value: object): boolean => {
   );
 };
 
+const visitMembers = (value: object, visit: (child: unknown) => void): void => {
+  const { keys, mock, descriptor: getDescriptor } = getSpyMembers(value);
+  // Collection entries have no own descriptors. Bypass any user-defined iteration methods.
+  // Generated collection mocks and their children lack native storage.
+  if (!mock && value instanceof Map) {
+    Map.prototype.forEach.call(value, (item: unknown, key: unknown) => {
+      visit(key);
+      visit(item);
+    });
+  } else if (!mock && value instanceof Set) {
+    Set.prototype.forEach.call(value, visit);
+  }
+  for (const key of keys) {
+    // A callback can have its own mock members. Leave its prototype alone.
+    if (typeof value === 'function' && key === 'prototype') {
+      continue;
+    }
+    const descriptor = getDescriptor(value, key);
+    if (descriptor) {
+      visit(descriptor.value);
+      visit(descriptor.get);
+      visit(getStubSetter(descriptor.set));
+    }
+  }
+};
+
 export const createSpyCache = () => {
   type SpyFactory = CustomMockFunction | undefined;
   const generated = new WeakMap<object, SpyFactory>();
@@ -81,13 +107,31 @@ export const createSpyCache = () => {
   };
 
   const trackChildren = (instance: object): void => {
-    // A callback can nest mocks in plain containers. Leave getters and unrelated class instances untouched.
     const pending: object[] = [instance];
     const seen = new Set<object>(pending);
     const enqueue = (child: unknown) => {
-      if (isReference(child) && !seen.has(child) && (instances.has(child) || isContainer(child))) {
+      if (isReference(child) && !seen.has(child)) {
         seen.add(child);
         pending.push(child);
+      }
+    };
+    const enqueueSpy = (child: unknown) => {
+      if (
+        isReference(child) &&
+        (instances.has(child) ||
+          generated.has(child) ||
+          delegates.has(child) ||
+          getGeneratedAccessor(child) ||
+          getSpyPrototype(child))
+      ) {
+        enqueue(child);
+      }
+    };
+    // A nested service can hold mocks directly or in a collection. Avoid walking its dependency graph.
+    const inspectField = (child: unknown) => {
+      enqueueSpy(child);
+      if (isReference(child) && !seen.has(child) && isContainer(child)) {
+        visitMembers(child, enqueueSpy);
       }
     };
     let index = 0;
@@ -101,29 +145,7 @@ export const createSpyCache = () => {
         enqueue(delegates.get(value));
         enqueue(getGeneratedAccessor(value)?.value);
       }
-      const { keys, mock, descriptor: getDescriptor } = getSpyMembers(value);
-      // Collection entries have no own descriptors. Bypass any user-defined iteration methods.
-      // Generated collection mocks and their children lack native storage.
-      if (!mock && value instanceof Map) {
-        Map.prototype.forEach.call(value, (item: unknown, key: unknown) => {
-          enqueue(key);
-          enqueue(item);
-        });
-      } else if (!mock && value instanceof Set) {
-        Set.prototype.forEach.call(value, enqueue);
-      }
-      for (const key of keys) {
-        // A callback can have its own mock members. Leave its prototype alone.
-        if (typeof value === 'function' && key === 'prototype') {
-          continue;
-        }
-        const descriptor = getDescriptor(value, key);
-        if (descriptor) {
-          enqueue(descriptor.value);
-          enqueue(descriptor.get);
-          enqueue(getStubSetter(descriptor.set));
-        }
-      }
+      visitMembers(value, value === instance || instances.has(value) || isContainer(value) ? enqueue : inspectField);
     }
   };
 

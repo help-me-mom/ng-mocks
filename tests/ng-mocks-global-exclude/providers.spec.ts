@@ -1,12 +1,18 @@
 import {
   Directive,
+  forwardRef,
   Injectable,
   InjectionToken,
   NgModule,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockBuilder, MockModule, ngMocks } from 'ng-mocks';
+import {
+  MockBuilder,
+  MockModule,
+  MockRender,
+  ngMocks,
+} from 'ng-mocks';
 
 @Injectable()
 class TargetService {
@@ -74,6 +80,58 @@ describe('ng-mocks-global-exclude:providers', () => {
       imports: [MockModule(TargetModule)],
     });
     expect(ngMocks.get(TargetService).read()).toBeUndefined();
+  });
+
+  it('lets the root service through when a cached self alias is excluded', () => {
+    let reads = 0;
+    @Directive({
+      selector: '[localServiceAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: TargetService,
+          useExisting: forwardRef(() => {
+            reads += 1;
+            return AliasDirective;
+          }),
+        },
+      ],
+    })
+    class AliasDirective {}
+    @NgModule({
+      declarations: [AliasDirective],
+      exports: [AliasDirective],
+    })
+    class AliasModule {}
+
+    const initial = MockModule(AliasModule);
+    expect(reads).toBe(1);
+    ngMocks.globalExclude(TargetService);
+    const excluded = MockModule(AliasModule);
+    expect(excluded).not.toBe(initial);
+    expect(MockModule(AliasModule)).toBe(excluded);
+    expect(reads).toBe(1);
+
+    // Without the local alias Angular can resolve the service from TestBed.
+    const service = new TargetService();
+    TestBed.configureTestingModule({
+      imports: [excluded],
+      providers: [{ provide: TargetService, useValue: service }],
+    });
+    const fixture = MockRender('<div localServiceAlias></div>');
+    const node = ngMocks.find(fixture, 'div');
+    expect(node.injector.get(TargetService)).toBe(service);
+
+    TestBed.resetTestingModule();
+    ngMocks.globalWipe(TargetService);
+    TestBed.configureTestingModule({
+      imports: [MockModule(AliasModule)],
+    });
+    const restored = MockRender('<div localServiceAlias></div>');
+    const local = ngMocks.find(restored, 'div');
+    expect(ngMocks.get(local, AliasDirective)).toBe(
+      local.injector.get(TargetService),
+    );
   });
 
   it('honors an explicit keep of the excluded service', async () => {

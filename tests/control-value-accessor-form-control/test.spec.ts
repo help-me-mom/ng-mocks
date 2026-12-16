@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, forwardRef, NgModule } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import {
   ControlValueAccessor,
   FormControl,
@@ -74,6 +75,53 @@ class ControlComponent implements ControlValueAccessor {
   imports: [CommonModule, ReactiveFormsModule],
 })
 class TargetModule {}
+
+describe('control-value-accessor-form-control:providers', () => {
+  afterEach(() => ngMocks.globalWipe(NG_VALUE_ACCESSOR));
+
+  it('omits a globally excluded accessor from a cached component mock', () => {
+    const initial = MockComponent(ControlComponent);
+    ngMocks.globalExclude(NG_VALUE_ACCESSOR);
+    const excluded = MockComponent(ControlComponent);
+    expect(excluded).not.toBe(initial);
+
+    TestBed.configureTestingModule({ declarations: [excluded] });
+    const point = MockRender(ControlComponent).point;
+    expect(
+      ngMocks.get(point, NG_VALUE_ACCESSOR, undefined),
+    ).toBeUndefined();
+  });
+
+  it('omits the accessor proxy when its token is excluded from a mock', async () => {
+    await MockBuilder()
+      .mock(ControlComponent)
+      .exclude(NG_VALUE_ACCESSOR);
+
+    const point = MockRender(ControlComponent).point;
+    expect(
+      ngMocks.get(point, NG_VALUE_ACCESSOR, undefined),
+    ).toBeUndefined();
+  });
+
+  it('uses the supplied accessor when its token is mocked explicitly', async () => {
+    const accessor = new ControlComponent();
+    // The provider contributes one accessor to the array returned by Angular.
+    await MockBuilder()
+      .mock(ControlComponent)
+      .mock<
+        ControlValueAccessor | ReadonlyArray<ControlValueAccessor>
+      >(NG_VALUE_ACCESSOR, accessor);
+
+    const point = MockRender(ControlComponent).point;
+    const accessors = ngMocks.get(point, NG_VALUE_ACCESSOR);
+    // Older Angular declarations type this multi token as one accessor.
+    if (!Array.isArray(accessors)) {
+      throw new Error('Expected an array of accessors');
+    }
+    expect(accessors.length).toBe(1);
+    expect(accessors[0]).toBe(accessor);
+  });
+});
 
 // a real case to check possible behavior.
 describe('control-value-accessor-form-control:real', () => {

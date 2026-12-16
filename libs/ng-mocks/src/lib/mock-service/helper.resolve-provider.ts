@@ -18,6 +18,16 @@ import helperMockService from './helper.mock-service';
 import { trackValue } from './helper.replace-with-mocks';
 import mockProvider from './mock-provider';
 
+// A keep sentinel preserves the original recipe. Only a concrete override replaces an alias.
+export const getProviderOverride = (provide: unknown, recipe?: unknown) => {
+  if (ngMocksUniverse.builtProviders.has(provide)) {
+    const configured = ngMocksUniverse.builtProviders.get(provide);
+    return configured === provide ? recipe : configured;
+  }
+
+  return undefined;
+};
+
 const createFromResolution = (
   provider: any,
   provide: any,
@@ -25,11 +35,11 @@ const createFromResolution = (
   change: () => void,
   shared: Map<object, object>,
 ) => {
-  const configured = ngMocksUniverse.builtProviders.get(provide);
+  const configured = getProviderOverride(provide);
   // MockBuilder revisits generated providers. An explicit useClass recipe can have the same fields.
   const bare = provider === provide || provider.__ngMocksBare;
   const defaultMock = bare && configured === ngMocksUniverse.cacheProviders.get(provide);
-  const mockDef = configured && configured !== provide && !defaultMock ? configured : resolutions.get(provide);
+  const mockDef = configured && !defaultMock ? configured : resolutions.get(provide);
   // A self useClass can reuse the selected mock. Retaining the real declaration
   // alone must never turn a separate provider recipe into a real constructor.
   if (
@@ -95,22 +105,8 @@ const replaceWithMocks = (provider: any, provide: any, mockDef: any, shared: Map
   return mockDef;
 };
 
-const createPredefinedMockProvider = (provider: any, provide: any): any => {
-  // Then we check decisions whether we should keep or replace a provider.
-  if (ngMocksUniverse.builtProviders.has(provide)) {
-    const mockDef = ngMocksUniverse.builtProviders.get(provide);
-    if (mockDef === provide) {
-      return provider;
-    }
-
-    return mockDef;
-  }
-
-  return undefined;
-};
-
 const createMockProvider = (provider: any, provide: any, change: () => void, shared: Map<object, object>) => {
-  let mockDef = createPredefinedMockProvider(provider, provide);
+  let mockDef = getProviderOverride(provide, provider);
   const resolution = ngMocksUniverse.getResolution(provide);
   const skipMock = ngMocksUniverse.flags.has('skipMock');
 
@@ -149,17 +145,17 @@ const isPreconfiguredDependency = (entry: ModuleEntry): boolean => {
 
 const isPreconfiguredUseExisting = (entry: ModuleEntry, references: Map<unknown, unknown>): boolean => {
   const { token: provide } = entry;
+  // Generated aliases connect a mock declaration to its local instance. Check their data property
+  // without running the getter of a recipe that an explicit decision replaces.
+  if (ngMocksUniverse.getResolution(provide) && !ngMocksUniverse.config.get(provide)?.__internal) {
+    return !!readMockOf(helperMockService.extractPropertyDescriptor(entry.value, 'useExisting')?.value);
+  }
   const existing = getProviderAlias(entry);
   if (!existing) {
     return false;
   }
   if (readMockOf(existing)) {
     return true;
-  }
-
-  // skipping explicit declarations (not internally processed)
-  if (ngMocksUniverse.getResolution(provide) && !ngMocksUniverse.config.get(provide)?.__internal) {
-    return false;
   }
 
   const target = resolveForwardRef(existing, references);
@@ -186,11 +182,11 @@ export default (
 ) => {
   const entry = resolveModuleEntry(input);
   const { value: provider, token: provide } = entry;
-  const multi = provider !== provide && isMultiProvider(entry);
   const change = () => changed?.();
   if (isPreconfiguredDependency(entry)) {
     return change();
   }
+  const multi = provider !== provide && isMultiProvider(entry);
   if (isPreconfiguredUseExisting(entry, resolutions.forwardRefs)) {
     ngMocksUniverse.touches.add(provide);
 

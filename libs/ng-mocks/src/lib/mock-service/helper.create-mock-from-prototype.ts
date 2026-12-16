@@ -5,7 +5,12 @@ import helperMockService from './helper.mock-service';
 import { registerSpyInstance } from './spy-cache';
 import { MockedFunction } from './types';
 
-export default (service: any, prefix?: string): Record<string | symbol, MockedFunction> => {
+export default (
+  service: any,
+  prefix?: string,
+  methodMocks = new Map<unknown, MockedFunction>(),
+  callbacks?: Map<unknown, MockedFunction>,
+): Record<string | symbol, MockedFunction> => {
   const mockName = prefix || funcGetName(service);
   const value: any = {};
   registerSpyInstance(value, 'mock');
@@ -19,7 +24,16 @@ export default (service: any, prefix?: string): Record<string | symbol, MockedFu
       coreDefineProperty(value, method, undefined, descriptor.enumerable);
       continue;
     }
-    helperMockService.mock(value, method, undefined, mockName);
+    // A reference outside the service can precede its owner in the object graph.
+    const alias = descriptor && (methodMocks.get(descriptor.value) ?? callbacks?.get(descriptor.value));
+    if (alias) {
+      coreDefineProperty(value, method, alias, true);
+    }
+    const mock = alias ?? helperMockService.mock<MockedFunction>(value, method, undefined, mockName);
+    if (descriptor) {
+      methodMocks.set(descriptor.value, mock);
+      callbacks?.delete(descriptor.value);
+    }
   }
 
   for (const property of properties) {
