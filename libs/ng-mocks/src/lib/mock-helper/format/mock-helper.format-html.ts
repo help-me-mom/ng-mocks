@@ -11,6 +11,7 @@ const normalizeValue = (html = ''): string => {
   const source = html.replace(/\s+/g, ' ');
   let result = '';
   let inTag = false;
+  let afterTag = false;
   let space = false;
   let previous = '';
   for (let index = 0; index < source.length; index += 1) {
@@ -27,9 +28,12 @@ const normalizeValue = (html = ''): string => {
       index = end + 2;
       continue;
     }
-    if (space && !(previous === '>' && char === '<') && !(inTag && isQuote(previous) && char === '>')) {
+    // Only opening tags, closing tags and declarations can follow a gap between tags.
+    const opensTag = char === '<' && /[a-z!/]/i.test(source.charAt(index + 1));
+    if (space && !(afterTag && opensTag) && !(inTag && isQuote(previous) && char === '>')) {
       result += ' ';
     }
+    afterTag = inTag && char === '>';
     space = false;
     previous = char;
     // Comment markers and tag boundaries inside an attribute are literal data.
@@ -42,8 +46,8 @@ const normalizeValue = (html = ''): string => {
       index = end;
       continue;
     }
-    if (char === '<' || char === '>') {
-      inTag = char === '<' && /[a-z]/i.test(source.charAt(index + 1));
+    if (opensTag || afterTag) {
+      inTag = opensTag;
     }
     result += char;
   }

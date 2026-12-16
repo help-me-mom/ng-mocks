@@ -123,6 +123,83 @@ describe('ng-mocks-trigger:test', () => {
     expect(events).toEqual(['details', 'details', 'parent']);
   });
 
+  it('keeps playback events on the video unless bubbling is requested', () => {
+    const events: string[] = [];
+    MockRender(
+      `<div (play)="record('parent play')" (ended)="record('parent ended')">
+        <video (play)="record('play')" (ended)="record('ended')"></video>
+      </div>`,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('video', 'play');
+    ngMocks.trigger('video', 'ended');
+    expect(events).toEqual(['play', 'ended']);
+
+    ngMocks.trigger('video', 'ended', { bubbles: true });
+    expect(events).toEqual([
+      'play',
+      'ended',
+      'ended',
+      'parent ended',
+    ]);
+  });
+
+  it('keeps pause and playing on the audio element', () => {
+    const events: string[] = [];
+    MockRender(
+      `<div (pause)="record('parent pause')" (playing)="record('parent playing')">
+        <audio (pause)="record('pause')" (playing)="record('playing')"></audio>
+      </div>`,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('audio', 'playing');
+    ngMocks.trigger('audio', 'pause');
+    expect(events).toEqual(['playing', 'pause']);
+  });
+
+  it('keeps a close event on the dialog unless bubbling is requested', () => {
+    const events: string[] = [];
+    MockRender(
+      `<div (close)="record('parent')">
+        <dialog (close)="record('dialog')"></dialog>
+      </div>`,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('dialog', 'close');
+    expect(events).toEqual(['dialog']);
+
+    ngMocks.trigger('dialog', 'close', { bubbles: true });
+    expect(events).toEqual(['dialog', 'dialog', 'parent']);
+  });
+
+  it('keeps custom event names bubbling on unrelated elements', () => {
+    const events: string[] = [];
+    MockRender(
+      `<div (close)="record('close')" (play)="record('play')"><span></span></div>`,
+      { record: (name: string) => events.push(name) },
+    );
+
+    ngMocks.trigger('span', 'close');
+    ngMocks.trigger('span', 'play');
+    expect(events).toEqual(['close', 'play']);
+  });
+
+  it('preserves a bubbling custom close event on a menu item', () => {
+    const events: Event[] = [];
+    MockRender(
+      '<div (close)="record($event)"><span>Close menu</span></div>',
+      { record: (event: Event) => events.push(event) },
+    );
+    const event = new CustomEvent('close', { bubbles: true });
+
+    ngMocks.trigger('span', event);
+    expect(events.length).toBe(1);
+    expect(events[0]).toBe(event);
+  });
+
   it('keeps an invalid event on the control unless bubbling is requested', () => {
     const events: string[] = [];
     MockRender(

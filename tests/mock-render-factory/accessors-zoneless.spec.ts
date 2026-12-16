@@ -180,6 +180,156 @@ describe('mock-render-factory:accessors-zoneless', () => {
     expect(ngMocks.formatText(second)).toBe('shared');
   });
 
+  it('updates a live copy through an intermediate wrapper', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'source' };
+    const middle = { value: 'middle' };
+    const target = { value: 'target' };
+    factory(source);
+    const wrapper = factory(middle);
+    const fixture = factory(target);
+    ngMocks.stub(middle, source);
+    ngMocks.stub(target, wrapper.componentInstance);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('source');
+
+    source.value = 'first';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(wrapper)).toBe('first');
+    expect(ngMocks.formatText(fixture)).toBe('first');
+
+    // The target still reads through the wrapper after its fixture is gone.
+    wrapper.destroy();
+    source.value = 'second';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('second');
+  });
+
+  it('preserves the other fixture when one wrapper receives a separate binding', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'source' };
+    const other = { value: 'other' };
+    factory(source);
+    factory(other);
+    const target = ngMocks.stub({ value: 'target' }, source);
+    const first = factory(target);
+    const second = factory(target);
+    ngMocks.stub(first.componentInstance, other);
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('other');
+    expect(ngMocks.formatText(second)).toBe('source');
+
+    source.value = 'updated';
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('updated');
+    other.value = 'separate';
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('separate');
+  });
+
+  it('updates both readers when a replacement setter changes their shared value', async () => {
+    let current = 'initial';
+    const params: { value: string } = {
+      get value() {
+        return current;
+      },
+    };
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const first = factory(params);
+    const second = factory(params);
+    await second.whenStable();
+
+    ngMocks.stubMember(
+      first.componentInstance,
+      'value',
+      next => {
+        current = `local:${next}`;
+      },
+      'set',
+    );
+    first.componentInstance.value = 'updated';
+    await second.whenStable();
+
+    expect(ngMocks.formatText(first)).toBe('local:updated');
+    expect(ngMocks.formatText(second)).toBe('local:updated');
+  });
+
+  it('updates a sibling when a nested wrapper writes through its own setter', async () => {
+    let current = 'initial';
+    const params: { value: string } = {
+      get value() {
+        return current;
+      },
+    };
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const first = factory(params);
+    const nested = factory(first.componentInstance);
+    const sibling = factory(params);
+    await sibling.whenStable();
+
+    ngMocks.stubMember(
+      nested.componentInstance,
+      'value',
+      next => {
+        current = next;
+      },
+      'set',
+    );
+    nested.componentInstance.value = 'updated';
+    await sibling.whenStable();
+    expect(ngMocks.formatText(sibling)).toBe('updated');
+    expect(ngMocks.formatText(nested)).toBe('updated');
+  });
+
+  it('starts observing a parameter copied through an unscheduled wrapper', async () => {
+    const source = MockRenderFactory('', [], {
+      configureTestBed: false,
+    });
+    const render = MockRenderFactory(TargetComponent, ['value'], {
+      configureTestBed: false,
+    });
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = { value: 'initial' };
+    const wrapper = source(params);
+    const target = { value: 'target' };
+    const fixture = render(target);
+
+    // The source template never subscribed to value. The rendered copy now needs it.
+    ngMocks.stub(target, wrapper.componentInstance);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+    params.value = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+    target.value = 'through the copy';
+    await fixture.whenStable();
+    expect(params.value).toBe('through the copy');
+    expect(ngMocks.formatText(fixture)).toBe('through the copy');
+  });
+
+  it('can render swapped parameter bindings again after teardown', async () => {
+    const factory = MockRenderFactory(TargetComponent, ['value']);
+    const left = { value: 'left' };
+    const right = { value: 'right' };
+    const first = factory(left);
+    const second = factory(right);
+    const saved = ngMocks.stub({ value: '' }, left);
+    ngMocks.stub(left, right);
+    ngMocks.stub(right, saved);
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('right');
+    expect(ngMocks.formatText(second)).toBe('left');
+
+    first.destroy();
+    second.destroy();
+    const next = factory(left);
+    left.value = 'updated';
+    await next.whenStable();
+    expect(ngMocks.formatText(next)).toBe('updated');
+    expect(right.value).toBe('left');
+  });
+
   it('isolates a generated pair installed before rendering', async () => {
     const params = { value: '' };
     const getter = ngMocks.stub(params, 'value', 'get');

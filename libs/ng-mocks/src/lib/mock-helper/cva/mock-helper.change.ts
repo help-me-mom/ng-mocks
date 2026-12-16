@@ -148,6 +148,6 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
   }
   const model = input === 'radio' ? getRadioValue(el, valueAccessor) : value;
   valueAccessor.writeValue(model);
-  valueAccessor[method](model);
+  method(model);
   markForNextCheck(el);
 };

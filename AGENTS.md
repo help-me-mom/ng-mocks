@@ -254,6 +254,7 @@
   The visible event properties can differ from the flags used by native dispatch.
   Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
   Check [non-bubbling events](tests/ng-mocks-trigger/test.spec.ts) with and without explicit bubbling.
+  Repeat a native event name on an unrelated element. Preserve custom event propagation.
   Compare [summary clicks](tests/ng-mocks-trigger/click-controls.spec.ts) with native clicks in the same runner.
   Enable a disabled option group and click the same option again.
   For [checkbox and radio clicks](tests/ng-mocks-trigger/click-controls.spec.ts), check selection, cancellation,
@@ -268,6 +269,7 @@
   For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
   Compare the form value with an equivalent input set by the browser.
   Check [named callbacks](tests/ng-mocks-change/explicit-callbacks.spec.ts) with observing host listeners.
+  Count callback getter reads. Check the receiver and [OnPush rendering after touch](tests/ng-mocks-touch/on-push-accessor.spec.ts).
   Verify native radio selection, option IDs and blur when a callback name is supplied.
   Check the [selected accessor](tests/ng-mocks-change/native-callbacks.spec.ts) on a native input.
   Compare its own and [inherited listeners](tests/ng-mocks-change/inherited-callbacks.spec.ts) with unrelated listeners.
@@ -298,6 +300,7 @@
   After replacing a setter, write directly to the parameters. Copy a generated pair and check both owners.
   Install [accessors](tests/mock-render-factory/accessors-zoneless.spec.ts) before and after rendering.
   Replace the source of a live copy. Check notifications after wrapper reuse and fixture destruction.
+  Copy an unscheduled field into a live input. Check a sibling after writing through a nested wrapper.
   Share sealed parameters between two live fixtures. Count notifications for a nested write.
   Change the [callback owner](tests/mock-render-factory/value-keys.spec.ts) while keeping the same function.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
@@ -314,6 +317,7 @@
   For [HTML formatting](tests/ng-mocks-format-html/test.spec.ts), place comment markers and tag delimiters
   inside quoted attributes. Keep a real comment outside the attribute.
   Compare both quote styles before `>`. Preserve spaces in quoted text.
+  Compare gaps after a doctype with spaces around comparison signs in text.
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
@@ -358,6 +362,9 @@
   Change a [provider token](tests/issue-15764/provider-tokens.spec.ts) or move a recipe between
   [providers and viewProviders](tests/issue-15764/provider-lists.spec.ts). Check the multi flag before
   resolving a class reference. Count calls to discarded references.
+  Change the [recipe kind](tests/issue-15764/provider-recipes.spec.ts) on the same object.
+  Count getter reads before and after injection. Include [interceptor filtering](tests/mock-builder-cache/interceptors.spec.ts)
+  and root dependency discovery.
 - For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For [ngMocks.guts](tests/issue-15000/guts.spec.ts), test the same wrapper alone and with a real import.
   Count [wrapper getter reads](tests/ng-mocks-guts/wrapper-providers.spec.ts) before configuring TestBed.

@@ -92,6 +92,55 @@ describe('ng-mocks-change:explicit callbacks', () => {
     expect(events).toEqual([]);
   });
 
+  it('reads a named change callback once and calls it on the accessor', () => {
+    const control = new FormControl('initial');
+    MockRender(template, { control, events: [] });
+    const element = ngMocks.find(CvaComponent);
+    const accessor = ngMocks.get(element, CvaComponent);
+    let reads = 0;
+    Object.defineProperty(accessor, 'changeValue', {
+      get: () => {
+        reads += 1;
+        return function (this: CvaComponent, value: string) {
+          this.customChange(value);
+        };
+      },
+    });
+
+    ngMocks.change(element, 'updated', 'changeValue');
+
+    expect(reads).toBe(1);
+    expect(control.value).toBe('updated');
+    expect(accessor.writes).toEqual(['initial', 'updated']);
+    expect(control.untouched).toBe(true);
+  });
+
+  it('reads the selected touch callback once and calls it on the accessor', () => {
+    const control = new FormControl('initial');
+    MockRender(
+      '<custom-callback-control [formControl]="control"></custom-callback-control>',
+      { control },
+    );
+    const element = ngMocks.find(CvaComponent);
+    const accessor = ngMocks.get(element, CvaComponent);
+    let reads = 0;
+    Object.defineProperty(accessor, 'onTouched', {
+      get: () => {
+        reads += 1;
+        return function (this: CvaComponent) {
+          this.customTouch();
+        };
+      },
+    });
+
+    ngMocks.touch(element);
+
+    expect(reads).toBe(1);
+    expect(control.touched).toBe(true);
+    expect(control.pristine).toBe(true);
+    expect(accessor.writes).toEqual(['initial']);
+  });
+
   it('rejects unknown callback names without dispatching events', () => {
     const control = new FormControl('initial');
     const events: string[] = [];

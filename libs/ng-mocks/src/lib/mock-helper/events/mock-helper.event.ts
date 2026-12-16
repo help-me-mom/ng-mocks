@@ -17,7 +17,20 @@ const preventBubble = [
   'pointerenter',
   'pointerleave',
 ];
+const playbackEvents = ['play', 'playing', 'pause', 'ended'];
 const dispatchFlags = ['bubbles', 'cancelable', 'composed'] as const;
+
+// Keep custom events with the same names bubbling on unrelated elements.
+const bubblesByDefault = (name: string, target?: HTMLElement): boolean => {
+  const tag = target?.tagName;
+  if (tag === 'DIALOG' && name === 'close') {
+    return false;
+  }
+  if ((tag === 'AUDIO' || tag === 'VIDEO') && playbackEvents.indexOf(name) !== -1) {
+    return false;
+  }
+  return preventBubble.indexOf(name) === -1;
+};
 
 // istanbul ignore next
 const customEvent = (event: string, params: CustomEventInit) => {
@@ -148,7 +161,7 @@ const createEvent = (event: string, init?: CustomEventInit, overrides?: EventIni
   const [name, eventPayload] = dot === -1 ? [event] : [event.slice(0, Math.max(0, dot)), event.slice(dot + 1)];
   const eventName = eventPayload && /^key(down|up)$/i.test(name) ? name.toLowerCase() : name;
   const options: CustomEventInit = {
-    bubbles: preventBubble.indexOf(eventName) === -1,
+    bubbles: bubblesByDefault(eventName, target),
     cancelable: true,
     detail: init?.detail,
   };

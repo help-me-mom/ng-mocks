@@ -36,6 +36,23 @@ describe('ng-mocks-format-html', () => {
     );
   });
 
+  it('removes the gap between the doctype and the document element', () => {
+    const html = '<!DOCTYPE html> <html> <body>text</body> </html>';
+
+    expect(ngMocks.formatHtml(html)).toBe(
+      '<!DOCTYPE html><html><body>text</body></html>',
+    );
+  });
+
+  it('keeps spaces around comparison signs next to markup', () => {
+    const html = '<p>price > <b>10</b> < 20</p> <p>next</p>';
+
+    // Only the gap between the two paragraphs separates tags.
+    expect(ngMocks.formatHtml(html)).toBe(
+      '<p>price > <b>10</b> < 20</p><p>next</p>',
+    );
+  });
+
   it('removes a comment after a comparison and an apostrophe in text', () => {
     expect(
       ngMocks.formatHtml("<p>1 < 2 and it's fine<!-- remove --></p>"),

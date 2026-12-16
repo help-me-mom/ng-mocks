@@ -12,6 +12,7 @@ import {
   ModuleEntry,
   resolveModuleEntry,
 } from '../common/func.resolve-module-entry';
+import { recipeKeys } from '../common/func.resolve-provider';
 import {
   MockAsyncValidatorProxy,
   MockControlValueAccessorProxy,
@@ -34,6 +35,18 @@ const isDeclarationProvider = (source: AnyType<unknown>, provider: unknown): boo
   return !!type && type !== 'Injectable';
 };
 
+// A recipe can change in place. Check its fields without invoking getters.
+const getRecipeKey = ({ value, token }: ModuleEntry) => {
+  if (value !== token) {
+    for (const key of recipeKeys) {
+      if (key in value) {
+        return key;
+      }
+    }
+  }
+  return undefined;
+};
+
 const hasChangedList = (source: AnyType<unknown>, previous: ModuleEntry[] = [], providers: unknown[]): boolean => {
   if (previous.length !== providers.length) {
     return true;
@@ -45,6 +58,7 @@ const hasChangedList = (source: AnyType<unknown>, previous: ModuleEntry[] = [], 
       before.value !== current.value ||
       before.token !== current.token ||
       isDeclarationProvider(source, current.value) ||
+      before.recipe !== getRecipeKey(current) ||
       ('multi' in before && before.multi !== isMultiProvider(current)) ||
       ('useExisting' in before && before.useExisting !== getProviderTarget(current, 'useExisting')) ||
       ('useClass' in before && before.useClass !== getProviderTarget(current, 'useClass'))
@@ -113,6 +127,7 @@ const cloneList = (
   for (const input of flatten(providers)) {
     const entry = resolveModuleEntry(input);
     const { value: provider, token: provide } = entry;
+    entry.recipe = getRecipeKey(entry);
     entries.push(entry);
     if (provide === coreForm.NG_VALUE_ACCESSOR) {
       setControlValueAccessor = false;
