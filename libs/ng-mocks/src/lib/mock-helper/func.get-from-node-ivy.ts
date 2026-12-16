@@ -3,7 +3,6 @@ import { DebugNode } from '@angular/core';
 import { AnyType } from '../common/core.types';
 
 import { Node } from './func.get-from-node';
-import funcGetFromNodeElement from './func.get-from-node-element';
 import funcGetFromNodeScan from './func.get-from-node-scan';
 
 const detectContextByIndex = (rootView: any, index: number) => {
@@ -49,10 +48,9 @@ export default <T>(result: T[], node: (DebugNode & Node) | null | undefined, pro
     return;
   }
 
-  const el = funcGetFromNodeElement(node);
   funcGetFromNodeScan(
     {
-      el,
+      el: node,
       nodes: contextToNodes(detectContext(node)) || [],
       normalize: item => item,
       proto,

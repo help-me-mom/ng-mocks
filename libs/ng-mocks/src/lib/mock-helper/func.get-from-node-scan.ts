@@ -24,7 +24,8 @@ const detectGatherFlag = (
   }
   const nodeName = node.nodeName;
   if (nodeName === '#text') {
-    return node.parentNode === el.nativeNode;
+    // A selected text node can share its DOM parent with other Angular containers.
+    return node === el.nativeNode || node.parentNode === el.nativeNode;
   }
 
   // Property and attribute pipes follow the element itself in the view.

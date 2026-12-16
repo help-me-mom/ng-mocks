@@ -3,10 +3,15 @@ import { Component, Provider } from '@angular/core';
 import CoreDefStack from '../common/core.def-stack';
 import coreForm from '../common/core.form';
 import { flatten } from '../common/core.helpers';
+import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolve';
 import { AnyDeclaration, AnyType } from '../common/core.types';
-import { resolveForwardRef } from '../common/func.extract-forward-ref';
 import { getNgType } from '../common/func.get-ng-type';
-import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
+import {
+  getProviderTarget,
+  isMultiProvider,
+  ModuleEntry,
+  resolveModuleEntry,
+} from '../common/func.resolve-module-entry';
 import {
   MockAsyncValidatorProxy,
   MockControlValueAccessorProxy,
@@ -18,29 +23,45 @@ import { createResolveProvider } from '../mock-service/helper.resolve-provider';
 import toExistingProvider from './to-existing-provider';
 import toFactoryProvider from './to-factory-provider';
 
-// Keep only the forward references that selected a bare provider or an alias on this class.
-const selections = getGlobalState('mock:providerSelections', () => new WeakMap<object, Map<unknown, unknown>>());
+// Compare the current recipes in their original scopes. An old reference can have been removed.
+const selections = getGlobalState(
+  'mock:providerSelections',
+  () => new WeakMap<object, { providers: ModuleEntry[]; viewProviders: ModuleEntry[] }>(),
+);
 
-const rememberSelection = (mock: object, input: unknown, value: unknown): void => {
-  if (input !== value) {
-    const selected = selections.get(mock) ?? new Map();
-    selected.set(input, value);
-    selections.set(mock, selected);
-  }
+const isDeclarationProvider = (source: AnyType<unknown>, provider: unknown): boolean => {
+  const type = typeof provider === 'function' && provider !== source && getNgType(provider);
+  return !!type && type !== 'Injectable';
 };
 
-export const hasChangedSelection = (mock: object, references: Map<unknown, unknown>): boolean => {
-  for (const [input, value] of selections.get(mock) ?? []) {
-    if (resolveForwardRef(input, references) !== value) {
+const hasChangedList = (source: AnyType<unknown>, previous: ModuleEntry[] = [], providers: unknown[]): boolean => {
+  if (previous.length !== providers.length) {
+    return true;
+  }
+  for (let index = 0; index < previous.length; index += 1) {
+    const before = previous[index];
+    const current = resolveModuleEntry(providers[index]);
+    if (
+      before.value !== current.value ||
+      before.token !== current.token ||
+      isDeclarationProvider(source, current.value) ||
+      ('multi' in before && before.multi !== isMultiProvider(current)) ||
+      ('useExisting' in before && before.useExisting !== getProviderTarget(current, 'useExisting')) ||
+      ('useClass' in before && before.useClass !== getProviderTarget(current, 'useClass'))
+    ) {
       return true;
     }
   }
   return false;
 };
 
-export const isDeclarationProvider = (source: AnyType<unknown>, provider: unknown): boolean => {
-  const type = typeof provider === 'function' && provider !== source && getNgType(provider);
-  return !!type && type !== 'Injectable';
+export const hasChangedSelection = (source: AnyType<unknown>, mock: object): boolean => {
+  const previous = selections.get(mock);
+  const meta = coreReflectDirectiveResolve(source);
+  return (
+    hasChangedList(source, previous?.providers, flatten(meta.providers ?? [])) ||
+    hasChangedList(source, previous?.viewProviders, flatten(meta.viewProviders ?? []))
+  );
 };
 
 const processTokens = (sourceType: AnyType<unknown>, mockType: AnyType<any>, provide: AnyDeclaration<unknown>) => {
@@ -57,12 +78,7 @@ const processTokens = (sourceType: AnyType<unknown>, mockType: AnyType<any>, pro
   return undefined;
 };
 
-const processOwnUseExisting = (
-  sourceType: AnyType<any>,
-  mockType: AnyType<any>,
-  entry: ModuleEntry,
-  references: Map<unknown, unknown>,
-) => {
+const processOwnUseExisting = (sourceType: AnyType<any>, mockType: AnyType<any>, entry: ModuleEntry) => {
   const { value: provider, token: provide } = entry;
 
   // Check tests/issue-302/test.spec.ts
@@ -70,15 +86,10 @@ const processOwnUseExisting = (
     return undefined;
   }
 
-  if (provider !== provide && 'useExisting' in provider) {
-    const input = provider.useExisting;
-    const target = resolveForwardRef(input, references);
-    rememberSelection(mockType, input, target);
-    if (target === sourceType) {
-      const mockProvider = toExistingProvider(provide, mockType);
+  if (provider !== provide && 'useExisting' in provider && getProviderTarget(entry, 'useExisting') === sourceType) {
+    const mockProvider = toExistingProvider(provide, mockType);
 
-      return 'multi' in provider && provider.multi ? { ...mockProvider, multi: true } : mockProvider;
-    }
+    return isMultiProvider(entry) ? { ...mockProvider, multi: true } : mockProvider;
   }
 
   return undefined;
@@ -89,18 +100,20 @@ const cloneList = (
   mockType: AnyType<any>,
   providers: Provider[],
   resolveProvider: ReturnType<typeof createResolveProvider>,
-  { afterImports, forwardRefs }: CoreDefStack<unknown, unknown>,
+  { afterImports }: CoreDefStack<unknown, unknown>,
 ): {
+  entries: ModuleEntry[];
   providers: Provider[];
   setControlValueAccessor?: boolean;
 } => {
+  const entries: ModuleEntry[] = [];
   const result: Provider[] = [];
   let setControlValueAccessor: boolean | undefined;
 
   for (const input of flatten(providers)) {
     const entry = resolveModuleEntry(input);
     const { value: provider, token: provide } = entry;
-    rememberSelection(mockType, input, provider);
+    entries.push(entry);
     if (provide === coreForm.NG_VALUE_ACCESSOR) {
       setControlValueAccessor = false;
     }
@@ -118,13 +131,14 @@ const cloneList = (
       });
       continue;
     }
-    const mock = processOwnUseExisting(sourceType, mockType, entry, forwardRefs) ?? resolveProvider(provider);
+    const mock = processOwnUseExisting(sourceType, mockType, entry) ?? resolveProvider(provider);
     if (mock) {
       result.push(mock);
     }
   }
 
   return {
+    entries,
     providers: result,
     setControlValueAccessor,
   };
@@ -137,8 +151,17 @@ export default (
   resolutions: CoreDefStack<any, any>,
 ) => {
   const resolve = createResolveProvider(resolutions);
-  const local = cloneList(source, mock, meta.providers ?? [], resolve, resolutions);
-  local.providers.push(toExistingProvider(source, mock));
+  const { entries, providers, setControlValueAccessor } = cloneList(
+    source,
+    mock,
+    meta.providers ?? [],
+    resolve,
+    resolutions,
+  );
+  providers.push(toExistingProvider(source, mock));
   const view = cloneList(source, mock, meta.viewProviders ?? [], resolve, resolutions);
-  return { ...local, viewProviders: view.providers };
+  if (entries.length > 0 || view.entries.length > 0) {
+    selections.set(mock, { providers: entries, viewProviders: view.entries });
+  }
+  return { providers, setControlValueAccessor, viewProviders: view.providers };
 };

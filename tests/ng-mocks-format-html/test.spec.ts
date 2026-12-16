@@ -28,6 +28,14 @@ describe('ng-mocks-format-html', () => {
     );
   });
 
+  it('removes the gap after a single-quoted attribute but keeps it after quoted text', () => {
+    const html = "<p title='price' >'today' > 'yesterday'</p>";
+
+    expect(ngMocks.formatHtml(html)).toBe(
+      "<p title='price'>'today' > 'yesterday'</p>",
+    );
+  });
+
   it('removes a comment after a comparison and an apostrophe in text', () => {
     expect(
       ngMocks.formatHtml("<p>1 < 2 and it's fine<!-- remove --></p>"),
