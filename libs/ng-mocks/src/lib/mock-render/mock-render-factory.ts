@@ -31,12 +31,11 @@ export interface MockRenderFactory<C = any, F extends keyof any = keyof C> {
 }
 
 const renderDeclaration = (fixture: any, template: any, params: any): void => {
-  fixture.point =
-    fixture.debugElement.children[0] &&
-    fixture.debugElement.children[0].nativeElement.nodeName !== '#text' &&
-    fixture.debugElement.children[0].nativeElement.nodeName !== '#comment'
-      ? fixture.debugElement.children[0]
-      : fixture.debugElement;
+  // Angular rebuilds the list of debug children on each read.
+  const root = fixture.debugElement;
+  const child = root.children[0];
+  const name = child?.nativeElement.nodeName;
+  fixture.point = child && name !== '#text' && name !== '#comment' ? child : root;
   if (isNgDef(template, 'd')) {
     const directive = getPointDirective(fixture.point, template);
     helperDefinePropertyDescriptor(fixture.point, 'componentInstance', {
@@ -246,13 +245,15 @@ const generateFactory = (
     } else if (bindings) {
       inputBindings = inputBindings.filter(input => bindings.indexOf(input) !== -1);
     }
-    funcInstallPropReader(
-      fixture.componentInstance,
-      source,
-      bindings ?? [],
-      bindings ? false : componentCtor.inputBindings,
-      valueKeys,
-    );
+    if (params || bindings?.length) {
+      funcInstallPropReader(
+        fixture.componentInstance,
+        source,
+        bindings ?? [],
+        bindings ? false : componentCtor.inputBindings,
+        valueKeys,
+      );
+    }
     if (!params) {
       // Route field writes through Angular before the point's other properties are mirrored.
       for (const [name, input] of componentCtor.inputAliases) {

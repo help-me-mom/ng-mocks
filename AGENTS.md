@@ -183,6 +183,10 @@
   complete module. Check compilation counts with `ngMocks.faster()`. Reuse a builder after
   [reset](tests/mock-builder-cache/reset.spec.ts) and an existing factory after
   [reducing the wrapper cache](tests/mock-render-factory/cache.spec.ts).
+- For mixed TestBed performance, compare the [existing benchmark](tests-e2e/src/performance/ng-mocks.spec.ts)
+  before and after the change with `sh test.sh e2e`. Keep the workload and limits unchanged.
+  Check [binding reads](tests/mock-builder-cache/kept-bindings.spec.ts) and
+  [wrapper order](tests/issue-15000/test.spec.ts) separately.
 - For module cache changes, run `sh test.sh jest` to check [CommonJS and ESM reuse](e2e/jest/src/esm/issue-15749/test.spec.ts).
   Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
   For [shared setup](e2e/jest/src/esm/package-entries), configure ESM before loading CommonJS.
