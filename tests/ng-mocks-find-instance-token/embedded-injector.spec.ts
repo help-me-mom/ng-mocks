@@ -55,12 +55,15 @@ describe('ng-mocks-find-instance-token:embedded-injector', () => {
     );
     const child = ngMocks.find(fixture, 'span');
     const alias = ngMocks.find(fixture, 'i');
+    const directive = alias.injector.get(ProjectedAlias);
     expect(child.injector.get(VALUE)).toBe(shared);
     expect(alias.injector.get(VALUE)).toBe(shared);
     expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
     expect(ngMocks.get(alias, VALUE, undefined)).toBeUndefined();
     expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
     expect(ngMocks.findInstances(alias, VALUE)).toEqual([]);
+    // The parent comparison must leave the element's own injector intact.
+    expect(alias.injector.get(ProjectedAlias)).toBe(directive);
   });
 
   it('excludes the projection host provider when the outlet has an injector', () => {

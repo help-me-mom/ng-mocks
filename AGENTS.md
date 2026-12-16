@@ -456,6 +456,9 @@
   Insert a template under another provider with both an element and a container outlet.
   Compare the declaration injector, the [outlet injector](tests/ng-mocks-find-instance-token/embedded-injector.spec.ts)
   and the insertion anchor. Keep the structural directive accessible.
+  Check a template at its own anchor on Angular 9. Early Ivy links the anchor to its template.
+  Check outlet providers on Angular 14 and the latest target. Some injectors forward `SkipSelf` to the outlet.
+  Resolve the child's own directive again after the inherited lookup.
   For [container aliases](tests/ng-mocks-find-instance-token/container-alias.spec.ts), put only the alias target
   on the container. Count ancestor factory calls and forward reference reads for singular and plural lookups.
   Compare [alias chains](tests/ng-mocks-find-instance-token/aliased-providers.spec.ts) in `providers` and

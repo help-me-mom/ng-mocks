@@ -76,24 +76,24 @@ describe('direct mocks:cached module providers', () => {
     let enabled = false;
     let reads = 0;
     @NgModule({})
-    class WrappedModule {}
+    class OptionalProvidersModule {}
     const wrapper = {
-      ngModule: WrappedModule,
+      ngModule: OptionalProvidersModule,
       get providers() {
         reads += 1;
         return enabled ? providers : undefined;
       },
     };
     @NgModule({ imports: [wrapper] })
-    class ParentModule {}
+    class OptionalProvidersParentModule {}
 
-    const original = MockModule(ParentModule);
-    expect(MockModule(ParentModule)).toBe(original);
+    const original = MockModule(OptionalProvidersParentModule);
+    expect(MockModule(OptionalProvidersParentModule)).toBe(original);
     enabled = true;
     reads = 0;
-    const current = MockModule(ParentModule);
+    const current = MockModule(OptionalProvidersParentModule);
     expect(reads).toBe(1);
-    expect(MockModule(ParentModule)).toBe(current);
+    expect(MockModule(OptionalProvidersParentModule)).toBe(current);
 
     TestBed.configureTestingModule({ imports: [current] });
     expect(ngMocks.get(token)).toBe('');

@@ -49,7 +49,13 @@ const isDeclarationContainer = (node: DebugNode, container: DebugNode): boolean 
   const view = getIvyDirectives(node)?.view;
   if (view) {
     const owner = getIvyDirectives(container);
-    return !!owner && view[1].declTNode === owner.node && Array.isArray(view) && view.indexOf(owner.view) !== -1;
+    // Early Ivy stores the link from the anchor to its template.
+    return (
+      !!owner &&
+      (view[1].declTNode === owner.node || owner.node.tViews === view[1]) &&
+      Array.isArray(view) &&
+      view.indexOf(owner.view) !== -1
+    );
   }
   const child = getViewEngineView(node);
   return (
@@ -59,7 +65,7 @@ const isDeclarationContainer = (node: DebugNode, container: DebugNode): boolean 
   );
 };
 
-const getPublicInjector = (node: DebugNode, parent: object | null): Injector => {
+const getPublicInjector = (node: DebugNode, parent: object): Injector => {
   const injector = node.injector as Injector & {
     get(token: unknown, fallback: unknown, flags: number): unknown;
   };
@@ -91,8 +97,17 @@ const getParentWithInjector = (node: DebugNode, parent: DebugNode | null, token:
   // Native reference factories require the actual node of the structural parent.
   if (!element && !isElementToken(token)) {
     // Both elements and containers can insert an embedded view under a different injector.
-    if (child?.view?.[1]?.type === 2 /* Embedded */) {
-      return getPublicInjector(node, null);
+    if (child?.view?.[1]?.type === 2 /* Embedded */ && Array.isArray(child.view)) {
+      if (child.node.injectorIndex < 0 || node.providerTokens.indexOf(token) === -1) {
+        return node.injector;
+      }
+      // Some injectors forward SkipSelf to the outlet. Hide only the local injector
+      // on a copy of the view. Ivy uses null for an uninitialized parent slot.
+      const inherited: Injector = Object.create(node.injector);
+      const view: unknown[] = child.view.slice();
+      view[child.node.injectorIndex + 8 /* NodeInjectorOffset.PARENT */] = null;
+      coreDefineProperty(inherited, '_lView', view);
+      return inherited;
     }
     // View Engine records the declaration anchor on the view. Omit the current element
     // so the injector starts its search in the declaration view.

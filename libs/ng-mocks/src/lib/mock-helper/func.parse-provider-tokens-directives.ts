@@ -11,6 +11,8 @@ type BindingTable = Record<string, Array<number | string> | undefined>;
 
 interface BindingNode {
   parent?: BindingNode | null;
+  injectorIndex: number;
+  tViews?: unknown;
   directiveStart: number;
   directiveEnd: number;
   customControlIndex?: number;
