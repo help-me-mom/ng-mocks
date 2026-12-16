@@ -12,8 +12,8 @@ import { isStandalone } from '../common/func.is-standalone';
 import { getModuleProviders, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import funcResolveProvider, {
   canShareRecipe,
-  createShareRecipe,
   getProviderSource,
+  shareProviderRecipes,
 } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getGutsChoices, rememberGutsChoices } from '../mock/check-guts-cache';
@@ -51,20 +51,19 @@ const skipDef = (def: any, skip: Set<any>, exclude: Set<any>): boolean => {
   return exclude.has(def);
 };
 
-const needsProviderSharing = (provider: Provider): boolean => {
-  const source = getProviderSource(provider);
-  if (!source || !canShareRecipe(source)) {
-    return false;
-  }
-  // The resolved copy uses getters even for static flags. Leave dynamic flags lazy.
-  const multi = helperExtractPropertyDescriptor(source, 'multi');
-  return !multi || !!(multi.get || multi.value);
-};
-
 // Only rewrite lists created here. Kept modules and caller-owned wrappers retain their own recipes.
 const trackProviderList = ({ ownedProviders }: Data, providers: Provider[]): void => {
-  if (providers.some(needsProviderSharing)) {
-    ownedProviders.push(providers);
+  for (const provider of providers) {
+    const source = getProviderSource(provider);
+    if (!source || !canShareRecipe(source)) {
+      continue;
+    }
+    // The resolved copy uses getters even for static flags. Leave dynamic flags lazy.
+    const multi = helperExtractPropertyDescriptor(source, 'multi');
+    if (!multi || multi.get || multi.value) {
+      ownedProviders.push(providers);
+      return;
+    }
   }
 };
 
@@ -145,17 +144,18 @@ const createMeta = (data: Data): TestModuleMetadata => {
     createMetaHandler(data, proto, fallback);
   }
 
-  if (imports.some(isNgModuleDefWithProviders)) {
-    flushModuleProviders(data);
+  for (const entry of imports) {
+    if (isNgModuleDefWithProviders(entry)) {
+      flushModuleProviders(data);
+      break;
+    }
   }
   const selected = [...data.moduleProviders, ...providers];
   trackProviderList(data, selected);
   if (fallback.size > 0 || data.ownedProviders.length > 0) {
-    const shareRecipe = createShareRecipe(collectImportedProviders(imports, fallback));
+    const registered = collectImportedProviders(imports, fallback);
     for (const list of data.ownedProviders) {
-      for (let index = 0; index < list.length; index += 1) {
-        list[index] = shareRecipe(list[index]);
-      }
+      shareProviderRecipes(list, registered);
     }
     selected.push(...fallback);
   }

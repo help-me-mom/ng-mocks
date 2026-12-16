@@ -41,13 +41,19 @@ export default ({ providers, ...data }: BuilderRequest): ResolvedBuilderData => 
   // Angular can share a multi instance across an import and a direct registration.
   // Exclude wrapper recipes before the cache reads their values.
   const include = createDependencyFilter(data.configDef, data.excludeDef);
-  const moduleImports = data.moduleImports.map(({ ngModule, providers: entries }) => ({
-    ngModule,
-    providers:
-      entries &&
-      flatten(entries)
-        .map(resolve)
-        .filter(provider => include(funcGetType(provider))),
-  }));
+  const moduleImports: BuilderData['moduleImports'] = [];
+  for (const { ngModule, providers: entries } of data.moduleImports) {
+    let providers: typeof entries;
+    if (entries) {
+      providers = [];
+      for (const entry of flatten(entries)) {
+        const provider = resolve(entry);
+        if (include(funcGetType(provider))) {
+          providers.push(provider);
+        }
+      }
+    }
+    moduleImports.push({ ngModule, providers });
+  }
   return { ...data, moduleImports, providerDef, forwardRefs };
 };

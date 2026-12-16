@@ -629,6 +629,8 @@
 
 ## Pull Request Quality
 
+- Prefer `for`, `while` and `if` for iteration and branching. Use them in place of callbacks such as
+  `map` and `forEach` when practical. Keep callbacks that an API requires.
 - Prefer module-level helper functions in the library. Use `protected` only when a class needs the member and
   subclass access preserves the published contract. Preserve required privacy on exported types.
   Specs can use private members when the use case requires them.

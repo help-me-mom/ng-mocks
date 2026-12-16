@@ -25,19 +25,22 @@ import { IMockBuilderResult } from './types';
 type BeforeCompile = Set<(testBed: TestBedStatic) => void>;
 
 // Retain the selected tokens in the snapshot. A later request gets its own resolution map.
-const cloneConfig = ({ forwardRefs, ...data }: ResolvedBuilderData, beforeCC: BeforeCompile) => ({
-  ...cloneBuilderData(data),
-  moduleImports: data.moduleImports.map(({ ngModule, providers }) => ({
-    ngModule,
-    providers: providers && snapshotProvider(providers, forwardRefs),
-  })),
-  providerDef: new Map(
-    [...data.providerDef].map(([key, provider]) => [key, snapshotProvider(provider, forwardRefs)] as const),
-  ),
-  beforeCC: new Set(beforeCC),
-  defaults: new Map(ngMocksUniverse.getDefaults()),
-  defaultConfigs: new Map(ngMocksUniverse.getConfigMock()),
-});
+const cloneConfig = ({ forwardRefs, ...data }: ResolvedBuilderData, beforeCC: BeforeCompile) => {
+  const clone = cloneBuilderData(data);
+  for (let index = 0; index < clone.moduleImports.length; index += 1) {
+    const { ngModule, providers } = clone.moduleImports[index];
+    clone.moduleImports[index] = { ngModule, providers: providers && snapshotProvider(providers, forwardRefs) };
+  }
+  for (const [key, provider] of clone.providerDef) {
+    clone.providerDef.set(key, snapshotProvider(provider, forwardRefs));
+  }
+  return {
+    ...clone,
+    beforeCC: new Set(beforeCC),
+    defaults: new Map(ngMocksUniverse.getDefaults()),
+    defaultConfigs: new Map(ngMocksUniverse.getConfigMock()),
+  };
+};
 
 const getDefaultConfigs = (buildConfig: BuilderData['configDef'], registered = ngMocksUniverse.getConfigMock()) => {
   const defaults = new Map();
@@ -134,12 +137,10 @@ const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cache
   if (cached.spies && !cached.spies.matches(helperMockService.mockFunction.customMockFunction)) {
     return false;
   }
-  if (
-    cached.partials?.some(
-      ({ source, properties }) => !areEqualMaps(properties, getStubDescriptors(source), equalVariables),
-    )
-  ) {
-    return false;
+  for (const { source, properties } of cached.partials ?? []) {
+    if (!areEqualMaps(properties, getStubDescriptors(source), equalVariables)) {
+      return false;
+    }
   }
   if (cached.instances) {
     for (const [def, instance] of cached.instances) {
@@ -183,14 +184,21 @@ const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cache
   }
   const matches = createProviderMatches(cached.moduleProviders, data.forwardRefs);
   const compareProviders = (previous: unknown, current: unknown) => areEqualProviders(previous, current, matches);
+  if (
+    !areEqualMaps(data.defValue, cached.defValue) ||
+    !areEqualMaps(data.providerDef, cached.providerDef, compareProviders) ||
+    data.moduleImports.length !== cached.moduleImports.length
+  ) {
+    return false;
+  }
+  for (let index = 0; index < data.moduleImports.length; index += 1) {
+    const { ngModule, providers } = data.moduleImports[index];
+    const entry = cached.moduleImports[index];
+    if (entry.ngModule !== ngModule || !compareProviders(entry.providers, providers)) {
+      return false;
+    }
+  }
   return (
-    areEqualMaps(data.defValue, cached.defValue) &&
-    areEqualMaps(data.providerDef, cached.providerDef, compareProviders) &&
-    data.moduleImports.length === cached.moduleImports.length &&
-    !data.moduleImports.some(({ ngModule, providers }, index) => {
-      const entry = cached.moduleImports[index];
-      return entry.ngModule !== ngModule || !compareProviders(entry.providers, providers);
-    }) &&
     areEqualMaps(
       getGlobalDefaults(data, cached.buildConfig, cached.providerDependencies),
       cached.defaults,

@@ -1,4 +1,4 @@
-import { Provider } from '@angular/core';
+import { NgModule, Provider } from '@angular/core';
 
 import helperCreateClone from '../mock-service/helper.create-clone';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
@@ -16,12 +16,17 @@ export const canShareRecipe = (source: object): source is Provider & { multi: un
   'provide' in source && 'multi' in source && !('useValue' in source) && !('useExisting' in source);
 
 // Angular uses a multi recipe as its instance key. Only share it with an active registration.
-export const createShareRecipe =
-  (moduleProviders: ReadonlySet<object>) =>
-  <T extends object>(provider: T): T | Provider => {
-    const source = getProviderSource(provider);
-    return source && moduleProviders.has(source) && canShareRecipe(source) && source.multi ? source : provider;
-  };
+export const shareProviderRecipes = (
+  providers: NonNullable<NgModule['providers']>,
+  moduleProviders: ReadonlySet<object>,
+): void => {
+  for (let index = 0; index < providers.length; index += 1) {
+    const source = getProviderSource(providers[index]);
+    if (source && moduleProviders.has(source) && canShareRecipe(source) && source.multi) {
+      providers[index] = source;
+    }
+  }
+};
 
 export const originalProvider = (provider: object): Record<string, unknown> => {
   const source = sources.get(provider);

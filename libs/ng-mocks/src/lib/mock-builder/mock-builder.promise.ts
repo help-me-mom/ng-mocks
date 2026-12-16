@@ -51,17 +51,23 @@ const normaliseModule = (
 };
 
 // Keep the cached request separate from the decisions made during dependency discovery.
-export const cloneBuilderData = (data: BuilderData): BuilderData => ({
-  ...data,
-  configDef: new Map([...data.configDef].map(([def, options]) => [def, { ...options }] as const)),
-  moduleImports: [...data.moduleImports],
-  defValue: new Map(data.defValue),
-  excludeDef: new Set(data.excludeDef),
-  keepDef: new Set(data.keepDef),
-  mockDef: new Set(data.mockDef),
-  providerDef: new Map(data.providerDef),
-  replaceDef: new Set(data.replaceDef),
-});
+export const cloneBuilderData = (data: BuilderData): BuilderData => {
+  const configDef: BuilderData['configDef'] = new Map();
+  for (const [def, options] of data.configDef) {
+    configDef.set(def, { ...options });
+  }
+  return {
+    ...data,
+    configDef,
+    moduleImports: [...data.moduleImports],
+    defValue: new Map(data.defValue),
+    excludeDef: new Set(data.excludeDef),
+    keepDef: new Set(data.keepDef),
+    mockDef: new Set(data.mockDef),
+    providerDef: new Map(data.providerDef),
+    replaceDef: new Set(data.replaceDef),
+  };
+};
 
 const getBuildParams = (data: BuilderData): BuilderData => {
   const params = cloneBuilderData(data);

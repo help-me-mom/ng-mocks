@@ -3,7 +3,7 @@ import { flatten } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import { resolveModuleEntry } from '../../common/func.resolve-module-entry';
-import { createShareRecipe } from '../../common/func.resolve-provider';
+import { shareProviderRecipes } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { markProviderRecipe, markServiceProvider, touchProvider } from '../../mock-module/mark-providers';
 import { trackValue } from '../../mock-service/helper.replace-with-mocks';
@@ -20,10 +20,10 @@ export default (
 ): Set<object> => {
   const { moduleProviders, recipes } = getModuleRecipes(ngModule.imports, providerDef);
   ngMocksUniverse.config.set('ngMocksProviderRecipes', recipes);
-  const shareRecipe = createShareRecipe(moduleProviders);
   for (const entry of ngModule.imports) {
     if (isNgModuleDefWithProviders(entry) && entry.providers) {
-      entry.providers = entry.providers.map(shareRecipe);
+      entry.providers = [...entry.providers];
+      shareProviderRecipes(entry.providers, moduleProviders);
       // A caller can edit the returned wrapper without changing the original request.
       trackValue(entry);
       trackValue(entry.providers);
@@ -37,9 +37,10 @@ export default (
   const providers = flatten(ngModule.providers);
   const requestedStart = providers.length;
   for (const requested of providerDef.values()) {
-    const provider = Array.isArray(requested) ? requested.map(shareRecipe) : requested;
+    const provider = Array.isArray(requested) ? [...requested] : requested;
     // build() copies the outer list. Callers can still edit a nested multi group.
     if (Array.isArray(provider)) {
+      shareProviderRecipes(provider, moduleProviders);
       trackValue(provider);
     }
     ngModule.providers.push(provider);

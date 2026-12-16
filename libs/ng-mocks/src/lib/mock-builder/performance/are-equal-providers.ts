@@ -17,7 +17,14 @@ const resolveDependency = (input: unknown, references: Map<unknown, unknown>) =>
 // Keep raw references for the factory receiver and resolve tokens for the current build.
 const copyDependency = (input: unknown, references?: Map<unknown, unknown>): unknown => {
   const dep = references ? resolveDependency(input, references) : input;
-  return Array.isArray(dep) ? dep.map(entry => copyDependency(entry, references)) : dep;
+  if (!Array.isArray(dep)) {
+    return dep;
+  }
+  const copy: unknown[] = [];
+  for (const entry of dep) {
+    copy.push(copyDependency(entry, references));
+  }
+  return copy;
 };
 
 // Angular can invoke the factory as a method. Track changes to its receiver.
@@ -45,7 +52,11 @@ const getFactoryFields = (recipe: object) => {
 export const snapshotProvider = <T>(input: T, references: Map<unknown, unknown>): T => {
   const provider: T = resolveForwardRef(input, references);
   if (Array.isArray(provider)) {
-    return provider.map(entry => snapshotProvider(entry, references)) as T;
+    const entries: unknown[] = [];
+    for (const entry of provider) {
+      entries.push(snapshotProvider(entry, references));
+    }
+    return entries as T;
   }
   if (!provider || typeof provider !== 'object' || !('provide' in provider)) {
     return provider;
@@ -135,12 +146,16 @@ const areEqualProviderDefs = (source: unknown, destination: unknown, references:
     const first = originalProvider(original);
     const next = originalProvider(destination);
     if (first !== next) {
-      return (
-        recipeKeys.some(key => key in sourceDef) &&
-        (!('useFactory' in sourceDef) || isArrowFactory(sourceDef.useFactory)) &&
-        matchesDataRecipe(first, sourceDef) &&
-        matchesDataRecipe(next, sourceDef)
-      );
+      for (const key of recipeKeys) {
+        if (key in sourceDef) {
+          return (
+            (!('useFactory' in sourceDef) || isArrowFactory(sourceDef.useFactory)) &&
+            matchesDataRecipe(first, sourceDef) &&
+            matchesDataRecipe(next, sourceDef)
+          );
+        }
+      }
+      return false;
     }
   }
   let fields: Map<string, unknown> | undefined;
