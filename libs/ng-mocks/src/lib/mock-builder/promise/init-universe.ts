@@ -7,7 +7,7 @@ import funcGetType from '../../common/func.get-type';
 import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
 import { ModuleEntry } from '../../common/func.resolve-module-entry';
 import { getProviderSource } from '../../common/func.resolve-provider';
-import ngMocksUniverse from '../../common/ng-mocks-universe';
+import ngMocksUniverse, { getDeclarationConfigKey } from '../../common/ng-mocks-universe';
 
 import initExcludeDef from './init-exclude-def';
 import initKeepDef from './init-keep-def';
@@ -172,7 +172,7 @@ export default (data: BuilderData): ReturnType<typeof initModules> => {
 
   // eslint-disable-next-line unicorn/no-useless-spread -- User config getters can change builder definitions during copying.
   for (const [k, v] of [...configDef]) {
-    ngMocksUniverse.config.set(k, {
+    ngMocksUniverse.config.set(getDeclarationConfigKey(k), {
       ...ngMocksUniverse.getConfigMock().get(k),
       ...v,
       defValue: defValue.get(k),

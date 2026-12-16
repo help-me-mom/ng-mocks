@@ -21,7 +21,7 @@ import {
   MockControlValueAccessorProxy,
   MockValidatorProxy,
 } from '../common/mock-control-value-accessor-proxy';
-import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
+import ngMocksUniverse, { getDeclarationConfig, getGlobalState } from '../common/ng-mocks-universe';
 import { createResolveProvider, getProviderOverride } from '../mock-service/helper.resolve-provider';
 
 import toExistingProvider from './to-existing-provider';
@@ -134,7 +134,7 @@ const processOwnUseExisting = (sourceType: AnyType<any>, mockType: AnyType<any>,
   }
 
   // An implicit mock from a shallow parent must not replace the child's own instance.
-  const override = !ngMocksUniverse.config.get(provide)?.__internal && getProviderOverride(provide);
+  const override = !getDeclarationConfig(provide)?.__internal && getProviderOverride(provide);
   if (override || getProviderTarget(entry, 'useExisting') !== sourceType) {
     return undefined;
   }

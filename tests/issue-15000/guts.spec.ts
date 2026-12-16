@@ -5,6 +5,7 @@ import { getMockedNgDefOf, MockModule, ngMocks } from 'ng-mocks';
 
 const CONFIG = new InjectionToken<string>('config');
 const MULTI = new InjectionToken<string[]>('multi');
+const API_URL = 'issue-15000-api-url';
 
 @NgModule({
   providers: [
@@ -19,6 +20,9 @@ class OtherModule {}
 
 @NgModule({ providers: [{ provide: CONFIG, useValue: 'config' }] })
 class ConfigModule {}
+
+@NgModule({ providers: [{ provide: API_URL, useValue: '/api' }] })
+class UrlModule {}
 
 @NgModule({
   providers: [{ provide: MULTI, useValue: 'other', multi: true }],
@@ -521,6 +525,63 @@ describe('issue-15000:guts', () => {
     } finally {
       ngMocks.globalWipe(CONFIG);
     }
+  });
+
+  it('mocks a globally kept string token in a mixed TestBed', () => {
+    ngMocks.globalKeep(API_URL);
+    try {
+      const wrapper = { ngModule: UrlModule };
+      TestBed.configureTestingModule(
+        ngMocks.guts(undefined, [API_URL, wrapper]),
+      );
+      expect(ngMocks.get<string>(API_URL)).toBe('');
+      TestBed.resetTestingModule();
+
+      // The real import makes TestBed resolve the module providers again.
+      TestBed.configureTestingModule(
+        ngMocks.guts(OtherModule, [API_URL, wrapper]),
+      );
+      expect(ngMocks.get<string>(API_URL)).toBe('');
+    } finally {
+      ngMocks.globalWipe(API_URL);
+    }
+  });
+
+  it('restores a locally mocked string token over a global exclusion in a mixed TestBed', () => {
+    ngMocks.globalExclude(API_URL);
+    try {
+      const metadata = ngMocks.guts(undefined, [
+        API_URL,
+        { ngModule: UrlModule },
+      ]);
+      TestBed.configureTestingModule(metadata);
+      expect(ngMocks.get<string>(API_URL)).toBe('');
+      TestBed.resetTestingModule();
+
+      TestBed.configureTestingModule({
+        ...metadata,
+        imports: [...metadata.imports!, OtherModule],
+        providers: [...metadata.providers!],
+      });
+      expect(ngMocks.get<string>(API_URL)).toBe('');
+    } finally {
+      ngMocks.globalWipe(API_URL);
+    }
+  });
+
+  it('keeps module choices when a wrapper token names the resolution map', () => {
+    const token = 'ngMocksDepsResolution';
+    const wrapper = {
+      ngModule: ConfigModule,
+      providers: [{ provide: token, useValue: 'real' }],
+    };
+
+    TestBed.configureTestingModule(
+      ngMocks.guts([OtherModule, CONFIG], [token, wrapper]),
+    );
+
+    expect(ngMocks.get<string>(token)).toBe('');
+    expect(ngMocks.get(CONFIG)).toBe('config');
   });
 
   it('updates a cached alias when its target is kept outside the module', () => {

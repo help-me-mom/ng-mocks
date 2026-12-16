@@ -3,19 +3,24 @@ import { funcExtractDeps } from '../../common/func.extract-deps';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import { isMockNgDef } from '../../common/func.is-mock-ng-def';
 import { isNgDef } from '../../common/func.is-ng-def';
-import ngMocksUniverse from '../../common/ng-mocks-universe';
+import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-universe';
 
 import tryMockProvider from './try-mock-provider';
 
 export default (mockDef: Set<any>, defValue: Map<any, any>): void => {
   const builtDeclarations = ngMocksUniverse.builtDeclarations;
   const resolutions: Map<any, string> = ngMocksUniverse.config.get('ngMocksDepsResolution');
+  const selected: Array<AnyType<unknown>> = [];
   for (const def of mockDef) {
     const deleteTouch = !ngMocksUniverse.touches.has(def);
 
     resolutions.set(def, 'mock');
-    builtDeclarations.set(def, ngMocksUniverse.config.get(def).__ngMocksMock);
-    if (!ngMocksUniverse.config.get(def).__ngMocksUseRecipe) {
+    const config = getDeclarationConfig(def);
+    builtDeclarations.set(def, config.__ngMocksMock);
+    if (config.__ngMocksMock) {
+      selected.push(config.__ngMocksMock);
+    }
+    if (!config.__ngMocksUseRecipe) {
       tryMockProvider(def, defValue);
     }
 
@@ -24,9 +29,6 @@ export default (mockDef: Set<any>, defValue: Map<any, any>): void => {
     }
   }
 
-  const selected: Array<AnyType<unknown>> = [...mockDef]
-    .map(def => ngMocksUniverse.config.get(def).__ngMocksMock)
-    .filter(Boolean);
   let index = 0;
   while (index < selected.length) {
     const mock = selected[index];

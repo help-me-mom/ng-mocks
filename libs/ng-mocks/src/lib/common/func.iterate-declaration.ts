@@ -31,7 +31,7 @@ const iterator = <T = any>(
           flatten(def.providers, entries);
         }
         const declaration = funcGetType(def);
-        if (!declaration || scanned.has(declaration)) {
+        if ((!declaration && declaration !== '') || scanned.has(declaration)) {
           continue;
         }
         scanned.add(declaration);

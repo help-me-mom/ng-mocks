@@ -1,10 +1,26 @@
-import { Injectable } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Injectable,
+  Input,
+  Output,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
 
 const first = Symbol('callback');
 const second = Symbol('callback');
+
+@Component({
+  selector: 'target-numeric-bindings',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  template: '{{ value }}',
+})
+class TargetComponent {
+  @Input('0') public value = 'default';
+  @Output('1') public changed = new EventEmitter<string>();
+}
 
 @Injectable()
 class TargetService {
@@ -14,6 +30,50 @@ class TargetService {
 }
 
 describe('mock-render-factory:property-keys', () => {
+  it('binds numeric keys to the same input and output as their string names', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+    });
+    const keys: Array<0 | 1> = [0, 1];
+    const render = MockRenderFactory(TargetComponent, keys);
+    const control = MockRenderFactory(TargetComponent, ['0', '1']);
+    render.configureTestBed();
+    control.configureTestBed();
+    const events: string[] = [];
+    const byName = control({
+      0: 'string',
+      1: (value: string) => events.push('string:' + value),
+    });
+    const byNumber = render({
+      0: 'number',
+      1: (value: string) => events.push('number:' + value),
+    });
+
+    // The factory exposes the original keys. Angular uses string aliases.
+    expect(render.bindings).toEqual([0, 1]);
+    expect(control.bindings).toEqual(['0', '1']);
+    expect(ngMocks.formatText(byName)).toBe('string');
+    expect(ngMocks.formatText(byNumber)).toBe('number');
+    byName.point.componentInstance.changed.emit('first');
+    byNumber.point.componentInstance.changed.emit('second');
+    expect(events).toEqual(['string:first', 'number:second']);
+  });
+
+  it('writes through the field name when a numeric binding has no params', () => {
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+    });
+    const keys: Array<0> = [0];
+    const render = MockRenderFactory(TargetComponent, keys);
+    const fixture = render<{ 0: string; value: string }>();
+
+    fixture.componentInstance.value = 'updated';
+    expect(fixture.componentInstance[0]).toBe('updated');
+    expect(fixture.point.componentInstance.value).not.toBe('updated');
+    fixture.detectChanges();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
   it('preserves a callable value selected by the string name of a numeric binding', () => {
     const keys: Array<0> = [0];
     const render = MockRenderFactory('', keys, { valueKeys: ['0'] });

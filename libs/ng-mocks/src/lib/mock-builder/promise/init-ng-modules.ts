@@ -7,7 +7,7 @@ import { isNgDef } from '../../common/func.is-ng-def';
 import { isStringOrInjectionToken } from '../../common/func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../../common/func.is-standalone';
-import ngMocksUniverse from '../../common/ng-mocks-universe';
+import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-universe';
 import markExported from '../../mock/mark-exported';
 import markProviders, { touchProvider } from '../../mock-module/mark-providers';
 
@@ -60,24 +60,20 @@ const handleDef = (
   }
 };
 
-const isExportedOnRoot = (
-  def: any,
-  configInstance: Map<any, { exported?: Set<any> }>,
-  configDef: Map<any, any>,
-): undefined | Type<any> => {
+const isExportedOnRoot = (def: any, configInstance: Map<any, { exported?: Set<any> }>): undefined | Type<any> => {
   const cnfInstance = configInstance.get(def);
   if (!cnfInstance?.exported) {
     return def;
   }
 
   // An explicit root import keeps its position even if a later module re-exports it.
-  const cnfDef = configDef.get(def);
+  const cnfDef = getDeclarationConfig(def);
   if (isNgDef(def, 'm') && (cnfDef.onRoot || !cnfDef.dependency)) {
     return def;
   }
 
   for (const parent of cnfInstance.exported) {
-    const returnModule = isExportedOnRoot(parent, configInstance, configDef);
+    const returnModule = isExportedOnRoot(parent, configInstance);
     // istanbul ignore else
     if (returnModule) {
       return returnModule;
@@ -115,11 +111,11 @@ export default (data: BuilderData, entriesByModule: Map<any, BuilderData['module
     const def =
       entriesByModule.get(originalDef)?.some(entry => entry.providers) && isNgDef(originalDef, 'm')
         ? originalDef
-        : isExportedOnRoot(originalDef, ngMocksUniverse.configInstance, ngMocksUniverse.config);
+        : isExportedOnRoot(originalDef, ngMocksUniverse.configInstance);
     if (def === undefined || processed.has(def)) {
       continue;
     }
-    const cnfDef = ngMocksUniverse.config.get(def);
+    const cnfDef = getDeclarationConfig(def);
     processed.add(def);
     cnfDef.onRoot = cnfDef.onRoot || !cnfDef.dependency;
 

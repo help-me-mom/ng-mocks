@@ -22,6 +22,16 @@ class TargetComponent {
   @Input() public value?: string;
 }
 
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'target-numeric-binding-zoneless',
+  standalone: false,
+  template: '{{ value }}',
+})
+class NumericComponent {
+  @Input('0') public value?: string;
+}
+
 type Action = string | ((value: string) => void);
 
 @Component({
@@ -578,6 +588,22 @@ describe('mock-render-factory:zoneless', () => {
     expect(writers.length).toBe(2);
     expect(writers[0] === params).toBe(true);
     expect(writers[1] === params).toBe(true);
+  });
+
+  it('schedules a numeric input alias in the generated template', async () => {
+    TestBed.configureTestingModule({
+      declarations: [NumericComponent],
+    });
+    const keys: Array<0> = [0];
+    const render = MockRenderFactory(NumericComponent, keys);
+    const params = { 0: 'initial' };
+    const fixture = render(params);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('initial');
+
+    params[0] = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
   });
 
   it('schedules a replacement getter for an explicit numeric binding', async () => {

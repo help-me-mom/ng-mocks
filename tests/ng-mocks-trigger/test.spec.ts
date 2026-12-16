@@ -69,6 +69,75 @@ class TargetModule {}
 describe('ng-mocks-trigger:test', () => {
   beforeEach(() => MockBuilder(TargetComponent).keep(TargetModule));
 
+  it('bubbles focusin and focusout without allowing a parent to cancel them', () => {
+    const events: Event[] = [];
+    MockRender(
+      `<div (focusin)="record($event)" (focusout)="record($event)">
+        <input />
+      </div>`,
+      { record: (event: Event) => events.push(event) },
+    );
+
+    ngMocks.trigger('input', 'focusin');
+    ngMocks.trigger('input', 'focusout');
+
+    expect(events.length).toBe(2);
+    expect(events[0].cancelable).toBe(false);
+    expect(events[1].cancelable).toBe(false);
+  });
+
+  it('keeps explicit cancellation options on native edits', () => {
+    const events: Event[] = [];
+    MockRender(
+      `<div (input)="record($event)" (change)="record($event)">
+        <textarea></textarea><select></select>
+      </div>`,
+      { record: (event: Event) => events.push(event) },
+    );
+
+    ngMocks.trigger('textarea', 'input');
+    ngMocks.trigger('select', 'change');
+    ngMocks.trigger('textarea', 'input', { cancelable: true });
+
+    expect(events.length).toBe(3);
+    expect(events[0].cancelable).toBe(false);
+    expect(events[1].cancelable).toBe(false);
+    events[2].preventDefault();
+    expect(events[2].defaultPrevented).toBe(true);
+  });
+
+  it('distinguishes native edits of editable content from custom input events', () => {
+    const events: Event[] = [];
+    MockRender(
+      `<section (input)="record($event)">
+        <div contenteditable="true"></div>
+        <span contenteditable="false"></span>
+        <p></p>
+      </section>`,
+      { record: (event: Event) => events.push(event) },
+    );
+
+    ngMocks.trigger('div', 'input');
+    ngMocks.trigger('span', 'input');
+    ngMocks.trigger('p', 'input');
+
+    expect(events.length).toBe(3);
+    expect(events[0].cancelable).toBe(false);
+    expect(events[1].cancelable).toBe(true);
+    expect(events[2].cancelable).toBe(true);
+  });
+
+  it('preserves cancellation for a custom change event', () => {
+    const events: Event[] = [];
+    MockRender('<div (change)="record($event)"></div>', {
+      record: (event: Event) => events.push(event),
+    });
+
+    ngMocks.trigger('div', 'change');
+    events[0].preventDefault();
+    expect(events[0].defaultPrevented).toBe(true);
+  });
+
   it('keeps mouse entry and exit on the target by default', () => {
     const events: string[] = [];
     MockRender(

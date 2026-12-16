@@ -448,6 +448,295 @@ describe('ng-mocks-find-instance-token:embedded-injector', () => {
     expect(calls).toBe(1);
   });
 
+  it('keeps the first anchor error for a plural search after singular lookups through a delegating outlet', () => {
+    let calls = 0;
+    @Directive({
+      selector: '[outletAnchor]',
+      standalone: false,
+      exportAs: 'outletAnchor',
+      providers: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            throw new Error(`anchor failed on call ${calls}`);
+          },
+        },
+      ],
+    })
+    class OutletAnchor {
+      public readonly injector = Injector.create({
+        providers: [{ provide: SOURCE, useValue: shared }],
+        parent: inject(Injector),
+      });
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [OutletAnchor, ProjectedAlias],
+      imports: [CommonModule],
+    });
+    const fixture = MockRender(`
+      <ng-template #body outletAnchor #anchor="outletAnchor"
+        [ngTemplateOutlet]="body" [ngTemplateOutletInjector]="anchor.injector">
+        <span projectedAlias></span>
+      </ng-template>
+    `);
+    const child = ngMocks.find(fixture, 'span');
+
+    // The outlet supplies SOURCE. Only the plural search needs VALUE from the anchor.
+    expect(child.injector.get(VALUE)).toBe(shared);
+    expect(ngMocks.get(child, VALUE)).toBe(shared);
+    expect(ngMocks.findInstance(child, VALUE)).toBe(shared);
+    expect(calls).toBe(0);
+
+    expect(() => ngMocks.findInstances(child, VALUE)).toThrow(
+      new Error('anchor failed on call 1'),
+    );
+    expect(calls).toBe(1);
+  });
+
+  it('stops at the anchor after checking nested outlet injectors', () => {
+    let calls = 0;
+    const anchorValue = {};
+    @Directive({
+      selector: '[outletAnchor]',
+      standalone: false,
+      exportAs: 'outletAnchor',
+      providers: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            return anchorValue;
+          },
+        },
+      ],
+    })
+    class OutletAnchor {
+      public readonly injector = Injector.create({
+        providers: [],
+        parent: Injector.create({
+          providers: [{ provide: SOURCE, useValue: shared }],
+          parent: inject(Injector),
+        }),
+      });
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [OutletAnchor, ProjectedAlias],
+      imports: [CommonModule],
+    });
+    const fixture = MockRender(`
+      <ng-template #body outletAnchor #anchor="outletAnchor"
+        [ngTemplateOutlet]="body" [ngTemplateOutletInjector]="anchor.injector">
+        <span projectedAlias></span>
+      </ng-template>
+    `);
+    const child = ngMocks.find(fixture, 'span');
+
+    expect(ngMocks.get(child, VALUE)).toBe(shared);
+    expect(ngMocks.findInstance(child, VALUE)).toBe(shared);
+    expect(calls).toBe(0);
+    const instances = ngMocks.findInstances(child, VALUE);
+    expect(instances.length).toBe(2);
+    expect(instances[0]).toBe(shared);
+    expect(instances[1]).toBe(anchorValue);
+    expect(calls).toBe(1);
+  });
+
+  describe('custom outlet injectors', () => {
+    const anchorValue = {};
+    @Directive({
+      selector: '[anchorValue]',
+      standalone: false,
+      providers: [{ provide: VALUE, useValue: anchorValue }],
+    })
+    class AnchorValue {}
+
+    beforeEach(() => {
+      TestBed.configureTestingModule({
+        declarations: [AnchorValue, ProjectedAlias],
+        imports: [CommonModule],
+      });
+    });
+
+    it('uses the public lookup without reading the parent getter', () => {
+      const outletInjector = {
+        records: new Map([
+          [SOURCE, shared],
+          [VALUE, shared],
+        ]),
+        get parent(): never {
+          throw new Error('unexpected parent lookup');
+        },
+        get(token: InjectionToken<object>, fallback: unknown) {
+          return this.records.get(token) ?? fallback;
+        },
+      };
+      const fixture = MockRender(
+        `
+          <ng-template #body anchorValue [ngTemplateOutlet]="body"
+            [ngTemplateOutletInjector]="outletInjector">
+            <span projectedAlias></span>
+          </ng-template>
+        `,
+        { outletInjector },
+      );
+      const child = ngMocks.find(fixture, 'span');
+
+      // The outlet supplies the alias. Only the anchor owns a separate value.
+      expect(child.injector.get(VALUE)).toBe(shared);
+      expect(ngMocks.get(child, VALUE)).toBe(anchorValue);
+      expect(ngMocks.findInstance(child, VALUE)).toBe(anchorValue);
+      const instances = ngMocks.findInstances(child, VALUE);
+      expect(instances.length).toBe(1);
+      expect(instances[0]).toBe(anchorValue);
+    });
+
+    it('resolves an alias through a custom injector without a parent', () => {
+      const outletInjector = {
+        records: new Map([[SOURCE, shared]]),
+        get(token: InjectionToken<object>, fallback: unknown) {
+          const key = token === VALUE ? SOURCE : token;
+          return this.records.get(key) ?? fallback;
+        },
+      };
+      const fixture = MockRender(
+        `
+          <ng-template #body anchorValue [ngTemplateOutlet]="body"
+            [ngTemplateOutletInjector]="outletInjector">
+            <span projectedAlias></span>
+          </ng-template>
+        `,
+        { outletInjector },
+      );
+      const child = ngMocks.find(fixture, 'span');
+
+      // The public lookup resolves VALUE even though the map only contains SOURCE.
+      expect(child.injector.get(VALUE)).toBe(shared);
+      expect(ngMocks.get(child, VALUE)).toBe(anchorValue);
+      const instances = ngMocks.findInstances(child, VALUE);
+      expect(instances.length).toBe(1);
+      expect(instances[0]).toBe(anchorValue);
+    });
+
+    it('leaves the node getter on a custom parent untouched', () => {
+      const parent = {
+        get _tNode(): never {
+          throw new Error('unexpected node lookup');
+        },
+        get: Injector.NULL.get.bind(Injector.NULL),
+      };
+      const outletInjector = Injector.create({
+        providers: [
+          { provide: SOURCE, useValue: shared },
+          { provide: VALUE, useExisting: SOURCE },
+        ],
+        parent,
+      });
+      const fixture = MockRender(
+        `
+          <ng-template #body anchorValue [ngTemplateOutlet]="body"
+            [ngTemplateOutletInjector]="outletInjector">
+            <span projectedAlias></span>
+          </ng-template>
+        `,
+        { outletInjector },
+      );
+      const child = ngMocks.find(fixture, 'span');
+
+      // The outlet can resolve both tokens without consulting its parent.
+      expect(child.injector.get(VALUE)).toBe(shared);
+      expect(ngMocks.get(child, VALUE)).toBe(anchorValue);
+      expect(ngMocks.findInstance(child, VALUE)).toBe(anchorValue);
+      const instances = ngMocks.findInstances(child, VALUE);
+      expect(instances.length).toBe(1);
+      expect(instances[0]).toBe(anchorValue);
+    });
+  });
+
+  it('respects an alias on an intermediate outlet injector before the anchor', () => {
+    const anchorValue = {};
+    @Directive({
+      selector: '[outletAnchor]',
+      standalone: false,
+      exportAs: 'outletAnchor',
+      providers: [{ provide: VALUE, useValue: anchorValue }],
+    })
+    class OutletAnchor {
+      public readonly injector = Injector.create({
+        providers: [],
+        parent: Injector.create({
+          providers: [
+            { provide: SOURCE, useValue: shared },
+            { provide: VALUE, useExisting: SOURCE },
+          ],
+          parent: inject(Injector),
+        }),
+      });
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [OutletAnchor, ProjectedAlias],
+      imports: [CommonModule],
+    });
+    const fixture = MockRender(`
+      <ng-template #body outletAnchor #anchor="outletAnchor"
+        [ngTemplateOutlet]="body" [ngTemplateOutletInjector]="anchor.injector">
+        <span projectedAlias></span>
+      </ng-template>
+    `);
+    const child = ngMocks.find(fixture, 'span');
+
+    expect(child.injector.get(VALUE)).toBe(shared);
+    expect(ngMocks.get(child, VALUE)).toBe(anchorValue);
+    expect(ngMocks.findInstance(child, VALUE)).toBe(anchorValue);
+    const instances = ngMocks.findInstances(child, VALUE);
+    expect(instances.length).toBe(1);
+    expect(instances[0]).toBe(anchorValue);
+  });
+
+  it('recognizes an outlet that inherits the anchor injector', () => {
+    let calls = 0;
+    @Directive({
+      selector: '[outletAnchor]',
+      standalone: false,
+      exportAs: 'outletAnchor',
+      providers: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            return {};
+          },
+        },
+      ],
+    })
+    class OutletAnchor {
+      public readonly injector: Injector = Object.create(
+        inject(Injector),
+      );
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [OutletAnchor, ProjectedAlias],
+      imports: [CommonModule],
+      providers: [{ provide: SOURCE, useValue: shared }],
+    });
+    const fixture = MockRender(`
+      <ng-template #body outletAnchor #anchor="outletAnchor"
+        [ngTemplateOutlet]="body" [ngTemplateOutletInjector]="anchor.injector">
+        <span projectedAlias></span>
+      </ng-template>
+    `);
+    const child = ngMocks.find(fixture, 'span');
+
+    expect(ngMocks.get(child, VALUE)).toBe(shared);
+    expect(calls).toBe(0);
+    expect(ngMocks.findInstances(child, VALUE).length).toBe(2);
+    expect(calls).toBe(1);
+  });
+
   it('leaves the anchor factory lazy when the outlet uses the anchor injector', () => {
     let calls = 0;
     const anchorValue = {};

@@ -123,6 +123,8 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
   // Keep the provider choices of ngMocks.guts when resolving a mixed TestBed again.
   const active = entries.filter(({ source }, index) => index >= selected.get(source)!.start);
   const choices = collectGutsChoices(moduleDef, active);
+  // Both token overloads must mock the module recipe without supplying a value.
+  const tokenOptions = { dependency: true, __ngMocksUseRecipe: true };
   for (const [def, choice] of choices) {
     if (selected.has(def)) {
       continue;
@@ -131,10 +133,10 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
       builder.keep(def, { dependency: true });
     } else if (choice === 'exclude') {
       builder.exclude(def);
+    } else if (typeof def === 'string') {
+      builder.mock(def, def, tokenOptions);
     } else if (isNgInjectionToken(def)) {
-      // A local mock restores normal recipe handling. It supplies no concrete token value.
-      const options = { dependency: true, __ngMocksUseRecipe: true };
-      builder.mock(def, def, options);
+      builder.mock(def, def, tokenOptions);
     }
   }
   const imports: unknown[] = [];

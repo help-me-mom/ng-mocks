@@ -23,19 +23,28 @@ export const getPrototypeKeys = (prototype: object): Array<string | symbol> => {
 };
 
 // Callers that need accessors too can collect both in the same prototype walk.
-export default <T>(service: T, properties?: Array<string | symbol>): Array<string | symbol> => {
+export default <T>(
+  service: T,
+  properties?: Array<string | symbol>,
+  excluded?: WeakMap<object, Set<string | symbol>>,
+): Array<string | symbol> => {
   const result: Array<string | symbol> = [];
   const seen = new Set<string | symbol>();
   const accessors = properties ? new Set(properties) : undefined;
 
   let prototype = service;
   while (prototype && !checkIsObjectPrototype(prototype)) {
+    const skip = excluded?.get(prototype);
     for (const method of getPrototypeKeys(prototype)) {
       if (seen.has(method)) {
         continue;
       }
 
       seen.add(method);
+      // A public property can shadow an excluded prototype member.
+      if (skip?.has(method)) {
+        continue;
+      }
       const descriptor = Object.getOwnPropertyDescriptor(prototype, method);
       if (descriptor && method === 'constructor' && getConstructorPrototype(descriptor.value) === prototype) {
         continue;

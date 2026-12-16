@@ -16,7 +16,7 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
-import { markBinding } from './func.binding';
+import { markBinding, wrapperFields } from './func.binding';
 import captureInitialBinding from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
 import { installInputMirror } from './func.install-prop-reader';
@@ -77,9 +77,13 @@ const generateWrapperComponent = ({
     }
 
     public constructor() {
+      // Keep the view, query results and output dispatcher on their own fixture.
+      const internal = new Set<string | symbol>(['__ngContext__', '__ngMocksPoint', '__ngMocksOutput']);
+      wrapperFields.set(this, internal);
       // Angular assigns the query result later; keep it out of fixture snapshots.
       coreDefineProperty(this, '__ngMocksPoint', undefined);
       for (const { query } of hostSignals) {
+        internal.add(query);
         coreDefineProperty(this, query, undefined);
       }
       coreDefineProperty(this, '__ngMocksOutput', generateWrapperOutput(this));
@@ -163,6 +167,7 @@ const generateWrapperComponent = ({
               value = newValue;
             },
           };
+          internal.delete(input);
           helperDefinePropertyDescriptor(this, input, markBinding(binding, read));
         }
 
@@ -179,7 +184,9 @@ const generateWrapperComponent = ({
   }
 
   // A16: adding unique property.
-  coreDefineProperty(MockRenderComponent.prototype, `__ngMocks_index_${ngMocksUniverse.index()}`, undefined, false);
+  const index = `__ngMocks_index_${ngMocksUniverse.index()}`;
+  coreDefineProperty(MockRenderComponent.prototype, index, undefined, false);
+  wrapperFields.set(MockRenderComponent.prototype, new Set(['__ngMocksSignalTarget', index]));
   Component(options)(MockRenderComponent);
 
   return MockRenderComponent;

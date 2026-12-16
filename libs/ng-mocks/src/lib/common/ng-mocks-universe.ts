@@ -72,6 +72,10 @@ ngMocksUniverse.getOverrides = globalMap('overrides');
 ngMocksUniverse.getDefaults = globalMap('defaults');
 ngMocksUniverse.getConfigMock = globalMap('configMock');
 
+// Internal settings and declaration options share this map. A string provider can name any setting.
+export const getDeclarationConfigKey = (def: unknown) => (typeof def === 'string' ? `token:${def}` : def);
+export const getDeclarationConfig = (def: unknown) => ngMocksUniverse.config.get(getDeclarationConfigKey(def));
+
 export const getDefaultMocks = (def: unknown) => {
   const callbacks = ngMocksUniverse.getOverrides().get(def);
   // Only an instantiated mock can retain earlier customizations in a reused injector.
