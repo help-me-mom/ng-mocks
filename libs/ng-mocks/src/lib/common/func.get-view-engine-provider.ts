@@ -6,6 +6,7 @@ type Providers = Record<
 >;
 interface ElementDefinition {
   element: { publicProviders: Providers; allProviders?: Providers };
+  parent?: ElementDefinition;
 }
 
 export const getElementDefinition = (injector: Injector) => (injector as { elDef?: ElementDefinition | null }).elDef;

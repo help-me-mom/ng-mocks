@@ -1,4 +1,9 @@
-import { Directive, forwardRef, InjectionToken } from '@angular/core';
+import {
+  Component,
+  Directive,
+  forwardRef,
+  InjectionToken,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockRender, ngMocks } from 'ng-mocks';
@@ -75,6 +80,141 @@ describe('ng-mocks-find-instance-token:local-providers', () => {
       providers: [{ provide: VALUE, useValue: new Service() }],
     })
     class LocalChild {}
+
+    @Component({
+      selector: 'lazy-projection-host',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template:
+        '<section lazyParent><ng-content></ng-content></section>',
+      providers: [Service, { provide: VALUE, useExisting: Service }],
+    })
+    class ProjectionHost {}
+
+    @Directive({
+      selector: '[projectedAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [{ provide: VALUE, useExisting: Service }],
+    })
+    class ProjectedAlias {}
+
+    it('does not probe the rendered wrapper for an inherited token on projected content', () => {
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ProjectionHost],
+      });
+      const fixture = MockRender(
+        '<lazy-projection-host><span></span></lazy-projection-host>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const host = ngMocks.find(fixture, ProjectionHost);
+      const wrapper = ngMocks.find(fixture, 'section');
+
+      // The section owns the rendered content. The projected child inherits from the host.
+      expect(child.nativeElement.parentNode).toBe(
+        wrapper.nativeElement,
+      );
+      expect(child.injector.get(VALUE)).toBe(
+        host.injector.get(VALUE),
+      );
+      expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+      expect(
+        ngMocks.findInstance(child, VALUE, undefined),
+      ).toBeUndefined();
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+      expect(calls).toBe(0);
+
+      expect(ngMocks.get(wrapper, VALUE)).not.toBe(
+        child.injector.get(VALUE),
+      );
+      expect(calls).toBe(1);
+    });
+
+    it('compares a projected alias with its declaration parent', () => {
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ProjectionHost, ProjectedAlias],
+      });
+      const fixture = MockRender(
+        '<lazy-projection-host><span projectedAlias></span></lazy-projection-host>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const host = ngMocks.find(fixture, ProjectionHost);
+      expect(child.providerTokens).toContain(VALUE);
+      expect(child.injector.get(VALUE)).toBe(
+        host.injector.get(VALUE),
+      );
+      expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+      expect(calls).toBe(0);
+    });
+
+    it('skips private host providers for projected children and their aliases', () => {
+      TestBed.configureTestingModule({
+        declarations: [ProjectionHost, ProjectedAlias],
+        providers: [
+          Service,
+          { provide: VALUE, useExisting: Service },
+        ],
+      }).overrideComponent(ProjectionHost, {
+        set: {
+          template: '<section><ng-content></ng-content></section>',
+          providers: [],
+          viewProviders: [
+            {
+              provide: VALUE,
+              useFactory: () => {
+                calls += 1;
+                return new Service();
+              },
+            },
+          ],
+        },
+      });
+      const fixture = MockRender(
+        '<lazy-projection-host><span></span><i projectedAlias></i></lazy-projection-host>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const alias = ngMocks.find(fixture, 'i');
+      const inherited = fixture.debugElement.injector.get(VALUE);
+      expect(child.injector.get(VALUE)).toBe(inherited);
+      expect(alias.injector.get(VALUE)).toBe(inherited);
+      expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+      expect(ngMocks.get(alias, VALUE, undefined)).toBeUndefined();
+      expect(ngMocks.findInstances(alias, VALUE)).toEqual([]);
+      expect(calls).toBe(0);
+
+      const host = ngMocks.find(fixture, ProjectionHost);
+      expect(ngMocks.get(host, VALUE)).not.toBe(inherited);
+      expect(calls).toBe(1);
+    });
+
+    it('keeps a projected alias that only matches the rendered wrapper', () => {
+      TestBed.configureTestingModule({
+        declarations: [ProjectionHost, ProjectedAlias],
+      }).overrideComponent(ProjectionHost, {
+        set: {
+          template:
+            '<section projectedAlias><ng-content></ng-content></section>',
+          providers: [
+            Service,
+            { provide: VALUE, useValue: new Service() },
+          ],
+        },
+      });
+      const fixture = MockRender(
+        '<lazy-projection-host><span projectedAlias></span></lazy-projection-host>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = child.injector.get(VALUE);
+      expect(instance).toBe(
+        ngMocks.find(fixture, 'section').injector.get(VALUE),
+      );
+      expect(instance).not.toBe(
+        ngMocks.find(fixture, ProjectionHost).injector.get(VALUE),
+      );
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstance(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+    });
 
     it('leaves the parent factory lazy when the child provides its own object', () => {
       TestBed.configureTestingModule({

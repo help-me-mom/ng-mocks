@@ -82,7 +82,7 @@ const resolveBinding = (owner: object, name: string | symbol, target?: BindingTa
 // A custom setter can write locally while the surviving getter still reads the shared parameter.
 export const getReadBinding = (instance: object, key: keyof any) => {
   const name = typeof key === 'number' ? String(key) : key;
-  const target = getBindingTarget(helperExtractPropertyDescriptor(instance, name), 'get');
+  const target = getAccessorBinding(helperExtractPropertyDescriptor(instance, name), 'get')?.target;
   return (target && resolveBinding(instance, name, target, 'get')) ?? { instance, key: name };
 };
 

@@ -18,8 +18,8 @@ import {
   MockControlValueAccessorProxy,
   MockValidatorProxy,
 } from '../common/mock-control-value-accessor-proxy';
-import { getGlobalState } from '../common/ng-mocks-universe';
-import { createResolveProvider } from '../mock-service/helper.resolve-provider';
+import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
+import { createResolveProvider, getProviderOverride } from '../mock-service/helper.resolve-provider';
 
 import toExistingProvider from './to-existing-provider';
 import toFactoryProvider from './to-factory-provider';
@@ -93,20 +93,21 @@ const processTokens = (sourceType: AnyType<unknown>, mockType: AnyType<any>, pro
 };
 
 const processOwnUseExisting = (sourceType: AnyType<any>, mockType: AnyType<any>, entry: ModuleEntry) => {
-  const { value: provider, token: provide } = entry;
+  const { token: provide } = entry;
 
   // Check tests/issue-302/test.spec.ts
-  if (provide === coreForm.NgControl || provide === coreForm.FormControlDirective) {
+  if (entry.recipe !== 'useExisting' || provide === coreForm.NgControl || provide === coreForm.FormControlDirective) {
     return undefined;
   }
 
-  if (provider !== provide && 'useExisting' in provider && getProviderTarget(entry, 'useExisting') === sourceType) {
-    const mockProvider = toExistingProvider(provide, mockType);
-
-    return isMultiProvider(entry) ? { ...mockProvider, multi: true } : mockProvider;
+  // An implicit mock from a shallow parent must not replace the child's own instance.
+  const override = !ngMocksUniverse.config.get(provide)?.__internal && getProviderOverride(provide);
+  if (override || getProviderTarget(entry, 'useExisting') !== sourceType) {
+    return undefined;
   }
 
-  return undefined;
+  const mockProvider = toExistingProvider(provide, mockType);
+  return isMultiProvider(entry) ? { ...mockProvider, multi: true } : mockProvider;
 };
 
 const cloneList = (
@@ -131,6 +132,10 @@ const cloneList = (
     entries.push(entry);
     if (provide === coreForm.NG_VALUE_ACCESSOR) {
       setControlValueAccessor = false;
+    }
+    // Apply exclusions before creating form proxies or resolving a self alias.
+    if (entry.recipe && ngMocksUniverse.isExcludedDef(provide)) {
+      continue;
     }
     const proxies = processTokens(sourceType, mockType, provide);
     if (proxies) {

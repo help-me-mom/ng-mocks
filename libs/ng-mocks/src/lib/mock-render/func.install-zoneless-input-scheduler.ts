@@ -6,7 +6,7 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { getBindingSource, getReadBinding, markScheduledBinding } from './func.binding';
-import { clearOutputValue } from './func.output-binding';
+import { clearOutputValue, moveOutputValue } from './func.output-binding';
 
 type Params = Record<keyof any, unknown>;
 
@@ -156,9 +156,19 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
 
   // Accessors must stay lazy when the first change detection is deferred.
   let value: unknown = descriptor?.value;
-  const write = descriptor?.set ?? ((next: unknown) => (value = next));
+  const get = descriptor?.get ?? (() => value);
+  const write =
+    descriptor?.set ??
+    ((next: unknown) => {
+      clearOutputValue(get, input, next);
+      value = next;
+    });
+  if (!descriptor?.set) {
+    // An output-only fixture may already have stored an event on this field.
+    moveOutputValue(source, input, get);
+  }
   const binding = {
-    get: descriptor?.get ?? (() => value),
+    get,
     set: createSetter(source, input, shared ?? subscription, write),
   };
   const stub = markScheduledBinding(binding, descriptor);

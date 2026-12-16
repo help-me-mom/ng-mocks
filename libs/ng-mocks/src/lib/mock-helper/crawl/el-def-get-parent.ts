@@ -1,4 +1,4 @@
-import { DebugElement, EmbeddedViewRef, ViewContainerRef } from '@angular/core';
+import { DebugElement, DebugNode, EmbeddedViewRef, ViewContainerRef } from '@angular/core';
 
 import coreInjector from '../../common/core.injector';
 
@@ -54,11 +54,16 @@ const scanViewRef = (node: DebugElement) => {
   return result;
 };
 
-export default (node: any) => {
+export const getDeclaredParent = (node: DebugNode & { _debugContext?: unknown }) => {
   const declared = elDefGetNode(node, true);
+  const element = declared && node._debugContext ? declared.renderElement : declared;
+  return { declared, element };
+};
+
+export default (node: any) => {
+  const { declared, element } = getDeclaredParent(node);
   // Projected content can render inside a wrapper around ng-content.
   // Follow the rendered parent for elements, but keep structural anchors.
-  const element = declared && node._debugContext ? declared.renderElement : declared;
   if (element?.nodeType === 1 && element !== node.nativeNode.parentNode && node.parent) {
     return elDefGetNode(node.parent);
   }

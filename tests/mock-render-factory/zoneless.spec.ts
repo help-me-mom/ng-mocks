@@ -260,6 +260,176 @@ describe('mock-render-factory:zoneless', () => {
     expect(params.action).toBe(handler);
   });
 
+  it('keeps an emitted function as data when a live copy receives the next event', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const source: { action?: Action } = { action: undefined };
+    const target: { action?: Action } = { action: undefined };
+    const factory = MockRenderFactory(ActionComponent, ['action']);
+    const first = factory(source);
+    const second = factory(target);
+    ngMocks.stub(target, source);
+
+    first.point.componentInstance.changed.emit(handler);
+    await second.whenStable();
+    expect(second.point.componentInstance.current).toBe(handler);
+    second.point.componentInstance.changed.emit('replacement');
+    await second.whenStable();
+    expect(calls).toEqual([]);
+    expect(first.point.componentInstance.current).toBe('replacement');
+    expect(target.action).toBe('replacement');
+
+    // Installing the same function explicitly makes it a handler on both sides.
+    target.action = handler;
+    await second.whenStable();
+    first.point.componentInstance.changed.emit('handled');
+    expect(calls).toEqual(['handled']);
+  });
+
+  it('keeps an emitted function as data when the original receives the next event', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const source: { action?: Action } = { action: undefined };
+    const factory = MockRenderFactory(ActionComponent, ['action']);
+    const first = factory(source);
+    const target: { action?: Action } = { action: undefined };
+    ngMocks.stub(target, source);
+    const second = factory(target);
+
+    second.point.componentInstance.changed.emit(handler);
+    await first.whenStable();
+    expect(first.point.componentInstance.current).toBe(handler);
+    first.point.componentInstance.changed.emit('replacement');
+    await first.whenStable();
+    expect(calls).toEqual([]);
+    expect(second.point.componentInstance.current).toBe(
+      'replacement',
+    );
+    expect(source.action).toBe('replacement');
+  });
+
+  it('preserves an earlier output when a second fixture starts observing the input', async () => {
+    @Component({
+      selector: 'target-output-only',
+      standalone: false,
+      template: '',
+    })
+    class OutputOnlyComponent {
+      @Output() public action = new EventEmitter<Action>();
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent, OutputOnlyComponent],
+    });
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const params: { action?: Action } = { action: undefined };
+    const emit = MockRenderFactory(OutputOnlyComponent, ['action']);
+    const observe = MockRenderFactory(ActionComponent, ['action']);
+    emit.configureTestBed();
+    observe.configureTestBed();
+    const first = emit(params);
+    first.point.componentInstance.action.emit(handler);
+
+    const second = observe(params);
+    await second.whenStable();
+    expect(second.point.componentInstance.current).toBe(handler);
+    second.point.componentInstance.changed.emit('next');
+    await second.whenStable();
+    expect(calls).toEqual([]);
+    expect(params.action).toBe('next');
+  });
+
+  it('reinstalls a callback on a wrapper passed as parameters to another fixture', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const source = MockRenderFactory(ActionComponent);
+    const render = MockRenderFactory(ActionComponent, ['action']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const first = source<{
+      action: Action;
+      current: Action;
+      changed: EventEmitter<Action>;
+    }>();
+    const params = first.componentInstance;
+    const second = render(params);
+    const output = second.point.componentInstance.changed;
+
+    output.emit(handler);
+    await second.whenStable();
+    expect(second.point.componentInstance.current).toBe(handler);
+    params.action = handler;
+    output.emit('handled');
+    expect(calls).toEqual(['handled']);
+    expect(params.action).toBe(handler);
+  });
+
+  it('keeps a function payload when the wrapper ignores a write to name', async () => {
+    @Component({
+      selector: 'target-name',
+      standalone: false,
+      template: '',
+    })
+    class NameComponent {
+      @Input('name') public current?: Action;
+      @Output('name') public changed = new EventEmitter<Action>();
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [NameComponent],
+    });
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const params: { name?: Action } = { name: undefined };
+    const fixture = MockRender(NameComponent, params);
+    const output = fixture.point.componentInstance.changed;
+
+    output.emit(handler);
+    await fixture.whenStable();
+    expect(params.name).toBe(handler);
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'name',
+      () => undefined,
+      'set',
+    );
+    output.emit('ignored');
+    output.emit('again');
+    expect(calls).toEqual([]);
+    expect(params.name).toBe(handler);
+  });
+
+  it('reinstalls a callback through a scheduled setter after replacing its getter', () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const params: { action?: Action } = { action: undefined };
+    const fixture = MockRender(ActionComponent, params);
+    const mirror: { action?: Action } = { action: undefined };
+    ngMocks.stub(mirror, params);
+    ngMocks.stubMember(params, 'action', () => mirror.action, 'get');
+    const output = fixture.point.componentInstance.changed;
+
+    output.emit(handler);
+    expect(params.action).toBe(handler);
+    params.action = handler;
+    output.emit('handled');
+    expect(calls).toEqual(['handled']);
+    expect(params.action).toBe(handler);
+  });
+
   it('keeps an emitted function as data when the input setter ignores a write', async () => {
     TestBed.configureTestingModule({
       declarations: [ActionComponent],

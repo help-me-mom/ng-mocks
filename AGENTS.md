@@ -197,6 +197,7 @@
   Attach a spy from a one-time factory to a function from the default factory.
   Configure [nested mocks and stubs](tests/auto-spy/instances.spec.ts) before the builder starts.
   Assign a new mock in the callback. Check the original and new methods after a factory change.
+  Repeat with a generated method and a collection on a nested service. Leave unrelated getters untouched.
   Check [inherited spies](tests/auto-spy/inherited.spec.ts) on a nested mock and on a subclass.
   Hide the inherited method with an own replacement. Check [scheduled setters](tests/auto-spy/zoneless.spec.ts).
   Distinguish real collections from collection mocks. Keep user getters lazy. Repeat the same runner
@@ -240,6 +241,8 @@
   and Angular 5. Give a single query and a list query the same selector. View Engine rejects duplicate references.
 - Declare a real named function at file scope for [function detection](tests/mock-service/test.spec.ts).
   The detector reads the function source with `Function.prototype.toString.call` and ignores a custom `toString`.
+- Check [method aliases](tests/mock-service/property-names.spec.ts) on the prototype, instance and nested
+  options. Compare repeated references to one instance with two instances of the same class.
 - Distinguish an [application member named constructor](tests/mock-service/property-names.spec.ts) from the
   constructor of its prototype. Check [mock identity](tests/is-mock-of/injectable.spec.ts) without invoking getters.
   Use `Object.defineProperty` for [accessors named constructor](tests/ng-mocks-stub/own-members.spec.ts).
@@ -310,6 +313,8 @@
   emit again. Check shared parameters, inherited wrapper getters and setters that emit during a write.
   Reinstall a payload as a handler with `stub` and `stubMember`. Check shared and independent parameters.
   Repeat with [a scheduled input](tests/mock-render-factory/zoneless.spec.ts) and an ignored write.
+  Emit through one copy of the input and receive the next event through another. Check an event stored
+  before scheduling. Reinstall the callback on a wrapper passed to a second fixture.
   Compare inferred and explicit bindings for a non-enumerable parameter. Verify which writes update the view.
 - Compare [HTML strings](tests/ng-mocks-format-text/test.spec.ts) with literal text from native nodes
   and containers. Decode entities only in the original HTML string.
@@ -358,6 +363,8 @@
   Test the active fixture and reuse after reset. Inject component and directive mocks before rendering.
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
   Count [forwarded node aliases](tests/mock-builder-cache/node-aliases.spec.ts) before configuring TestBed.
+  Exclude a self alias or supply a replacement. Count reads of discarded provider getters.
+  Check [global exclusion of a form accessor](tests/control-value-accessor-form-control/test.spec.ts) after cache reuse.
   Change the [alias target](tests/issue-15764/providers.spec.ts) between a direct mock and a module build.
   Change a [provider token](tests/issue-15764/provider-tokens.spec.ts) or move a recipe between
   [providers and viewProviders](tests/issue-15764/provider-lists.spec.ts). Check the multi flag before
@@ -438,6 +445,8 @@
   Check direct host view destruction and the [directive fixture](tests/ng-mocks-find/directive-fixture.spec.ts).
   Compare a [direct child provider](tests/ng-mocks-find-instance-token/local-providers.spec.ts) with an alias
   to an inherited instance. Check that the direct lookup leaves the parent factory idle.
+  For projected children, compare the declaration parent with the wrapper around `ng-content` in both
+  View Engine and Ivy. Count calls to private host and wrapper factories.
   For [container aliases](tests/ng-mocks-find-instance-token/container-alias.spec.ts), put only the alias target
   on the container. Count ancestor factory calls and forward reference reads for singular and plural lookups.
   Compare [alias chains](tests/ng-mocks-find-instance-token/aliased-providers.spec.ts) in `providers` and

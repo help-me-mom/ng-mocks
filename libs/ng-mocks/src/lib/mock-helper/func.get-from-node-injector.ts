@@ -3,9 +3,10 @@ import { DebugNode, getDebugNode, Injector } from '@angular/core';
 import coreDefineProperty from '../common/core.define-property';
 import coreInjector from '../common/core.injector';
 import { AnyDeclaration } from '../common/core.types';
+import { getElementDefinition } from '../common/func.get-view-engine-provider';
 import { isNgDef } from '../common/func.is-ng-def';
 
-import elDefGetNode from './crawl/el-def-get-node';
+import { getDeclaredParent } from './crawl/el-def-get-parent';
 import nestedCheckParent from './crawl/nested-check-parent';
 import { Node } from './func.get-from-node';
 import resolveLocalInstance from './func.is-local-instance';
@@ -35,12 +36,12 @@ const getParentWithInjector = (node: DebugNode, parent: DebugNode | null, token:
   }
 
   // A wrapper around ng-content is the rendered parent. Providers come from the declaration parent.
+  const { element } = getDeclaredParent(node);
+  if (element?.nodeType === 1 && element !== parent.nativeNode) {
+    parent = getDebugNode(element)!;
+  }
   const child = getIvyDirectives(node);
   if (child?.node.parent) {
-    const declared = elDefGetNode(node, true);
-    if (declared.nodeType === 1 && declared !== parent.nativeNode) {
-      parent = getDebugNode(declared)!;
-    }
     // Only bypass a private provider for this token. SkipSelf can also skip an outlet's injector.
     const owner = getIvyDirectives(parent);
     const tokens = parent.providerTokens;
@@ -50,7 +51,18 @@ const getParentWithInjector = (node: DebugNode, parent: DebugNode | null, token:
       return node.providerTokens.indexOf(token) < 0 ? node.injector : getPublicInjector(node, child.node.parent);
     }
   }
-  return parent.injector;
+  const injector = parent.injector;
+  const host = getElementDefinition(node.injector)?.parent;
+  if (host && host === getElementDefinition(injector) && host.element.allProviders !== host.element.publicProviders) {
+    // View Engine ignores SkipSelf. Projected children only see the public providers on the host.
+    const inherited: Injector = Object.create(injector);
+    coreDefineProperty(inherited, 'elDef', {
+      ...host,
+      element: { ...host.element, allProviders: host.element.publicProviders },
+    });
+    return inherited;
+  }
+  return injector;
 };
 
 export default <T>(

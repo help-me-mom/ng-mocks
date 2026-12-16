@@ -6,8 +6,22 @@ import mockHelperStub from '../mock-helper/mock-helper.stub';
 import checkIsClass from './check.is-class';
 import checkIsInst from './check.is-inst';
 import helperMockService from './helper.mock-service';
+import { MockedFunction } from './types';
 
-type MockServiceHandler = (cache: Map<any, any>, service: any, prefix?: string, overrides?: any) => any;
+interface MockCache {
+  mocks: Map<unknown, unknown>;
+  callbacks: Map<unknown, MockedFunction>;
+}
+
+type MockServiceHandler = (cache: MockCache, service: any, prefix?: string, overrides?: any) => any;
+
+// Keep the first instance's stubs for external references. A nested service can temporarily shadow them.
+const swapMethodMocks = (cache: MockCache, methods: Map<unknown, unknown>): void => {
+  for (const [method, mock] of methods) {
+    methods.set(method, cache.mocks.get(method) ?? mock);
+    cache.mocks.set(method, mock);
+  }
+};
 
 const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
   [
@@ -15,7 +29,7 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
     (cache, service, prefix) => {
       const prototype = Object.getOwnPropertyDescriptor(service, 'prototype')!.value;
       const value = helperMockService.createMockFromPrototype(prototype, prefix);
-      cache.set(service, value);
+      cache.mocks.set(service, value);
 
       return value;
     },
@@ -24,7 +38,7 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
     value => typeof value === 'function',
     (cache, service, prefix) => {
       const value = helperMockService.mockFunction(`func:${prefix || funcGetName(service)}`);
-      cache.set(service, value);
+      cache.callbacks.set(service, value);
 
       return value;
     },
@@ -33,7 +47,7 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
     Array.isArray,
     (cache, service) => {
       const value: unknown[] = [];
-      cache.set(service, value);
+      cache.mocks.set(service, value);
 
       return value;
     },
@@ -42,8 +56,10 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
     checkIsInst,
     (cache, service, prefix, callback) => {
       const prototype = Object.getPrototypeOf(service);
-      const value = helperMockService.createMockFromPrototype(prototype, prefix);
-      cache.set(service, value);
+      const methodMocks = new Map<unknown, MockedFunction>();
+      const value = helperMockService.createMockFromPrototype(prototype, prefix, methodMocks, cache.callbacks);
+      cache.mocks.set(service, value);
+      swapMethodMocks(cache, methodMocks);
       for (const property of [...Object.getOwnPropertyNames(service), ...Object.getOwnPropertySymbols(service)]) {
         const descriptor = Object.getOwnPropertyDescriptor(service, property);
         if (!descriptor || property === '__ngMocks') {
@@ -57,25 +73,26 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
           }
           continue;
         }
-        const mock: any = callback(cache, descriptor.value, `${prefix || 'instance'}.${String(property)}`);
+        const mock: unknown = callback(cache, descriptor.value, `${prefix || 'instance'}.${String(property)}`);
         // Omit empty fields unless they hide an inherited member. Define the
         // value directly to avoid inherited setters such as __proto__.
         if (mock !== undefined || (prototype && property in prototype)) {
           coreDefineProperty(value, property, mock, descriptor.enumerable);
         }
       }
+      swapMethodMocks(cache, methodMocks);
       return value;
     },
   ],
 ];
 
-const mockVariable = (cache: Map<any, any>, service: any, prefix: string, callback: MockServiceHandler) => {
+const mockVariable = (cache: MockCache, service: any, prefix: string, callback: MockServiceHandler) => {
   for (const [check, createMock] of mockVariableMap) {
     if (!check(service)) {
       continue;
     }
 
-    return cache.get(service) ?? createMock(cache, service, prefix, callback);
+    return cache.mocks.get(service) ?? cache.callbacks.get(service) ?? createMock(cache, service, prefix, callback);
   }
 };
 
@@ -141,9 +158,5 @@ export function MockService(service: any, ...args: any[]): any {
   const prefix = args.length > 0 && typeof args[0] === 'string' ? args[0] : args[1];
   const overrides = args.length > 0 && args[0] && typeof args[0] === 'object' ? args[0] : undefined;
 
-  const cache = new Map();
-  const result = mockService(cache, service, prefix, overrides);
-  cache.clear();
-
-  return result;
+  return mockService({ mocks: new Map(), callbacks: new Map() }, service, prefix, overrides);
 }
