@@ -1,4 +1,4 @@
-import { InjectionToken } from '@angular/core';
+import { InjectionToken, Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import {
@@ -201,6 +201,106 @@ describe('auto-spy:instances', () => {
     } finally {
       ngMocks.autoSpy('reset');
     }
+  });
+
+  it('updates a generated method inside nested collections on a client', async () => {
+    class ClientGroup {
+      public readonly options = {
+        services: [MockService(TargetService)],
+      };
+    }
+
+    const token = new InjectionToken<{ client: ClientGroup }>(
+      'client',
+    );
+    MockInstance(token, () => ({ client: new ClientGroup() }));
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    expect(
+      previous.client.options.services[0].read(),
+    ).toBeUndefined();
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(token)).toBe(previous);
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      const current = ngMocks.get(token);
+      expect(current.client.options.services[0].read()).toBe(
+        'custom',
+      );
+      expect(
+        previous.client.options.services[0].read(),
+      ).toBeUndefined();
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('keeps cyclic client options without inspecting unrelated service dependencies', async () => {
+    let reads = 0;
+    const dependency = new Proxy(new TargetService(), {
+      ownKeys: () => {
+        reads += 1;
+        return [];
+      },
+    });
+    class ClientGroup {
+      public readonly options = new Map<string, object>();
+
+      public constructor() {
+        this.options.set('services', [dependency]);
+        this.options.set('parent', this.options);
+      }
+    }
+
+    const token = new InjectionToken<{ client: ClientGroup }>(
+      'client',
+    );
+    MockInstance(token, () => ({ client: new ClientGroup() }));
+    const builder = MockBuilder().mock(token);
+    await builder;
+    const previous = ngMocks.get(token);
+    TestBed.resetTestingModule();
+
+    ngMocks.autoSpy(() => () => 'custom');
+    try {
+      await builder;
+      expect(ngMocks.get(token) === previous).toBe(true);
+      expect(reads).toBe(0);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('leaves other providers alone when a callback retains its injector', async () => {
+    const token = new InjectionToken<{ injector?: Injector }>(
+      'target',
+    );
+    const other = new InjectionToken<object>('other');
+    let reads = 0;
+    const unrelated = new Proxy(
+      {},
+      {
+        ownKeys: () => {
+          reads += 1;
+          return [];
+        },
+      },
+    );
+    MockInstance(token, (_instance, injector) => ({ injector }));
+    await MockBuilder()
+      .mock(token)
+      .provide({ provide: other, useFactory: () => unrelated });
+
+    expect(ngMocks.get(other) === unrelated).toBe(true);
+    reads = 0;
+    const current = ngMocks.get(token);
+    expect(reads).toBe(0);
+    expect(current.injector!.get(other) === unrelated).toBe(true);
   });
 
   it('updates inherited mock methods in a collection on a nested service instance', async () => {

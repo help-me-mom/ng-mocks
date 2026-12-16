@@ -159,7 +159,7 @@ export class Mock {
     Object.setPrototypeOf(this, mockOf.prototype);
 
     applyOverrides(this, mockOf, injector ?? undefined);
-    getSpyCache()?.track(this);
+    getSpyCache()?.track(this, injector);
     // Declaration providers are created lazily by Angular during render. Register the fully prepared
     // mock instance here so a previous TestBed.inject seed can replay its overrides onto it.
     resolveMockDeclaration(mockOf, this);

@@ -1,6 +1,5 @@
 import { Component, Directive, NgModule, ViewChild } from '@angular/core';
 
-import CoreDefStack from '../common/core.def-stack';
 import { AnyType, DirectiveIo } from '../common/core.types';
 import decorateInputs from '../common/decorate.inputs';
 import decorateMock from '../common/decorate.mock';
@@ -8,6 +7,7 @@ import decorateOutputs from '../common/decorate.outputs';
 import decorateQueries from '../common/decorate.queries';
 import funcDirectiveIoBuild from '../common/func.directive-io-build';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
+import { withMockResolver } from '../common/func.resolve-module-entry';
 import { ngMocksMockConfig } from '../common/mock';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import mockNgDef from '../mock-module/mock-ng-def';
@@ -82,13 +82,8 @@ export default <T extends Component & Directive>(
       standalone?: boolean;
     },
   params: T,
-): Component & Directive => {
-  const hasResolver = ngMocksUniverse.config.has('mockNgDefResolver');
-  if (!hasResolver) {
-    ngMocksUniverse.config.set('mockNgDefResolver', new CoreDefStack());
-  }
-
-  try {
+): Component & Directive =>
+  withMockResolver(() => {
     const options: T & { imports?: any[]; hostDirectives?: any[]; standalone?: boolean } = {
       ...params,
     };
@@ -175,9 +170,4 @@ export default <T extends Component & Directive>(
     }
 
     return options;
-  } finally {
-    if (!hasResolver) {
-      ngMocksUniverse.config.delete('mockNgDefResolver');
-    }
-  }
-};
+  });

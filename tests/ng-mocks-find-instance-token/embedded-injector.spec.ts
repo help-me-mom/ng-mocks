@@ -32,6 +32,40 @@ class ProjectionHost {}
 class ProjectedAlias {}
 
 describe('ng-mocks-find-instance-token:embedded-injector', () => {
+  it('compares embedded roots with the injector supplied to the outlet', () => {
+    TestBed.configureTestingModule({
+      declarations: [ProjectedAlias],
+      imports: [CommonModule],
+    });
+    const outletInjector = Injector.create({
+      providers: [
+        { provide: SOURCE, useValue: shared },
+        { provide: VALUE, useExisting: SOURCE },
+      ],
+    });
+    const fixture = MockRender(
+      `
+        <ng-template #body><span></span><i projectedAlias></i></ng-template>
+        <ng-container
+          [ngTemplateOutlet]="body"
+          [ngTemplateOutletInjector]="outletInjector"
+        ></ng-container>
+      `,
+      { outletInjector },
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const alias = ngMocks.find(fixture, 'i');
+    const directive = alias.injector.get(ProjectedAlias);
+    expect(child.injector.get(VALUE)).toBe(shared);
+    expect(alias.injector.get(VALUE)).toBe(shared);
+    expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+    expect(ngMocks.get(alias, VALUE, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+    expect(ngMocks.findInstances(alias, VALUE)).toEqual([]);
+    // The parent comparison must leave the element's own injector intact.
+    expect(alias.injector.get(ProjectedAlias)).toBe(directive);
+  });
+
   it('excludes the projection host provider when the outlet has an injector', () => {
     TestBed.configureTestingModule({
       declarations: [ProjectionHost, ProjectedAlias],

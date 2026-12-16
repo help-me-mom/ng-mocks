@@ -8,7 +8,7 @@ import { MockedDebugElement } from '../mock-render/types';
 
 import nestedCheckParent from './crawl/nested-check-parent';
 import mockHelperFind from './find/mock-helper.find';
-import funcGetFromNode from './func.get-from-node';
+import funcGetFromNode, { isContainerProvider } from './func.get-from-node';
 import funcGetLastFixture from './func.get-last-fixture';
 import funcParseFindArgsName from './func.parse-find-args-name';
 
@@ -55,7 +55,7 @@ export default <T>(...args: any[]) => {
   // Looking for a related structural directive.
   if (root) {
     const parent = nestedCheckParent(root, undefined);
-    if (parent && parent.nativeNode.nodeName === '#comment') {
+    if (isContainerProvider(root, parent, source)) {
       const result = funcGetFromNode([], parent, source, 'first');
       if (result.length > 0) {
         return result[0];

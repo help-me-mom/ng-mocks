@@ -1,8 +1,13 @@
 import CoreDefStack from '../common/core.def-stack';
 import { AnyDeclaration } from '../common/core.types';
+import { ModuleEntry } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
-type Choices = Map<AnyDeclaration<unknown>, string | undefined>;
+import { hasChangedList, ProviderSource } from './clone-providers';
+
+interface Choices extends Map<AnyDeclaration<unknown>, string | undefined> {
+  providers?: Map<ProviderSource, ModuleEntry[]>;
+}
 
 type Selection = { choices: Choices; scoped: boolean; skipMock: boolean };
 
@@ -33,6 +38,25 @@ const includeChoices = (parent: Choices, choices: Choices): void => {
   for (const [def, choice] of choices) {
     parent.set(def, choice);
   }
+  for (const [list, entries] of choices.providers ?? []) {
+    parent.providers ??= new Map();
+    parent.providers.set(list, entries);
+  }
+};
+
+const hasChangedChoices = (choices: Choices, previous?: Set<AnyDeclaration<unknown>>): boolean => {
+  for (const [def, choice] of choices) {
+    if (previous?.has(def) || choice !== ngMocksUniverse.getResolution(def)) {
+      return true;
+    }
+  }
+  // A cached parent also owns the provider lists of its generated imports and declarations.
+  for (const [list, entries] of choices.providers ?? []) {
+    if (hasChangedList(list, entries)) {
+      return true;
+    }
+  }
+  return false;
 };
 
 // A sibling can reuse a previous selection without resolving its dependencies again.
@@ -60,29 +84,27 @@ export default <T extends object | undefined>(source: unknown, resolve: () => T)
 
   const selected = cacheDeclarations.get(source);
   const cached = getSelection(selected);
-  const resolver: CoreDefStack<AnyDeclaration<unknown>, unknown> | undefined = config.get('mockNgDefResolver');
+  const resolver: CoreDefStack<AnyDeclaration<unknown>, unknown> = config.get('mockNgDefResolver');
   // Capture actual lookups so aliases and wrapper recipes never need a second forwardRef call.
   const current: Choices = new Map();
   const parent: Choices | undefined = config.get('ngMocksGutsDependencies');
   // Only top-level entries of a guts request share unrelated modules' choices.
   // Nested imports replay the selections owned by their cached parent.
-  const previous = !parent && resolver ? new Set(resolver.keys()) : undefined;
+  const previous = parent ? undefined : new Set(resolver.keys());
   config.set('ngMocksGutsDependencies', current);
   try {
-    if (cached && (cached.scoped || cached.skipMock !== isKept(source, selected))) {
+    if (
+      cached &&
+      (cached.scoped || cached.skipMock !== isKept(source, selected) || hasChangedChoices(cached.choices, previous))
+    ) {
       cacheDeclarations.delete(source);
-    } else if (cached) {
-      for (const [def, choice] of cached.choices) {
-        if (previous?.has(def) || choice !== ngMocksUniverse.getResolution(def)) {
-          cacheDeclarations.delete(source);
-          current.clear();
-          break;
-        }
-      }
+      current.clear();
+    } else if (cached?.choices.providers) {
+      current.providers = new Map(cached.choices.providers);
     }
     // Providers can depend on an earlier sibling or wait for the module's own imports.
     // Keep these classes available for lookup without reusing them in isolation.
-    const pending = resolver?.afterImports;
+    const pending = resolver.afterImports;
     const before = pending?.length;
     const result = resolve();
     if (result) {

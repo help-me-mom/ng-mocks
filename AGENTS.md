@@ -198,8 +198,10 @@
   Configure [nested mocks and stubs](tests/auto-spy/instances.spec.ts) before the builder starts.
   Assign a new mock in the callback. Check the original and new methods after a factory change.
   Repeat with a generated method and a collection on a nested service. Leave unrelated getters untouched.
+  Nest a collection in a client's options. Retain the callback injector and check that other providers stay idle.
   Check [inherited spies](tests/auto-spy/inherited.spec.ts) on a nested mock and on a subclass.
   Hide the inherited method with an own replacement. Check [scheduled setters](tests/auto-spy/zoneless.spec.ts).
+  Check methods stored in a scheduled field and behind a copied wrapper. Read only generated binding values.
   Distinguish real collections from collection mocks. Keep user getters lazy. Repeat the same runner
   selection across [package entries](e2e/jest/src/esm/package-entries/providers.spec.ts).
 - Compare [binding overrides](tests/mock-render-metadata/own-overrides.spec.ts) with the actual Angular binding.
@@ -315,6 +317,8 @@
   Repeat with [a scheduled input](tests/mock-render-factory/zoneless.spec.ts) and an ignored write.
   Emit through one copy of the input and receive the next event through another. Check an event stored
   before scheduling. Reinstall the callback on a wrapper passed to a second fixture.
+  Retrieve [explicit stubs](tests/mock-render-factory/value-keys-zoneless.spec.ts) through both copies.
+  Rebind one copy to a separate parameter that contains the same function.
   Compare inferred and explicit bindings for a non-enumerable parameter. Verify which writes update the view.
 - Compare [HTML strings](tests/ng-mocks-format-text/test.spec.ts) with literal text from native nodes
   and containers. Decode entities only in the original HTML string.
@@ -363,6 +367,8 @@
   Test the active fixture and reuse after reset. Inject component and directive mocks before rendering.
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
   Count [forwarded node aliases](tests/mock-builder-cache/node-aliases.spec.ts) before configuring TestBed.
+  Repeat [direct mocks](tests/mock-builder-cache/direct-node-aliases.spec.ts) after changing a provider token,
+  class or multi flag. Check the original mock, the new mock and reuse by a parent module.
   Exclude a self alias or supply a replacement. Count reads of discarded provider getters.
   Check [global exclusion of a form accessor](tests/control-value-accessor-form-control/test.spec.ts) after cache reuse.
   Change the [alias target](tests/issue-15764/providers.spec.ts) between a direct mock and a module build.
@@ -447,6 +453,12 @@
   to an inherited instance. Check that the direct lookup leaves the parent factory idle.
   For projected children, compare the declaration parent with the wrapper around `ng-content` in both
   View Engine and Ivy. Count calls to private host and wrapper factories.
+  Insert a template under another provider with both an element and a container outlet.
+  Compare the declaration injector, the [outlet injector](tests/ng-mocks-find-instance-token/embedded-injector.spec.ts)
+  and the insertion anchor. Keep the structural directive accessible.
+  Check a template at its own anchor on Angular 9. Early Ivy links the anchor to its template.
+  Check outlet providers on Angular 14 and the latest target. Some injectors forward `SkipSelf` to the outlet.
+  Resolve the child's own directive again after the inherited lookup.
   For [container aliases](tests/ng-mocks-find-instance-token/container-alias.spec.ts), put only the alias target
   on the container. Count ancestor factory calls and forward reference reads for singular and plural lookups.
   Compare [alias chains](tests/ng-mocks-find-instance-token/aliased-providers.spec.ts) in `providers` and

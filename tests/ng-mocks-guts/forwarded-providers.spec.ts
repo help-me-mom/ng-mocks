@@ -134,6 +134,51 @@ describe('ng-mocks-guts:forwarded providers', () => {
     expect(ngMocks.get(MULTI)).toEqual(['real']);
   });
 
+  it('leaves a direct multi alias getter idle when its token is explicitly mocked', () => {
+    let reads = 0;
+    ngMocks.globalMock(MULTI);
+    try {
+      const metadata = ngMocks.guts(FIRST, [
+        { provide: FIRST, useValue: 'real' },
+        {
+          provide: MULTI,
+          get useExisting() {
+            reads += 1;
+            return FIRST;
+          },
+          multi: true,
+        },
+      ]);
+
+      expect(reads).toBe(0);
+      TestBed.configureTestingModule(metadata);
+      expect(ngMocks.get(FIRST)).toBe('real');
+      expect(() => ngMocks.get(MULTI)).toThrow();
+    } finally {
+      ngMocks.globalWipe(MULTI);
+    }
+  });
+
+  it('reads a direct multi alias getter once when selecting a kept target', () => {
+    let reads = 0;
+    const metadata = ngMocks.guts(FIRST, [
+      { provide: FIRST, useValue: 'real' },
+      {
+        provide: MULTI,
+        get useExisting() {
+          reads += 1;
+          return FIRST;
+        },
+        multi: true,
+      },
+    ]);
+
+    // Angular reads the retained recipe when it creates the injector.
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(MULTI)).toEqual(['real']);
+  });
+
   it('keeps a wrapper multi alias to a forwarded token', () => {
     let reads = 0;
     const token = forwardRef(() => {

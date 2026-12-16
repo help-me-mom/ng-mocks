@@ -5,7 +5,7 @@ import { Type } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import mockHelperCrawl from '../crawl/mock-helper.crawl';
 import mockHelperFindAll from '../find/mock-helper.find-all';
-import funcGetFromNode from '../func.get-from-node';
+import funcGetFromNode, { isContainerProvider } from '../func.get-from-node';
 import funcGetLastFixture from '../func.get-last-fixture';
 import funcParseFindArgs from '../func.parse-find-args';
 
@@ -37,13 +37,7 @@ export default <T>(...args: any[]): T[] => {
             funcGetFromNode(result, node, declaration);
             scanned.add(node);
           }
-          // A container without a matching registration would resolve a child's token on an ancestor.
-          if (
-            parent &&
-            parent.nativeNode.nodeName === '#comment' &&
-            !scanned.has(parent) &&
-            (node.providerTokens.indexOf(declaration) === -1 || parent.providerTokens.indexOf(declaration) !== -1)
-          ) {
+          if (isContainerProvider(node, parent, declaration) && !scanned.has(parent)) {
             funcGetFromNode(result, parent, declaration);
             scanned.add(parent);
           }

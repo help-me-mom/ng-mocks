@@ -1,3 +1,4 @@
+import { CommonModule } from '@angular/common';
 import { Directive, forwardRef, InjectionToken } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -140,6 +141,23 @@ describe('ng-mocks-find-instance-token:container-alias', () => {
     const fixture = MockRender(
       '<div lazyAncestor><ng-container serviceOnly><span childAlias></span></ng-container></div>',
     );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(Service);
+    expect(ngMocks.get(child, token)).toBe(instance);
+    expect(ngMocks.findInstance(child, token)).toBe(instance);
+    expect(ngMocks.findInstances(child, token)).toEqual([instance]);
+    expect(calls).toBe(0);
+  });
+
+  it('keeps the ancestor lazy when a template renders at its own anchor', () => {
+    TestBed.configureTestingModule({ imports: [CommonModule] });
+    const fixture = MockRender(`
+      <div lazyAncestor>
+        <ng-template #body serviceOnly [ngTemplateOutlet]="body">
+          <span childAlias></span>
+        </ng-template>
+      </div>
+    `);
     const child = ngMocks.find(fixture, 'span');
     const instance = child.injector.get(Service);
     expect(ngMocks.get(child, token)).toBe(instance);

@@ -1,12 +1,12 @@
 import CoreDefStack from '../common/core.def-stack';
 import coreDefineProperty from '../common/core.define-property';
 import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
-import { resolveForwardRef } from '../common/func.extract-forward-ref';
 import { readMockOf } from '../common/func.get-source-of-mock';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import {
   getProviderAlias,
   getProviderTarget,
+  hasProviderDeps,
   isMultiProvider,
   ModuleEntry,
   resolveModuleEntry,
@@ -29,15 +29,15 @@ export const getProviderOverride = (provide: unknown, recipe?: unknown) => {
 };
 
 const createFromResolution = (
-  provider: any,
-  provide: any,
+  entry: ModuleEntry,
   resolutions: CoreDefStack<any, any>,
   change: () => void,
   shared: Map<object, object>,
 ) => {
+  const { value: provider, token: provide } = entry;
   const configured = getProviderOverride(provide);
   // MockBuilder revisits generated providers. An explicit useClass recipe can have the same fields.
-  const bare = provider === provide || provider.__ngMocksBare;
+  const bare = provider === provide || ('__ngMocksBare' in provider && provider.__ngMocksBare);
   const defaultMock = bare && configured === ngMocksUniverse.cacheProviders.get(provide);
   const mockDef = configured && !defaultMock ? configured : resolutions.get(provide);
   // A self useClass can reuse the selected mock. Retaining the real declaration
@@ -45,7 +45,7 @@ const createFromResolution = (
   if (
     !bare &&
     typeof mockDef === 'function' &&
-    (mockDef === provide || provider.deps || resolveForwardRef(provider.useClass, resolutions.forwardRefs) !== provide)
+    (mockDef === provide || hasProviderDeps(entry) || getProviderTarget(entry, 'useClass') !== provide)
   ) {
     return createMockProvider(provider, provide, change, shared);
   }
@@ -143,7 +143,7 @@ const isPreconfiguredDependency = (entry: ModuleEntry): boolean => {
   return excludeInterceptors(entry);
 };
 
-const isPreconfiguredUseExisting = (entry: ModuleEntry, references: Map<unknown, unknown>): boolean => {
+const isPreconfiguredUseExisting = (entry: ModuleEntry): boolean => {
   const { token: provide } = entry;
   // Generated aliases connect a mock declaration to its local instance. Check their data property
   // without running the getter of a recipe that an explicit decision replaces.
@@ -158,7 +158,7 @@ const isPreconfiguredUseExisting = (entry: ModuleEntry, references: Map<unknown,
     return true;
   }
 
-  const target = resolveForwardRef(existing, references);
+  const target = getProviderTarget(entry, 'useExisting');
   ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(target);
   const resolution = ngMocksUniverse.getResolution(target);
 
@@ -187,7 +187,7 @@ export default (
     return change();
   }
   const multi = provider !== provide && isMultiProvider(entry);
-  if (isPreconfiguredUseExisting(entry, resolutions.forwardRefs)) {
+  if (isPreconfiguredUseExisting(entry)) {
     ngMocksUniverse.touches.add(provide);
 
     return provider;
@@ -198,7 +198,7 @@ export default (
     provider !== provide && (resolution === 'keep' || (!resolution && ngMocksUniverse.flags.has('skipMock')));
   const mockDef =
     resolutions.has(provide) && !keepRecipe
-      ? createFromResolution(provider, provide, resolutions, change, shared)
+      ? createFromResolution(entry, resolutions, change, shared)
       : createMockProvider(provider, provide, change, shared);
 
   return multi && mockDef && typeof mockDef === 'object' && !mockDef.multi ? { ...mockDef, multi } : mockDef;

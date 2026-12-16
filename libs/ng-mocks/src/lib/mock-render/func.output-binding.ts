@@ -1,27 +1,9 @@
 import { isReference } from '../common/core.helpers';
-import { getGlobalState } from '../common/ng-mocks-universe';
 
 import { getBindingSource, getReadBinding } from './func.binding';
+import { getBindingOwner, outputValues } from './func.binding-values';
 
-interface OutputValues {
-  events: WeakMap<object, true>;
-  writing: boolean;
-}
 type OutputBinding = ReturnType<typeof getReadBinding>;
-
-const outputValues = getGlobalState('render:outputs', () => new WeakMap<object, Map<keyof any, OutputValues>>());
-
-// Copies of a scheduled data property share its storage, but callbacks still run on their own params.
-const getOutputOwner = (binding: OutputBinding) => ('read' in binding && binding.read) || binding.instance;
-
-export const moveOutputValue = (source: object, key: keyof any, read: () => unknown): void => {
-  const values = outputValues.get(source);
-  const state = values?.get(key);
-  if (state) {
-    outputValues.set(read, new Map([[key, state]]));
-    values!.delete(key);
-  }
-};
 
 export const resetOutputValue = (source: object, key: keyof any): void => {
   outputValues.get(source)?.delete(key);
@@ -36,7 +18,7 @@ export const clearOutputValue = (source: object, key: keyof any, value: unknown)
 };
 
 export const isOutputValue = (binding: OutputBinding, value: object): boolean =>
-  !!outputValues.get(getOutputOwner(binding))?.get(binding.key)?.events.has(value);
+  !!outputValues.get(getBindingOwner(binding))?.get(binding.key)?.events.has(value);
 
 const assignOutput = (
   binding: OutputBinding,
@@ -50,7 +32,7 @@ const assignOutput = (
   }
 
   const { instance, key } = binding;
-  const source = getOutputOwner(binding);
+  const source = getBindingOwner(binding);
   let values = outputValues.get(source);
   if (!values) {
     values = new Map();
@@ -99,7 +81,7 @@ export default <T extends object>(instance: T) =>
       }
       if (typeof handler === 'function') {
         // The callback can have its own property named call.
-        resetOutputValue(getOutputOwner(binding), binding.key);
+        resetOutputValue(getBindingOwner(binding), binding.key);
         return Function.prototype.call.call(handler, typeof value === 'function' ? binding.instance : value, event);
       }
     }

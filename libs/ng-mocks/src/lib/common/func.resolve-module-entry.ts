@@ -5,6 +5,20 @@ import funcGetType from './func.get-type';
 import { NgModuleWithProviders } from './func.is-ng-module-def-with-providers';
 import ngMocksUniverse from './ng-mocks-universe';
 
+// Cache comparisons and a fresh declaration must observe each forward reference only once.
+export const withMockResolver = <T>(resolve: () => T): T => {
+  const { config } = ngMocksUniverse;
+  if (config.has('mockNgDefResolver')) {
+    return resolve();
+  }
+  config.set('mockNgDefResolver', new CoreDefStack());
+  try {
+    return resolve();
+  } finally {
+    config.delete('mockNgDefResolver');
+  }
+};
+
 export interface ModuleEntry {
   value: object;
   token: AnyDeclaration<unknown>;
@@ -16,6 +30,7 @@ export interface ModuleEntry {
   rawAlias?: unknown;
   useClass?: unknown;
   useExisting?: unknown;
+  hasDeps?: boolean;
   multi?: boolean;
 }
 
@@ -43,6 +58,14 @@ export const isMultiProvider = (entry: ModuleEntry): boolean => {
     entry.multi = 'multi' in entry.value && !!entry.value.multi;
   }
   return entry.multi;
+};
+
+// Even an empty dependency list selects a separate provider instead of the declared class.
+export const hasProviderDeps = (entry: ModuleEntry): boolean => {
+  if (entry.hasDeps === undefined) {
+    entry.hasDeps = 'deps' in entry.value && !!entry.value.deps;
+  }
+  return entry.hasDeps;
 };
 
 // Direct imports and nested imports can share a wrapper. Leave excluded provider lists unread.

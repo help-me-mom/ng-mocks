@@ -6,8 +6,11 @@ import { flatten } from '../common/core.helpers';
 import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolve';
 import { AnyDeclaration, AnyType } from '../common/core.types';
 import { getNgType } from '../common/func.get-ng-type';
+import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import {
+  getModuleProviders,
   getProviderTarget,
+  hasProviderDeps,
   isMultiProvider,
   ModuleEntry,
   resolveModuleEntry,
@@ -47,7 +50,35 @@ const getRecipeKey = ({ value, token }: ModuleEntry) => {
   return undefined;
 };
 
-const hasChangedList = (source: AnyType<unknown>, previous: ModuleEntry[] = [], providers: unknown[]): boolean => {
+export const getProviderEntry = (input: unknown): ModuleEntry => {
+  const entry = resolveModuleEntry(input);
+  entry.recipe = getRecipeKey(entry);
+  return entry;
+};
+
+export type ProviderSource = unknown[] | NgModuleWithProviders;
+
+// Keep even an empty list. A later call can add a provider to that same array.
+export const rememberProviderList = (
+  list: ProviderSource | undefined,
+  entries: ModuleEntry[] = [],
+): ModuleEntry[] | undefined => {
+  const choices = ngMocksUniverse.config.get('ngMocksGutsDependencies');
+  if (!choices || !list) {
+    return undefined;
+  }
+  choices.providers ??= new Map();
+  choices.providers.set(list, entries);
+  return entries;
+};
+
+export const hasChangedList = (
+  list: ProviderSource,
+  previous: ModuleEntry[] = [],
+  source?: AnyType<unknown>,
+): boolean => {
+  // An imported wrapper can replace its entire list without changing the original array.
+  const providers = flatten(Array.isArray(list) ? list : (getModuleProviders(resolveModuleEntry(list)) ?? []));
   if (previous.length !== providers.length) {
     return true;
   }
@@ -57,10 +88,11 @@ const hasChangedList = (source: AnyType<unknown>, previous: ModuleEntry[] = [], 
     if (
       before.value !== current.value ||
       before.token !== current.token ||
-      isDeclarationProvider(source, current.value) ||
+      (source && isDeclarationProvider(source, current.value)) ||
       before.recipe !== getRecipeKey(current) ||
       ('multi' in before && before.multi !== isMultiProvider(current)) ||
       ('useExisting' in before && before.useExisting !== getProviderTarget(current, 'useExisting')) ||
+      ('hasDeps' in before && before.hasDeps !== hasProviderDeps(current)) ||
       ('useClass' in before && before.useClass !== getProviderTarget(current, 'useClass'))
     ) {
       return true;
@@ -72,9 +104,10 @@ const hasChangedList = (source: AnyType<unknown>, previous: ModuleEntry[] = [], 
 export const hasChangedSelection = (source: AnyType<unknown>, mock: object): boolean => {
   const previous = selections.get(mock);
   const meta = coreReflectDirectiveResolve(source);
+  // Only a new module context can select a different bare class through its imports.
   return (
-    hasChangedList(source, previous?.providers, flatten(meta.providers ?? [])) ||
-    hasChangedList(source, previous?.viewProviders, flatten(meta.viewProviders ?? []))
+    hasChangedList(meta.providers ?? [], previous?.providers, source) ||
+    hasChangedList(meta.viewProviders ?? [], previous?.viewProviders, source)
   );
 };
 
@@ -126,9 +159,8 @@ const cloneList = (
   let setControlValueAccessor: boolean | undefined;
 
   for (const input of flatten(providers)) {
-    const entry = resolveModuleEntry(input);
+    const entry = getProviderEntry(input);
     const { value: provider, token: provide } = entry;
-    entry.recipe = getRecipeKey(entry);
     entries.push(entry);
     if (provide === coreForm.NG_VALUE_ACCESSOR) {
       setControlValueAccessor = false;
@@ -183,5 +215,7 @@ export default (
   if (entries.length > 0 || view.entries.length > 0) {
     selections.set(mock, { providers: entries, viewProviders: view.entries });
   }
+  rememberProviderList(meta.providers, entries);
+  rememberProviderList(meta.viewProviders, view.entries);
   return { providers, setControlValueAccessor, viewProviders: view.providers };
 };

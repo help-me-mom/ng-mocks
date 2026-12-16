@@ -6,7 +6,8 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { getBindingSource, getReadBinding, markScheduledBinding } from './func.binding';
-import { clearOutputValue, moveOutputValue } from './func.output-binding';
+import { moveBindingValues } from './func.binding-values';
+import { clearOutputValue } from './func.output-binding';
 
 type Params = Record<keyof any, unknown>;
 
@@ -164,8 +165,7 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
       value = next;
     });
   if (!descriptor?.set) {
-    // An output-only fixture may already have stored an event on this field.
-    moveOutputValue(source, input, get);
+    moveBindingValues(source, input, get);
   }
   const binding = {
     get,

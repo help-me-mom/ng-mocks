@@ -1,4 +1,13 @@
-import { DebugNode, getDebugNode, Injector } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  DebugNode,
+  ElementRef,
+  getDebugNode,
+  Injector,
+  Renderer2,
+  TemplateRef,
+  ViewContainerRef,
+} from '@angular/core';
 
 import coreDefineProperty from '../common/core.define-property';
 import coreInjector from '../common/core.injector';
@@ -11,6 +20,50 @@ import nestedCheckParent from './crawl/nested-check-parent';
 import { Node } from './func.get-from-node';
 import resolveLocalInstance from './func.is-local-instance';
 import { getIvyDirectives } from './func.parse-provider-tokens-directives';
+
+// Angular creates these references at the node without listing them in providerTokens.
+const elementTokens = new Set<unknown>([
+  ChangeDetectorRef,
+  ElementRef,
+  Injector,
+  Renderer2,
+  TemplateRef,
+  ViewContainerRef,
+]);
+export const isElementToken = (token: unknown): boolean =>
+  // Ivy also supplies newer references through a node factory. Ordinary providers have numeric IDs.
+  (typeof token === 'function' &&
+    typeof Object.getOwnPropertyDescriptor(token, '__NG_ELEMENT_ID__')?.value === 'function') ||
+  elementTokens.has(token);
+
+const getViewEngineView = (node: DebugNode) =>
+  (node.injector as { view?: { parent?: unknown; parentNodeDef?: { element?: unknown } } }).view;
+
+const isDeclarationContainer = (node: DebugNode, container: DebugNode): boolean => {
+  const { element } = getDeclaredParent(node);
+  if (element) {
+    return element === container.nativeNode;
+  }
+  // Embedded roots have no parent within their view. Repeated templates share the
+  // anchor definition, so also check the declaration view without assuming its slot.
+  const view = getIvyDirectives(node)?.view;
+  if (view) {
+    const owner = getIvyDirectives(container);
+    // Early Ivy stores the link from the anchor to its template.
+    return (
+      !!owner &&
+      (view[1].declTNode === owner.node || owner.node.tViews === view[1]) &&
+      Array.isArray(view) &&
+      view.indexOf(owner.view) !== -1
+    );
+  }
+  const child = getViewEngineView(node);
+  return (
+    !!child?.parentNodeDef &&
+    child.parentNodeDef === getElementDefinition(container.injector) &&
+    child.parent === getViewEngineView(container)
+  );
+};
 
 const getPublicInjector = (node: DebugNode, parent: object): Injector => {
   const injector = node.injector as Injector & {
@@ -41,6 +94,30 @@ const getParentWithInjector = (node: DebugNode, parent: DebugNode | null, token:
     parent = getDebugNode(element)!;
   }
   const child = getIvyDirectives(node);
+  // Native reference factories require the actual node of the structural parent.
+  if (!element && !isElementToken(token)) {
+    // Both elements and containers can insert an embedded view under a different injector.
+    if (child?.view?.[1]?.type === 2 /* Embedded */ && Array.isArray(child.view)) {
+      if (child.node.injectorIndex < 0 || node.providerTokens.indexOf(token) === -1) {
+        return node.injector;
+      }
+      // Some injectors forward SkipSelf to the outlet. Hide only the local injector
+      // on a copy of the view. Ivy uses null for an uninitialized parent slot.
+      const inherited: Injector = Object.create(node.injector);
+      const view: unknown[] = child.view.slice();
+      view[child.node.injectorIndex + 8 /* NodeInjectorOffset.PARENT */] = null;
+      coreDefineProperty(inherited, '_lView', view);
+      return inherited;
+    }
+    // View Engine records the declaration anchor on the view. Omit the current element
+    // so the injector starts its search in the declaration view.
+    const view = getViewEngineView(node);
+    if (view && view.parentNodeDef && view.parentNodeDef.element) {
+      const inherited: Injector = Object.create(node.injector);
+      coreDefineProperty(inherited, 'elDef', undefined);
+      return inherited;
+    }
+  }
   if (child?.node.parent) {
     // Only bypass a private provider for this token. SkipSelf can also skip an outlet's injector.
     const owner = getIvyDirectives(parent);
@@ -101,6 +178,8 @@ export default <T>(
     const localContainer =
       registered &&
       container &&
+      // An outlet can supply the same token without declaring the embedded child.
+      isDeclarationContainer(node, container) &&
       (mode === 'first' || !hasToken) &&
       ((hasToken && resolveLocalInstance(container, proto, instance) === true) ||
         (local &&

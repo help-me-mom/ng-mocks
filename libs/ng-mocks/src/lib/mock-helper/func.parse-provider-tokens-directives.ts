@@ -11,6 +11,8 @@ type BindingTable = Record<string, Array<number | string> | undefined>;
 
 interface BindingNode {
   parent?: BindingNode | null;
+  injectorIndex: number;
+  tViews?: unknown;
   directiveStart: number;
   directiveEnd: number;
   customControlIndex?: number;
@@ -24,7 +26,12 @@ interface BindingNode {
 interface NodeInjector extends Injector {
   _tNode?: BindingNode;
   _lView?: Record<number, Record<string, unknown>> & {
-    1: { blueprint: Array<{ canSeeViewProviders: boolean }>; data: Array<{ type: Type<unknown> }> };
+    1: {
+      type: number;
+      declTNode?: BindingNode;
+      blueprint: Array<{ canSeeViewProviders: boolean }>;
+      data: Array<{ type: Type<unknown> }>;
+    };
   };
 }
 
