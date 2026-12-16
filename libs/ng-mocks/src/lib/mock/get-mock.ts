@@ -1,25 +1,36 @@
+import CoreDefStack from '../common/core.def-stack';
 import { extendClass, flatten } from '../common/core.helpers';
 import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolve';
 import { AnyType } from '../common/core.types';
+import { resolveForwardRef } from '../common/func.extract-forward-ref';
 import funcImportExists from '../common/func.import-exists';
 import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import checkGutsCache from './check-guts-cache';
-import { isDeclarationProvider } from './clone-providers';
+import { hasChangedSelection, isDeclarationProvider } from './clone-providers';
 import returnCachedMock from './return-cached-mock';
 
-const hasDeclarationProvider = (def: AnyType<unknown>): boolean => {
+const hasContextualProvider = (def: AnyType<unknown>, references: Map<unknown, unknown>): boolean => {
+  if (hasChangedSelection(ngMocksUniverse.cacheDeclarations.get(def), references)) {
+    return true;
+  }
   const meta = coreReflectDirectiveResolve(def);
-  return flatten([meta.providers, meta.viewProviders]).some(provider => isDeclarationProvider(def, provider));
+  for (const provider of flatten([meta.providers, meta.viewProviders])) {
+    if (isDeclarationProvider(def, resolveForwardRef(provider, references))) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const resolve = (def: any, cacheFlag: string, base: any, decorator: any) => {
+  const resolver: CoreDefStack<unknown, unknown> | undefined = ngMocksUniverse.config.get('mockNgDefResolver');
   // A module can select different class providers. Leave the earlier mock intact.
   if (
     ngMocksUniverse.flags.has(cacheFlag) &&
     ngMocksUniverse.cacheDeclarations.has(def) &&
-    (!ngMocksUniverse.config.get('mockNgDefResolver')?.afterImports || !hasDeclarationProvider(def))
+    (!resolver?.afterImports || !hasContextualProvider(def, resolver.forwardRefs))
   ) {
     return returnCachedMock(def);
   }

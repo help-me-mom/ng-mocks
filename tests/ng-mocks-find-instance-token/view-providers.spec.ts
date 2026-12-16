@@ -33,6 +33,121 @@ describe('ng-mocks-find-instance-token:view-providers', () => {
     return;
   }
 
+  describe('projected content', () => {
+    const shared = new Service();
+    const privateValue = new Service();
+    let calls = 0;
+
+    @Component({
+      selector: 'projection-host',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '<ng-content></ng-content>',
+      providers: [
+        { provide: Service, useValue: shared },
+        { provide: VALUE, useExisting: Service },
+      ],
+      viewProviders: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            return privateValue;
+          },
+        },
+        { provide: Service, useExisting: VALUE },
+      ],
+    })
+    class ProjectionHost {}
+
+    @Directive({
+      selector: '[projectedAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [{ provide: VALUE, useExisting: Service }],
+    })
+    class ProjectedAlias {}
+
+    beforeEach(() => {
+      calls = 0;
+      TestBed.configureTestingModule({
+        declarations: [ProjectionHost, ProjectedAlias],
+      });
+    });
+
+    it('excludes inherited providers without creating the private view value', () => {
+      const fixture = MockRender(
+        '<projection-host><span></span></projection-host>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      expect(child.injector.get(VALUE)).toBe(shared);
+      expect(child.injector.get(Service)).toBe(shared);
+      expect(child.providerTokens).not.toContain(VALUE);
+
+      expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+      expect(
+        ngMocks.findInstance(child, VALUE, undefined),
+      ).toBeUndefined();
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+      expect(ngMocks.get(child, Service, undefined)).toBeUndefined();
+      expect(calls).toBe(0);
+
+      // The host itself sees the private value. Projected children cannot see it.
+      const host = ngMocks.find(fixture, ProjectionHost);
+      expect(ngMocks.get(host, VALUE)).toBe(privateValue);
+      expect(calls).toBe(1);
+    });
+
+    it('compares a projected alias with the public provider inherited from the host', () => {
+      const fixture = MockRender(
+        '<projection-host><span projectedAlias></span></projection-host>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      expect(child.injector.get(VALUE)).toBe(shared);
+      expect(child.providerTokens).toContain(VALUE);
+
+      expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+      expect(
+        ngMocks.findInstance(child, VALUE, undefined),
+      ).toBeUndefined();
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+      expect(calls).toBe(0);
+    });
+
+    it('keeps a projected alias that differs from the public host provider', () => {
+      TestBed.overrideComponent(ProjectionHost, {
+        set: {
+          providers: [
+            { provide: Service, useValue: shared },
+            { provide: VALUE, useValue: new Service() },
+          ],
+        },
+      });
+      const fixture = MockRender(
+        '<projection-host><span projectedAlias></span></projection-host>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      expect(child.injector.get(VALUE)).toBe(shared);
+      expect(ngMocks.get(child, VALUE)).toBe(shared);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([shared]);
+      expect(calls).toBe(0);
+    });
+
+    it('uses the declaration parent when an element wraps the projection slot', () => {
+      TestBed.overrideComponent(ProjectionHost, {
+        set: {
+          template: '<section><ng-content></ng-content></section>',
+        },
+      });
+      const fixture = MockRender(
+        '<projection-host><span projectedAlias></span></projection-host>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      expect(child.injector.get(VALUE)).toBe(shared);
+      expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+      expect(calls).toBe(0);
+    });
+  });
+
   it('excludes an inherited view alias even when a host directive provides a value', () => {
     @Directive({
       selector: '[parentAlias]',

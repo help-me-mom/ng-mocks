@@ -121,6 +121,50 @@ describe('func.get-from-node-injector', () => {
     expect(calls).toBe(0);
   });
 
+  it('skips the projected node without mutating a two-argument Ivy injector', () => {
+    const token = new InjectionToken<object>('projected');
+    const value = {};
+    const parent = {};
+    const original = {
+      parent,
+      injectorIndex: 2,
+      directiveStart: 2,
+      directiveEnd: 2,
+    };
+    const probes: number[] = [];
+    // The root Angular runtime only provides the newer three-argument get.
+    const injector = {
+      _tNode: original,
+      _lView: [],
+      get(key: unknown, fallback: unknown) {
+        probes.push(this._tNode.injectorIndex);
+        return key === token && this._tNode.parent === parent
+          ? value
+          : fallback;
+      },
+    };
+    const node = {
+      injector,
+      providerTokens: [token],
+      parent: {
+        providerTokens: [token],
+        injector: {
+          _tNode: { directiveStart: 1, directiveEnd: 1 },
+          _lView: [
+            undefined,
+            { blueprint: [{ canSeeViewProviders: true }] },
+          ],
+        },
+      },
+    };
+    const result: object[] = [];
+
+    funcGetFromNodeInjector(result, node as never, token);
+    expect(result).toEqual([]);
+    expect(probes).toEqual([2, -1]);
+    expect(injector._tNode).toBe(original);
+  });
+
   it('uses the parent comparison for opaque Ivy metadata without evaluating getters', () => {
     const token = new InjectionToken<object>('local');
     const instance = {};

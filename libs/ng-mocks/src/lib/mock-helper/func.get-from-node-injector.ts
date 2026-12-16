@@ -1,24 +1,56 @@
-import { DebugNode, Injector } from '@angular/core';
+import { DebugNode, getDebugNode, Injector } from '@angular/core';
 
+import coreDefineProperty from '../common/core.define-property';
 import coreInjector from '../common/core.injector';
 import { AnyDeclaration } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
 
+import elDefGetNode from './crawl/el-def-get-node';
 import nestedCheckParent from './crawl/nested-check-parent';
 import { Node } from './func.get-from-node';
 import resolveLocalInstance from './func.is-local-instance';
+import { getIvyDirectives } from './func.parse-provider-tokens-directives';
 
-const getParentWithInjector = (node: (DebugNode & Node) | null): Injector | undefined => {
-  let parent: DebugNode | null = node;
+const getPublicInjector = (node: DebugNode, parent: object): Injector => {
+  const injector = node.injector as Injector & {
+    get(token: unknown, fallback: unknown, flags: number): unknown;
+  };
+  if (injector.get.length >= 3) {
+    // SkipSelf (4) keeps the original node, which Angular verifies in embedded views.
+    return { get: (token, fallback) => injector.get(token, fallback, 4) };
+  }
+  // Two-argument Ivy injectors ignore SkipSelf. Start at a node without its own injector.
+  const inherited: Injector = Object.create(injector);
+  coreDefineProperty(inherited, '_tNode', { parent, injectorIndex: -1 });
+  return inherited;
+};
+
+const getParentWithInjector = (node: DebugNode, parent: DebugNode | null, token: unknown): Injector | undefined => {
   while (parent?.injector.constructor.name === 'NullInjector') {
     parent = parent.parent;
   }
 
-  if (parent) {
-    return parent.injector;
+  if (!parent) {
+    return undefined;
   }
 
-  return undefined;
+  // A wrapper around ng-content is the rendered parent. Providers come from the declaration parent.
+  const child = getIvyDirectives(node);
+  if (child?.node.parent) {
+    const declared = elDefGetNode(node, true);
+    if (declared.nodeType === 1 && declared !== parent.nativeNode) {
+      parent = getDebugNode(declared)!;
+    }
+    // Only bypass a private provider for this token. SkipSelf can also skip an outlet's injector.
+    const owner = getIvyDirectives(parent);
+    const tokens = parent.providerTokens;
+    const index = tokens.indexOf(token);
+    if (owner && index !== -1 && index < owner.viewProviderCount(tokens.length)) {
+      // Without a local registration the child's injector already sees the inherited value.
+      return node.providerTokens.indexOf(token) < 0 ? node.injector : getPublicInjector(node, child.node.parent);
+    }
+  }
+  return parent.injector;
 };
 
 export default <T>(
@@ -62,7 +94,7 @@ export default <T>(
         (local &&
           (local.target === undefined || containerTokens.indexOf(local.target) !== -1) &&
           resolveLocalInstance(container, local.target, instance) === true));
-    const parentInjector = localContainer ? undefined : getParentWithInjector(parent || node.parent);
+    const parentInjector = localContainer ? undefined : getParentWithInjector(node, parent || node.parent, proto);
     // The fixture root also owns module token values, including undefined.
     if (!registered && instance === undefined && (optionalPipe || !node.nativeNode || parentInjector)) {
       return;

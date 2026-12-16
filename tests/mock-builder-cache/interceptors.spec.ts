@@ -1,5 +1,6 @@
 import { HTTP_INTERCEPTORS } from '@angular/common/http';
 import { forwardRef, Injectable, NgModule } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 import {
   MockBuilder,
@@ -32,6 +33,80 @@ class SecondInterceptor {}
 class InterceptorModule {}
 
 describe('MockBuilder:cached interceptor aliases', () => {
+  it('uses the supplied interceptor token when filtering its forwarded alias', () => {
+    let reads = 0;
+    let current = FirstInterceptor;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return reads === 1 ? SecondInterceptor : current;
+    });
+    @NgModule({
+      providers: [
+        {
+          provide: HTTP_INTERCEPTORS,
+          useExisting: dependency,
+          multi: true,
+        },
+      ],
+    })
+    class SuppliedInterceptorModule {}
+
+    const supplied = new SecondInterceptor();
+    const metadata = MockBuilder(undefined, SuppliedInterceptorModule)
+      .exclude(NG_MOCKS_INTERCEPTORS)
+      .keep(HTTP_INTERCEPTORS)
+      .provide({ provide: dependency, useValue: supplied })
+      .build();
+
+    // A second read during filtering would drop the supplied interceptor.
+    expect(reads).toBe(1);
+    current = SecondInterceptor;
+    TestBed.configureTestingModule(metadata);
+    const interceptors = ngMocks.get(HTTP_INTERCEPTORS);
+    expect(interceptors.length).toBe(1);
+    expect(supplied).toBe(interceptors[0]);
+  });
+
+  it('shares one selection between a forwarded interceptor class and its alias', () => {
+    let reads = 0;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return FirstInterceptor;
+    });
+    @NgModule({
+      providers: [
+        FirstInterceptor,
+        {
+          provide: HTTP_INTERCEPTORS,
+          useClass: dependency,
+          multi: true,
+        },
+        {
+          provide: HTTP_INTERCEPTORS,
+          useExisting: dependency,
+          multi: true,
+        },
+      ],
+    })
+    class SharedInterceptorModule {}
+
+    const metadata = MockBuilder(
+      FirstInterceptor,
+      SharedInterceptorModule,
+    )
+      .exclude(NG_MOCKS_INTERCEPTORS)
+      .keep(HTTP_INTERCEPTORS)
+      .build();
+
+    expect(reads).toBe(1);
+    TestBed.configureTestingModule(metadata);
+    const interceptors = ngMocks.get(HTTP_INTERCEPTORS);
+    expect(interceptors.length).toBe(2);
+    expect(interceptors[0] instanceof FirstInterceptor).toBe(true);
+    expect(ngMocks.get(FirstInterceptor)).toBe(interceptors[1]);
+    expect(interceptors[0]).not.toBe(interceptors[1]);
+  });
+
   it('restores a forwarded alias when it selects the supplied interceptor', async () => {
     let current = FirstInterceptor;
     @NgModule({

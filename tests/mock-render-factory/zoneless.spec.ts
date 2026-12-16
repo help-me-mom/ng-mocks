@@ -83,6 +83,33 @@ describe('mock-render-factory:zoneless', () => {
     );
   });
 
+  it('keeps an unscheduled getter when a second factory observes a replaced setter', async () => {
+    const source = MockRenderFactory('', [], {
+      configureTestBed: false,
+    });
+    const render = MockRenderFactory('{{ read() }}', ['read'], {
+      configureTestBed: false,
+    });
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = { read: () => 'original' };
+    const first = source(params).componentInstance;
+    ngMocks.stubMember(first, 'read', () => undefined, 'set');
+
+    // The getter still points at params. Copying it back would create a cycle.
+    const second = render(first);
+    await second.whenStable();
+    const before = Object.getOwnPropertyDescriptor(params, 'read');
+    ngMocks.stub(params, second.componentInstance);
+
+    expect(Object.getOwnPropertyDescriptor(params, 'read')).toEqual(
+      before,
+    );
+    params.read = () => 'updated';
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
   it('keeps an unscheduled setter when a second factory observes a replaced getter', async () => {
     const source = MockRenderFactory('', [], {
       configureTestBed: false,
@@ -608,6 +635,191 @@ describe('mock-render-factory:zoneless', () => {
 
     expect(params.value).toBe('local:updated');
     expect(ngMocks.formatText(second)).toBe('local:updated');
+  });
+
+  it('schedules accessors without reading their function metadata', async () => {
+    let reads = 0;
+    let current = 'initial';
+    const params = { value: '' };
+    const getter = () => current;
+    const setter = (next: string) => {
+      current = next;
+    };
+    Object.defineProperty(getter, 'name', {
+      get: () => {
+        reads += 1;
+        return 'getter';
+      },
+    });
+    Object.defineProperty(setter, 'length', {
+      get: () => {
+        reads += 1;
+        return 1;
+      },
+    });
+    Object.defineProperty(params, 'value', {
+      get: getter,
+      set: setter,
+    });
+
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    params.value = 'updated';
+    await fixture.whenStable();
+
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+    expect(reads).toBe(0);
+  });
+
+  it('schedules direct parameter writes after replacing the setter', async () => {
+    let current = 'initial';
+    const params = {
+      get value() {
+        return current;
+      },
+      set value(next: string) {
+        current = next;
+      },
+    };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    const getter = Object.getOwnPropertyDescriptor(
+      params,
+      'value',
+    )?.get;
+    const setter = (next: string) => {
+      current = `stubbed:${next}`;
+    };
+    let reads = 0;
+    Object.defineProperty(setter, 'name', {
+      get: () => {
+        reads += 1;
+        return 'setter';
+      },
+    });
+    ngMocks.stubMember(params, 'value', setter, 'set');
+
+    params.value = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('stubbed:updated');
+    expect(reads).toBe(0);
+    expect(
+      Object.getOwnPropertyDescriptor(params, 'value')?.get,
+    ).toBe(getter);
+    expect(ngMocks.stub(params, 'value', 'set')).toBe(setter);
+  });
+
+  it('keeps the supplied setter when copying a scheduled stub', async () => {
+    const params = { value: 'initial' };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    const writes: string[] = [];
+    const setter = (next: string) => {
+      writes.push(next);
+    };
+    ngMocks.stubMember(params, 'value', setter, 'set');
+    const copy = ngMocks.stub({ value: '' }, params);
+
+    expect(ngMocks.stub(copy, 'value', 'set')).toBe(setter);
+    copy.value = 'copied';
+    expect(writes).toEqual(['copied']);
+  });
+
+  it('schedules a generated setter added after its getter', async () => {
+    const params = { value: 'initial' };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    ngMocks.stub(params, 'value', 'get');
+    const setter = ngMocks.stub(params, 'value', 'set');
+
+    params.value = 'updated';
+    await fixture.whenStable();
+
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+    expect(ngMocks.stub(params, 'value', 'set')).toBe(setter);
+  });
+
+  it('pairs a reinstalled generated setter with a later getter on a scheduled input', async () => {
+    const params = { value: 'initial' };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    const setter = ngMocks.stub(params, 'value', 'set');
+    ngMocks.stubMember(params, 'value', setter, 'set');
+    ngMocks.stub(params, 'value', 'get');
+
+    params.value = 'updated';
+    await fixture.whenStable();
+
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+    expect(ngMocks.stub(params, 'value', 'set')).toBe(setter);
+  });
+
+  it('isolates copied generated accessors after scheduling their setter', async () => {
+    const params = { value: 'initial' };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    const source = { value: '' };
+    ngMocks.stub(source, 'value', 'get');
+    ngMocks.stub(source, 'value', 'set');
+    source.value = 'first';
+    ngMocks.stub(params, source);
+
+    const copy = ngMocks.stub({ value: '' }, params);
+    copy.value = 'second';
+    expect(copy.value).toBe('second');
+    expect(params.value).toBe('first');
+    expect(source.value).toBe('first');
+  });
+
+  it('schedules writes through a copied parameter accessor without reading its getter during setup', async () => {
+    const params = { value: 'initial' };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    let reads = 0;
+    let current = 'initial';
+    ngMocks.stub(params, {
+      get value() {
+        reads += 1;
+        return current;
+      },
+      set value(next: string) {
+        current = next;
+      },
+    });
+    expect(reads).toBe(0);
+
+    params.value = 'copied';
+    await fixture.whenStable();
+
+    expect(current).toBe('copied');
+    expect(ngMocks.formatText(fixture)).toBe('copied');
+  });
+
+  it('schedules a direct write through a replacement wrapper setter', async () => {
+    let current = 'initial';
+    const params: { value: string } = {
+      get value() {
+        return current;
+      },
+    };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'value',
+      next => {
+        current = `wrapper:${next}`;
+      },
+      'set',
+    );
+
+    fixture.componentInstance.value = 'updated';
+    await fixture.whenStable();
+
+    expect(params.value).toBe('wrapper:updated');
+    expect(ngMocks.formatText(fixture)).toBe('wrapper:updated');
   });
 
   it('schedules a direct wrapper write after the parameter setter is replaced', async () => {

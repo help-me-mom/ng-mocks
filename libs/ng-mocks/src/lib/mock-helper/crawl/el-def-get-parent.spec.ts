@@ -33,6 +33,29 @@ describe('el-def-get-parent', () => {
     expect(elDefGetParent(node)).toBe(container);
   });
 
+  it('uses the rendered parent of a projected View Engine element', () => {
+    const node = new DebugElement(document.createElement('span'));
+    const wrapper = new DebugElement(
+      document.createElement('section'),
+    );
+    wrapper.nativeElement.append(node.nativeElement);
+    const declared = { renderElement: document.createElement('div') };
+    const rendered = { renderElement: wrapper.nativeElement };
+    coreDefineProperty(node, '_debugContext', {
+      nodeDef: { parent: { nodeIndex: 0 } },
+    });
+    coreDefineProperty(node, 'injector', {
+      view: { nodes: [declared] },
+    });
+    coreDefineProperty(node, 'parent', wrapper);
+    coreDefineProperty(wrapper, 'injector', {
+      elDef: { nodeIndex: 0 },
+      view: { nodes: [rendered] },
+    });
+
+    expect(elDefGetParent(node)).toBe(rendered);
+  });
+
   it('reads each embedded view once and selects the smallest root index', () => {
     const node = new DebugElement(document.createElement('span'));
     const parent = new DebugElement(document.createElement('div'));

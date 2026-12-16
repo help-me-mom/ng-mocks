@@ -270,6 +270,13 @@ const handleDestructuring = (data: Data, def: any, callback: any): void => {
   for (const toMock of flatten([meta.declarations, meta.imports])) {
     callback(scope, resolveForwardRef(toMock, data.resolver.forwardRefs));
   }
+  // Re-exported modules contribute providers. Their declarations stay in the exporting module.
+  for (const entry of flatten(meta.exports ?? [])) {
+    const exported = resolveForwardRef(entry, data.resolver.forwardRefs);
+    if (isNgDef(exported, 'm')) {
+      callback(scope, exported);
+    }
+  }
   for (const toMock of flatten(meta.providers || [])) {
     resolveProvider(scope, data.resolveProvider(toMock));
   }
