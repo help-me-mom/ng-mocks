@@ -17,7 +17,7 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import { getInstanceConstructor } from '../mock-service/helper.extract-property-descriptor';
 import { MockService } from '../mock-service/mock-service';
 
-import { getBindingKey } from './func.binding';
+import { getBindingKey, wrapperValueKeys } from './func.binding';
 import funcCreateWrapper, { getRenderPipeName, RenderWrapper } from './func.create-wrapper';
 import funcInstallPropReader, { extractParamKeys, installInputMirror } from './func.install-prop-reader';
 import installZonelessInputScheduler from './func.install-zoneless-input-scheduler';
@@ -253,6 +253,8 @@ const generateFactory = (
     } else if (bindings) {
       inputBindings = inputBindings.filter(input => bindings.indexOf(input) !== -1);
     }
+    // Factories sharing a wrapper declaration can select different callable values.
+    wrapperValueKeys.set(fixture.componentInstance, valueKeys);
     if (params || bindings?.length) {
       funcInstallPropReader(
         fixture.componentInstance,

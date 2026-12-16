@@ -74,6 +74,9 @@ class ForwardModule {}
 @NgModule({ imports: [first] })
 class ParentModule {}
 
+@NgModule({ imports: [BaseModule] })
+class BareParentModule {}
+
 @NgModule({ imports: [ParentModule] })
 class GrandparentModule {}
 
@@ -273,6 +276,15 @@ describe('issue-15000:guts', () => {
     expect(ngMocks.get(MULTI)).toEqual(['base']);
   });
 
+  it('drops the choices of a nested bare import superseded by the real module', () => {
+    const metadata = ngMocks.guts(MULTI, BareParentModule, CONFIG);
+    metadata.imports!.push(BaseModule);
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+  });
+
   it('drops the choices of a copied wrapper superseded by the real module', () => {
     const metadata = ngMocks.guts(MULTI, first, CONFIG);
     TestBed.configureTestingModule({
@@ -320,6 +332,24 @@ describe('issue-15000:guts', () => {
     expect(ngMocks.get(MULTI)).toEqual(['base', 'first']);
   });
 
+  it('retains nested bare import choices when adding an import to a copy', () => {
+    const metadata = ngMocks.guts(MULTI, BareParentModule, CONFIG);
+    TestBed.configureTestingModule(metadata);
+    expect(metadata.imports![0]).toBe(getMockedNgDefOf(BaseModule));
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+    TestBed.resetTestingModule();
+
+    // The real import makes TestBed resolve the same mock again.
+    TestBed.configureTestingModule({
+      ...metadata,
+      imports: [...metadata.imports!, OtherModule],
+      providers: [...metadata.providers!],
+    });
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+  });
+
   it('retains the wrapper choices when adding an import to a copy', () => {
     const metadata = ngMocks.guts(MULTI, first, CONFIG);
     TestBed.configureTestingModule({
@@ -331,6 +361,40 @@ describe('issue-15000:guts', () => {
     expect(ngMocks.get(MULTI)).toEqual(['base', 'first']);
   });
 
+  it('reuses a bare mock without applying unrelated choices to a second request', () => {
+    const firstRequest = ngMocks.guts(
+      MULTI,
+      BareParentModule,
+      CONFIG,
+    );
+    const secondRequest = ngMocks.guts(MULTI, BareParentModule, [
+      CONFIG,
+      API_URL,
+    ]);
+    expect(secondRequest.imports![0]).toBe(firstRequest.imports![0]);
+
+    // Both requests share BaseModule. Only the second request excludes API_URL.
+    TestBed.configureTestingModule({
+      imports: [...firstRequest.imports!, UrlModule],
+    });
+    expect(ngMocks.get<string>(API_URL)).toBe('/api');
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+  });
+
+  it('preserves a separate exclusion on a kept sibling of a bare mock', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts([MULTI, UrlModule], BareParentModule, [
+        CONFIG,
+        API_URL,
+      ]),
+    );
+
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+  });
+
   it('retains independent choices when combining two sets of imports', () => {
     const config = ngMocks.guts(CONFIG, { ngModule: ConfigModule });
     const multi = ngMocks.guts(MULTI, { ngModule: OtherBaseModule });
@@ -340,6 +404,40 @@ describe('issue-15000:guts', () => {
 
     expect(ngMocks.get(CONFIG)).toBe('config');
     expect(ngMocks.get(MULTI)).toEqual(['other']);
+  });
+
+  it('retains an explicit choice after a matching global choice expires', () => {
+    ngMocks.globalKeep(MULTI);
+    try {
+      const previous = ngMocks.guts(
+        undefined,
+        BareParentModule,
+        CONFIG,
+      );
+      const current = ngMocks.guts(MULTI, BareParentModule, CONFIG);
+      expect(current.imports![0]).toBe(previous.imports![0]);
+
+      ngMocks.globalWipe(MULTI);
+      TestBed.configureTestingModule({
+        imports: [...current.imports!, OtherModule],
+      });
+      expect(ngMocks.get(MULTI)).toEqual(['base']);
+      expect(() => ngMocks.get(CONFIG)).toThrow();
+    } finally {
+      ngMocks.globalWipe(MULTI);
+    }
+  });
+
+  it('leaves a caller-supplied mock independent of another request', () => {
+    const original = MockModule(BaseModule);
+    ngMocks.guts([original, MULTI], undefined, CONFIG);
+
+    TestBed.configureTestingModule({
+      imports: [original, OtherModule],
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(() => ngMocks.get(MULTI)).toThrow();
   });
 
   it('mocks the same provider in an unpacked module and a later import', () => {

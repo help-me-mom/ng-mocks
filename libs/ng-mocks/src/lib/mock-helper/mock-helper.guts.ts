@@ -21,7 +21,7 @@ import funcResolveProvider, {
   shareProviderRecipes,
 } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import { getGutsChoices, rememberGutsChoices } from '../mock/check-guts-cache';
+import { rememberGutsChoices, rememberGutsImport, rememberGutsImports } from '../mock/check-guts-cache';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockDirective } from '../mock-directive/mock-directive';
 import { MockModule, resolveMockModule } from '../mock-module/mock-module';
@@ -255,6 +255,9 @@ const handleDeclaration = (data: Data, def: any, callback: any, asImport: boolea
 
   const declaration = data.keep.has(def) ? def : callback(def);
   if (asImport) {
+    if (declaration !== def) {
+      rememberGutsImport(declaration, data.optional);
+    }
     addImport(data, declaration);
   } else {
     data.declarations.push(declaration);
@@ -449,10 +452,7 @@ export default (keep: any, mock: any = null, exclude: any = null): TestModuleMet
     for (const def of data.optional.keys()) {
       resolutions.delete(def);
     }
-    // Tagged entries can be superseded even when callers edit the original array.
-    if (!data.imports.some(getGutsChoices)) {
-      rememberGutsChoices(data.imports);
-    }
+    rememberGutsImports(data.imports, resolutions);
     return metadata;
   } finally {
     for (const key of keys) {

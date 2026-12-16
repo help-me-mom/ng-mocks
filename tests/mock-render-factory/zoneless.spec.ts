@@ -331,6 +331,80 @@ describe('mock-render-factory:zoneless', () => {
     expect(calls).toEqual(['handled']);
   });
 
+  it('keeps a function as data when a scheduled parameter is copied under another name', async () => {
+    @Component({
+      selector: 'target-aliased-action',
+      standalone: false,
+      template: '',
+    })
+    class AliasComponent {
+      @Input('alias') public current?: Action;
+      @Output('alias') public changed = new EventEmitter<Action>();
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent, AliasComponent],
+    });
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const source: { action?: Action } = { action: undefined };
+    const target: { alias?: Action } = { alias: undefined };
+    const render = MockRenderFactory(ActionComponent, ['action']);
+    const copy = MockRenderFactory(AliasComponent, ['alias']);
+    render.configureTestBed();
+    copy.configureTestBed();
+    const first = render(source);
+
+    // Both names use the same stored value and receive events in turn.
+    const action = Object.getOwnPropertyDescriptor(source, 'action')!;
+    ngMocks.stubMember(target, 'alias', action.get!, 'get');
+    ngMocks.stubMember(target, 'alias', action.set!, 'set');
+    const second = copy(target);
+    first.point.componentInstance.changed.emit(handler);
+    await second.whenStable();
+    expect(second.point.componentInstance.current).toBe(handler);
+    second.point.componentInstance.changed.emit('replacement');
+    await first.whenStable();
+    expect(calls).toEqual([]);
+    expect(first.point.componentInstance.current).toBe('replacement');
+    expect(target.alias).toBe('replacement');
+
+    target.alias = handler;
+    await first.whenStable();
+    first.point.componentInstance.changed.emit('handled');
+    expect(calls).toEqual(['handled']);
+  });
+
+  it('tracks a payload at a scheduled setter copied onto another wrapper', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const source: { action?: Action } = { action: undefined };
+    const target: { action?: Action } = { action: undefined };
+    const render = MockRenderFactory(ActionComponent, ['action']);
+    const first = render(source);
+    const second = render(target);
+    const action = Object.getOwnPropertyDescriptor(source, 'action')!;
+
+    // The second wrapper still reads target, but writes directly to source.
+    ngMocks.stubMember(
+      second.componentInstance,
+      'action',
+      action.set!,
+      'set',
+    );
+    second.point.componentInstance.changed.emit(payload);
+    await first.whenStable();
+    expect(first.point.componentInstance.current).toBe(payload);
+    expect(target.action).toBeUndefined();
+    first.point.componentInstance.changed.emit('next');
+    await first.whenStable();
+    expect(calls).toEqual([]);
+    expect(source.action).toBe('next');
+  });
+
   it('keeps an emitted function as data when the original receives the next event', async () => {
     TestBed.configureTestingModule({
       declarations: [ActionComponent],

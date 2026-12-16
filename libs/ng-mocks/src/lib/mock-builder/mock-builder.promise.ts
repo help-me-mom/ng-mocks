@@ -8,11 +8,13 @@ import { Type } from '../common/core.types';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetName from '../common/func.get-name';
 import { isNgDef } from '../common/func.is-ng-def';
+import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
 import orderImports from '../common/func.order-imports';
+import { providerKeys } from '../common/func.resolve-provider';
 import resolveReplacement from '../common/func.resolve-replacement';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import { TrackedValues } from '../mock-service/helper.replace-with-mocks';
+import { TrackedValues, trackValue } from '../mock-service/helper.replace-with-mocks';
 
 import { mockBuilderProvider } from './mock-builder';
 import { MockBuilderStash } from './mock-builder-stash';
@@ -131,6 +133,18 @@ const selectDef = (
   }
 };
 
+// The request snapshot covers supplied recipes. A caller can also edit generated providers returned by build().
+const trackGeneratedProviders = (providers: unknown[], supplied: ReadonlySet<unknown>): void => {
+  for (const provider of providers) {
+    if (provider && typeof provider === 'object' && !supplied.has(provider) && 'provide' in provider) {
+      const deps = trackValue(provider, providerKeys)!.properties.get('deps')?.value;
+      if (Array.isArray(deps)) {
+        trackValue(deps);
+      }
+    }
+  }
+};
+
 export const buildModule = ({ forwardRefs, ...data }: ResolvedBuilderData) => {
   const stash = new MockBuilderStash();
   stash.backup();
@@ -146,7 +160,7 @@ export const buildModule = ({ forwardRefs, ...data }: ResolvedBuilderData) => {
     ngMocksUniverse.config.set('ngMocksRemappedValues', remappedValues);
     ngMocksUniverse.config.set('ngMocksRequestedProviders', params.providerDef);
 
-    const entriesByModule = initUniverse(params);
+    const { entriesByModule, supplied } = initUniverse(params);
     const { missingDependencyPolicy, ...ngModule } = initNgModules(params, entriesByModule);
     if (
       params.moduleImports.length > entriesByModule.size ||
@@ -177,6 +191,13 @@ export const buildModule = ({ forwardRefs, ...data }: ResolvedBuilderData) => {
     );
     if (runtimeInjectProvider) {
       ngModule.providers.push(runtimeInjectProvider);
+    }
+
+    trackGeneratedProviders(ngModule.providers, supplied);
+    for (const entry of ngModule.imports) {
+      if (isNgModuleDefWithProviders(entry) && entry.providers) {
+        trackGeneratedProviders(entry.providers, supplied);
+      }
     }
 
     ngModule.providers.push(

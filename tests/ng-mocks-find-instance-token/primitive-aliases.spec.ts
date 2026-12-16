@@ -39,6 +39,152 @@ describe('ng-mocks-find-instance-token:primitive aliases', () => {
     expect(ngMocks.findInstances(child, theme)).toEqual([]);
   });
 
+  it('excludes an inherited alias that replaces a value through a token getter', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    let reads = 0;
+    @Directive({
+      selector: '[getterAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: enabled, useValue: true },
+        {
+          get provide() {
+            reads += 1;
+            return enabled;
+          },
+          useExisting: 'source',
+        },
+      ],
+    })
+    class GetterAlias {}
+
+    TestBed.configureTestingModule({
+      declarations: [GetterAlias],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<span getterAlias></span>');
+    const child = ngMocks.find(fixture, 'span');
+    // Angular keeps one token for the two registrations on the child.
+    expect(child.injector.get(enabled)).toBe(false);
+    const compiledReads = reads;
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(
+      ngMocks.findInstance(child, enabled, undefined),
+    ).toBeUndefined();
+    expect(ngMocks.findInstances(child, enabled)).toEqual([]);
+    expect(ngMocks.findInstances(fixture, enabled)).toEqual([false]);
+    expect(reads).toBe(compiledReads);
+  });
+
+  it('keeps a direct TestBed override of a replaced primitive alias', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    @Directive({
+      selector: '[overriddenAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: enabled, useValue: true },
+        {
+          get provide() {
+            return enabled;
+          },
+          useExisting: 'source',
+        },
+      ],
+    })
+    class OverriddenAlias {}
+
+    TestBed.configureTestingModule({
+      declarations: [OverriddenAlias],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    TestBed.overrideProvider(enabled, { useValue: false });
+    const fixture = MockRender('<span overriddenAlias></span>');
+    const child = ngMocks.find(fixture, 'span');
+    expect(ngMocks.get(child, enabled, undefined)).toBe(false);
+    expect(ngMocks.findInstances(fixture, enabled)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it('matches an overridden token getter by position beside an unrelated token', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    @Directive({
+      selector: '[orderedAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: '', useValue: true },
+        {
+          get provide() {
+            return enabled;
+          },
+          useExisting: 'source',
+        },
+      ],
+    })
+    class OrderedAlias {}
+
+    TestBed.configureTestingModule({
+      declarations: [OrderedAlias],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    TestBed.overrideProvider(enabled, { useValue: false });
+    const fixture = MockRender('<span orderedAlias></span>');
+    const child = ngMocks.find(fixture, 'span');
+    expect(ngMocks.get(child, enabled, undefined)).toBe(false);
+    expect(ngMocks.get<boolean>(child, '')).toBe(true);
+  });
+
+  it('keeps an equal local value that replaces an alias through a token getter', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    let reads = 0;
+    @Directive({
+      selector: '[getterValue]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: enabled, useExisting: 'source' },
+        {
+          get provide() {
+            reads += 1;
+            return enabled;
+          },
+          useValue: false,
+        },
+      ],
+    })
+    class GetterValue {}
+
+    TestBed.configureTestingModule({
+      declarations: [GetterValue],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<span getterValue></span>');
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(enabled)).toBe(false);
+    const compiledReads = reads;
+    expect(ngMocks.get(child, enabled, undefined)).toBe(false);
+    expect(ngMocks.findInstance(child, enabled, undefined)).toBe(
+      false,
+    );
+    expect(ngMocks.findInstances(fixture, enabled)).toEqual([
+      false,
+      false,
+    ]);
+    expect(reads).toBe(compiledReads);
+  });
+
   it('excludes a forwarded primitive alias through a link to the parent', () => {
     const theme = new InjectionToken<string>('theme');
     let reads = 0;

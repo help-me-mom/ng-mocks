@@ -100,7 +100,7 @@ const applyResolution = (data: BuilderData, dependency: any): void => {
   );
 };
 
-export default (data: BuilderData): ReturnType<typeof initModules> => {
+export default (data: BuilderData) => {
   const { configDef, moduleImports, defValue, excludeDef, keepDef, mockDef, replaceDef } = data;
   ngMocksUniverse.flags.add('cachePipe');
 
@@ -110,12 +110,15 @@ export default (data: BuilderData): ReturnType<typeof initModules> => {
   ngMocksUniverse.config.set('ngMocksModuleDefinitions', new Map());
   // An import can register the same recipe that the builder already resolved.
   const entries: Map<unknown, ModuleEntry> = ngMocksUniverse.config.get('mockNgDefResolver').moduleEntries;
+  const supplied = new Set<unknown>();
   for (const provider of flatten([
     ...data.providerDef.values(),
     ...moduleImports.map(entry => entry.providers ?? []),
   ])) {
+    supplied.add(provider);
     const source = getProviderSource(provider);
     if (source) {
+      supplied.add(source);
       entries.set(source, { value: source, token: funcGetType(provider) });
     }
   }
@@ -195,5 +198,5 @@ export default (data: BuilderData): ReturnType<typeof initModules> => {
       ngMocksUniverse.touches.delete(token);
     }
   }
-  return modules;
+  return { entriesByModule: modules, supplied };
 };

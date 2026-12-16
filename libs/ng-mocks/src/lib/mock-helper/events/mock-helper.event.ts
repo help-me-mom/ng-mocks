@@ -4,21 +4,17 @@ import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
 /**
  * @see https://developer.mozilla.org/de/docs/Web/Events
  */
-const preventBubble = [
-  'focus',
-  'blur',
-  'invalid',
-  'error',
-  'load',
-  'unload',
-  'scroll',
-  'toggle',
-  'mouseenter',
-  'mouseleave',
-  'pointerenter',
-  'pointerleave',
-];
-const focusEvents = new Set(['focus', 'blur', 'focusin', 'focusout']);
+const preventBubble = new Set(['invalid', 'error', 'load', 'unload', 'scroll', 'toggle']);
+const localEvents = new Set(['focus', 'blur', 'mouseenter', 'mouseleave', 'pointerenter', 'pointerleave']);
+// Focus changes and pointer notifications can reach a parent without allowing cancellation.
+const nonCancelable = new Set([
+  'focusin',
+  'focusout',
+  'pointercancel',
+  'pointerrawupdate',
+  'gotpointercapture',
+  'lostpointercapture',
+]);
 // https://html.spec.whatwg.org/multipage/media.html#mediaevents
 const mediaEvents = new Set([
   'abort',
@@ -61,13 +57,13 @@ const isEditEvent = (name: string, target?: HTMLElement): boolean => {
 // Keep custom events with the same names bubbling on unrelated elements.
 const eventDefaults = (name: string, target?: HTMLElement): CustomEventInit => {
   const tag = target?.tagName;
-  if ((tag === 'AUDIO' || tag === 'VIDEO') && mediaEvents.has(name)) {
+  if (localEvents.has(name) || ((tag === 'AUDIO' || tag === 'VIDEO') && mediaEvents.has(name))) {
     return { bubbles: false, cancelable: false };
   }
   const dialog = tag === 'DIALOG' && (name === 'close' || name === 'cancel');
   return {
-    bubbles: !dialog && preventBubble.indexOf(name) === -1,
-    cancelable: !focusEvents.has(name) && !isEditEvent(name, target),
+    bubbles: !dialog && !preventBubble.has(name),
+    cancelable: !nonCancelable.has(name) && !isEditEvent(name, target),
   };
 };
 

@@ -31,8 +31,40 @@ export const getGutsChoices = (target: unknown): Choices | undefined =>
 export const rememberGutsChoices = (target: object): void =>
   remember('ngMocksGutsChoices', target, ngMocksUniverse.config.get('ngMocksDepsResolution'));
 
+// Keep choices for real siblings on the array. Superseding a tagged import drops its own choices.
+export const rememberGutsImports = (imports: object[], resolutions: Choices): void => {
+  const remaining = new Map(resolutions);
+  for (const entry of imports) {
+    const choices = getGutsChoices(entry);
+    if (choices) {
+      for (const def of choices.keys()) {
+        remaining.delete(def);
+      }
+    }
+  }
+  if (remaining.size > 0) {
+    remember('ngMocksGutsChoices', imports, remaining);
+  }
+};
+
 const getSelection = (target: unknown): Selection | undefined =>
   ngMocksUniverse.config.get('ngMocksGutsCache')?.get(target);
+
+// A copied array still contains the original class. Only carry explicit choices that
+// affected this mock, since another request can reuse it with unrelated providers.
+export const rememberGutsImport = (entry: object, optional: ReadonlyMap<unknown, unknown>): void => {
+  const resolutions: Choices = ngMocksUniverse.config.get('ngMocksDepsResolution');
+  const selected = getSelection(entry);
+  const choices = getGutsChoices(entry) ?? new Map();
+  for (const [def, choice] of resolutions) {
+    if (selected && !optional.has(def) && selected.choices.get(def) === choice) {
+      choices.set(def, choice);
+    }
+  }
+  if (choices.size > 0) {
+    remember('ngMocksGutsChoices', entry, choices);
+  }
+};
 
 // A direct lookup has no parent's skipMock flag. An unchanged import still
 // belongs to the same keep policy while its explicit keep is active.

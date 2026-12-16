@@ -1,4 +1,5 @@
 import {
+  ClassProvider,
   Component,
   InjectionToken,
   NgModule,
@@ -49,6 +50,21 @@ class HostModule {}
 // @see https://github.com/help-me-mom/ng-mocks/issues/15764
 describe('issue-15764', () => {
   afterEach(() => ngMocks.globalWipe(LeafPipe));
+
+  it('isolates a generated pipe provider from edits to an earlier build', async () => {
+    const wrapper = { ngModule: LeafModule, providers: [LeafPipe] };
+    const builder = MockBuilder().mock(wrapper);
+    const first = builder.build().imports![0];
+    expect(builder.build().imports![0]).toBe(first);
+    const provider: ClassProvider = first.providers[0];
+    expect(provider.useClass).not.toBe(LeafPipe);
+    provider.useClass = LeafPipe;
+
+    await MockBuilder().mock(wrapper);
+
+    expect(ngMocks.get(LeafPipe).transform('value')).toBeUndefined();
+    expect(provider.useClass).toBe(LeafPipe);
+  });
 
   describe('kept provider values', () => {
     const TOKEN = new InjectionToken<{ pipe: typeof LeafPipe }>(

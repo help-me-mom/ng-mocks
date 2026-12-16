@@ -1,7 +1,14 @@
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperMockService from '../mock-service/helper.mock-service';
 
-import { getBindingKey, getBindingSource, getReadBinding, markBinding, wrapperFields } from './func.binding';
+import {
+  getBindingKey,
+  getBindingSource,
+  getReadBinding,
+  markBinding,
+  wrapperFields,
+  wrapperValueKeys,
+} from './func.binding';
 import { clearOutputValue, isOutputValue } from './func.output-binding';
 
 const createProperty = (
@@ -13,14 +20,19 @@ const createProperty = (
   // A copied getter needs a stable callback for each wrapper that reads it.
   let callbacks: WeakMap<object, { original: unknown; receiver: object; clone: unknown }> | undefined;
   const isValue = valueKeys.indexOf(key) !== -1;
-  const get = function (this: object) {
+  const get = function (this: object, name = key) {
     const value = source[key];
-    if (typeof value === 'function' && !isValue) {
+    if (typeof value === 'function') {
+      const wrapper = this ?? reader;
+      // Copies on a plain object retain the original binding policy.
+      const keys = wrapper === reader && name === key ? undefined : wrapperValueKeys.get(wrapper);
+      if (keys ? keys.indexOf(name) !== -1 : isValue) {
+        return value;
+      }
       const binding = getReadBinding(source, key);
       if (isOutputValue(binding, value)) {
         return value;
       }
-      const wrapper = this ?? reader;
       callbacks ??= new WeakMap();
       // Copying a proxy can replace the binding and invalidate this cache.
       const cache = callbacks;
@@ -41,7 +53,7 @@ const createProperty = (
     // Use the current setter so every fixture sharing params receives its notification.
     source[key] = newValue;
   };
-  return markBinding({ get, set }, { source, key });
+  return markBinding({ get, set }, { source, key, get });
 };
 
 export const installInputMirror = (instance: object, field: string, input: string): void => {

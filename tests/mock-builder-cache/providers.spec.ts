@@ -1,4 +1,5 @@
 import {
+  FactoryProvider,
   forwardRef,
   Injectable,
   InjectionToken,
@@ -81,6 +82,58 @@ describe('MockBuilder:cache providers', () => {
       .provide(values)
       .provide({ provide: TARGET, useFactory, deps: [FIRST] });
     expect(ngMocks.get(TARGET)).toBe('first');
+  });
+
+  it('reuses a generated token provider until its factory changes', async () => {
+    const builder = MockBuilder().mock(FIRST, 'original');
+    const provider: FactoryProvider = builder.build().providers![0];
+    expect(builder.build().providers![0]).toBe(provider);
+
+    const edited = () => 'edited';
+    provider.useFactory = edited;
+    await MockBuilder().mock(FIRST, 'original');
+
+    expect(ngMocks.get(FIRST)).toBe('original');
+    expect(provider.useFactory).toBe(edited);
+  });
+
+  it('keeps an added dependency local to the returned mock provider', async () => {
+    let calls = 0;
+    const other = {
+      provide: SECOND,
+      useFactory: () => {
+        calls += 1;
+        return 'other';
+      },
+    };
+    const builder = MockBuilder().mock(FIRST).provide(other);
+    const provider: FactoryProvider = builder.build().providers![0];
+    expect(builder.build().providers![0]).toBe(provider);
+
+    // The next build must leave the unrelated factory idle.
+    provider.deps!.push(SECOND);
+    await MockBuilder().mock(FIRST).provide(other);
+
+    expect(ngMocks.get(FIRST)).toBeUndefined();
+    expect(calls).toBe(0);
+    expect(provider.deps).toContain(SECOND);
+  });
+
+  it('ignores a hidden multi flag added to a generated wrapper factory', async () => {
+    const wrapper = {
+      ngModule: TargetModule,
+      providers: [{ provide: FIRST, useValue: 'real' }],
+    };
+    const builder = MockBuilder().mock(wrapper);
+    const first = builder.build().imports![0];
+    expect(builder.build().imports![0]).toBe(first);
+
+    const provider: FactoryProvider = first.providers[0];
+    Object.defineProperty(provider, 'multi', { value: true });
+    await MockBuilder().mock(wrapper);
+
+    expect(ngMocks.get(FIRST)).toBe('');
+    expect(provider.multi).toBe(true);
   });
 
   it('isolates a wrapper recipe and retains the supplied value', async () => {

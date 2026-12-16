@@ -3,10 +3,14 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 
 // Stubs can copy public bindings between fixtures or onto a plain object.
 export const wrapperFields = getGlobalState('render:fields', () => new WeakMap<object, Set<string | symbol>>());
+export const wrapperValueKeys = getGlobalState(
+  'render:valueKeys',
+  () => new WeakMap<object, ReadonlyArray<string | symbol>>(),
+);
 
-type Binding = { get: () => unknown; set: (value: unknown) => void };
-type BindingSource = { source: Record<keyof any, unknown>; key: string | symbol };
-type BindingTarget = BindingSource | (() => unknown);
+type Binding = { get: (name?: string | symbol) => unknown; set: (value: unknown) => void };
+type BindingSource = { source: Record<keyof any, unknown>; key: string | symbol; get: Binding['get'] };
+type BindingTarget = BindingSource | { read: () => unknown; key: string | symbol };
 
 // Fixtures from different package entries can share a wrapper, its parameters or both.
 const bindings = getGlobalState(
@@ -26,11 +30,40 @@ const getAccessorBinding = (descriptor: PropertyDescriptor | undefined, accessor
   return method && bindings.get(method);
 };
 
+const getBindingTarget = (descriptor: PropertyDescriptor | undefined, accessor: keyof Binding) => {
+  const target = getAccessorBinding(descriptor, accessor)?.target;
+  return target && 'source' in target ? target : undefined;
+};
+
+export const getStubGetter = (descriptor?: PropertyDescriptor) =>
+  getBindingTarget(descriptor, 'get')?.get ?? descriptor?.get;
+
+// One wrapper can use the same getter as a method and as data. A getter receives no property name.
+export const renameBindingGetter = (get: Binding['get'], name: string | symbol) => {
+  const binding = bindings.get(get);
+  if (!binding?.target || !('source' in binding.target)) {
+    return get;
+  }
+  const target = binding.target;
+  if (target.key === name) {
+    return target.get;
+  }
+  const renamed = function (this: object) {
+    return target.get.call(this, name);
+  };
+  bindings.set(renamed, binding);
+  return renamed;
+};
+
 // An explicit stub of either accessor breaks the generated pair.
 const getBinding = (descriptor?: PropertyDescriptor) => {
   // Each scheduled setter is unique. Two parameters can share a user getter.
   const binding = getAccessorBinding(descriptor, 'set');
-  return descriptor && binding && binding.get === descriptor.get && binding.set === descriptor.set
+  if (!descriptor || !binding || binding.set !== descriptor.set) {
+    return undefined;
+  }
+  // Scheduling another copy can replace the entry for a shared getter while retaining its source.
+  return binding.get === descriptor.get || (binding.target && binding.target === getBindingTarget(descriptor, 'get'))
     ? binding
     : undefined;
 };
@@ -43,14 +76,14 @@ export const copySetterBinding = (set: Binding['set'], original: Binding['set'])
   }
 };
 
-export const markScheduledBinding = (binding: Binding, descriptor?: PropertyDescriptor) => {
+export const markScheduledBinding = (binding: Binding, key: keyof any, descriptor?: PropertyDescriptor) => {
   const getter = getAccessorBinding(descriptor, 'get');
   const setter = getAccessorBinding(descriptor, 'set');
   if (!getter && !setter && descriptor?.set) {
     // Keep an existing accessor pair available for stubbing and copying.
     bindings.set(binding.set, binding);
   } else if (getter === setter) {
-    markBinding(binding, getter ? getter.target : binding.get);
+    markBinding(binding, getter ? getter.target : { read: binding.get, key: getBindingKey(key) });
   } else if (setter) {
     // Keep the surviving proxy's origin without restoring a broken pair.
     bindings.set(binding.set, setter);
@@ -58,11 +91,6 @@ export const markScheduledBinding = (binding: Binding, descriptor?: PropertyDesc
 
   // A replacement setter still belongs to the user when the proxy getter survives.
   return setter ? undefined : descriptor?.set;
-};
-
-const getBindingTarget = (descriptor: PropertyDescriptor | undefined, accessor: keyof Binding) => {
-  const target = getAccessorBinding(descriptor, accessor)?.target;
-  return typeof target === 'object' ? target : undefined;
 };
 
 // JavaScript treats numeric property keys and their string forms as the same field.
@@ -80,7 +108,7 @@ const resolveBinding = (owner: object, name: string | symbol, target?: BindingTa
   let instance = owner;
   let key = name;
   const seen = new Set<BindingSource>();
-  while (typeof target === 'object') {
+  while (target && 'source' in target) {
     if ((target.source === owner && target.key === name) || seen.has(target)) {
       return undefined;
     }
@@ -95,7 +123,8 @@ const resolveBinding = (owner: object, name: string | symbol, target?: BindingTa
     }
     target = nested.target;
   }
-  return { instance, key, read: target, path: seen };
+  // A generated reader keeps its storage key when its accessors are copied under another name.
+  return { instance, key: target?.key ?? key, read: target?.read, path: seen };
 };
 
 const resolveReadBinding = (instance: object, name: string | symbol, descriptor?: PropertyDescriptor) => {
@@ -128,7 +157,7 @@ export const getReadBinding = (instance: object, key: keyof any) => {
 // A copied setter can store an emitted value on a different field from the one read by the getter.
 export const getWriteBinding = (instance: object, key: keyof any) => {
   const name = getBindingKey(key);
-  const target = getBindingTarget(helperExtractPropertyDescriptor(instance, name), 'set');
+  const target = getAccessorBinding(helperExtractPropertyDescriptor(instance, name), 'set')?.target;
   return target && resolveBinding(instance, name, target, 'set');
 };
 
