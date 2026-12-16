@@ -59,11 +59,10 @@ const normalizePrimitives = (value: any): any => {
 };
 
 const createValueProvider = (provider: any, provide: any) =>
-  helperUseFactory(provide, () =>
-    provider.useValue && typeof provider.useValue === 'object'
-      ? MockService(provider.useValue)
-      : normalizePrimitives(provider.useValue),
-  );
+  helperUseFactory(provide, () => {
+    const value = provider.useValue;
+    return value && typeof value === 'object' ? MockService(value) : normalizePrimitives(value);
+  });
 
 const createClassProvider = (entry: ModuleEntry) => {
   const useClass = getProviderTarget(entry, 'useClass')!;

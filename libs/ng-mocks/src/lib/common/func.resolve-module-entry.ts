@@ -12,16 +12,28 @@ export interface ModuleEntry {
   // Compare the original wrapper field with the selected class without reading its getter again.
   module?: Type<unknown>;
   providers?: NgModuleWithProviders['providers'];
+  recipe?: string;
+  rawAlias?: unknown;
   useClass?: unknown;
   useExisting?: unknown;
   multi?: boolean;
 }
 
+// Check the original alias before resolving it. A forward reference can return an empty string.
+export const getProviderAlias = (entry: ModuleEntry) => {
+  if (!('rawAlias' in entry)) {
+    const { value } = entry;
+    entry.rawAlias = value && typeof value === 'object' && 'useExisting' in value ? value.useExisting : undefined;
+  }
+  return entry.rawAlias;
+};
+
 // A cache comparison and the new mock must select the same target, including for inherited getters.
 export const getProviderTarget = (entry: ModuleEntry, key: 'useExisting' | 'useClass') => {
   if (!(key in entry)) {
-    const recipe: Partial<Record<typeof key, unknown>> = entry.value;
-    entry[key] = resolveForwardRef(recipe[key], ngMocksUniverse.config.get('mockNgDefResolver')?.forwardRefs);
+    const recipe: { useClass?: unknown } = entry.value;
+    const target = key === 'useExisting' ? getProviderAlias(entry) : recipe.useClass;
+    entry[key] = resolveForwardRef(target, ngMocksUniverse.config.get('mockNgDefResolver')?.forwardRefs);
   }
   return entry[key];
 };

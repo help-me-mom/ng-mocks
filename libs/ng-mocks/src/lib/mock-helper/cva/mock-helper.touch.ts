@@ -86,7 +86,10 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
   if (touch || useListener || nativeControl) {
     mockHelperTrigger(el, 'focus');
     if (!isDisabledControl(el)) {
-      touch?.();
+      if (touch) {
+        touch();
+        markForNextCheck(el);
+      }
       mockHelperTrigger(el, 'blur');
     }
 
@@ -94,6 +97,6 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
   }
 
   const method = getVcaMethod(valueAccessor, keys, methodName);
-  valueAccessor[method]();
+  method();
   markForNextCheck(el);
 };

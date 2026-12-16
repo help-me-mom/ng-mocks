@@ -13,7 +13,7 @@ type Params = Record<keyof any, unknown>;
 type Subscription = {
   listeners: Set<ChangeDetectorRef>;
   copies?: Set<Subscription>;
-  detach?: () => void;
+  source?: Subscription;
   writing: boolean;
 };
 type Setter = (value: unknown) => void;
@@ -26,34 +26,52 @@ const setters = getGlobalState(
 // Wrapper writes can update shared parameters even when their own setter is sealed or replaced.
 const observers = getGlobalState('render:observers', () => new WeakMap<object, Map<keyof any, Subscription>>());
 
-// Keep the target's listeners together when a copied binding is replaced or rendered again.
-const linkCopy = (target: Subscription, source?: Subscription): void => {
-  // A wrapper already shares the target's listeners. Its setter is not a new source.
-  if (source === target) {
-    return;
-  }
-  target.detach?.();
-  target.detach = undefined;
-  if (source) {
-    const copies = source.copies ?? new Set<Subscription>();
-    copies.add(target);
-    source.copies = copies;
-    target.detach = () => copies.delete(target);
+const isObserved = (subscription: Subscription): boolean =>
+  subscription.listeners.size > 0 || !!subscription.copies?.size;
+
+// A destroyed wrapper can still forward a binding to another live fixture.
+const detach = (target: Subscription): void => {
+  let current = target;
+  while (current.source && current.source.copies!.delete(current)) {
+    current = current.source;
+    if (isObserved(current)) {
+      break;
+    }
   }
 };
 
-const markForCheck = (subscription: Subscription): void => {
-  for (const listener of subscription.listeners) {
-    listener.markForCheck();
+const linkCopy = (target: Subscription, source?: Subscription): void => {
+  // A retained setter still belongs to the same property.
+  if (source === target) {
+    return;
+  }
+  detach(target);
+  target.source = source;
+  // A previously detached wrapper can be used again.
+  let current = target;
+  while (current.source && !current.source.copies?.has(current)) {
+    current.source.copies ??= new Set<Subscription>();
+    current.source.copies.add(current);
+    current = current.source;
   }
 };
 
 const notify = (subscription: Subscription): void => {
-  markForCheck(subscription);
-  // A copied binding can already have its own wrapper and live fixtures.
-  for (const copy of subscription.copies ?? []) {
-    if (!copy.writing) {
-      markForCheck(copy);
+  // Follow each copy once. A nested write sends its own notification.
+  const pending = [subscription];
+  const seen = new Set(pending);
+  let index = 0;
+  while (index < pending.length) {
+    const current = pending[index];
+    index += 1;
+    for (const listener of current.listeners) {
+      listener.markForCheck();
+    }
+    for (const copy of current.copies ?? []) {
+      if (!copy.writing && !seen.has(copy)) {
+        seen.add(copy);
+        pending.push(copy);
+      }
     }
   }
 };
@@ -85,22 +103,27 @@ export const getStubSetter = (set?: Setter) => (set && setters.get(set)?.stub) ?
 
 export const observeStub = (source: object, input: keyof any, descriptor: PropertyDescriptor): void => {
   const subscription = observers.get(source)?.get(input);
-  if (!subscription?.listeners.size) {
+  if (!subscription || !isObserved(subscription)) {
     return;
   }
   // Read the property just installed. A getter-only stub retains the shared setter.
   const stub = Object.getOwnPropertyDescriptor(source, input)!.set;
-  const current = stub && setters.get(stub);
+  let owner = stub && setters.get(stub)?.subscription;
   if ('value' in descriptor) {
     // A read-only parameter can become writable after the fixture starts observing it.
     observe(source, input);
-  } else if (stub && !current) {
-    const set = createSetter(source, input, subscription, stub);
+  } else if (stub && !owner) {
+    // A copied getter can reach a parameter that its original template never observed.
+    const { instance, key } = getReadBinding(source, input);
+    if (instance !== source || key !== input) {
+      owner = observe(instance, key);
+    }
+    const set = createSetter(source, input, owner ?? subscription, stub);
     setters.set(set, { subscription, stub });
     Object.defineProperty(source, input, { set });
   }
   if ('value' in descriptor || 'get' in descriptor) {
-    linkCopy(subscription, current?.subscription);
+    linkCopy(subscription, owner);
     // Installing a copied getter can change the current value without calling a setter.
     notify(subscription);
   }
@@ -114,10 +137,11 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
   }
   const own = Object.getOwnPropertyDescriptor(source, input);
   const current = own?.set && setters.get(own.set);
-  const subscription = shared ?? properties.get(input) ?? { listeners: new Set<ChangeDetectorRef>(), writing: false };
+  // Each wrapper can be rebound without disconnecting the other users of its parameters.
+  const subscription = properties.get(input) ?? { listeners: new Set<ChangeDetectorRef>(), writing: false };
   properties.set(input, subscription);
+  linkCopy(subscription, current?.subscription ?? shared);
   if (current) {
-    linkCopy(subscription, current.subscription);
     return subscription;
   }
   const descriptor = own ?? helperExtractPropertyDescriptor(source, input);
@@ -135,7 +159,7 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
   const write = descriptor?.set ?? ((next: unknown) => (value = next));
   const binding = {
     get: descriptor?.get ?? (() => value),
-    set: createSetter(source, input, subscription, write),
+    set: createSetter(source, input, shared ?? subscription, write),
   };
   const stub = markScheduledBinding(binding, descriptor);
   setters.set(binding.set, { subscription, stub });
@@ -151,19 +175,19 @@ export default (fixture: ComponentFixture<Params>, inputs: Array<keyof any>): vo
   for (const input of inputs) {
     const source = getBindingSource(componentInstance, input) ?? componentInstance;
     const { instance, key } = getReadBinding(source, input);
-    const subscription = observe(instance, key);
+    let subscription = observe(instance, key);
     if (instance !== source || key !== input) {
-      observe(source, input, subscription);
+      subscription = observe(source, input, subscription);
     }
     if (source !== componentInstance) {
-      observe(componentInstance, input, subscription);
+      subscription = observe(componentInstance, input, subscription);
     }
     const { listeners } = subscription;
     listeners.add(changeDetectorRef);
     componentRef.onDestroy(() => {
       listeners.delete(changeDetectorRef);
-      if (listeners.size === 0) {
-        linkCopy(subscription);
+      if (!isObserved(subscription)) {
+        detach(subscription);
       }
     });
   }

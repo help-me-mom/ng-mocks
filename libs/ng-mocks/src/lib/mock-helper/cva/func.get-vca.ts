@@ -24,12 +24,13 @@ export const getMockAccessor = (accessor: unknown) =>
     ? accessor.instance
     : undefined;
 
-export const getVcaMethod = (accessor: Record<string, unknown>, keys: string[], methodName?: string): string => {
+export const getVcaMethod = (accessor: Record<string, unknown>, keys: string[], methodName?: string) => {
   const candidates = methodName ? [methodName] : keys;
-  for (let index = 0; index < candidates.length; index += 1) {
-    const key = candidates[index];
-    if (typeof accessor[key] === 'function') {
-      return key;
+  for (const key of candidates) {
+    const callback = accessor[key];
+    if (typeof callback === 'function') {
+      // A getter can return a different callback after writeValue.
+      return (...args: [] | [unknown]) => Function.prototype.apply.call(callback, accessor, args);
     }
   }
 
