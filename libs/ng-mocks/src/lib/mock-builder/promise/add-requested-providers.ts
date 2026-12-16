@@ -1,11 +1,9 @@
-import { Provider } from '@angular/core';
-
 import CoreDefStack from '../../common/core.def-stack';
 import { flatten } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import { resolveModuleEntry } from '../../common/func.resolve-module-entry';
-import { getProviderSource } from '../../common/func.resolve-provider';
+import { shareProviderRecipes } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { markProviderRecipe, markServiceProvider, touchProvider } from '../../mock-module/mark-providers';
 import { trackValue } from '../../mock-service/helper.replace-with-mocks';
@@ -15,9 +13,6 @@ import getModuleRecipes from './get-module-recipes';
 import { nativeRootProviders } from './get-root-provider-keep-provider';
 import { BuilderData, NgMeta } from './types';
 
-const isMultiRecipe = (source: object): source is Provider =>
-  'provide' in source && 'multi' in source && !!source.multi && !('useValue' in source) && !('useExisting' in source);
-
 export default (
   ngModule: NgMeta,
   { keepDef, providerDef, mockDef }: BuilderData,
@@ -25,14 +20,10 @@ export default (
 ): Set<object> => {
   const { moduleProviders, recipes } = getModuleRecipes(ngModule.imports, providerDef);
   ngMocksUniverse.config.set('ngMocksProviderRecipes', recipes);
-  // Angular uses a multi recipe as its instance key. Only share it with an active registration.
-  const shareRecipe = <T extends object>(provider: T): T | Provider => {
-    const source = getProviderSource(provider);
-    return source && moduleProviders.has(source) && isMultiRecipe(source) ? source : provider;
-  };
   for (const entry of ngModule.imports) {
     if (isNgModuleDefWithProviders(entry) && entry.providers) {
-      entry.providers = entry.providers.map(shareRecipe);
+      entry.providers = [...entry.providers];
+      shareProviderRecipes(entry.providers, moduleProviders);
       // A caller can edit the returned wrapper without changing the original request.
       trackValue(entry);
       trackValue(entry.providers);
@@ -46,9 +37,10 @@ export default (
   const providers = flatten(ngModule.providers);
   const requestedStart = providers.length;
   for (const requested of providerDef.values()) {
-    const provider = Array.isArray(requested) ? requested.map(shareRecipe) : requested;
+    const provider = Array.isArray(requested) ? [...requested] : requested;
     // build() copies the outer list. Callers can still edit a nested multi group.
     if (Array.isArray(provider)) {
+      shareProviderRecipes(provider, moduleProviders);
       trackValue(provider);
     }
     ngModule.providers.push(provider);

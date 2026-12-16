@@ -12,7 +12,7 @@ import funcParseFindArgsName from '../func.parse-find-args-name';
 
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl, { getControlDirectives } from './func.get-model-control';
-import funcGetVca, { getVcaMethod } from './func.get-vca';
+import funcGetVca, { getMockAccessor, getVcaMethod } from './func.get-vca';
 import isNativeControl, { hasFormListener, isDisabledControl } from './func.is-native-control';
 import markForNextCheck from './func.mark-for-next-check';
 import triggerInput from './func.trigger-input';
@@ -62,11 +62,8 @@ const getKnownChange = (
     return current => valueAccessor.update.emit(readValue(current));
   }
 
-  if (isMockControlValueAccessor(valueAccessor.instance)) {
-    return current => valueAccessor.instance.__simulateChange(readValue(current, valueAccessor.instance));
-  }
-
-  return undefined;
+  const mock = getMockAccessor(valueAccessor);
+  return mock ? current => mock.__simulateChange(readValue(current, mock)) : undefined;
 };
 
 const keys = [

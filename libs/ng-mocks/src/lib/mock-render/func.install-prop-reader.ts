@@ -11,26 +11,31 @@ const createProperty = (
   valueKeys: Array<keyof any>,
 ) => {
   // Keep the callback cache private to this binding, including symbol keys.
-  let original: unknown;
-  let clone: unknown;
+  let callback: { original: unknown; receiver: object; clone: unknown } | undefined;
   const isValue = valueKeys.indexOf(key) !== -1;
   const get = () => {
     const value = source[key];
-    if (typeof value === 'function' && !isValue && !isOutputValue(getReadBinding(source, key), value)) {
-      if (original !== value) {
-        clone = helperMockService.createClone(value, reader, source);
-        original = value;
+    if (typeof value === 'function' && !isValue) {
+      const binding = getReadBinding(source, key);
+      if (isOutputValue(binding, value)) {
+        return value;
+      }
+      if (!callback || callback.original !== value || callback.receiver !== binding.instance) {
+        callback = {
+          original: value,
+          receiver: binding.instance,
+          clone: helperMockService.createClone(value, reader, binding.instance),
+        };
       }
 
-      return clone;
+      return callback.clone;
     }
 
     return value;
   };
   const set = (newValue: unknown) => {
     clearOutputValue(source, key, newValue);
-    original = undefined;
-    clone = undefined;
+    callback = undefined;
     // Use the current setter so every fixture sharing params receives its notification.
     source[key] = newValue;
   };

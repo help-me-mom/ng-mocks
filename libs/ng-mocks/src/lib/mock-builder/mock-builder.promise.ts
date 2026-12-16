@@ -28,7 +28,7 @@ import handleRootProviders from './promise/handle-root-providers';
 import initNgModules from './promise/init-ng-modules';
 import initUniverse from './promise/init-universe';
 import parseMockArguments, { defaultMock } from './promise/parse-mock-arguments';
-import { BuilderData, BuilderRequest } from './promise/types';
+import { BuilderData, BuilderRequest, ResolvedBuilderData } from './promise/types';
 import {
   IMockBuilder,
   IMockBuilderConfig,
@@ -51,17 +51,23 @@ const normaliseModule = (
 };
 
 // Keep the cached request separate from the decisions made during dependency discovery.
-export const cloneBuilderData = (data: BuilderData): BuilderData => ({
-  ...data,
-  configDef: new Map([...data.configDef].map(([def, options]) => [def, { ...options }] as const)),
-  moduleImports: [...data.moduleImports],
-  defValue: new Map(data.defValue),
-  excludeDef: new Set(data.excludeDef),
-  keepDef: new Set(data.keepDef),
-  mockDef: new Set(data.mockDef),
-  providerDef: new Map(data.providerDef),
-  replaceDef: new Set(data.replaceDef),
-});
+export const cloneBuilderData = (data: BuilderData): BuilderData => {
+  const configDef: BuilderData['configDef'] = new Map();
+  for (const [def, options] of data.configDef) {
+    configDef.set(def, { ...options });
+  }
+  return {
+    ...data,
+    configDef,
+    moduleImports: [...data.moduleImports],
+    defValue: new Map(data.defValue),
+    excludeDef: new Set(data.excludeDef),
+    keepDef: new Set(data.keepDef),
+    mockDef: new Set(data.mockDef),
+    providerDef: new Map(data.providerDef),
+    replaceDef: new Set(data.replaceDef),
+  };
+};
 
 const getBuildParams = (data: BuilderData): BuilderData => {
   const params = cloneBuilderData(data);
@@ -125,10 +131,10 @@ const selectDef = (
   }
 };
 
-export const buildModule = (data: BuilderData) => {
+export const buildModule = ({ forwardRefs, ...data }: ResolvedBuilderData) => {
   const stash = new MockBuilderStash();
   stash.backup();
-  const defStack = new CoreDefStack(data.forwardRefs);
+  const defStack = new CoreDefStack(forwardRefs);
   ngMocksUniverse.config.set('mockNgDefResolver', defStack);
   ngMocksUniverse.flags.add('hasRootModule');
 
@@ -184,6 +190,7 @@ export const buildModule = (data: BuilderData) => {
       ngModule,
       missingDependencyPolicy,
       resolved: params.configDef,
+      constructorRefs: defStack.constructorRefs,
       providerDependencies,
       moduleProviders,
       remappedValues,

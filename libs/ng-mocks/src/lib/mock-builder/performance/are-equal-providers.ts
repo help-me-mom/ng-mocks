@@ -1,5 +1,5 @@
 import { flatten, getDependencyFlag } from '../../common/core.helpers';
-import funcExtractForwardRef from '../../common/func.extract-forward-ref';
+import { resolveForwardRef } from '../../common/func.extract-forward-ref';
 import getFunctionSource from '../../common/func.get-function-source';
 import { getProviderSource, originalProvider, recipeKeys, snapshotRecipe } from '../../common/func.resolve-provider';
 import { getGlobalState } from '../../common/ng-mocks-universe';
@@ -8,15 +8,23 @@ import areEqualMaps from './are-equal-maps';
 import equalVariables from './equal-variables';
 
 // Compare the token Angular will inject without invoking a token getter on a cached recipe.
-const resolveDependency = (input: unknown) =>
-  funcExtractForwardRef(
+const resolveDependency = (input: unknown, references: Map<unknown, unknown>) =>
+  resolveForwardRef(
     input && typeof input === 'object' && getDependencyFlag(input) === 'Inject' ? readData(input, 'token') : input,
+    references,
   );
 
-// A forward reference can return another token on the next build, including inside injection flags.
-const copyDependency = (input: unknown, resolve = true): unknown => {
-  const dep = resolve ? resolveDependency(input) : input;
-  return Array.isArray(dep) ? dep.map(entry => copyDependency(entry, resolve)) : dep;
+// Keep raw references for the factory receiver and resolve tokens for the current build.
+const copyDependency = (input: unknown, references?: Map<unknown, unknown>): unknown => {
+  const dep = references ? resolveDependency(input, references) : input;
+  if (!Array.isArray(dep)) {
+    return dep;
+  }
+  const copy: unknown[] = [];
+  for (const entry of dep) {
+    copy.push(copyDependency(entry, references));
+  }
+  return copy;
 };
 
 // Angular can invoke the factory as a method. Track changes to its receiver.
@@ -36,15 +44,19 @@ const getFactoryFields = (recipe: object) => {
       extra.set(key, descriptor);
       continue;
     }
-    fields.set(key, key === 'deps' ? copyDependency(descriptor.value, false) : descriptor.value);
+    fields.set(key, key === 'deps' ? copyDependency(descriptor.value) : descriptor.value);
   }
   return { fields, extra, prototype: Object.getPrototypeOf(recipe) };
 };
 
-export const snapshotProvider = <T>(input: T): T => {
-  const provider: T = funcExtractForwardRef(input);
+export const snapshotProvider = <T>(input: T, references: Map<unknown, unknown>): T => {
+  const provider: T = resolveForwardRef(input, references);
   if (Array.isArray(provider)) {
-    return provider.map(snapshotProvider) as T;
+    const entries: unknown[] = [];
+    for (const entry of provider) {
+      entries.push(snapshotProvider(entry, references));
+    }
+    return entries as T;
   }
   if (!provider || typeof provider !== 'object' || !('provide' in provider)) {
     return provider;
@@ -60,15 +72,15 @@ export const snapshotProvider = <T>(input: T): T => {
     }
     factoryReceivers.set(snapshot, receiver);
   }
-  snapshot.provide = funcExtractForwardRef(snapshot.provide);
+  snapshot.provide = resolveForwardRef(snapshot.provide, references);
   if ('useClass' in snapshot) {
-    snapshot.useClass = funcExtractForwardRef(snapshot.useClass);
+    snapshot.useClass = resolveForwardRef(snapshot.useClass, references);
   }
   if ('useExisting' in snapshot) {
-    snapshot.useExisting = funcExtractForwardRef(snapshot.useExisting);
+    snapshot.useExisting = resolveForwardRef(snapshot.useExisting, references);
   }
   if ('deps' in snapshot && Array.isArray(snapshot.deps)) {
-    snapshot.deps = copyDependency(snapshot.deps);
+    snapshot.deps = copyDependency(snapshot.deps, references);
   }
   return snapshot as T;
 };
@@ -80,8 +92,8 @@ const readData = (source: object, key: string | number): unknown => {
   return field && 'value' in field ? field.value : noData;
 };
 
-const areEqualDependencies = (source: unknown, input: unknown, resolve = true): boolean => {
-  const destination = resolve ? resolveDependency(input) : input;
+const areEqualDependencies = (source: unknown, input: unknown, references?: Map<unknown, unknown>): boolean => {
+  const destination = references ? resolveDependency(input, references) : input;
   if (source === destination) {
     return source !== noData;
   }
@@ -90,8 +102,8 @@ const areEqualDependencies = (source: unknown, input: unknown, resolve = true): 
   }
 
   for (let index = 0; index < source.length; index += 1) {
-    const dependency = resolve ? destination[index] : readData(destination, index);
-    if (!areEqualDependencies(source[index], dependency, resolve)) {
+    const dependency = references ? destination[index] : readData(destination, index);
+    if (!areEqualDependencies(source[index], dependency, references)) {
       return false;
     }
   }
@@ -109,8 +121,7 @@ const matchesDataRecipe = (recipe: object, snapshot: Record<string, unknown>): b
   for (const key of ['provide', 'multi', 'deps', ...recipeKeys]) {
     if (key in recipe || key in snapshot) {
       const field = readData(recipe, key);
-      const matches =
-        key === 'deps' ? areEqualDependencies(snapshot[key], field, false) : Object.is(field, snapshot[key]);
+      const matches = key === 'deps' ? areEqualDependencies(snapshot[key], field) : Object.is(field, snapshot[key]);
       if (!(key in snapshot) || !matches) {
         return false;
       }
@@ -119,7 +130,7 @@ const matchesDataRecipe = (recipe: object, snapshot: Record<string, unknown>): b
   return true;
 };
 
-const areEqualProviderDefs = (source: unknown, destination: unknown): boolean => {
+const areEqualProviderDefs = (source: unknown, destination: unknown, references: Map<unknown, unknown>): boolean => {
   if (source === destination) {
     return true;
   }
@@ -135,12 +146,16 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
     const first = originalProvider(original);
     const next = originalProvider(destination);
     if (first !== next) {
-      return (
-        recipeKeys.some(key => key in sourceDef) &&
-        (!('useFactory' in sourceDef) || isArrowFactory(sourceDef.useFactory)) &&
-        matchesDataRecipe(first, sourceDef) &&
-        matchesDataRecipe(next, sourceDef)
-      );
+      for (const key of recipeKeys) {
+        if (key in sourceDef) {
+          return (
+            (!('useFactory' in sourceDef) || isArrowFactory(sourceDef.useFactory)) &&
+            matchesDataRecipe(first, sourceDef) &&
+            matchesDataRecipe(next, sourceDef)
+          );
+        }
+      }
+      return false;
     }
   }
   let fields: Map<string, unknown> | undefined;
@@ -151,15 +166,15 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
     if (
       previous.prototype !== current.prototype ||
       !areEqualMaps(previous.extra, current.extra, equalVariables) ||
-      !areEqualMaps(previous.fields, fields, (a, b) => areEqualDependencies(a, b, false))
+      !areEqualMaps(previous.fields, fields, areEqualDependencies)
     ) {
       return false;
     }
   }
   if (
-    sourceDef.provide !== funcExtractForwardRef(destinationDef.provide) ||
+    sourceDef.provide !== resolveForwardRef(destinationDef.provide, references) ||
     sourceDef.multi !== destinationDef.multi ||
-    !areEqualDependencies(sourceDef.deps, fields?.has('deps') ? fields.get('deps') : destinationDef.deps)
+    !areEqualDependencies(sourceDef.deps, fields?.has('deps') ? fields.get('deps') : destinationDef.deps, references)
   ) {
     return false;
   }
@@ -171,7 +186,9 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
       }
       // A function supplied as a value or factory is data, even if it is a forward reference.
       const current =
-        key === 'useClass' || key === 'useExisting' ? funcExtractForwardRef(destinationDef[key]) : destinationDef[key];
+        key === 'useClass' || key === 'useExisting'
+          ? resolveForwardRef(destinationDef[key], references)
+          : destinationDef[key];
       return key in sourceDef && key in destinationDef && Object.is(sourceDef[key], current);
     }
   }
@@ -181,16 +198,20 @@ const areEqualProviderDefs = (source: unknown, destination: unknown): boolean =>
 };
 
 // Imports keep their original registrations across builds.
-export const createProviderMatches = (moduleProviders: ReadonlySet<object> = new Set()) => ({
+export const createProviderMatches = (
+  moduleProviders: ReadonlySet<object> = new Set(),
+  references = new Map<unknown, unknown>(),
+) => ({
   previous: new Map<object, object>(),
   requested: new Set<object>(),
   moduleProviders,
+  references,
 });
 
 export default (
   prototype: unknown,
   source: unknown,
-  { previous, requested, moduleProviders } = createProviderMatches(),
+  { previous, requested, moduleProviders, references } = createProviderMatches(),
 ): boolean => {
   if (Array.isArray(prototype) !== Array.isArray(source)) {
     return false;
@@ -203,8 +224,8 @@ export default (
 
   for (let index = 0; index < prototypeDefs.length; index += 1) {
     const snapshot = prototypeDefs[index];
-    const current = funcExtractForwardRef(thisDefs[index]);
-    if (!areEqualProviderDefs(snapshot, current)) {
+    const current = resolveForwardRef(thisDefs[index], references);
+    if (!areEqualProviderDefs(snapshot, current, references)) {
       return false;
     }
     // Each repeated multi recipe must match the same object across all provider lists.

@@ -124,6 +124,8 @@
 - Check standalone, signals, and defer support against the tables in `README.md` and `docs/articles/index.md`.
   Extend a support claim only when the implementation and both tables change together.
 - Follow the library runtime restrictions in `eslint.config.mjs`. An API's ES version alone does not establish compatibility.
+  If the library needs a blocked API, you can relax its lint rule. Verify the built package on the Angular 5
+  Node.js image with `sh test.sh a5es5` and `sh test.sh a5es2015`.
 - In the library, use the data and APIs available on the declaration, injector, or fixture.
   Avoid Angular version checks and substitute version flags. Keep test compatibility gates in `test-spread.conf`.
 - When enabling recommended lint rules, keep fixes compatible with all supported Angular, Node.js, and ES targets.
@@ -276,6 +278,8 @@
   blur and the committed value after touch. Expose change and touch on separate directives of the same host.
   Repeat with a shadowed `constructor`. Check [real and mocked signal fields](tests/ng-mocks-change/signal-native.spec.ts)
   without reading the instance getter.
+  Check a [real accessor with a mocked child](tests/ng-mocks-change/accessor-instance.spec.ts).
+  Read `instance` or `target` only after identifying the form proxy.
   Run the [disabled fieldset cases](tests/ng-mocks-change/native.spec.ts) with `sh test.sh a5es5`.
   Its browser and Jest runners disagree on `:disabled`. Check the first legend and re-enabling the fieldset.
 - Check [symbol parameters](tests/mock-render-factory/property-keys.spec.ts) with explicit and inferred bindings.
@@ -289,6 +293,8 @@
   [callable pipe values](tests/mock-render-factory/pipe-values.spec.ts) by identity.
   Reuse a wrapper as parameters for another fixture. Destroy the first fixture and update the original field or alias.
   Check a write through the wrapper when the parameter is sealed or its setter is replaced.
+  Share sealed parameters between two live fixtures. Count notifications for a nested write.
+  Change the [callback owner](tests/mock-render-factory/value-keys.spec.ts) while keeping the same function.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
   When an [input and output share an alias](tests/mock-render-factory/shared-alias.spec.ts), check the input
   function by identity and the output receiver after reassignment.
@@ -312,6 +318,8 @@
   Compare the factory receiver and repeated multi registrations with native TestBed.
   Switch between direct and forwarded tokens that resolve to the same value. Check the original fields
   that a factory can read through `this`. Count dependency getter calls on the first build and on reuse.
+  Share a [forward reference](tests/mock-builder-cache/forwarded-dependencies.spec.ts) between a factory and
+  a constructor. Count reads before injection on a cache hit and a cache miss.
   For [shared multi recipes](tests/mock-builder-cache/multi-providers.spec.ts), register the same object through
   an import and a direct provider. Repeat with a separate recipe. Check that excluded wrappers stay lazy.
   Change a forwarded recipe inside a replacement or standalone import between builds.
@@ -342,6 +350,8 @@
 - For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For [ngMocks.guts](tests/issue-15000/guts.spec.ts), test the same wrapper alone and with a real import.
   Count [wrapper getter reads](tests/ng-mocks-guts/wrapper-providers.spec.ts) before configuring TestBed.
+  Compare [multi provider identity](tests/ng-mocks-guts/multi-providers.spec.ts) with native TestBed
+  for imports and re-exports.
   Give a [native replacement wrapper](tests/mock-builder-cache/replacement-providers.spec.ts) a provider setter
   so TestBed can apply and restore overrides.
   Mixed TestBed configuration can resolve the selected modules again. Check local choices against global defaults.
@@ -619,6 +629,8 @@
 
 ## Pull Request Quality
 
+- Prefer `for`, `while` and `if` for iteration and branching. Use them in place of callbacks such as
+  `map` and `forEach` when practical. Keep callbacks that an API requires.
 - Prefer module-level helper functions in the library. Use `protected` only when a class needs the member and
   subclass access preserves the published contract. Preserve required privacy on exported types.
   Specs can use private members when the use case requires them.

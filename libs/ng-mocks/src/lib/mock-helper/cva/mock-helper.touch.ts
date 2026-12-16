@@ -2,7 +2,6 @@ import { DebugElement } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import { DebugNodeSelector, Type } from '../../common/core.types';
-import { isMockControlValueAccessor } from '../../common/func.is-mock-control-value-accessor';
 import mockHelperTrigger from '../events/mock-helper.trigger';
 import mockHelperFind from '../find/mock-helper.find';
 import funcGetLastFixture from '../func.get-last-fixture';
@@ -10,7 +9,7 @@ import funcParseFindArgsName from '../func.parse-find-args-name';
 
 import funcGetMockFormField from './func.get-mock-form-field';
 import funcGetModelControl from './func.get-model-control';
-import funcGetVca, { getVcaMethod } from './func.get-vca';
+import funcGetVca, { getMockAccessor, getVcaMethod } from './func.get-vca';
 import isNativeControl, { hasFormListener, isDisabledControl } from './func.is-native-control';
 import markForNextCheck from './func.mark-for-next-check';
 
@@ -19,11 +18,8 @@ const getKnownTouch = (valueAccessor: any): (() => void) | undefined => {
     return () => valueAccessor.markAsTouched();
   }
 
-  if (isMockControlValueAccessor(valueAccessor.instance)) {
-    return () => valueAccessor.instance.__simulateTouch();
-  }
-
-  return undefined;
+  const mock = getMockAccessor(valueAccessor);
+  return mock ? () => mock.__simulateTouch() : undefined;
 };
 
 const keys = [

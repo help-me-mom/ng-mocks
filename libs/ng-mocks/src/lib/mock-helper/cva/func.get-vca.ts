@@ -2,6 +2,7 @@ import { DebugNode } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import coreInjector from '../../common/core.injector';
+import { isMockControlValueAccessor } from '../../common/func.is-mock-control-value-accessor';
 import { MockControlValueAccessor } from '../../common/mock-control-value-accessor';
 import { MockControlValueAccessorProxy } from '../../common/mock-control-value-accessor-proxy';
 import helperExtractMethodsFromPrototype from '../../mock-service/helper.extract-methods-from-prototype';
@@ -16,6 +17,12 @@ const message = [
 
 const isUsable = (accessor: unknown, operation?: keyof MockControlValueAccessor): boolean =>
   !operation || !(accessor instanceof MockControlValueAccessorProxy) || accessor.isRegistered(operation);
+
+// A real accessor may expose a different control through an application field named instance.
+export const getMockAccessor = (accessor: unknown) =>
+  accessor instanceof MockControlValueAccessorProxy && isMockControlValueAccessor(accessor.instance)
+    ? accessor.instance
+    : undefined;
 
 export const getVcaMethod = (accessor: Record<string, unknown>, keys: string[], methodName?: string): string => {
   const candidates = methodName ? [methodName] : keys;
