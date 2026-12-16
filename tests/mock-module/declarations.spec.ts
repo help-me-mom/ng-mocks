@@ -1,4 +1,9 @@
-import { Component, InjectionToken, NgModule } from '@angular/core';
+import {
+  Component,
+  CUSTOM_ELEMENTS_SCHEMA,
+  InjectionToken,
+  NgModule,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import {
@@ -54,6 +59,68 @@ describe('MockModule:explicit declarations', () => {
     ngMocks.globalWipe(ChildComponent);
     ngMocks.globalWipe(EntryComponent);
     ngMocks.globalWipe(ROUTE);
+  });
+
+  it('uses the schema added to an empty list for new declarations', async () => {
+    const schemas: Array<typeof CUSTOM_ELEMENTS_SCHEMA> = [];
+    @NgModule({ schemas })
+    class MutableSchemasModule {}
+
+    const original = MockModule(MutableSchemasModule);
+    expect(MockModule(MutableSchemasModule)).toBe(original);
+    schemas.push(CUSTOM_ELEMENTS_SCHEMA);
+    const current = MockModule(MutableSchemasModule);
+    expect(current).not.toBe(original);
+    expect(MockModule(MutableSchemasModule)).toBe(current);
+
+    // The host can render the custom element without importing ChildComponent.
+    await TestBed.configureTestingModule({ imports: [current] })
+      .overrideModule(current, {
+        add: { declarations: [HostComponent] },
+      })
+      .compileComponents();
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    expect(
+      ngMocks.find(fixture, 'explicit-module-child'),
+    ).toBeDefined();
+  });
+
+  it('uses the current private declaration after a list entry changes', async () => {
+    const declarations = [ChildComponent];
+    @NgModule({ declarations })
+    class MutableDeclarationsModule {}
+
+    const original = MockModule(MutableDeclarationsModule);
+    expect(MockModule(MutableDeclarationsModule)).toBe(original);
+    declarations[0] = EntryComponent;
+    const current = MockModule(MutableDeclarationsModule);
+    expect(MockModule(MutableDeclarationsModule)).toBe(current);
+
+    // Keep the host inside the module so it can see the private declaration.
+    await TestBed.configureTestingModule({ imports: [current] })
+      .overrideModule(current, {
+        add: { declarations: [HostComponent] },
+      })
+      .overrideComponent(HostComponent, {
+        set: {
+          template: '<explicit-module-entry></explicit-module-entry>',
+        },
+      })
+      .compileComponents();
+    const entry = TestBed.createComponent(HostComponent);
+    entry.detectChanges();
+    expect(ngMocks.find(entry, EntryComponent)).toBeDefined();
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({ imports: [original] })
+      .overrideModule(original, {
+        add: { declarations: [HostComponent] },
+      })
+      .compileComponents();
+    const child = TestBed.createComponent(HostComponent);
+    child.detectChanges();
+    expect(ngMocks.find(child, ChildComponent)).toBeDefined();
   });
 
   it('uses the retained component in a kept route after the cache changes', () => {

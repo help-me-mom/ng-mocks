@@ -34,6 +34,115 @@ class ProjectionHost {}
 class ProjectedAlias {}
 
 describe('ng-mocks-find-instance-token:embedded-injector', () => {
+  it('does not count a fresh outlet value as an embedded root provider', () => {
+    TestBed.configureTestingModule({ imports: [CommonModule] });
+    let reads = 0;
+    const outletInjector = {
+      get: (token: unknown, fallback: unknown) => {
+        if (token !== VALUE) {
+          return fallback;
+        }
+        reads += 1;
+        return { reads };
+      },
+    };
+    const fixture = MockRender(
+      `
+        <ng-template #body><span></span></ng-template>
+        <ng-container
+          [ngTemplateOutlet]="body"
+          [ngTemplateOutletInjector]="outletInjector"
+        ></ng-container>
+      `,
+      { outletInjector },
+    );
+    const child = ngMocks.find(fixture, 'span');
+
+    // A second read from the same injector would give a different object.
+    expect(child.providerTokens).not.toContain(VALUE);
+    expect(child.injector.get(VALUE)).toEqual({ reads: 1 });
+    expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+    expect(
+      ngMocks.findInstance(child, VALUE, undefined),
+    ).toBeUndefined();
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+    expect(reads).toBe(4);
+  });
+
+  it('does not count a fresh outlet value as a nested provider', () => {
+    TestBed.configureTestingModule({ imports: [CommonModule] });
+    let reads = 0;
+    const outletInjector = {
+      get: (token: unknown, fallback: unknown) => {
+        if (token !== VALUE) {
+          return fallback;
+        }
+        reads += 1;
+        return { reads };
+      },
+    };
+    const fixture = MockRender(
+      `
+        <ng-template #body><div><span></span></div></ng-template>
+        <ng-container
+          [ngTemplateOutlet]="body"
+          [ngTemplateOutletInjector]="outletInjector"
+        ></ng-container>
+      `,
+      { outletInjector },
+    );
+    const child = ngMocks.find(fixture, 'span');
+
+    // Both elements inherit from the same outlet.
+    expect(child.providerTokens).not.toContain(VALUE);
+    expect(child.injector.get(VALUE)).toEqual({ reads: 1 });
+    expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+    expect(
+      ngMocks.findInstance(child, VALUE, undefined),
+    ).toBeUndefined();
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+    expect(reads).toBe(4);
+  });
+
+  it('does not count a fresh outlet value inside a component view', () => {
+    TestBed.configureTestingModule({
+      declarations: [ProjectionHost],
+      imports: [CommonModule],
+    });
+    const outlet = new InjectionToken<object>('outlet');
+    let reads = 0;
+    const outletInjector = {
+      get: (token: unknown, fallback: unknown) => {
+        if (token !== outlet) {
+          return fallback;
+        }
+        reads += 1;
+        return { reads };
+      },
+    };
+    const fixture = MockRender(
+      `
+        <ng-template #body><projection-host></projection-host></ng-template>
+        <ng-container
+          [ngTemplateOutlet]="body"
+          [ngTemplateOutletInjector]="outletInjector"
+        ></ng-container>
+      `,
+      { outletInjector },
+    );
+    const child = ngMocks.find(fixture, 'section');
+
+    // The component template inherits the outlet injector across the view boundary.
+    expect(child.providerTokens).not.toContain(outlet);
+    expect(child.injector.get(outlet)).toEqual({ reads: 1 });
+    expect(ngMocks.get(child, outlet, undefined)).toBeUndefined();
+    expect(
+      ngMocks.findInstance(child, outlet, undefined),
+    ).toBeUndefined();
+    expect(ngMocks.findInstances(child, outlet)).toEqual([]);
+    expect(reads).toBe(4);
+  });
+
   it('compares embedded roots with the injector supplied to the outlet', () => {
     TestBed.configureTestingModule({
       declarations: [ProjectedAlias],

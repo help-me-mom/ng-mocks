@@ -270,6 +270,51 @@ describe('ng-mocks-trigger:click', () => {
     expect(init.target).toBeNull();
   });
 
+  it('uses event settings from another window without copying its mouse getters', () => {
+    const events: CustomEvent[] = [];
+    MockRender(
+      '<div (click)="record($event)"><iframe></iframe></div>',
+      { record: (event: CustomEvent) => events.push(event) },
+    );
+    const frame =
+      ngMocks.find<HTMLIFrameElement>('iframe').nativeElement;
+    const init = frame.contentDocument!.createEvent('MouseEvents');
+    init.initUIEvent('other', true, false, frame.contentWindow!, 2);
+
+    // The iframe has a separate Event constructor.
+    const event = ngMocks.event('click', init);
+    ngMocks.trigger(frame, event);
+
+    expect(events.length).toBe(1);
+    expect(event).toBe(events[0]);
+    expect(events[0].detail).toBe(2);
+    expect(event.type).toBe('click');
+    expect(event.target).toBe(frame);
+    expect(event.cancelable).toBe(false);
+    expect('clientX' in event).toBe(false);
+    expect(init.target).toBeNull();
+  });
+
+  it('uses the native payload flags without replacing the click event', () => {
+    const component =
+      MockRender(TargetComponent).point.componentInstance;
+    const div = ngMocks.find('div');
+    const payload = new MouseEvent('other', {
+      bubbles: false,
+      clientX: 9,
+      detail: 2,
+    });
+
+    ngMocks.click(div, payload);
+
+    expect(component.clickListener).toBeUndefined();
+    expect(component.clickTag.type).toBe('click');
+    expect(component.clickTag.target).toBe(div.nativeElement);
+    expect(component.clickTag.detail).toBe(2);
+    expect('clientX' in component.clickTag).toBe(false);
+    expect(payload.target).toBeNull();
+  });
+
   it('applies the cancelable override to native cancellation', () => {
     const event = ngMocks.event(
       'click',

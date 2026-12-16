@@ -23,7 +23,7 @@ const dispatchFlags = ['bubbles', 'cancelable', 'composed'] as const;
 // Keep custom events with the same names bubbling on unrelated elements.
 const bubblesByDefault = (name: string, target?: HTMLElement): boolean => {
   const tag = target?.tagName;
-  if (tag === 'DIALOG' && name === 'close') {
+  if (tag === 'DIALOG' && (name === 'close' || name === 'cancel')) {
     return false;
   }
   if ((tag === 'AUDIO' || tag === 'VIDEO') && playbackEvents.indexOf(name) !== -1) {
@@ -41,6 +41,19 @@ const customEvent = (event: string, params: CustomEventInit) => {
 };
 
 const hasEventConstructor = typeof Event === 'function';
+
+const isNativeEvent = (source: object): boolean => {
+  if (hasEventConstructor && source instanceof Event) {
+    return true;
+  }
+  // Events from another window have their own Event prototype. Avoid reading payload getters.
+  for (let proto = Object.getPrototypeOf(source); proto; proto = Object.getPrototypeOf(proto)) {
+    if (Object.getOwnPropertyDescriptor(proto, Symbol.toStringTag)?.value === 'Event') {
+      return true;
+    }
+  }
+  return false;
+};
 
 const activatesControl = (target: HTMLElement): boolean => {
   // Label and summary content can activate the parent. Interactive descendants handle their own clicks.
@@ -184,12 +197,15 @@ export default (
   overrides?: Partial<UIEvent | KeyboardEvent | MouseEvent | TouchEvent | Event>,
   target?: HTMLElement,
 ): Event => {
-  const eventObj = typeof event === 'string' ? createEvent(event, init, overrides, target) : event;
-  if (init && !(hasEventConstructor && init instanceof Event)) {
+  const nativeOverride = overrides && isNativeEvent(overrides);
+  // Read native detail on its own event. Ordinary override getters stay lazy.
+  const settings = nativeOverride && 'detail' in overrides ? overrides : init;
+  const eventObj = typeof event === 'string' ? createEvent(event, settings, overrides, target) : event;
+  if (init && !isNativeEvent(init)) {
     // Native construction already consumed the flags and detail. Preserve lazy payload properties.
     applyStubOverrides(eventObj, init, [...dispatchFlags, 'detail']);
   }
-  if (overrides) {
+  if (overrides && !nativeOverride) {
     // Do not shadow the native flags with a second read of a payload getter.
     applyStubOverrides(eventObj, overrides, dispatchFlags);
   }

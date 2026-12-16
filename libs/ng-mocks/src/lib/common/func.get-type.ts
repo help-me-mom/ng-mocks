@@ -8,8 +8,8 @@ export default (input: any, references?: Map<unknown, unknown>): any => {
       ? provider.provide
       : isNgModuleDefWithProviders(provider)
         ? provider.ngModule
-        : provider && typeof provider === 'object' && provider.directive
-          ? provider.directive
+        : provider && typeof provider === 'object'
+          ? provider.directive || provider
           : provider;
   return resolveForwardRef(type, references);
 };

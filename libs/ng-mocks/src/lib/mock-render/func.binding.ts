@@ -2,7 +2,8 @@ import { getGlobalState } from '../common/ng-mocks-universe';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 type Binding = { get: () => unknown; set: (value: unknown) => void };
-type BindingTarget = { source: Record<keyof any, unknown>; key: string | symbol } | (() => unknown);
+type BindingSource = { source: Record<keyof any, unknown>; key: string | symbol };
+type BindingTarget = BindingSource | (() => unknown);
 
 // Fixtures from different package entries can share a wrapper, its parameters or both.
 const bindings = getGlobalState(
@@ -62,7 +63,7 @@ export const getPairedSetter = (descriptor?: PropertyDescriptor) => getAccessorB
 const resolveBinding = (owner: object, name: string | symbol, target?: BindingTarget, accessor?: keyof Binding) => {
   let instance = owner;
   let key = name;
-  const seen = new Set<BindingTarget>();
+  const seen = new Set<BindingSource>();
   while (typeof target === 'object') {
     if ((target.source === owner && target.key === name) || seen.has(target)) {
       return undefined;
@@ -74,11 +75,11 @@ const resolveBinding = (owner: object, name: string | symbol, target?: BindingTa
     const nested = accessor ? getAccessorBinding(property, accessor) : getBinding(property);
     // A scheduled user setter has no target. Its property still exposes the underlying stub.
     if (!nested || (accessor === 'set' && !nested.target)) {
-      return { instance, key, property };
+      return { instance, key, property, path: seen };
     }
     target = nested.target;
   }
-  return { instance, key, read: target };
+  return { instance, key, read: target, path: seen };
 };
 
 const resolveReadBinding = (instance: object, name: string | symbol, descriptor?: PropertyDescriptor) => {
@@ -105,7 +106,7 @@ export const getBindingMembers = (instance: object, name: string | symbol, descr
 export const getReadBinding = (instance: object, key: keyof any) => {
   const name = typeof key === 'number' ? String(key) : key;
   const descriptor = helperExtractPropertyDescriptor(instance, name);
-  return resolveReadBinding(instance, name, descriptor) ?? { instance, key: name };
+  return resolveReadBinding(instance, name, descriptor) ?? { instance, key: name, path: undefined };
 };
 
 export const createsBindingCycle = (owner: object, name: string | symbol, descriptor: PropertyDescriptor): boolean => {

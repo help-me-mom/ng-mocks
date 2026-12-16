@@ -89,6 +89,60 @@ describe('MockModule:cached wrapper targets', () => {
     expect(ngMocks.get(WRAPPED)).toBe('');
   });
 
+  it('discards a replaced import before reading its wrapper providers through a cached parent', () => {
+    let reads = 0;
+    const providers = [{ provide: WRAPPED, useValue: 'wrapper' }];
+    const imports = [
+      {
+        ngModule: FirstModule,
+        get providers() {
+          reads += 1;
+          return providers;
+        },
+      },
+    ];
+    @NgModule({ imports: [imports] })
+    class NestedImportsModule {}
+    @NgModule({ imports: [NestedImportsModule] })
+    class NestedParentModule {}
+
+    const original = MockModule(NestedParentModule);
+    expect(MockModule(NestedParentModule)).toBe(original);
+    imports[0] = { ngModule: SecondModule, providers: [] };
+    reads = 0;
+    const current = MockModule(NestedParentModule);
+    expect(reads).toBe(0);
+    expect(MockModule(NestedParentModule)).toBe(current);
+
+    TestBed.configureTestingModule({ imports: [current] });
+    expect(ngMocks.get(VALUE)).toBe('second');
+    expect(() => ngMocks.get(WRAPPED)).toThrow();
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ imports: [original] });
+    expect(ngMocks.get(VALUE)).toBe('first');
+    expect(ngMocks.get(WRAPPED)).toBe('');
+  });
+
+  it('registers providers from a module added to an empty export list', () => {
+    const exported: Array<typeof SecondModule> = [];
+    @NgModule({ exports: exported })
+    class AddedExportModule {}
+
+    const original = MockModule(AddedExportModule);
+    expect(MockModule(AddedExportModule)).toBe(original);
+    exported.push(SecondModule);
+    const current = MockModule(AddedExportModule);
+    expect(MockModule(AddedExportModule)).toBe(current);
+
+    TestBed.configureTestingModule({ imports: [current] });
+    expect(ngMocks.get(VALUE)).toBe('second');
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ imports: [original] });
+    expect(() => ngMocks.get(VALUE)).toThrow();
+  });
+
   it('leaves the wrapper providers unread when its new module is excluded', () => {
     let reads = 0;
     const providers = [{ provide: WRAPPED, useValue: 'wrapper' }];
