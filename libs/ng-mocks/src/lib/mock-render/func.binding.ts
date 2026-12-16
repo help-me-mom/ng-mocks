@@ -1,6 +1,9 @@
 import { getGlobalState } from '../common/ng-mocks-universe';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
+// Stubs can copy public bindings between fixtures or onto a plain object.
+export const wrapperFields = getGlobalState('render:fields', () => new WeakMap<object, Set<string | symbol>>());
+
 type Binding = { get: () => unknown; set: (value: unknown) => void };
 type BindingSource = { source: Record<keyof any, unknown>; key: string | symbol };
 type BindingTarget = BindingSource | (() => unknown);

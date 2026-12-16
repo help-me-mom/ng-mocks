@@ -1,3 +1,4 @@
+import { callNative } from '../func.read-native';
 import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
 
 /**
@@ -17,6 +18,7 @@ const preventBubble = [
   'pointerenter',
   'pointerleave',
 ];
+const focusEvents = new Set(['focus', 'blur', 'focusin', 'focusout']);
 // https://html.spec.whatwg.org/multipage/media.html#mediaevents
 const mediaEvents = new Set([
   'abort',
@@ -44,6 +46,18 @@ const mediaEvents = new Set([
 ]);
 const dispatchFlags = ['bubbles', 'cancelable', 'composed'] as const;
 
+const isEditEvent = (name: string, target?: HTMLElement): boolean => {
+  if (!target || (name !== 'input' && name !== 'change')) {
+    return false;
+  }
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+    return true;
+  }
+  const editable = name === 'input' && callNative(target, 'getAttribute', 'contenteditable')?.toLowerCase();
+  return editable === '' || editable === 'true' || editable === 'plaintext-only';
+};
+
 // Keep custom events with the same names bubbling on unrelated elements.
 const eventDefaults = (name: string, target?: HTMLElement): CustomEventInit => {
   const tag = target?.tagName;
@@ -51,7 +65,10 @@ const eventDefaults = (name: string, target?: HTMLElement): CustomEventInit => {
     return { bubbles: false, cancelable: false };
   }
   const dialog = tag === 'DIALOG' && (name === 'close' || name === 'cancel');
-  return { bubbles: !dialog && preventBubble.indexOf(name) === -1, cancelable: true };
+  return {
+    bubbles: !dialog && preventBubble.indexOf(name) === -1,
+    cancelable: !focusEvents.has(name) && !isEditEvent(name, target),
+  };
 };
 
 // istanbul ignore next

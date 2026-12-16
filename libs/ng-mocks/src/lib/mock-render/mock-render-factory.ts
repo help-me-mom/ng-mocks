@@ -17,6 +17,7 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import { getInstanceConstructor } from '../mock-service/helper.extract-property-descriptor';
 import { MockService } from '../mock-service/mock-service';
 
+import { getBindingKey } from './func.binding';
 import funcCreateWrapper, { getRenderPipeName, RenderWrapper } from './func.create-wrapper';
 import funcInstallPropReader, { extractParamKeys, installInputMirror } from './func.install-prop-reader';
 import installZonelessInputScheduler from './func.install-zoneless-input-scheduler';
@@ -204,10 +205,17 @@ const installFactory = (ctor: RenderWrapper, options: IMockRenderFactoryOptions)
 
 const generateFactory = (
   meta: Directive,
-  bindings: undefined | null | Array<keyof any>,
+  keys: undefined | null | Array<keyof any>,
   template: any,
   options: IMockRenderFactoryOptions,
 ) => {
+  // Angular aliases are strings. Keep the original keys on the public factory.
+  const bindings = keys && keys.slice();
+  if (bindings) {
+    for (let index = 0; index < bindings.length; index += 1) {
+      bindings[index] = getBindingKey(bindings[index]);
+    }
+  }
   // Keep the factory's provider lists even if a later TestBed override changes its template.
   const { providers, viewProviders } = options;
   const scope = {
@@ -281,7 +289,7 @@ const generateFactory = (
   };
   result.declaration = funcCreateWrapper(template, meta, bindings, scope);
   const renderPipe = result.declaration.tpl && isNgDef(template, 'p');
-  result.bindings = bindings && bindings.slice();
+  result.bindings = keys;
   result.configureTestBed = () => {
     const wrappers = renderPipe ? getPipeWrappers(template, getRenderPipeName) : undefined;
     // TestBed can change the selector, pipe name, public aliases or nested hosts before installation.

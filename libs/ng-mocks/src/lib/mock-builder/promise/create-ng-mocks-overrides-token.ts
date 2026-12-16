@@ -4,7 +4,7 @@ import { MetadataOverride } from '@angular/core/testing';
 import coreReflectMeta from '../../common/core.reflect.meta';
 import { NG_MOCKS_OVERRIDES } from '../../common/core.tokens';
 import { Type } from '../../common/core.types';
-import ngMocksUniverse from '../../common/ng-mocks-universe';
+import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-universe';
 import { resolveHostParents } from '../../resolve/collect-declarations';
 
 import getOverrideDef from './get-override-def';
@@ -53,7 +53,7 @@ export default (replaceDef: Set<any>, defValue: Map<any, any>): ValueProvider =>
     }
 
     const original = coreReflectMeta(value);
-    const selected = ngMocksUniverse.config.get(source)?.__ngMocksMock === value;
+    const selected = getDeclarationConfig(source)?.__ngMocksMock === value;
     const override =
       selected && original
         ? ngMocksUniverse.configInstance.get(source).__ngMocksOverride

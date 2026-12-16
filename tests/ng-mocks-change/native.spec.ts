@@ -99,6 +99,28 @@ describe('ng-mocks-change:native', () => {
     expect(control.value).toBe(false);
   });
 
+  it('keeps form edits non-cancelable through focus, input, change and blur', () => {
+    const fixture = MockRender(TargetComponent);
+    const input = ngMocks.find(fixture, '#text');
+    const events: string[] = [];
+    const canceled: string[] = [];
+    for (const name of ['focus', 'input', 'change', 'blur']) {
+      input.nativeElement.addEventListener(name, (event: Event) => {
+        events.push(event.type);
+        event.preventDefault();
+        if (event.defaultPrevented) {
+          canceled.push(event.type);
+        }
+      });
+    }
+
+    ngMocks.change(input, 'edited');
+
+    expect(events).toEqual(['focus', 'input', 'change', 'blur']);
+    expect(canceled).toEqual([]);
+    expect(fixture.point.componentInstance.text.value).toBe('edited');
+  });
+
   it('delivers the native change event to the parent once', () => {
     const fixture = MockRender(TargetComponent);
     const input = ngMocks.find('#checkbox');

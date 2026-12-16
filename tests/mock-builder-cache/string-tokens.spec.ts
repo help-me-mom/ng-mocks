@@ -24,6 +24,13 @@ describe('MockBuilder:string tokens', () => {
     expect(ngMocks.get<string>(token)).toBe('real');
   });
 
+  it('mocks a string token that names the resolution map', async () => {
+    const token = 'ngMocksDepsResolution';
+    await MockBuilder().mock(token, 'override');
+
+    expect(ngMocks.get<string>(token)).toBe('override');
+  });
+
   it('keeps an empty string token in a mocked module', async () => {
     await MockBuilder('', TargetModule);
 

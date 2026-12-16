@@ -266,6 +266,8 @@
   Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
   Pass a native event from an iframe. Check its detail, dispatch flags and target after dispatch.
   Check [non-bubbling events](tests/ng-mocks-trigger/test.spec.ts) with and without explicit bubbling.
+  Check cancellation during [native edits](tests/ng-mocks-change/native.spec.ts) and on editable content.
+  Preserve explicit event flags and custom events on unrelated elements.
   Check cancellation of [media events](https://html.spec.whatwg.org/multipage/media.html#mediaevents)
   through `preventDefault()`.
   Repeat a native event name on an unrelated element. Preserve custom event propagation.
@@ -317,12 +319,15 @@
   Copy only the scheduled getter. Preserve the target setter and update the source after its fixture is destroyed.
   Restore the original getter. Rebind an intermediate wrapper before and after teardown.
   Copy each accessor back onto its own parameter with `stubMember`. Check the descriptor before reading it.
-  Compare a numeric binding with its string name in `valueKeys` and after zoneless scheduling.
+  Compare a numeric binding with its string name in `valueKeys`, generated templates and zoneless scheduling.
   Repeat with a copied parameter whose setter was replaced before rendering.
   Replace the source of a live copy. Check notifications after wrapper reuse and fixture destruction.
   Copy an unscheduled field into a live input. Check a sibling after writing through a nested wrapper.
   Share sealed parameters between two live fixtures. Count notifications for a nested write.
   Change the [callback owner](tests/mock-render-factory/value-keys.spec.ts) while keeping the same function.
+  Copy a whole wrapper. Check the template method receiver and replace only the copy's output handler.
+  Keep the [view context](tests/issue-3811/test.spec.ts) on its fixture. Include inherited wrappers and
+  public fields that shadow generated members.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
   When an [input and output share an alias](tests/mock-render-factory/shared-alias.spec.ts), check the input
   function by identity and the output receiver after reassignment.
@@ -348,6 +353,8 @@
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
   Include an [empty string token](tests/mock-builder-cache/string-tokens.spec.ts). Check that
   [ngMocks.guts](tests/ng-mocks-guts/string-tokens.spec.ts) keeps the recipe without adding a bare token.
+  Repeat with a token named after an internal setting. Check direct and mixed TestBed configurations.
+  Check [recursive keep and wipe](tests/ng-mocks-global-keep/string-tokens.spec.ts) with an empty string.
   For [forwarded providers](tests/mock-builder-cache/forwarded-providers.spec.ts), change the recipe and its token
   separately between builds. Check registration order, exclusions, and reuse of the same constructor recipe.
   Compare the factory receiver and repeated multi registrations with native TestBed.
@@ -479,7 +486,8 @@
   Search for [template references](tests/ng-mocks-find-instance-token/template-ref.spec.ts) across ordinary
   nodes and structural anchors. Count each template once.
   Compare errors from a declaring container with errors outside the scope of a separate outlet.
-  Let the outlet delegate to the anchor. Check the first error and count factory calls.
+  Let the outlet delegate to the anchor through nested injectors. Run singular lookups before the plural search.
+  Check the first error and count factory calls. Preserve intermediate providers and inherited injector fields.
   Check outlet providers on Angular 14 and the latest target. Some injectors forward `SkipSelf` to the outlet.
   Return a fresh object on every outlet lookup. Count reads inside a nested component as well.
   For [host tag names](tests/ng-mocks-find-instance-token/host-tag-name.spec.ts), nest equal tags.

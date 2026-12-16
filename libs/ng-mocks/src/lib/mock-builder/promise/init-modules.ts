@@ -4,7 +4,7 @@ import coreReflectMeta from '../../common/core.reflect.meta';
 import { Type } from '../../common/core.types';
 import funcGetType from '../../common/func.get-type';
 import { isNgDef } from '../../common/func.is-ng-def';
-import ngMocksUniverse from '../../common/ng-mocks-universe';
+import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-universe';
 import { markNodeProviders } from '../../mock-module/mark-providers';
 import { MockModule } from '../../mock-module/mock-module';
 import mockNgDef from '../../mock-module/mock-ng-def';
@@ -15,7 +15,7 @@ import tryMockDeclaration from './try-mock-declaration';
 import { BuilderData } from './types';
 
 const resolveMockMetadata = (def: Type<unknown>): void => {
-  const mock = ngMocksUniverse.config.get(def).__ngMocksMock;
+  const mock = getDeclarationConfig(def).__ngMocksMock;
   const meta = mock && coreReflectMeta(def);
   const override = meta && getMockOverrideDef(def, mock, meta);
   if (override) {

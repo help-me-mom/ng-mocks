@@ -12,7 +12,7 @@ import {
   resolveModuleEntry,
 } from '../common/func.resolve-module-entry';
 import { originalProvider } from '../common/func.resolve-provider';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import ngMocksUniverse, { getDeclarationConfig } from '../common/ng-mocks-universe';
 
 import helperMockService from './helper.mock-service';
 import { trackRemappedValue } from './helper.replace-with-mocks';
@@ -149,7 +149,7 @@ const isPreconfiguredUseExisting = (entry: ModuleEntry): boolean => {
   const { token: provide } = entry;
   // Generated aliases connect a mock declaration to its local instance. Check their data property
   // without running the getter of a recipe that an explicit decision replaces.
-  if (ngMocksUniverse.getResolution(provide) && !ngMocksUniverse.config.get(provide)?.__internal) {
+  if (ngMocksUniverse.getResolution(provide) && !getDeclarationConfig(provide)?.__internal) {
     return !!readMockOf(helperMockService.extractPropertyDescriptor(entry.value, 'useExisting')?.value);
   }
   const existing = getProviderAlias(entry);

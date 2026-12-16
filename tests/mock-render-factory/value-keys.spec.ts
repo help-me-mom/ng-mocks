@@ -79,6 +79,54 @@ describe('mock-render-factory:value-keys', () => {
     expect(second.componentInstance.action).not.toBe(original);
   });
 
+  it('calls a copied template callback on the params that supplied it', () => {
+    const render = MockRenderFactory('{{ action() }}', ['action']);
+    let receiver: object | undefined;
+    const params = {
+      action() {
+        receiver = this;
+        return 'source';
+      },
+    };
+    const source = render(params);
+    const target = render({ action: (): string => 'target' });
+    const original = source.componentInstance.action;
+
+    // Angular calls the copied getter and method on the target wrapper.
+    ngMocks.stub(target.componentInstance, source.componentInstance);
+    target.detectChanges();
+    expect(ngMocks.formatText(target)).toBe('source');
+    expect(receiver === params).toBe(true);
+
+    // Reading either wrapper must keep the other callback stable.
+    const copy = target.componentInstance.action;
+    expect(source.componentInstance.action).toBe(original);
+    expect(target.componentInstance.action).toBe(copy);
+    const read = Object.getOwnPropertyDescriptor(
+      source.componentInstance,
+      'action',
+    )!.get!;
+    expect(read()).toBe(original);
+    const other = {};
+    copy.call(other);
+    expect(receiver === other).toBe(true);
+  });
+
+  it('retains a callback replacement made while cloning the previous method', () => {
+    const render = MockRenderFactory('', ['action']);
+    const params = { action: () => 'initial' };
+    const wrapper = render(params).componentInstance;
+    params.action = new Proxy(() => 'outer', {
+      ownKeys: target => {
+        wrapper.action = () => 'next';
+        return Reflect.ownKeys(target);
+      },
+    });
+
+    expect(wrapper.action()).toBe('outer');
+    expect(wrapper.action()).toBe('next');
+  });
+
   it('keeps value and callback policies separate for factories sharing a cached wrapper', () => {
     const valueOptions = {
       configureTestBed: false,

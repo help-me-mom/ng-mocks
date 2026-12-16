@@ -1,7 +1,7 @@
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperMockService from '../mock-service/helper.mock-service';
 
-import { getBindingKey, getBindingSource, getReadBinding, markBinding } from './func.binding';
+import { getBindingKey, getBindingSource, getReadBinding, markBinding, wrapperFields } from './func.binding';
 import { clearOutputValue, isOutputValue } from './func.output-binding';
 
 const createProperty = (
@@ -10,32 +10,34 @@ const createProperty = (
   source: Record<keyof any, any>,
   valueKeys: Array<keyof any>,
 ) => {
-  // Keep the callback cache private to this binding, including symbol keys.
-  let callback: { original: unknown; receiver: object; clone: unknown } | undefined;
+  // A copied getter needs a stable callback for each wrapper that reads it.
+  let callbacks: WeakMap<object, { original: unknown; receiver: object; clone: unknown }> | undefined;
   const isValue = valueKeys.indexOf(key) !== -1;
-  const get = () => {
+  const get = function (this: object) {
     const value = source[key];
     if (typeof value === 'function' && !isValue) {
       const binding = getReadBinding(source, key);
       if (isOutputValue(binding, value)) {
         return value;
       }
-      if (!callback || callback.original !== value || callback.receiver !== binding.instance) {
-        callback = {
-          original: value,
-          receiver: binding.instance,
-          clone: helperMockService.createClone(value, reader, binding.instance),
-        };
+      const wrapper = this ?? reader;
+      callbacks ??= new WeakMap();
+      // Copying a proxy can replace the binding and invalidate this cache.
+      const cache = callbacks;
+      const callback = cache.get(wrapper);
+      if (callback && callback.original === value && callback.receiver === binding.instance) {
+        return callback.clone;
       }
-
-      return callback.clone;
+      const clone = helperMockService.createClone(value, wrapper, binding.instance);
+      cache.set(wrapper, { original: value, receiver: binding.instance, clone });
+      return clone;
     }
 
     return value;
   };
   const set = (newValue: unknown) => {
     clearOutputValue(source, key, newValue);
-    callback = undefined;
+    callbacks = undefined;
     // Use the current setter so every fixture sharing params receives its notification.
     source[key] = newValue;
   };
@@ -52,7 +54,11 @@ export const installInputMirror = (instance: object, field: string, input: strin
 // Inferred template bindings and the wrapper proxy must see the same members.
 export const extractParamKeys = (instance: object, extra: Array<keyof any> = []) => {
   const properties: Array<string | symbol> = [];
-  const methods = helperMockService.extractMethodsFromPrototype(Object.getPrototypeOf(instance), properties);
+  const methods = helperMockService.extractMethodsFromPrototype(
+    Object.getPrototypeOf(instance),
+    properties,
+    wrapperFields,
+  );
   const symbols = Object.getOwnPropertySymbols(instance).filter(key =>
     Object.prototype.propertyIsEnumerable.call(instance, key),
   );
@@ -78,6 +84,7 @@ export default (
     return;
   }
   const exists = extractOwnKeys(reader);
+  const internal = wrapperFields.get(reader)!;
   if (Array.isArray(force)) {
     // Supplied params replace the wrapper's input defaults, but not its internal fields.
     for (const key of force) {
@@ -91,6 +98,8 @@ export default (
     if ((!extra && typeof key === 'symbol') || (force !== true && exists.has(key) && !mirror)) {
       continue;
     }
+    // An injected service can replace a wrapper field with a public binding.
+    internal.delete(key);
     helperDefinePropertyDescriptor(reader, key, createProperty(key, reader, source, valueKeys));
   }
 };

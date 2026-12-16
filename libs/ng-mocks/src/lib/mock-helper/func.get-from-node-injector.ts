@@ -14,6 +14,7 @@ import coreInjector from '../common/core.injector';
 import { AnyDeclaration } from '../common/core.types';
 import { getElementDefinition } from '../common/func.get-view-engine-provider';
 import { isNgDef } from '../common/func.is-ng-def';
+import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { getDeclaredParent } from './crawl/el-def-get-parent';
 import nestedCheckParent from './crawl/nested-check-parent';
@@ -50,6 +51,45 @@ const inheritsUnregisteredToken = (node: DebugNode, token: unknown): boolean => 
 const getViewEngineView = (node: DebugNode) =>
   (node.injector as { view?: { parent?: unknown; parentNodeDef?: { element?: unknown } } }).view;
 
+type OutletInjector = Injector & {
+  get(token: unknown, fallback: unknown, flags: number): unknown;
+};
+
+// Custom injectors may expose getters with the same names as Angular's internal fields.
+const readInjectorField = (injector: Injector, key: string) => helperExtractPropertyDescriptor(injector, key)?.value;
+
+// An outlet can delegate to the anchor through one or more Injector.create parents.
+// In that case compare only the providers between the child and the anchor.
+const getOutletInjector = (outlet: OutletInjector, anchor: { node: object; view: unknown }): Injector | undefined => {
+  const chain = new Set<OutletInjector>();
+  let current = outlet;
+  while (readInjectorField(current, 'records') instanceof Map) {
+    const parent = readInjectorField(current, 'parent');
+    if (!parent || chain.has(current)) {
+      return outlet;
+    }
+    chain.add(current);
+    current = parent;
+  }
+  if (readInjectorField(current, '_tNode') !== anchor.node || readInjectorField(current, '_lView') !== anchor.view) {
+    return outlet;
+  }
+  if (chain.size === 0) {
+    return undefined;
+  }
+  return {
+    get: (token, fallback) => {
+      for (const injector of chain) {
+        const value = injector.get(token, fallback, 2 /* Self */);
+        if (value !== fallback) {
+          return value;
+        }
+      }
+      return fallback;
+    },
+  };
+};
+
 const getContainerScope = (node: DebugNode, container: DebugNode): { declared: boolean; outlet?: Injector } => {
   const { element } = getDeclaredParent(node);
   if (element) {
@@ -70,9 +110,7 @@ const getContainerScope = (node: DebugNode, container: DebugNode): { declared: b
     const slot = declaration + 6;
     const declared = declaration !== -1;
     const outlet = declared && slot < view[1].firstChild.index && view[slot];
-    // The outlet can also point back to the anchor itself.
-    const anchor = outlet && outlet._tNode === owner.node && outlet._lView === owner.view;
-    return { declared, outlet: outlet && !anchor ? outlet : undefined };
+    return { declared, outlet: outlet ? getOutletInjector(outlet, owner) : undefined };
   }
   const child = getViewEngineView(node);
   const declared =

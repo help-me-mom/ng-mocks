@@ -1,5 +1,5 @@
 import { isNgDef } from '../../common/func.is-ng-def';
-import ngMocksUniverse from '../../common/ng-mocks-universe';
+import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-universe';
 import { applyPartialMock } from '../../mock-helper/mock-helper.stub';
 import checkIsClass from '../../mock-service/check.is-class';
 import helperUseFactory from '../../mock-service/helper.use-factory';
@@ -17,7 +17,7 @@ export default (def: any, defValue: Map<any, any>): void => {
   }
 
   const instance = defValue.get(def);
-  const config: IMockBuilderConfigMock = ngMocksUniverse.config.get(def);
+  const config: IMockBuilderConfigMock = getDeclarationConfig(def);
   const extend = checkIsClass(def) && !config.precise;
   ngMocksUniverse.builtProviders.set(
     def,

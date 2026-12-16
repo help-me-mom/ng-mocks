@@ -159,6 +159,35 @@ describe('mock-render-param-ref:output payload', () => {
     expect(calls).toEqual(['event']);
   });
 
+  it('uses the local output handler after copying another wrapper', () => {
+    const calls: string[] = [];
+    const render = MockRenderFactory(TargetComponent, ['changed']);
+    const target = render({
+      changed: (value: string) => calls.push('original:' + value),
+    });
+    const source = render({
+      changed: (value: string) => calls.push('source:' + value),
+    });
+    ngMocks.stub(target.componentInstance, source.componentInstance);
+    target.point.componentInstance.changed.emit('copied');
+
+    // Replacing only the target getter must leave the source handler intact.
+    const local = (value: string) => calls.push('local:' + value);
+    ngMocks.stubMember(
+      target.componentInstance,
+      'changed',
+      () => local,
+      'get',
+    );
+    target.point.componentInstance.changed.emit('first');
+    source.point.componentInstance.changed.emit('second');
+    expect(calls).toEqual([
+      'source:copied',
+      'local:first',
+      'source:second',
+    ]);
+  });
+
   it('uses the callback selected by a wrapper getter copied from another key', () => {
     const calls: string[] = [];
     let receiver: object | undefined;

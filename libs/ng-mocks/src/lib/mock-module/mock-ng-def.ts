@@ -4,7 +4,7 @@ import CoreDefStack, { DefResolutions } from '../common/core.def-stack';
 import { flatten } from '../common/core.helpers';
 import { dependencyKeys, Type } from '../common/core.types';
 import { getHostAliases, ModuleEntry, resolveModuleEntry, withMockResolver } from '../common/func.resolve-module-entry';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import ngMocksUniverse, { getDeclarationConfig } from '../common/ng-mocks-universe';
 import { rememberGutsList, rememberGutsWrapper } from '../mock/check-guts-cache';
 import { getProviderEntry, rememberProviderList } from '../mock/clone-providers';
 import markExported from '../mock/mark-exported';
@@ -125,7 +125,7 @@ const resolveDefForExport = (
   }
 
   // If we export a declaration, then we have to export its module too.
-  const config = ngMocksUniverse.config.get(instance);
+  const config = getDeclarationConfig(instance);
   if (config?.export && ngModule && !moduleConfig.export) {
     ngMocksUniverse.config.set(ngModule, {
       ...moduleConfig,
