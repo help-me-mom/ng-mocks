@@ -20,6 +20,42 @@ const LINK = new InjectionToken<Service>('link');
 class ParentAlias {}
 
 describe('ng-mocks-find-instance-token:aliased-providers', () => {
+  it('follows a forwarded recipe to a local service without creating the parent value', () => {
+    let calls = 0;
+    @Directive({
+      selector: '[forwardedService]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        Service,
+        forwardRef(() => ({
+          provide: forwardRef(() => VALUE),
+          useExisting: Service,
+        })),
+      ],
+    })
+    class ForwardedService {}
+
+    TestBed.configureTestingModule({
+      declarations: [ForwardedService],
+      providers: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            return new Service();
+          },
+        },
+      ],
+    });
+    const fixture = MockRender('<span forwardedService></span>');
+    const child = ngMocks.find(fixture, 'span');
+    const local = child.injector.get(Service);
+
+    expect(ngMocks.get(child, VALUE)).toBe(local);
+    expect(ngMocks.findInstance(child, VALUE)).toBe(local);
+    expect(calls).toBe(0);
+  });
+
   it('keeps private view providers out of a public alias lookup', () => {
     @Component({
       selector: 'child-alias',

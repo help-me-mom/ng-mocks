@@ -186,11 +186,14 @@ const hasSpyMethod = (value: object, field: string, method: string): boolean => 
   return typeof member === 'object' && typeof helperExtractPropertyDescriptor(member, method)?.value === 'function';
 };
 
-const isStub = (value: unknown) =>
+export const isJasmineSpy = (value: object) =>
+  hasSpyMethod(value, 'and', 'returnValue') && hasSpyMethod(value, 'calls', 'count');
+
+export const isStub = (value: unknown): value is object =>
   typeof value === 'function' &&
   (Object.getOwnPropertyDescriptor(value, '__ngMocks')?.value === true ||
     Object.getOwnPropertyDescriptor(value, '_isMockFunction')?.value === true ||
-    (hasSpyMethod(value, 'and', 'returnValue') && hasSpyMethod(value, 'calls', 'count')));
+    isJasmineSpy(value));
 
 export const stubMember = <T>(instance: object, name: string | symbol, accessType?: 'get' | 'set'): T => {
   const own = Object.getOwnPropertyDescriptor(instance, name);

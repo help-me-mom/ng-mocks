@@ -4,8 +4,13 @@ import { flatten, isReference } from '../common/core.helpers';
 import { isForwardReference } from '../common/func.extract-forward-ref';
 import getViewEngineProvider, { getElementDefinition } from '../common/func.get-view-engine-provider';
 import { isNgDef } from '../common/func.is-ng-def';
-import { getProviderAlias, getResolvedAliases } from '../common/ng-mocks-provider-aliases';
-import { resolveProviderOverrides, resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
+import {
+  getObservedProviders,
+  getOriginalProvider,
+  getProviderAlias,
+  getResolvedAliases,
+} from '../common/ng-mocks-provider-aliases';
+import { resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import funcParseProviderTokensDirectives, {
@@ -25,22 +30,28 @@ const createsInstance = (provider: unknown, primitive: boolean): boolean =>
     !getProviderAlias(provider) &&
     (primitive || !('useFactory' in provider || 'useValue' in provider)));
 
-const getRecipes = (directives: unknown[]) => {
+const getRecipes = (directives: unknown[], template: object, start: number, end: number) => {
   const providers: unknown[] = [];
   const viewProviders: unknown[] = [];
+  let observed = directives.length > 0;
+  let observedView = true;
   for (const owner of directives) {
     const override = typeof owner === 'function' && resolveTemplateOverride(owner, isNgDef(owner, 'c'), true);
     const meta: Component | undefined = override || funcParseProviderTokensDirectives(owner);
-    const regular = meta?.providers;
-    const view = meta?.viewProviders;
+    const registered = getObservedProviders(template, owner, false, start, end);
+    const privateList = getObservedProviders(template, owner, true, start, end);
+    const regular = registered ?? meta?.providers;
+    const view = privateList ?? meta?.viewProviders;
     if (regular?.length) {
-      flatten(resolveProviderOverrides(owner, 'providersResolver', regular), providers);
+      observed &&= !!registered;
+      flatten(regular, providers);
     }
     if (view?.length) {
-      flatten(resolveProviderOverrides(owner, 'viewProvidersResolver', view), viewProviders);
+      observedView &&= !!privateList;
+      flatten(view, viewProviders);
     }
   }
-  return { providers, viewProviders };
+  return { providers, viewProviders, observed, observedView };
 };
 
 // Ivy exposes resolved tokens. Match the recipes without evaluating getters or forward references again.
@@ -50,13 +61,15 @@ const matchProviders = (tokens: unknown[], recipes: unknown[]) => {
   const entries = [];
   let ordered = true;
   let dynamicCount = 0;
-  for (const provider of recipes) {
+  for (const recipe of recipes) {
+    const registration = getOriginalProvider(recipe);
+    const provider = registration?.provider ?? recipe;
     const descriptor: PropertyDescriptor | undefined =
       provider && typeof provider === 'object'
         ? helperExtractPropertyDescriptor(provider, 'provide')
         : { value: provider };
-    const key: unknown = descriptor?.value;
-    const getter = descriptor?.get;
+    const key: unknown = registration?.token ?? descriptor?.value;
+    const getter = !registration && descriptor?.get;
     const slot = getter || isForwardReference(key) ? dynamicCount : undefined;
     if (slot === undefined) {
       // Replaced and multi providers share one slot. Their order cannot affect the remaining keys.
@@ -68,7 +81,7 @@ const matchProviders = (tokens: unknown[], recipes: unknown[]) => {
       references.add(getter ? descriptor : key);
       dynamicCount += 1;
     }
-    entries.push({ key, provider, slot });
+    entries.push({ key, provider: registration?.nonAlias ? registration : provider, slot });
   }
 
   const slots = [...available];
@@ -91,14 +104,15 @@ const matchSingles = (tokens: unknown[], recipes: unknown[], multiCount: (index:
   }
   if (count) {
     const regular = [];
-    for (const recipe of recipes) {
+    for (const input of recipes) {
+      const recipe = getOriginalProvider(input)?.provider ?? input;
       // A forwarded recipe can hide a multi entry and make a singleton getter look like its flag.
       if (isForwardReference(recipe)) {
         return matchProviders(tokens, recipes);
       }
       const multi = typeof recipe === 'function' ? undefined : helperExtractPropertyDescriptor(recipe, 'multi');
       if (!multi?.value && !multi?.get) {
-        regular.push(recipe);
+        regular.push(input);
       }
     }
     if (regular.length + count === recipes.length) {
@@ -112,7 +126,7 @@ const getProviders = (
   tokens: unknown[],
   recipes: unknown[],
   multiCount: (index: number) => number,
-  aliases?: Map<object, unknown>,
+  aliases?: ReturnType<typeof getResolvedAliases>,
   offset = 0,
 ) => {
   const registered = new Map<unknown, unknown>();
@@ -129,7 +143,6 @@ const getProviders = (
       token = ordered ? slots[slot] : provider === key ? undefined : remaining;
     }
     if (token === undefined) {
-      // An opaque recipe can replace any earlier registration.
       registered.clear();
     } else {
       registered.set(token, provider);
@@ -138,11 +151,8 @@ const getProviders = (
   // Angular only runs the active alias factory. An opaque recipe elsewhere
   // in the list cannot replace a registration that has already resolved.
   if (aliases) {
-    for (const provider of aliases.keys()) {
-      const key = readValue(provider, 'provide');
-      if (tokens.indexOf(key) !== -1) {
-        registered.set(key, provider);
-      }
+    for (const [key, provider] of aliases) {
+      registered.set(key, provider);
     }
   }
   return registered;
@@ -179,11 +189,17 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean | {
     return true;
   }
   // Ivy registers view providers first. Public and private registrations can each own the same token.
-  const { providers: publicRecipes, viewProviders } = getRecipes(directives);
+  const end = ivy.node.directiveStart;
+  const start = end - tokens.length;
+  const {
+    providers: publicRecipes,
+    viewProviders,
+    observed,
+    observedView,
+  } = getRecipes(directives, ivy.view?.[1] ?? ivy.node, start, end);
   const privateCount = viewProviders.length > 0 ? ivy.viewProviderCount(all.length) : 0;
   const privateTokens = tokens.slice(0, privateCount);
   const publicTokens = privateCount ? tokens.slice(privateCount) : tokens;
-  const start = ivy.node.directiveStart - tokens.length;
   // Ivy retains the multi factory in its blueprint. Reading the recipe could invoke a getter again.
   const multiCount = (index: number) => ivy.view?.[1]?.blueprint?.[start + index]?.multi?.length ?? 0;
   const publicAliases = getResolvedAliases(ivy.view, ivy.node, false);
@@ -225,25 +241,24 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean | {
       return true;
     }
     const providers = slot < privateCount ? view : regular;
+    // A structural parent can be checked before its own factory has run.
+    const resolved = Object.is(ivy.instance(start + slot), instance);
+    const tracked = providers === view ? observedView : observed;
     if (!providers.has(token)) {
-      // Keep a registered primitive without rerunning a forward reference to its recipe.
-      return primitive;
+      // A pending container can still resolve an alias to an inherited primitive.
+      return tracked ? resolved : primitive;
     }
     const provider = providers.get(token) as object;
     providers.delete(token);
     const aliases = providers === view ? privateAliases : publicAliases;
-    const alias = typeof provider !== 'function' && getProviderAlias(provider, aliases);
+    const alias = typeof provider !== 'function' && getProviderAlias(provider, aliases?.get(token));
     if (!alias) {
       return true;
     }
-    token = alias.get || isForwardReference(alias.value) ? aliases?.get(provider) : alias.value;
+    token = alias.get || isForwardReference(alias.value) ? undefined : alias.value;
     if (token === undefined) {
-      // An unset alias getter can select a local class. Do not instantiate
-      // an unrelated parent provider to compare its result.
-      if (readValue(provider, 'useClass')) {
-        return true;
-      }
-      return hasInstance(providers === view) || { target: undefined };
+      // Another provider on a pending container can hold the same primitive.
+      return (resolved && hasInstance(providers === view)) || { target: undefined };
     }
     // A public alias cannot see private providers, even on the same host.
     slot = tokens.indexOf(token, providers === view ? 0 : privateCount);

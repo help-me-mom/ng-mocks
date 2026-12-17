@@ -109,6 +109,37 @@ describe('ng-mocks-find-instance-token:local-providers', () => {
     })
     class ServiceOnly {}
 
+    it('keeps a forwarded value local before and after another alias resolves', () => {
+      const local = new Service();
+      const link = new InjectionToken<Service>('link');
+      @Directive({
+        selector: '[forwardedValue]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          forwardRef(() => ({ provide: VALUE, useValue: local })),
+          { provide: link, useExisting: Service },
+          Service,
+        ],
+      })
+      class ForwardedValue {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ForwardedValue],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span forwardedValue></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+
+      expect(ngMocks.get(child, VALUE)).toBe(local);
+      expect(calls).toBe(0);
+      expect(child.injector.get(link)).toBe(
+        child.injector.get(Service),
+      );
+      expect(ngMocks.get(child, VALUE)).toBe(local);
+      expect(calls).toBe(0);
+    });
+
     it('keeps a local alias to ElementRef without resolving the parent factory', () => {
       @Directive({
         selector: '[localElement]',

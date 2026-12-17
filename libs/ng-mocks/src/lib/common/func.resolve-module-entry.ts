@@ -3,6 +3,7 @@ import { AnyDeclaration, Type } from './core.types';
 import { resolveForwardRef } from './func.extract-forward-ref';
 import funcGetType from './func.get-type';
 import { NgModuleWithProviders } from './func.is-ng-module-def-with-providers';
+import type { resolveModuleOverrides } from './ng-mocks-module-overrides';
 import ngMocksUniverse from './ng-mocks-universe';
 
 // Cache comparisons and a fresh declaration must observe each forward reference only once.
@@ -28,6 +29,7 @@ export interface ModuleEntry {
   value: object;
   token: AnyDeclaration<unknown>;
   hostAliases?: HostAliases;
+  moduleOverride?: ReturnType<typeof resolveModuleOverrides>;
   wrapper?: NgModuleWithProviders;
   // Compare the original wrapper field with the selected class without reading its getter again.
   module?: Type<unknown>;

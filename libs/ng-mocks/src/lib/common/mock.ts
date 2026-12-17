@@ -5,7 +5,7 @@ import { IMockBuilderConfig } from '../mock-builder/types';
 import { applyPartialMock } from '../mock-helper/mock-helper.stub';
 import mockInstanceApply from '../mock-instance/mock-instance-apply';
 import helperMockService from '../mock-service/helper.mock-service';
-import { rememberBinding } from '../mock-service/helper.replay-instance';
+import { rememberBinding, rememberConstructed, snapshotMembers } from '../mock-service/helper.replay-instance';
 import { getSpyCache } from '../mock-service/spy-cache';
 
 import coreDefineProperty from './core.define-property';
@@ -14,7 +14,7 @@ import { AnyType, DirectiveIo } from './core.types';
 import applyFormProxies from './func.apply-form-proxies';
 import funcDirectiveIoParse from './func.directive-io-parse';
 import funcIsMock from './func.is-mock';
-import { resolveMockDeclaration } from './ng-mocks-injected-declarations';
+import { applyInjectedPartial, getInjectedPartial, resolveMockDeclaration } from './ng-mocks-injected-declarations';
 import { getDefaultMocks } from './ng-mocks-universe';
 
 const applyOutputs = (instance: MockConfig & Record<keyof any, any>) => {
@@ -101,10 +101,24 @@ export type ngMocksMockConfig = {
 
 const applyOverrides = (instance: any, mockOf: any, injector?: Injector): void => {
   const callbacks = getDefaultMocks(mockOf);
-  if (instance.__ngMocksConfig.init) {
-    callbacks.push(instance.__ngMocksConfig.init);
+  const customizations = mockInstanceApply(mockOf);
+  const partial = getInjectedPartial(mockOf);
+  let restore: (() => void) | undefined;
+  if (partial || callbacks.length > 0 || customizations.length > 0) {
+    snapshotMembers(instance);
   }
-  callbacks.push(...mockInstanceApply(mockOf));
+  const { transform } = instance.__ngMocksConfig;
+  if (transform) {
+    callbacks.push(() => {
+      instance.transform = transform;
+    });
+  }
+  if (partial) {
+    callbacks.push(() => {
+      restore = applyInjectedPartial(instance, partial, customizations.length > 0);
+    });
+  }
+  callbacks.push(...customizations);
 
   for (const callback of callbacks) {
     const overrides = callback(instance, injector);
@@ -113,6 +127,7 @@ const applyOverrides = (instance: any, mockOf: any, injector?: Injector): void =
     }
     applyPartialMock(instance, overrides);
   }
+  restore?.();
 };
 
 export interface MockConfig {
@@ -158,7 +173,12 @@ export class Mock {
     // and faking prototype
     Object.setPrototypeOf(this, mockOf.prototype);
 
+    // Include generated pipe methods in the baseline before user callbacks run.
+    this.__ngMocksConfig.init?.(this);
     applyOverrides(this, mockOf, injector ?? undefined);
+    if (!injector) {
+      rememberConstructed(this);
+    }
     getSpyCache()?.track(this, injector);
     // Declaration providers are created lazily by Angular during render. Register the fully prepared
     // mock instance here so a previous TestBed.inject seed can replay its overrides onto it.

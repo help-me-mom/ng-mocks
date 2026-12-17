@@ -12,6 +12,11 @@ import ngMocksUniverse from './ng-mocks-universe';
 export const isReference = (value: unknown): value is object =>
   !!value && (typeof value === 'object' || typeof value === 'function');
 
+export const ownKeys = (value: object) => [
+  ...Object.getOwnPropertyNames(value),
+  ...Object.getOwnPropertySymbols(value),
+];
+
 /**
  * It will be removed from public interface with the next release: A14
  * Use ngMocks.get(token) instead.

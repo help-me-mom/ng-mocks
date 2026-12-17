@@ -15,6 +15,7 @@ interface Choices extends Map<AnyDeclaration<unknown>, string | undefined> {
   wrappers?: Map<unknown, ModuleEntry>;
   providers?: Map<ProviderSource, ModuleEntry[]>;
   remappedValues?: TrackedValues;
+  keptModules?: Set<unknown>;
 }
 
 type Selection = { choices: Choices; scoped: boolean; skipMock: boolean };
@@ -84,6 +85,26 @@ export const rememberGutsImports = (
 const getSelection = (target: unknown): Selection | undefined =>
   ngMocksUniverse.config.get('ngMocksGutsCache')?.get(target);
 
+// Each cached parent records the actual transitive choices, including TestBed-added imports.
+export const invalidateModuleSelections = (source: AnyDeclaration<unknown>) => {
+  const { cacheDeclarations } = ngMocksUniverse;
+  for (const [type, selected] of cacheDeclarations) {
+    if (getSelection(selected)?.choices.keptModules?.has(source)) {
+      cacheDeclarations.delete(type);
+    }
+  }
+};
+
+// A child can inherit the keep setting without an explicit resolution.
+export const rememberKeptModule = (
+  module: unknown,
+  choices: Choices | undefined = ngMocksUniverse.config.get('ngMocksGutsDependencies'),
+) => {
+  if (choices) {
+    (choices.keptModules ??= new Set()).add(module);
+  }
+};
+
 // A copied array still contains the generated entries. Carry only the explicit
 // choices for each declaration and the providers on its own wrapper.
 export const rememberGutsImport = (
@@ -133,6 +154,9 @@ export const rememberGutsWrapper = (
 };
 
 const includeLists = (parent: Choices, choices: Choices): void => {
+  for (const module of choices.keptModules ?? []) {
+    rememberKeptModule(module, parent);
+  }
   for (const [list, entries] of choices.dependencies ?? []) {
     rememberGutsList(list, entries, parent);
   }

@@ -48,7 +48,11 @@ export default (mockDef: Set<any>, defValue: Map<any, any>): void => {
       // Older Ivy also verifies entry components against the original annotation.
       ngMocksUniverse.config.set(source, { ...config, __ngMocksMock: dependency });
       mockDef.add(source);
-      resolutions.set(source, 'mock');
+      // Only a nested module needs to switch its imports out of keep mode.
+      // A template mock must leave a real sibling's provider recipe intact.
+      if (isNgDef(source, 'm')) {
+        resolutions.set(source, 'mock');
+      }
       builtDeclarations.set(source, dependency);
       selected.push(dependency);
     }

@@ -1,4 +1,4 @@
-import { isReference } from '../common/core.helpers';
+import { isReference, ownKeys } from '../common/core.helpers';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import { getBindingMembers } from '../mock-render/func.binding';
 import { getStubSetter } from '../mock-render/func.install-zoneless-input-scheduler';
@@ -29,8 +29,6 @@ const getSpyPrototype = (value: object): object | undefined => {
   }
   return undefined;
 };
-
-const ownKeys = (value: object) => [...Object.getOwnPropertyNames(value), ...Object.getOwnPropertySymbols(value)];
 
 const getSpyMembers = (value: object) => {
   const keys = ownKeys(value);

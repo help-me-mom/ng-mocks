@@ -1,3 +1,5 @@
+import { NgModule } from '@angular/core';
+
 import { trackDependencyList } from '../mock-service/helper.replace-with-mocks';
 import collectDeclarations from '../resolve/collect-declarations';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
@@ -7,31 +9,77 @@ import { flatten } from './core.helpers';
 import { AnyDeclaration, Type } from './core.types';
 import { getNgType } from './func.get-ng-type';
 import { isNgDef } from './func.is-ng-def';
-import { ModuleEntry, resolveModuleEntry } from './func.resolve-module-entry';
+import { getModuleProviders, ModuleEntry, resolveModuleEntry } from './func.resolve-module-entry';
 import ngMocksUniverse from './ng-mocks-universe';
+
+// An explicit recipe in a real module must not keep a sibling's template declaration.
+const isDeclarationToken = ({ token, value }: ModuleEntry, realModule: boolean) => {
+  const type = getNgType(token);
+  return (
+    type === 'NgModule' ||
+    (realModule && value !== token && !!type && type !== 'Injectable') ||
+    ngMocksUniverse.getResolution(token) === 'replace'
+  );
+};
+
+// Each wrapper registers its own providers, even when another import already visited the module.
+export const collectWrapperProviders = (
+  entry: ModuleEntry,
+  dependencies: Set<AnyDeclaration<unknown>>,
+  providerTokens?: Set<AnyDeclaration<unknown>>,
+): void => {
+  if (entry.wrapper) {
+    for (const provider of flatten(getModuleProviders(entry) ?? [])) {
+      const resolved = resolveModuleEntry(provider);
+      if (isDeclarationToken(resolved, true)) {
+        providerTokens?.add(resolved.token);
+      } else {
+        dependencies.add(resolved.token);
+      }
+    }
+  }
+};
 
 export const funcExtractDeps = (
   def: any,
   result: Set<AnyDeclaration<any>>,
   recursive: boolean | 'module' = false,
   visited = new Set<AnyDeclaration<any>>(),
-  shouldTraverse?: (dependency: AnyDeclaration<any>, standaloneImport: boolean, entry: ModuleEntry) => boolean,
-  standaloneModules?: Set<Type<unknown>>,
+  shouldTraverse?: (dependency: AnyDeclaration<any>, standaloneImport: boolean) => boolean,
+  options?: {
+    keepDeclaration?: (type: Type<unknown>, inherited: boolean) => boolean | 'defer';
+    mocked?: Set<Type<unknown>>;
+    providerTokens?: Set<AnyDeclaration<unknown>>;
+    resolveModule?: (type: Type<unknown>, metadata: NgModule) => NgModule;
+    standaloneModules?: Set<Type<unknown>>;
+  },
 ): Set<AnyDeclaration<any>> => {
-  const visit = (current: any): void => {
-    if (visited.has(current)) {
+  const { keepDeclaration, mocked, providerTokens, resolveModule, standaloneModules } = options ?? {};
+  const visit = (current: any, inherited = true): void => {
+    if (visited.has(current) || (mocked && !inherited && mocked.has(current))) {
       return;
     }
-    visited.add(current);
 
     const meta = collectDeclarations(current);
     const type = getNgType(current);
     // istanbul ignore if
     if (!type || type === 'Injectable') {
+      visited.add(current);
       return;
     }
 
-    const decorator = meta[type];
+    const keep = keepDeclaration ? keepDeclaration(current, inherited) : inherited;
+    if (keep === 'defer') {
+      return;
+    }
+    // A kept branch can reach an overridden child through a shared module or standalone import.
+    // Its first visit as a mock must not hide the kept path.
+    if (mocked && !inherited && !keep) {
+      mocked.add(current);
+    } else {
+      visited.add(current);
+    }
+    const decorator = type === 'NgModule' && keep && resolveModule ? resolveModule(current, meta[type]) : meta[type];
     for (const field of coreConfig.dependencies) {
       const provider = field === 'providers' || field === 'viewProviders';
       const local = type !== 'NgModule' && provider;
@@ -60,9 +108,10 @@ export const funcExtractDeps = (
         const resolved = resolveModuleEntry(entry, shared);
         const itemType = resolved.token;
         // A declaration used as a token affects cache reuse without importing its replacement.
-        const declarationToken =
-          provider && (getNgType(itemType) === 'NgModule' || ngMocksUniverse.getResolution(itemType) === 'replace');
-        if (!declarationToken) {
+        const declarationToken = provider && isDeclarationToken(resolved, recursive === 'module');
+        if (declarationToken) {
+          providerTokens?.add(itemType);
+        } else {
           result.add(itemType);
         }
         if (local || declarationToken) {
@@ -73,7 +122,7 @@ export const funcExtractDeps = (
           ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
         }
         const standaloneImport = type === 'Component' && field === 'imports';
-        if (!recursive || (shouldTraverse && !shouldTraverse(itemType, standaloneImport, resolved))) {
+        if (!recursive || (shouldTraverse && !shouldTraverse(itemType, standaloneImport))) {
           continue;
         }
         if (standaloneModules && standaloneImport && isNgDef(itemType, 'm')) {
@@ -82,7 +131,10 @@ export const funcExtractDeps = (
         // A provider token can itself be a module. Only an import brings in
         // that module's dependencies. Leave it unvisited for a later import.
         if (!provider) {
-          visit(itemType);
+          if (recursive === 'module') {
+            collectWrapperProviders(resolved, result, providerTokens);
+          }
+          visit(itemType, keep);
         }
       }
     }

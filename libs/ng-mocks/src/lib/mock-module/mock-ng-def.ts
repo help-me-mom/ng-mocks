@@ -1,9 +1,10 @@
 import { NgModule, Provider } from '@angular/core';
 
 import CoreDefStack, { DefResolutions } from '../common/core.def-stack';
-import { flatten } from '../common/core.helpers';
+import { flatten, isEnvironmentProviders } from '../common/core.helpers';
 import { dependencyKeys, Type } from '../common/core.types';
 import { getHostAliases, ModuleEntry, resolveModuleEntry, withMockResolver } from '../common/func.resolve-module-entry';
+import { isModuleList, ModuleEntries, moduleEntries } from '../common/ng-mocks-module-overrides';
 import ngMocksUniverse, { getDeclarationConfig } from '../common/ng-mocks-universe';
 import { rememberGutsList, rememberGutsWrapper } from '../mock/check-guts-cache';
 import { getProviderEntry, rememberProviderList } from '../mock/clone-providers';
@@ -12,30 +13,40 @@ import markExported from '../mock/mark-exported';
 import createResolvers from './create-resolvers';
 import markProviders from './mark-providers';
 
-const resolveList = <T, R>(data: T[], callback: (arg: T) => R | undefined, entries?: ModuleEntry[]): R[] => {
-  const result: R[] = [];
+const resolveList = (
+  data: unknown[],
+  callback: (arg: unknown) => unknown,
+  entries?: ModuleEntry[],
+  references?: ReadonlyMap<unknown, unknown>,
+  replacements?: ModuleEntries,
+): unknown[] => {
+  const result: unknown[] = [];
   for (const input of data) {
+    if (Array.isArray(input)) {
+      const group = resolveList(input, callback, entries, references);
+      replacements?.push([input, group]);
+      result.push(group);
+      continue;
+    }
+    if (isEnvironmentProviders(input)) {
+      const wrapper = { ɵproviders: resolveList(input.ɵproviders, callback, entries, references) };
+      // TestBed compares the wrapper's other fields too. Copy them without invoking getters.
+      for (const key of Object.keys(input)) {
+        if (key !== 'ɵproviders') {
+          Object.defineProperty(wrapper, key, Object.getOwnPropertyDescriptor(input, key)!);
+        }
+      }
+      replacements?.push([input, wrapper]);
+      result.push(wrapper);
+      continue;
+    }
     entries?.push(getProviderEntry(input));
     const item = callback(input);
     if (item) {
-      result.push(item);
-    }
-  }
-  return result;
-};
-
-// Angular compares top-level entries when TestBed removes providers from a kept module.
-const resolveGroups = (
-  providers: Provider[],
-  resolve: (provider: Provider) => Provider | undefined,
-  entries?: ModuleEntry[],
-): Provider[] => {
-  const result: Provider[] = [];
-  for (const item of providers) {
-    if (Array.isArray(item)) {
-      result.push(resolveGroups(item, resolve, entries));
-    } else {
-      result.push(...resolveList(flatten<Provider>(item), resolve, entries));
+      // TestBed removes an unchanged forward reference by its original function.
+      const resolved = references?.get(input) === item ? input : item;
+      replacements?.push([input, resolved]);
+      result.push(resolved);
     }
   }
   return result;
@@ -98,20 +109,23 @@ const processMeta = <
       // Routes need local mock classes before imports. Class providers need both sets of declarations.
       resolver.afterImports = key === 'declarations' ? afterImports : undefined;
       const list = ngModule[key];
-      if (keepGroups && key === 'providers' && list?.length) {
-        mockModuleDef[key] = resolveGroups(list, resolveProvider, rememberProviderList(list));
-        continue;
-      }
-      const inputs = list && flatten(list);
+      // TestBed compares whole groups when removing entries from a kept module.
+      const references = keepGroups && isModuleList(key) ? resolver.forwardRefs : undefined;
+      const inputs = list && (references ? list : flatten(list));
       if (inputs && callback !== resolveProvider) {
-        rememberGutsList(list, inputs);
+        rememberGutsList(list, inputs === list ? flatten(list) : inputs);
       }
       const entries =
         key === 'providers' || key === 'viewProviders'
           ? (ngModule.wrapperEntries ?? rememberProviderList(list))
           : undefined;
       if (list?.length) {
-        mockModuleDef[key] = resolveList(inputs, callback, entries);
+        const origins: ModuleEntries | undefined = references ? [] : undefined;
+        const resolved = resolveList(inputs, callback, entries, references, origins);
+        if (origins) {
+          moduleEntries.set(resolved, origins);
+        }
+        mockModuleDef[key] = resolved;
       }
       if (key === 'imports') {
         for (const update of afterImports) {
@@ -164,9 +178,6 @@ const resolveDefForExport = (
   return mockDef;
 };
 
-const skipAddExports = (mockDef: any, mockModuleDef: NgModule): mockDef is undefined =>
-  !mockDef || (!!mockModuleDef.exports && mockModuleDef.exports.indexOf(mockDef) !== -1);
-
 // if we are in the skipMock mode we need to export only the default exports.
 // if we are in the correctModuleExports mode we need to export only default exports.
 const addExports = (
@@ -177,15 +188,18 @@ const addExports = (
   ngModule?: Type<any>,
 ): void => {
   const correctExports = ngMocksUniverse.flags.has('skipMock') || ngMocksUniverse.flags.has('correctModuleExports');
+  const exported = new Set(flatten(mockModuleDef.exports ?? []));
   for (const def of flatten([ngModuleDef.imports || [], ngModuleDef.declarations || []])) {
     const mockDef = resolveDefForExport(def, resolve, correctExports, ngModule);
-    if (skipAddExports(mockDef, mockModuleDef)) {
+    if (!mockDef || exported.has(mockDef)) {
       continue;
     }
 
+    exported.add(mockDef);
     change();
     mockModuleDef.exports = mockModuleDef.exports || [];
     mockModuleDef.exports.push(mockDef);
+    moduleEntries.get(mockModuleDef.exports)?.push([def, mockDef]);
   }
 };
 

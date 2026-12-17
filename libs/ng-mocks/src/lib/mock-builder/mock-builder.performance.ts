@@ -1,10 +1,12 @@
 import { TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
 import CoreDefStack from '../common/core.def-stack';
+import { flatten } from '../common/core.helpers';
 import coreReflectProvidedIn from '../common/core.reflect.provided-in';
 import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { resolveForwardRef } from '../common/func.extract-forward-ref';
 import { getNgType } from '../common/func.get-ng-type';
+import { originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
 import helperMockService from '../mock-service/helper.mock-service';
@@ -119,6 +121,7 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
   buildConfig: BuilderData['configDef'];
   constructorRefs: Map<unknown, unknown>;
   providerDependencies: Set<unknown>;
+  nativeModules: Set<unknown>;
   moduleProviders: Set<object>;
   remappedValues: TrackedValues;
   rootDependencies: RootDependencySettings;
@@ -228,6 +231,17 @@ const build = (
 
   const clone = cloneConfig(data, beforeCC);
   const { resolved, ...built } = buildModule(data, discovery);
+  // Mixed TestBed calls can register two wrappers in the same injector.
+  // Preserve multi recipe identity across those calls as well as within a build.
+  if (discovery) {
+    for (const { providers } of clone.moduleImports) {
+      for (const provider of flatten(providers)) {
+        if (provider && typeof provider === 'object' && 'multi' in provider) {
+          built.moduleProviders.add(originalProvider(provider));
+        }
+      }
+    }
+  }
   global.set('builder:config', {
     ...clone,
     ...built,

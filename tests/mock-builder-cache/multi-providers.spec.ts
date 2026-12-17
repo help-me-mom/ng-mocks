@@ -196,6 +196,30 @@ describe('MockBuilder:multi providers', () => {
     }
   });
 
+  it('reuses the mock when TestBed overrides only the original module', () => {
+    const token = new InjectionToken<string[]>('multi');
+    @NgModule({
+      providers: [{ provide: token, useValue: 'leaf', multi: true }],
+    })
+    class MultiModule {}
+
+    const builder = MockBuilder().mock(MultiModule).keep(token);
+    const first = builder.build().imports![0];
+    TestBed.overrideModule(MultiModule, {
+      add: {
+        providers: [
+          { provide: token, useValue: 'added', multi: true },
+        ],
+      },
+    });
+    const second = builder.build().imports![0];
+
+    // A second mock class would register the same multi provider twice.
+    TestBed.configureTestingModule({ imports: [first, second] });
+    expect(ngMocks.get(token)).toEqual(['leaf']);
+    expect(second).toBe(first);
+  });
+
   it('preserves a registration shared with a replacement module', async () => {
     TestBed.configureTestingModule({
       imports: [SharedModule],

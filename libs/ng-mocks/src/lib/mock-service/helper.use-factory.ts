@@ -2,6 +2,7 @@ import { FactoryProvider, Injector } from '@angular/core';
 
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { isStringOrInjectionToken } from '../common/func.is-ng-injection-token';
+import { beforeDeclarationOverrides } from '../common/ng-mocks-injected-declarations';
 import { getDefaultMocks } from '../common/ng-mocks-universe';
 import { applyPartialMock } from '../mock-helper/mock-helper.stub';
 import mockInstanceApply from '../mock-instance/mock-instance-apply';
@@ -48,10 +49,12 @@ export default <D, I>(
     const instance = init ? init() : MockService(def);
 
     const callbacks = getDefaultMocks(def);
+    const customizations = mockInstanceApply(def);
+    beforeDeclarationOverrides(def, instance);
     if (overrides) {
       callbacks.push(overrides);
     }
-    callbacks.push(...mockInstanceApply(def));
+    callbacks.push(...customizations);
 
     const result = applyCallback(def, instance, callbacks, injector, overrides);
     // Token callbacks and precise replacements can discard the original mock.

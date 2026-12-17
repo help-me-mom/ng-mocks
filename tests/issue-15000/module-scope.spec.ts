@@ -58,6 +58,21 @@ describe('issue-15000:module scope', () => {
     );
   });
 
+  it('mocks a nested provider when TestBed sets the same imports', () => {
+    TestBed.overrideModule(ParentModule, {
+      set: { imports: [BaseModule] },
+    });
+    TestBed.configureTestingModule(
+      ngMocks.guts(ParentModule, CONFIG),
+    );
+
+    // The parent still imports BaseModule. Only its CONFIG provider changes.
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(ScopedService).module).toBe(
+      ngMocks.get(BaseModule),
+    );
+  });
+
   it('keeps the scope of a globally kept nested module', () => {
     ngMocks.globalKeep(BaseModule);
     try {
@@ -90,6 +105,21 @@ describe('issue-15000:module scope', () => {
     TestBed.configureTestingModule(
       ngMocks.guts(WrapperParentModule, CONFIG),
     );
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(ParentService).module).toBe(
+      ngMocks.get(WrapperParentModule),
+    );
+  });
+
+  it('mocks a wrapper provider when TestBed sets the same imports', () => {
+    TestBed.overrideModule(WrapperParentModule, {
+      set: { imports: [configured] },
+    });
+    TestBed.configureTestingModule(
+      ngMocks.guts(WrapperParentModule, CONFIG),
+    );
+
+    // Reapplying the original wrapper would restore its real CONFIG value.
     expect(ngMocks.get(CONFIG)).toBe('');
     expect(ngMocks.get(ParentService).module).toBe(
       ngMocks.get(WrapperParentModule),
@@ -131,6 +161,25 @@ describe('issue-15000:module scope', () => {
     expect(ngMocks.get(ParentService).module).toBe(
       ngMocks.get(WrapperParentModule),
     );
+  });
+
+  it('updates a cached kept module when TestBed adds a provider', async () => {
+    const added = new InjectionToken<string>('added');
+    const builder = MockBuilder().keep(BaseModule).exclude(CONFIG);
+    builder.build();
+
+    // Excluding CONFIG can give the builder a separate module class.
+    TestBed.overrideModule(BaseModule, {
+      add: { providers: [{ provide: added, useValue: 'added' }] },
+    });
+    await builder;
+    expect(ngMocks.get(added)).toBe('added');
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+
+    TestBed.resetTestingModule();
+    await builder;
+    expect(() => ngMocks.get(added)).toThrow();
+    expect(() => ngMocks.get(CONFIG)).toThrow();
   });
 
   it('keeps the original module after an equivalent direct builder request', () => {

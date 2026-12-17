@@ -1,6 +1,7 @@
 import {
   Component,
   forwardRef,
+  InjectionToken,
   NgModule,
   Pipe,
   PipeTransform,
@@ -84,6 +85,30 @@ describe('MockModule:cached resolutions', () => {
     expect(ngMocks.formatText(fixture)).toBe('real:value');
   });
 
+  it('leaves a cached forward reference idle when TestBed overrides another module', () => {
+    let reads = 0;
+    const dependency = forwardRef(() => {
+      reads += 1;
+      return LeafModule;
+    });
+    @NgModule({ imports: [dependency] })
+    class UnrelatedForwardedModule {}
+    @NgModule({})
+    class OtherModule {}
+
+    const cached = MockModule(UnrelatedForwardedModule);
+    MockModule(OtherModule);
+    expect(reads).toBe(1);
+
+    // Invalidating OtherModule must not resolve the unrelated import again.
+    TestBed.overrideModule(OtherModule, {
+      add: { providers: [{ provide: 'flag', useValue: 'added' }] },
+    });
+    expect(reads).toBe(1);
+    expect(MockModule(UnrelatedForwardedModule)).toBe(cached);
+    expect(reads).toBe(1);
+  });
+
   it('resolves a reference shared by a direct wrapper and its provider token once', () => {
     let reads = 0;
     const dependency = forwardRef(() => {
@@ -126,6 +151,237 @@ describe('MockModule:cached resolutions', () => {
     expect(ngMocks.get(LeafPipe).transform('value')).toBe(
       'real:value',
     );
+  });
+
+  it('registers a mocked import once when TestBed overrides the original module', () => {
+    const MULTI = new InjectionToken<string[]>('multi');
+    @NgModule({
+      providers: [{ provide: MULTI, useValue: 'leaf', multi: true }],
+    })
+    class MultiModule {}
+    @NgModule({ imports: [MultiModule] })
+    class MultiParentModule {}
+
+    ngMocks.globalKeep(MULTI);
+    try {
+      const parent = MockModule(MultiParentModule);
+      const child = MockModule(MultiModule);
+      TestBed.overrideModule(MultiModule, {
+        add: {
+          providers: [
+            { provide: MULTI, useValue: 'added', multi: true },
+          ],
+        },
+      });
+
+      // A second mock class would register the same multi provider twice.
+      const direct = MockModule(MultiModule);
+      TestBed.configureTestingModule({ imports: [parent, direct] });
+      expect(ngMocks.get(MULTI)).toEqual(['leaf']);
+      expect(direct).toBe(child);
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [parent, MockModule(MultiModule)],
+      });
+      expect(ngMocks.get(MULTI)).toEqual(['leaf']);
+    } finally {
+      ngMocks.globalWipe(MULTI);
+    }
+  });
+
+  it('reuses the parent when TestBed adds a provider to an unchanged kept import', () => {
+    const MULTI = new InjectionToken<string[]>('multi');
+    const FLAG = new InjectionToken<string>('flag');
+    @NgModule({})
+    class KeptChildModule {}
+    @NgModule({
+      imports: [KeptChildModule],
+      providers: [
+        { provide: MULTI, useValue: 'parent', multi: true },
+      ],
+    })
+    class KeptMultiParentModule {}
+
+    ngMocks.globalKeep(KeptChildModule);
+    ngMocks.globalKeep(MULTI);
+    try {
+      const first = MockModule(KeptMultiParentModule);
+      TestBed.overrideModule(KeptChildModule, {
+        add: { providers: [{ provide: FLAG, useValue: 'added' }] },
+      });
+
+      // TestBed updates the original child. A second parent class would register MULTI twice.
+      const second = MockModule(KeptMultiParentModule);
+      TestBed.configureTestingModule({ imports: [first, second] });
+      expect(ngMocks.get(FLAG)).toBe('added');
+      expect(ngMocks.get(MULTI)).toEqual(['parent']);
+      expect(second).toBe(first);
+
+      TestBed.resetTestingModule();
+      const next = MockModule(KeptMultiParentModule);
+      TestBed.configureTestingModule({ imports: [first, next] });
+      expect(() => ngMocks.get(FLAG)).toThrow();
+      expect(ngMocks.get(MULTI)).toEqual(['parent']);
+      expect(next).toBe(first);
+    } finally {
+      ngMocks.globalWipe(MULTI);
+      ngMocks.globalWipe(KeptChildModule);
+    }
+  });
+
+  it('updates a cached parent when TestBed overrides a kept import and resets', () => {
+    const CONFIG = new InjectionToken<string>('config');
+    const FLAG = new InjectionToken<string>('flag');
+    @NgModule({ providers: [{ provide: CONFIG, useValue: 'real' }] })
+    class ConfiguredModule {}
+    @NgModule({ imports: [ConfiguredModule] })
+    class ParentModule {}
+
+    ngMocks.globalKeep(ConfiguredModule);
+    // Excluding CONFIG makes the kept import use a generated module.
+    ngMocks.globalExclude(CONFIG);
+    try {
+      const original = MockModule(ParentModule);
+      expect(MockModule(ParentModule)).toBe(original);
+
+      TestBed.overrideModule(ConfiguredModule, {
+        add: { providers: [{ provide: FLAG, useValue: 'added' }] },
+      });
+      TestBed.configureTestingModule({
+        imports: [MockModule(ParentModule)],
+      });
+      expect(ngMocks.get(FLAG)).toBe('added');
+      expect(() => ngMocks.get(CONFIG)).toThrow();
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [MockModule(ParentModule)],
+      });
+      expect(() => ngMocks.get(FLAG)).toThrow();
+      expect(() => ngMocks.get(CONFIG)).toThrow();
+    } finally {
+      ngMocks.globalWipe(CONFIG);
+      ngMocks.globalWipe(ConfiguredModule);
+    }
+  });
+
+  it('updates a cached root when a child inherits the keep setting from its parent', () => {
+    const CONFIG = new InjectionToken<string>('config');
+    const FLAG = new InjectionToken<string>('flag');
+    @NgModule({
+      providers: [
+        { provide: CONFIG, useValue: 'excluded' },
+        { provide: FLAG, useValue: 'original' },
+      ],
+    })
+    class InheritedChildModule {}
+    @NgModule({ imports: [InheritedChildModule] })
+    class KeptParentModule {}
+    @NgModule({ imports: [KeptParentModule] })
+    class InheritedRootModule {}
+
+    ngMocks.globalKeep(KeptParentModule);
+    ngMocks.globalExclude(CONFIG);
+    try {
+      // The exclusion gives the child a generated class inside the kept parent.
+      const cached = MockModule(InheritedRootModule);
+      expect(MockModule(InheritedRootModule)).toBe(cached);
+
+      TestBed.overrideModule(InheritedChildModule, {
+        add: { providers: [{ provide: FLAG, useValue: 'added' }] },
+      });
+      TestBed.configureTestingModule({
+        imports: [MockModule(InheritedRootModule)],
+      });
+      expect(ngMocks.get(FLAG)).toBe('added');
+      expect(() => ngMocks.get(CONFIG)).toThrow();
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [MockModule(InheritedRootModule)],
+      });
+      expect(ngMocks.get(FLAG)).toBe('original');
+      expect(() => ngMocks.get(CONFIG)).toThrow();
+    } finally {
+      ngMocks.globalWipe(CONFIG);
+      ngMocks.globalWipe(KeptParentModule);
+    }
+  });
+
+  it('updates a cached parent when TestBed overrides an import it added earlier', () => {
+    const CONFIG = new InjectionToken<string>('config');
+    const FLAG = new InjectionToken<string>('flag');
+    @NgModule({ providers: [{ provide: CONFIG, useValue: 'real' }] })
+    class AddedChildModule {}
+    @NgModule({})
+    class ModifiedParentModule {}
+    @NgModule({ imports: [ModifiedParentModule] })
+    class ImportedRootModule {}
+
+    ngMocks.globalKeep(ModifiedParentModule);
+    ngMocks.globalKeep(AddedChildModule);
+    ngMocks.globalExclude(CONFIG);
+    try {
+      // Only the override connects the parent to the generated child.
+      TestBed.overrideModule(ModifiedParentModule, {
+        add: { imports: [AddedChildModule] },
+      });
+      const cached = MockModule(ImportedRootModule);
+      expect(MockModule(ImportedRootModule)).toBe(cached);
+
+      TestBed.overrideModule(AddedChildModule, {
+        add: { providers: [{ provide: FLAG, useValue: 'added' }] },
+      });
+      TestBed.configureTestingModule({
+        imports: [MockModule(ImportedRootModule)],
+      });
+      expect(ngMocks.get(FLAG)).toBe('added');
+      expect(() => ngMocks.get(CONFIG)).toThrow();
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [MockModule(ImportedRootModule)],
+      });
+      expect(() => ngMocks.get(FLAG)).toThrow();
+    } finally {
+      ngMocks.globalWipe(CONFIG);
+      ngMocks.globalWipe(AddedChildModule);
+      ngMocks.globalWipe(ModifiedParentModule);
+    }
+  });
+
+  it('re-exports the mocked child when TestBed adds an export to a globally kept module', () => {
+    const CONFIG = new InjectionToken<string>('config');
+    let constructions = 0;
+    @NgModule({ providers: [{ provide: CONFIG, useValue: 'real' }] })
+    class ChildModule {
+      public constructor() {
+        constructions += 1;
+      }
+    }
+    @NgModule({ imports: [ChildModule] })
+    class KeptModule {}
+    @NgModule({ imports: [KeptModule] })
+    class RootModule {}
+
+    ngMocks.globalKeep(KeptModule);
+    ngMocks.globalMock(ChildModule);
+    try {
+      TestBed.overrideModule(KeptModule, {
+        add: { exports: [ChildModule] },
+      });
+      TestBed.configureTestingModule({
+        imports: [MockModule(RootModule)],
+      });
+
+      // Angular also registers the providers of a re-exported module.
+      expect(ngMocks.get(CONFIG)).toBe('');
+      expect(constructions).toBe(0);
+    } finally {
+      ngMocks.globalWipe(ChildModule);
+      ngMocks.globalWipe(KeptModule);
+    }
   });
 
   it('re-exports a pipe when a sibling resolved its module first', () => {

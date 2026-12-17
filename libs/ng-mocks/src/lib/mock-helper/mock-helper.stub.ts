@@ -6,6 +6,7 @@ import helperExtractMethodsFromPrototype from '../mock-service/helper.extract-me
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 import { copyStub, stubMember, writeBinding } from '../mock-service/helper.mock';
 import { getGeneratedAccessor } from '../mock-service/helper.mock-accessor';
+import { observeStubPlan } from '../mock-service/helper.spy-changed';
 import { MockedFunction } from '../mock-service/types';
 
 const getStubKeys = (source: object) => {
@@ -50,7 +51,9 @@ export const applyStubOverrides = (
 
 const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?: 'get' | 'set'): T => {
   if (typeof override === 'string' || typeof override === 'symbol' || typeof override === 'number') {
-    return stubMember(instance, getBindingKey(override), style);
+    const stub = stubMember<T>(instance, getBindingKey(override), style);
+    observeStubPlan(stub);
+    return stub;
   }
 
   // if someone is giving us a function, then we should swap instance and overrides.

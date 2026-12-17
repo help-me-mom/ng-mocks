@@ -705,6 +705,34 @@ describe('issue-15000:guts', () => {
     expect(ngMocks.get(MULTI)).toEqual(['base', 'added']);
   });
 
+  it('replays a replaced provider list once after changing an imported wrapper', () => {
+    TestBed.overrideModule(ConfiguredParentModule, {
+      set: {
+        providers: [
+          { provide: MULTI, useValue: 'replaced', multi: true },
+        ],
+      },
+    });
+    TestBed.overrideModule(ConfiguredParentModule, {
+      add: {
+        providers: [
+          { provide: MULTI, useValue: 'added', multi: true },
+        ],
+      },
+    });
+    TestBed.configureTestingModule(
+      ngMocks.guts(ConfiguredParentModule, CONFIG),
+    );
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual([
+      'base',
+      'first',
+      'replaced',
+      'added',
+    ]);
+  });
+
   it('keeps an earlier import without replaying its multi providers twice', () => {
     TestBed.overrideModule(BaseModule, {
       add: {
@@ -722,6 +750,158 @@ describe('issue-15000:guts', () => {
 
     expect(ngMocks.get(CONFIG)).toBe('');
     expect(ngMocks.get(MULTI)).toEqual(['added', 'base']);
+  });
+
+  it('removes a TestBed import after mocking a provider in its wrapper', () => {
+    TestBed.overrideModule(BaseModule, {
+      add: { imports: [middle] },
+    });
+
+    // TestBed must still match the original wrapper after ngMocks changes its CONFIG provider.
+    TestBed.configureTestingModule(
+      ngMocks.guts(BaseModule, CONFIG),
+    ).overrideModule(BaseModule, {
+      remove: { imports: [middle] },
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+    expect(() => ngMocks.get(OtherModule)).toThrow();
+  });
+
+  it('removes the original wrapper after TestBed replaces the imports', () => {
+    TestBed.configureTestingModule(ngMocks.guts(ParentModule, CONFIG))
+      .overrideModule(ParentModule, {
+        set: { imports: [first] },
+      })
+      .overrideModule(ParentModule, {
+        remove: { imports: [first] },
+      });
+
+    // The set operation restored the original wrapper with its real CONFIG recipe.
+    expect(() => ngMocks.get(BaseModule)).toThrow();
+    expect(() => ngMocks.get(MULTI)).toThrow();
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+  });
+
+  it('keeps later TestBed additions when removing an earlier wrapper', () => {
+    TestBed.configureTestingModule(ngMocks.guts(ParentModule, CONFIG))
+      .overrideModule(ParentModule, {
+        add: { imports: [middle] },
+      })
+      .overrideModule(ParentModule, {
+        remove: { imports: [first] },
+      });
+
+    expect(ngMocks.get(MULTI)).toEqual(['middle']);
+    expect(ngMocks.get(CONFIG)).toBe('middle');
+    expect(() => ngMocks.get(BaseModule)).toThrow();
+  });
+
+  it('removes only the requested wrapper when an exclusion makes two imports equal', () => {
+    const retained = {
+      ngModule: OtherModule,
+      providers: [middle.providers[1]],
+    };
+    @NgModule({ imports: [middle, retained] })
+    class EqualImportsModule {}
+
+    // Both wrappers now provide only MULTI. TestBed must still distinguish the original imports.
+    TestBed.configureTestingModule(
+      ngMocks.guts(EqualImportsModule, null, CONFIG),
+    ).overrideModule(EqualImportsModule, {
+      remove: { imports: [middle] },
+    });
+
+    expect(ngMocks.get(MULTI)).toEqual(['middle']);
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(OtherModule) instanceof OtherModule).toBe(
+      true,
+    );
+  });
+
+  it('removes a rewritten wrapper group and an unchanged import together', () => {
+    const group = [middle];
+    @NgModule({
+      imports: [group, UrlModule],
+      providers: [{ provide: CONFIG, useValue: 'base' }],
+    })
+    class RewrittenImportsModule {}
+    TestBed.configureTestingModule(
+      ngMocks.guts(RewrittenImportsModule, CONFIG),
+    ).overrideModule(RewrittenImportsModule, {
+      remove: { imports: [group, UrlModule] },
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(() => ngMocks.get(MULTI)).toThrow();
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
+  it('removes a copied wrapper and import group after mocking their providers', () => {
+    const group = [middle];
+    @NgModule({
+      imports: [first, group, OtherBaseModule],
+      providers: [{ provide: CONFIG, useValue: 'real' }],
+    })
+    class CopiedImportsModule {}
+
+    // TestBed compares the whole entry, including the original CONFIG recipe.
+    TestBed.configureTestingModule({
+      imports: [CopiedImportsModule],
+    }).overrideModule(CopiedImportsModule, {
+      remove: { imports: [{ ...first }, [...group]] },
+    });
+    const expected = ngMocks.get(MULTI);
+    expect(expected).toEqual(['other']);
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(CopiedImportsModule, CONFIG),
+    ).overrideModule(CopiedImportsModule, {
+      remove: { imports: [{ ...first }, [...group]] },
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(expected);
+    expect(() => ngMocks.get(BaseModule)).toThrow();
+    expect(() => ngMocks.get(OtherModule)).toThrow();
+  });
+
+  it('removes a copy of a wrapper with a provider getter after mocking a sibling', () => {
+    let providers = [middle.providers[1]];
+    const removed = {
+      ngModule: OtherModule,
+      get providers() {
+        return providers;
+      },
+      // TestBed can write the resolved provider list back to the wrapper.
+      set providers(value: typeof providers) {
+        providers = value;
+      },
+    };
+    @NgModule({ imports: [first, removed] })
+    class GetterImportsModule {}
+
+    // The copy contains the list returned by the getter.
+    TestBed.configureTestingModule({
+      imports: [GetterImportsModule],
+    }).overrideModule(GetterImportsModule, {
+      remove: { imports: [{ ...removed }] },
+    });
+    const expected = ngMocks.get(MULTI);
+    expect(expected).toEqual(['base', 'first']);
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(GetterImportsModule, CONFIG),
+    ).overrideModule(GetterImportsModule, {
+      remove: { imports: [{ ...removed }] },
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(expected);
+    expect(() => ngMocks.get(OtherModule)).toThrow();
   });
 
   it('keeps an earlier removal of a nested provider list', () => {
@@ -834,6 +1014,171 @@ describe('issue-15000:guts', () => {
     expect(() => ngMocks.get(BaseModule)).toThrow();
     expect(() => ngMocks.get(CONFIG)).toThrow();
     expect(() => ngMocks.get(MULTI)).toThrow();
+  });
+
+  it('keeps the remaining wrapper when removing a mocked sibling between configurations', () => {
+    @NgModule({ imports: [first, middle] })
+    class TwoWrappersModule {}
+    TestBed.configureTestingModule(
+      ngMocks.guts(TwoWrappersModule, CONFIG),
+    );
+    TestBed.overrideModule(TwoWrappersModule, {
+      remove: { imports: [first] },
+    });
+    TestBed.configureTestingModule(
+      ngMocks.guts(TwoWrappersModule, CONFIG),
+    );
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(['middle']);
+    expect(() => ngMocks.get(BaseModule)).toThrow();
+    expect(ngMocks.get(OtherModule) instanceof OtherModule).toBe(
+      true,
+    );
+  });
+
+  it('keeps a shared multi provider from a direct real wrapper', () => {
+    TestBed.configureTestingModule({
+      imports: [middle, MockModule(OtherBaseModule)],
+    });
+
+    // TestBed registers wrapper providers after the imported modules.
+    expect(ngMocks.get(MULTI)).toEqual(['other', 'middle']);
+  });
+
+  it('removes an import group after mocking a sibling wrapper provider', () => {
+    const group = [OtherBaseModule];
+    @NgModule({ imports: [first, group] })
+    class GroupedImportsModule {}
+
+    // Changing the wrapper must leave the other import group available for removal.
+    TestBed.configureTestingModule(
+      ngMocks.guts(GroupedImportsModule, CONFIG),
+    ).overrideModule(GroupedImportsModule, {
+      remove: { imports: [group] },
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first']);
+    expect(() => ngMocks.get(OtherBaseModule)).toThrow();
+  });
+
+  it('excludes a module when TestBed sets the parent exports', () => {
+    TestBed.overrideModule(BareParentModule, {
+      set: { exports: [BaseModule, UrlModule] },
+    });
+    TestBed.configureTestingModule(
+      ngMocks.guts(BareParentModule, null, BaseModule),
+    );
+
+    // Replaying the original export list would register the excluded module again.
+    expect(() => ngMocks.get(BaseModule)).toThrow();
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get<string>(API_URL)).toBe('/api');
+  });
+
+  it('excludes a module when TestBed adds it to the parent exports', () => {
+    TestBed.overrideModule(BareParentModule, {
+      add: { exports: [BaseModule, UrlModule] },
+    });
+    TestBed.configureTestingModule(
+      ngMocks.guts(BareParentModule, null, BaseModule),
+    );
+
+    expect(() => ngMocks.get(BaseModule)).toThrow();
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get<string>(API_URL)).toBe('/api');
+  });
+
+  it('removes an export group after adding a re-export and mocking a provider', () => {
+    const group = [OtherBaseModule];
+    @NgModule({
+      exports: [group],
+      providers: [{ provide: CONFIG, useValue: 'real' }],
+    })
+    class AddedExportsModule {}
+
+    TestBed.overrideModule(AddedExportsModule, {
+      add: { exports: [UrlModule] },
+    });
+    TestBed.configureTestingModule({
+      imports: [AddedExportsModule],
+    }).overrideModule(AddedExportsModule, {
+      remove: { exports: [group] },
+    });
+    const expected = ngMocks.get<string>(API_URL);
+    expect(expected).toBe('/api');
+    expect(() => ngMocks.get(MULTI)).toThrow();
+    TestBed.resetTestingModule();
+
+    // TestBed must still match the original group after ngMocks merges the added export.
+    TestBed.overrideModule(AddedExportsModule, {
+      add: { exports: [UrlModule] },
+    });
+    TestBed.configureTestingModule(
+      ngMocks.guts(AddedExportsModule, CONFIG),
+    ).overrideModule(AddedExportsModule, {
+      remove: { exports: [group] },
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get<string>(API_URL)).toBe(expected);
+    expect(() => ngMocks.get(MULTI)).toThrow();
+    expect(() => ngMocks.get(OtherBaseModule)).toThrow();
+  });
+
+  it('removes an export group after excluding another exported module', () => {
+    const group = [OtherBaseModule];
+    @NgModule({ exports: [group, BaseModule, UrlModule] })
+    class GroupedExportsModule {}
+
+    TestBed.configureTestingModule({
+      imports: [GroupedExportsModule],
+    }).overrideModule(GroupedExportsModule, {
+      remove: { exports: [group, BaseModule] },
+    });
+    const expected = ngMocks.get<string>(API_URL);
+    expect(expected).toBe('/api');
+    expect(() => ngMocks.get(MULTI)).toThrow();
+    TestBed.resetTestingModule();
+
+    // Excluding BaseModule rewrites the exports. TestBed must still match the whole group.
+    TestBed.configureTestingModule(
+      ngMocks.guts(GroupedExportsModule, null, BaseModule),
+    ).overrideModule(GroupedExportsModule, {
+      remove: { exports: [group] },
+    });
+
+    expect(ngMocks.get<string>(API_URL)).toBe(expected);
+    expect(() => ngMocks.get(BaseModule)).toThrow();
+    expect(() => ngMocks.get(OtherBaseModule)).toThrow();
+    expect(() => ngMocks.get(MULTI)).toThrow();
+  });
+
+  it('removes a forwarded import group after mocking a sibling wrapper provider', () => {
+    const group = [forwardRef(() => OtherBaseModule)];
+    @NgModule({ imports: [first, group] })
+    class ForwardedImportsModule {}
+
+    // TestBed compares the original forward reference when it removes the group.
+    TestBed.configureTestingModule({
+      imports: [ForwardedImportsModule],
+    }).overrideModule(ForwardedImportsModule, {
+      remove: { imports: [group] },
+    });
+    const expected = ngMocks.get(MULTI);
+    expect(expected).toEqual(['base', 'first']);
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(ForwardedImportsModule, CONFIG),
+    ).overrideModule(ForwardedImportsModule, {
+      remove: { imports: [group] },
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(expected);
+    expect(() => ngMocks.get(OtherBaseModule)).toThrow();
   });
 
   it('applies a later TestBed override to the kept module', () => {
@@ -1018,6 +1363,65 @@ describe('issue-15000:guts', () => {
     expect(reads).toBe(1);
     expect(ngMocks.get(CONFIG)).toBe('base');
     expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
+  it('preserves the exclusion of a module token in a retained provider list', () => {
+    @NgModule({})
+    class DirectTokenModule {}
+    @NgModule({
+      providers: [
+        {
+          provide: DirectTokenModule,
+          useValue: new DirectTokenModule(),
+        },
+      ],
+    })
+    class DirectOwnerModule {}
+
+    const metadata = ngMocks.guts(
+      [DirectOwnerModule, ConfigModule],
+      undefined,
+      DirectTokenModule,
+    );
+    const imports = metadata.imports!;
+    imports.splice(imports.indexOf(ConfigModule), 1);
+    TestBed.configureTestingModule(metadata);
+
+    expect(
+      ngMocks.get(DirectOwnerModule) instanceof DirectOwnerModule,
+    ).toBe(true);
+    expect(() => ngMocks.get(DirectTokenModule)).toThrow();
+  });
+
+  it('preserves the exclusion of a module token on a retained nested wrapper', () => {
+    @NgModule({})
+    class TokenModule {}
+    @NgModule({
+      imports: [
+        {
+          ngModule: OtherModule,
+          providers: [
+            { provide: TokenModule, useValue: new TokenModule() },
+          ],
+        },
+      ],
+    })
+    class WrappedTokenModule {}
+
+    // The wrapper uses TokenModule only as a provider token.
+    const metadata = ngMocks.guts(
+      [WrappedTokenModule, ConfigModule],
+      undefined,
+      TokenModule,
+    );
+    const imports = metadata.imports!;
+    imports.splice(imports.indexOf(ConfigModule), 1);
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(OtherModule) instanceof OtherModule).toBe(
+      true,
+    );
+    expect(() => ngMocks.get(TokenModule)).toThrow();
   });
 
   it('keeps an unchanged real wrapper and sibling in their original order', () => {

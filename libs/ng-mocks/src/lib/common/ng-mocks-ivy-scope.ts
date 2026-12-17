@@ -1,9 +1,10 @@
 import { Type } from './core.types';
-import { observeFormDeclaration } from './ng-mocks-form-declarations';
+import { mayHaveFormControl, observeFormDeclaration } from './ng-mocks-form-declarations';
 
 type Resolver = (definition: object, process?: (providers: unknown[]) => unknown[]) => void;
 export interface IvyScope {
   type: Type<unknown>;
+  factory?: (...args: unknown[]) => object;
   providersResolver?: Resolver;
   viewProvidersResolver?: Resolver;
   directiveDefs?: () => IvyScope[];
@@ -15,9 +16,9 @@ export interface IvyScope {
 // Use the definitions Angular actually selects, including standalone imports
 // and TestBed overrides. Leave lazy directive and host lists for Angular to read.
 export default (definition: IvyScope, observe: (child: IvyScope) => void, restore: Array<() => void>) => {
-  const visit = (matches: IvyScope[]) => {
+  const visit = (matches: IvyScope[], forms = mayHaveFormControl(matches)) => {
     for (const match of matches) {
-      observeFormDeclaration(match.type, match);
+      observeFormDeclaration(match.type, match, forms);
       observe(match);
     }
   };
@@ -56,7 +57,8 @@ export default (definition: IvyScope, observe: (child: IvyScope) => void, restor
   if (append) {
     definition.findHostDirectiveDefs = (current, matches, configs) => {
       append(current, matches, configs);
-      visit(matches);
+      // The host list can omit sibling directives. Check NgControl on the node at creation.
+      visit(matches, true);
     };
     restore.push(() => {
       definition.findHostDirectiveDefs = append;

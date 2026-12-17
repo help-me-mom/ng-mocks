@@ -181,7 +181,7 @@ export const buildModule = (
         ...params.moduleImports.filter(entry => params.keepDef.has(entry.ngModule)),
       ]);
     }
-    const moduleProviders = addRequestedProviders(ngModule, params, defStack);
+    const { moduleProviders, nativeModules } = addRequestedProviders(ngModule, params, defStack);
     const rootDependencySettings = collectRootDependencySettings(params.configDef);
     const rootDependencies = getRootDependencyPolicies(rootDependencySettings);
     handleRootProviders(ngModule, params, defStack, rootDependencies);
@@ -222,6 +222,7 @@ export const buildModule = (
       resolved: params.configDef,
       constructorRefs: defStack.constructorRefs,
       providerDependencies,
+      nativeModules,
       moduleProviders,
       remappedValues,
       rootDependencies: rootDependencySettings,

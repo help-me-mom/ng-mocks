@@ -158,6 +158,12 @@
   against the public methods and the new state keys.
 - For [injected mock declarations](tests/issue-14924), render two siblings after stubbing an unrelated method.
   Check that generated signals and output events stay local. Verify explicit replacements by identity.
+  Register a callback before and after injection. Read each sibling's input through the callback.
+  Configure a spy in place. Replace one accessor on the injected instance and check its counterpart on both siblings.
+  Check partial providers between defaults and callbacks. Preserve [field-based pipe transforms](tests/issue-7937/field-transform.spec.ts).
+  Check a retained argument strategy after injection. Test queued and argument-specific returns in the
+  [Jest](e2e/jest/src/tests/issue-14924), [Jasmine](e2e/jasmine/src/tests/issue-14924) and
+  [Vitest](e2e/vitest/src/tests/issue-14924) projects.
 - Identify existing coverage. Add tests for uncovered cases that could share the defect, including cases that
   already work. Assert preserved behavior and relevant side effects. Follow `Test Style` for placement, coverage,
   and compatibility gates.
@@ -256,6 +262,7 @@
   For [pipe names](tests/mock-render-metadata/pipe-overrides.spec.ts), rename the original and the registered
   mock separately. Compile two installed factories in View Engine before rendering either.
   Repeat with a mock declared after the rename and a mock retained across a TestBed reset.
+  Change a mock pipe export after factory installation.
   Test [plain intermediate classes](tests/mock-render-metadata/inherited-host-directives.spec.ts) before and after
   TestBed compilation. Include Angular 17 or 21 because Angular 22 can hide duplicate host registrations.
 - Check [property names inherited from Object](tests/mock-component/property-names.spec.ts) with Angular 22
@@ -316,7 +323,12 @@
   For [renderer listeners](tests/ng-mocks-change/renderer-listeners.spec.ts), check deferred registration,
   control replacement and an unrelated validator on the same input.
   Compare [constructor and initialization listeners](tests/ng-mocks-change/renderer-setup.spec.ts) with callback registration.
-  Include class fields, a TestBed provider override and a listener installed in `ngAfterViewInit`.
+  Test [separate accessor providers](tests/ng-mocks-change/renderer-provider.spec.ts) with both `useClass` and `useFactory`.
+  Check that an edit reaches only the selected control in a repeated view.
+  Include class fields, a forwarded token or recipe, a provider getter and a TestBed override.
+  Register the accessor directly through a constructor parameter and [inject](tests/ng-mocks-change/renderer-inject.spec.ts).
+  Repeat the field case with [signal forms](tests/ng-mocks-change/signal-renderer.spec.ts).
+  Check a listener installed in `ngAfterViewInit`.
   Check registration method identity after a control replacement or a rename inside and outside a form.
   Queue two renames before waiting for the form to stabilize.
   Inject a listener on the same element. Check that the selected accessor still receives the edit.
@@ -470,6 +482,15 @@
   Inject a kept module by its original token after mocking a single provider. Count constructions.
   Check [module-scoped services](tests/issue-15000/module-scope.spec.ts) and later TestBed overrides.
   Remove a [provider group](tests/issue-15000/provider-groups.spec.ts) or a wrapped import before mocking one of its tokens.
+  Remove an unchanged nested import or [environment provider](tests/issue-14933/test.spec.ts) after changing a sibling.
+  Check [real dependencies](tests/issue-15000/real-dependencies.spec.ts) after TestBed adds, removes or replaces imports.
+  Count provider getter reads on removed branches and their re-exports.
+  Compare [shared multi factories](tests/issue-15000/wrapper-multi.spec.ts) in direct and nested wrappers with native TestBed.
+  Repeat across separate configurations. Remove a copied wrapper after one of its providers changes.
+  Change a [replacement module](tests/mock-builder-cache/replacement-providers.spec.ts) before and after the
+  first build. Reset TestBed and check the active providers again.
+  Override an import added by TestBed after [caching its parent](tests/mock-module/cached-resolutions.spec.ts).
+  Count unrelated forward reference reads during invalidation.
   Check which group remains if an exclusion makes two groups equal.
   Remove the only mocked provider or wrapper between configurations. Keep an unrelated token with a factory.
   Count provider getter reads through TestBed configuration. Discovery and the builder must share the same result.
@@ -567,6 +588,8 @@
   Compare [inherited primitive aliases](tests/ng-mocks-find-instance-token/primitive-aliases.spec.ts)
   with equal local values. Distinguish an explicit `undefined` from a missing parent registration.
   Forward the whole recipe. Check the first alias before and after the second resolves.
+  Forward the key inside a forwarded recipe. Register it on two hosts with different keys.
+  Count reads of array getters and calls to unrelated parent factories.
   Check [provider precedence](tests/ng-mocks-find-instance-token/provider-precedence.spec.ts) with an
   unset factory or alias. Count getter reads and verify the factory receiver.
   Include [host directives](tests/ng-mocks-find-instance-token/host-directives.spec.ts) and a shared
@@ -677,6 +700,8 @@
   the file's Angular version or feature gate as well.
 - Forward injected constructor arguments explicitly in [derived test directives](tests/ng-mocks-change/renderer-setup.spec.ts).
   Angular 14 ES5 can miss the dependencies of an inherited constructor.
+  For custom `NgControl` providers, delegate to a `FormControl`. Angular 13 ES5 Jest cannot call the native
+  `NgControl` constructor from a downlevel subclass.
 - The `features=ivy` gate includes Angular 9–11. These projects share specs between Ivy and View Engine.
   Some Jest runs also use View Engine in a profile named `ivy-zoned`.
   For an Ivy-only fixture, check [the declaration metadata](tests/ng-mocks-input/directive-instance.spec.ts)

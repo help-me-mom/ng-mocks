@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { MockBuilder, ngMocks } from 'ng-mocks';
+import { MockBuilder, MockInstance, ngMocks } from 'ng-mocks';
 
 // Older targets expose only TestBed.get, whereas newer ones prefer TestBed.inject.
 // The regression should document the behavior across the full support matrix.
@@ -65,7 +65,26 @@ describe('issue-7937', () => {
     return;
   }
 
+  MockInstance.scope();
   beforeEach(() => MockBuilder(TargetComponent));
+
+  it('keeps the transform callback bound to the local pipe', () => {
+    const calls: TargetPipe[] = [];
+    MockInstance(TargetPipe, instance => {
+      instance.transform = value => {
+        calls.push(instance);
+        return value;
+      };
+    });
+    const seed = testBedInject<TargetPipe>(TargetPipe);
+    const component =
+      TestBed.createComponent(TargetComponent).componentInstance;
+
+    expect(component.targetPipe).not.toBe(seed);
+    expect(component.echo()).toBe('test');
+    expect(calls.length).toBe(1);
+    expect(calls[0]).toBe(component.targetPipe);
+  });
 
   it('lets TestBed.inject configure the pipe used by the component', () => {
     // Before the fix, TestBed.inject returned a seeded mock pipe instance, but Angular injected a

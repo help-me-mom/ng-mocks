@@ -6,6 +6,7 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 
 import coreDefineProperty from './core.define-property';
 import coreForm from './core.form';
+import { isReference } from './core.helpers';
 import { MockControlValueAccessorProxy } from './mock-control-value-accessor-proxy';
 import { getGlobalState } from './ng-mocks-universe';
 
@@ -55,11 +56,12 @@ const observeListeners = <T>(
   rearm?: () => void,
 ): T => {
   const add = EventManager.prototype.addEventListener;
-  EventManager.prototype.addEventListener = function (...args) {
+  const observe: typeof add = function (this: EventManager, ...args) {
     const remove = add.apply(this, args);
     rememberRendererEvent(getDebugNode(args[0]), args[1]);
+    // A dependency resolved during initialization owns its own renderer listeners.
     // A blur listener can commit an edit without reporting a touch.
-    if (accept && !accept(args[1])) {
+    if ((accept && !accept(args[1])) || EventManager.prototype.addEventListener !== observe) {
       return remove;
     }
     const entry = { element: args[0], name: args[1] };
@@ -71,6 +73,7 @@ const observeListeners = <T>(
       }
     };
   };
+  EventManager.prototype.addEventListener = observe;
   try {
     return run();
   } finally {
@@ -158,10 +161,24 @@ export const observeCreation = (create: () => object, pending?: Array<{ resolvin
         return true;
       }),
   );
-  if (entries.size > 0) {
+  if (entries.size > 0 && isReference(accessor)) {
     listeners.set(accessor, entries);
   }
   return accessor;
+};
+
+// View Engine resolves useExisting dependencies before calling one factory for the whole list.
+export const observeViewFactory = (create: (...args: unknown[]) => object, args: unknown[]) => {
+  const entries = new Set<Listener>();
+  const result = observeListeners(entries, () => create(...args));
+  if (entries.size > 0) {
+    for (const accessor of Array.isArray(result) ? result : [result]) {
+      if (isReference(accessor) && args.indexOf(accessor) === -1) {
+        listeners.set(accessor, entries);
+      }
+    }
+  }
+  return result;
 };
 
 export const observeInitialization = (accessor: object, init: () => void) =>
