@@ -9,6 +9,7 @@ export default (source: Record<string, unknown>, destination: Record<string, unk
     'onRoot',
     'precise',
     '__ngMocksMock',
+    '__ngMocksKeepModule',
     '__ngMocksUseRecipe',
   ]) {
     if (destination[key] !== source[key]) {

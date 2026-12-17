@@ -92,6 +92,7 @@ const eventDefaults = (name: string, target?: HTMLElement): CustomEventInit => {
   return {
     bubbles: !dialog && !preventBubble.has(name),
     cancelable: !nonCancelable.has(name) && !(target && isNotification(name, target, tag)),
+    composed: name === 'click',
   };
 };
 

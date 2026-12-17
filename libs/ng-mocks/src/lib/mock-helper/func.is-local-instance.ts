@@ -1,6 +1,6 @@
-import { Component, DebugNode, forwardRef } from '@angular/core';
+import { Component, DebugNode, ElementRef, forwardRef, TemplateRef, ViewContainerRef } from '@angular/core';
 
-import { flatten } from '../common/core.helpers';
+import { flatten, isReference } from '../common/core.helpers';
 import getViewEngineProvider, { getElementDefinition } from '../common/func.get-view-engine-provider';
 import { isNgDef } from '../common/func.is-ng-def';
 import { resolveProviderOverrides, resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
@@ -13,6 +13,9 @@ import funcParseProviderTokensDirectives, {
 
 const isForwardReference = (key: unknown) =>
   typeof key === 'function' && Object.getOwnPropertyDescriptor(key, '__forward_ref__')?.value === forwardRef;
+
+// Providers and user-supplied references can expose getters for the same fields.
+const readValue = (target: object, key: string): unknown => helperExtractPropertyDescriptor(target, key)?.value;
 
 // An unrelated value, factory or alias can share an inherited object.
 // Class providers create their own local instance.
@@ -75,12 +78,46 @@ const matchProviders = (tokens: unknown[], recipes: unknown[]) => {
   return { entries, remaining, slots, ordered: ordered && dynamicCount === slots.length };
 };
 
-const getProviders = (tokens: unknown[], recipes: unknown[]) => {
+// Several forwarded keys can share one multi slot. Only separate them when the factory count agrees.
+const matchSingles = (tokens: unknown[], recipes: unknown[], multiCount: (index: number) => number, offset: number) => {
+  const singles = [];
+  let count = 0;
+  for (let index = 0; index < tokens.length; index += 1) {
+    const size = multiCount(offset + index);
+    if (size) {
+      count += size;
+    } else {
+      singles.push(tokens[index]);
+    }
+  }
+  if (count) {
+    const regular = [];
+    for (const recipe of recipes) {
+      // A forwarded recipe can hide a multi entry and make a singleton getter look like its flag.
+      if (isForwardReference(recipe)) {
+        return matchProviders(tokens, recipes);
+      }
+      const multi = typeof recipe === 'function' ? undefined : helperExtractPropertyDescriptor(recipe, 'multi');
+      if (!multi?.value && !multi?.get) {
+        regular.push(recipe);
+      }
+    }
+    if (regular.length + count === recipes.length) {
+      return matchProviders(singles, regular);
+    }
+  }
+  return matchProviders(tokens, recipes);
+};
+
+const getProviders = (tokens: unknown[], recipes: unknown[], multiCount: (index: number) => number, offset = 0) => {
   const registered = new Map<unknown, unknown>();
   if (recipes.length === 0) {
     return registered;
   }
-  const { entries, remaining, slots, ordered } = matchProviders(tokens, recipes);
+  const { entries, remaining, slots, ordered } =
+    recipes.length > tokens.length
+      ? matchSingles(tokens, recipes, multiCount, offset)
+      : matchProviders(tokens, recipes);
   for (const { key, provider, slot } of entries) {
     let token = key;
     if (slot !== undefined) {
@@ -114,7 +151,7 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean | {
     }
     return { target: token };
   }
-  const primitive = instance === null || (typeof instance !== 'object' && typeof instance !== 'function');
+  const primitive = !isReference(instance);
   const ivy = getIvyDirectives(node);
   if (!ivy) {
     return primitive;
@@ -131,11 +168,11 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean | {
   const privateCount = viewProviders.length > 0 ? ivy.viewProviderCount(all.length) : 0;
   const privateTokens = tokens.slice(0, privateCount);
   const publicTokens = privateCount ? tokens.slice(privateCount) : tokens;
-  const regular = getProviders(publicTokens, publicRecipes);
-  const view = getProviders(privateTokens, viewProviders);
   const start = ivy.node.directiveStart - tokens.length;
   // Ivy retains the multi factory in its blueprint. Reading the recipe could invoke a getter again.
-  const isMulti = (index: number) => !!ivy.view && Array.isArray(ivy.view[1].blueprint[start + index].multi);
+  const multiCount = (index: number) => ivy.view?.[1]?.blueprint?.[start + index]?.multi?.length ?? 0;
+  const regular = getProviders(publicTokens, publicRecipes, multiCount, privateCount);
+  const view = getProviders(privateTokens, viewProviders, multiCount);
   // Ivy has already resolved forwarded aliases. Inspect visible slots without running user code again.
   const hasInstance = (includePrivate: boolean): boolean => {
     for (let index = includePrivate ? 0 : privateCount; index < all.length; index += 1) {
@@ -143,11 +180,22 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean | {
         continue;
       }
       const owners = index < privateCount ? view : regular;
-      if (index >= tokens.length || isMulti(index) || createsInstance(owners.get(all[index]), primitive)) {
+      if (index >= tokens.length || multiCount(index) || createsInstance(owners.get(all[index]), primitive)) {
         return true;
       }
     }
-    return false;
+    // The injector is specific to one occurrence of the node in an embedded view.
+    if (!primitive && readValue(instance, '_tNode') === ivy.node && readValue(instance, '_lView') === ivy.view) {
+      return true;
+    }
+    // Native references have no provider slot. The host slot holds the container
+    // even when it wraps a component view.
+    if (instance instanceof ViewContainerRef) {
+      const container = readValue(instance, '_lContainer');
+      return !!container && container === ivy.instance(ivy.node.index);
+    }
+    const ref = instance instanceof TemplateRef ? readValue(instance, 'elementRef') : instance;
+    return ref instanceof ElementRef && readValue(ref, 'nativeElement') === node.nativeNode;
   };
   // A forwarded target on the child can only see the container's public providers.
   if (token === undefined) {
@@ -156,7 +204,7 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean | {
   // Follow local aliases until the chain leaves this node. Multi registrations
   // create a local array even if a member is inherited.
   while (slot !== -1) {
-    if (Array.isArray(instance) && isMulti(slot)) {
+    if (Array.isArray(instance) && multiCount(slot)) {
       return true;
     }
     const providers = slot < privateCount ? view : regular;

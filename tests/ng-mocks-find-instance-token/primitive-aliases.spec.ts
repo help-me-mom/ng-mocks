@@ -162,6 +162,193 @@ describe('ng-mocks-find-instance-token:primitive aliases', () => {
     expect(reads).toBe(compiledReads);
   });
 
+  it('excludes an inherited alias beside forwarded multi keys', () => {
+    const items = new InjectionToken<string[]>('items');
+    const enabled = new InjectionToken<boolean>('enabled');
+    const other = new InjectionToken<boolean>('other');
+    let reads = 0;
+    @Directive({
+      selector: '[forwardedMultiKeys]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: forwardRef(() => {
+            reads += 1;
+            return items;
+          }),
+          useValue: 'first',
+          multi: true,
+        },
+        {
+          provide: forwardRef(() => items),
+          useValue: 'second',
+          multi: true,
+        },
+        {
+          get provide() {
+            reads += 1;
+            return enabled;
+          },
+          useExisting: 'source',
+        },
+        { provide: forwardRef(() => other), useValue: false },
+      ],
+    })
+    class ForwardedMultiKeys {}
+
+    TestBed.configureTestingModule({
+      declarations: [ForwardedMultiKeys],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+        { provide: other, useValue: false },
+      ],
+    });
+    const fixture = MockRender('<span forwardedMultiKeys></span>');
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(enabled)).toBe(false);
+    const compiledReads = reads;
+
+    // Both references resolve to one multi slot before the two distinct keys.
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, enabled)).toEqual([]);
+    expect(ngMocks.get(child, other, undefined)).toBe(false);
+    expect(ngMocks.get(child, items)).toEqual(['first', 'second']);
+    expect(reads).toBe(compiledReads);
+  });
+
+  it('keeps a local value beside a forwarded alias with a multi getter', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const items = new InjectionToken<boolean[]>('items');
+    let reads = 0;
+    @Directive({
+      selector: '[forwardedMultiGetter]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: enabled, useValue: false },
+        {
+          provide: forwardRef(() => {
+            reads += 1;
+            return items;
+          }),
+          get multi() {
+            reads += 1;
+            return true;
+          },
+          useExisting: 'source',
+        },
+        { provide: items, multi: true, useValue: true },
+      ],
+    })
+    class ForwardedMultiGetter {}
+
+    TestBed.configureTestingModule({
+      declarations: [ForwardedMultiGetter],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useValue: false },
+      ],
+    });
+    const fixture = MockRender('<span forwardedMultiGetter></span>');
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(enabled)).toBe(false);
+    const compiledReads = reads;
+
+    // The alias belongs to the multi array even though its value equals the local token.
+    expect(ngMocks.get(child, enabled, undefined)).toBe(false);
+    expect(ngMocks.findInstances(child, enabled)).toEqual([false]);
+    expect(ngMocks.get(child, items)).toEqual([false, true]);
+    expect(reads).toBe(compiledReads);
+  });
+
+  it('keeps a singleton alias when its multi getter returns false', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const items = new InjectionToken<string[]>('items');
+    class LocalService {}
+    let reads = 0;
+    @Directive({
+      selector: '[singletonAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        LocalService,
+        { provide: items, multi: true, useValue: 'first' },
+        { provide: items, multi: true, useValue: 'second' },
+        {
+          provide: enabled,
+          get multi() {
+            reads += 1;
+            return false;
+          },
+          useExisting: 'source',
+        },
+      ],
+    })
+    class SingletonAlias {}
+
+    TestBed.configureTestingModule({
+      declarations: [SingletonAlias],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<span singletonAlias></span>');
+    const child = ngMocks.find(fixture, 'span');
+    expect(ngMocks.get(child, LocalService)).toBe(
+      child.injector.get(LocalService),
+    );
+    expect(child.injector.get(enabled)).toBe(false);
+    const compiledReads = reads;
+
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.get(child, items)).toEqual(['first', 'second']);
+    expect(reads).toBe(compiledReads);
+  });
+
+  it('excludes an inherited alias after a forwarded multi recipe', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const items = new InjectionToken<string[]>('items');
+    let reads = 0;
+    @Directive({
+      selector: '[forwardedMultiRecipe]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: items, multi: true, useValue: 'first' },
+        forwardRef(() => {
+          reads += 1;
+          return { provide: items, multi: true, useValue: 'second' };
+        }),
+        {
+          provide: enabled,
+          get multi() {
+            reads += 1;
+            return false;
+          },
+          useExisting: 'source',
+        },
+      ],
+    })
+    class ForwardedMultiRecipe {}
+
+    TestBed.configureTestingModule({
+      declarations: [ForwardedMultiRecipe],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<span forwardedMultiRecipe></span>');
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(enabled)).toBe(false);
+    const compiledReads = reads;
+
+    // The forward reference supplies the second multi entry. The alias stays separate.
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, enabled)).toEqual([]);
+    expect(ngMocks.get(child, items)).toEqual(['first', 'second']);
+    expect(reads).toBe(compiledReads);
+  });
+
   it('keeps a direct TestBed override of a replaced primitive alias', () => {
     const enabled = new InjectionToken<boolean>('enabled');
     @Directive({

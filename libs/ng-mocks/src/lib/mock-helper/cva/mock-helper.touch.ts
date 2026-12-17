@@ -2,6 +2,7 @@ import { DebugElement } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import { DebugNodeSelector, Type } from '../../common/core.types';
+import { formEvents } from '../../common/ng-mocks-form-listeners';
 import mockHelperTrigger from '../events/mock-helper.trigger';
 import mockHelperFind from '../find/mock-helper.find';
 import funcGetLastFixture from '../func.get-last-fixture';
@@ -70,7 +71,7 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
 
     return;
   }
-  const useListener = hasFormListener(el, ['focus', 'blur'], valueAccessor, methodName);
+  const useListener = hasFormListener(el, formEvents.registerOnTouched, valueAccessor, methodName);
   let nativeControl = false;
   if (!valueAccessor) {
     const modelControl = funcGetModelControl(el);
@@ -88,9 +89,10 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
     if (!isDisabledControl(el)) {
       if (touch) {
         touch();
-        markForNextCheck(el);
       }
       mockHelperTrigger(el, 'blur');
+      // A renderer listener can update an OnPush view outside Angular's host listeners.
+      markForNextCheck(el);
     }
 
     return;

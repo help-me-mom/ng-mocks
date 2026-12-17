@@ -202,7 +202,8 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
     own &&
     (!own.configurable ||
       isStub(existing) ||
-      (typeof existing === 'function' && getStubValue(supplied, field) === existing))
+      (typeof existing === 'function' &&
+        (supplied?.[field] === existing || getStubValue(supplied, field) === existing)))
   ) {
     // The caller can supply a setter that another fixture already scheduled.
     const member = field === 'set' && own.set === supplied?.set ? own.set : existing;

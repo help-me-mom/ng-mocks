@@ -1,6 +1,6 @@
 import { isReference } from '../common/core.helpers';
 
-import { getBindingReader, getReadBinding, getWriteBinding } from './func.binding';
+import { getAccessorOwner, getBindingReader, getReadBinding, getWriteBinding } from './func.binding';
 import { getBindingOwner, outputValues } from './func.binding-values';
 
 type OutputBinding = ReturnType<typeof getReadBinding>;
@@ -17,8 +17,16 @@ export const clearOutputValue = (source: object, key: keyof any, value: unknown)
   }
 };
 
-export const isOutputValue = (binding: OutputBinding, value: object): boolean =>
-  !!outputValues.get(getBindingOwner(binding))?.get(binding.key)?.events.has(value);
+export const isOutputValue = (binding: OutputBinding, value: object): boolean => {
+  const { instance, key, read } = binding;
+  // Ordinary data can still belong to a prototype. User getters run on the receiver.
+  const owner = !read && getAccessorOwner(instance, key);
+  const inherited = owner && owner !== instance && Object.getOwnPropertyDescriptor(owner, key)!.value === value;
+  return !!outputValues
+    .get(inherited ? owner : getBindingOwner(binding))
+    ?.get(key)
+    ?.events.has(value);
+};
 
 const assignOutput = (
   binding: OutputBinding,

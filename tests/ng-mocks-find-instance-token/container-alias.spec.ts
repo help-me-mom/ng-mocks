@@ -4,6 +4,8 @@ import {
   ElementRef,
   forwardRef,
   InjectionToken,
+  TemplateRef,
+  ViewContainerRef,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -181,6 +183,108 @@ describe('ng-mocks-find-instance-token:container-alias', () => {
     expect(ngMocks.findInstances(child, token)).toEqual([instance]);
     expect(calls).toBe(0);
     expect(reads).toBe(initial);
+  });
+
+  it('excludes a forwarded alias to the ViewContainerRef of the parent element', () => {
+    TestBed.overrideDirective(ContainerAlias, {
+      set: {
+        providers: [
+          { provide: Service, useExisting: ViewContainerRef },
+          { provide: token, useExisting: Service },
+        ],
+      },
+    });
+    const fixture = MockRender(
+      '<div containerAlias><span forwardedChild></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(token)).toBe(
+      ngMocks.find(fixture, 'div').injector.get(token),
+    );
+    expect(ngMocks.get(child, token, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, token)).toEqual([]);
+  });
+
+  it('excludes a forwarded alias to the TemplateRef outside the child scope', () => {
+    // View Engine skips providers on the anchor when it searches a parent view.
+    TestBed.overrideDirective(ContainerAlias, {
+      set: {
+        providers: [
+          { provide: Service, useFactory: () => body },
+          { provide: token, useExisting: Service },
+        ],
+      },
+    });
+    const fixture = MockRender(`
+      <ng-template #body></ng-template>
+      <div containerAlias><span forwardedChild></span></div>
+    `);
+    const body = ngMocks
+      .reveal(fixture, '#body')
+      .injector.get(TemplateRef);
+    const child = ngMocks.find(fixture, 'span');
+    expect(ngMocks.find(fixture, 'div').injector.get(token)).toBe(
+      body,
+    );
+    expect(child.injector.get(token)).toBe(body);
+    expect(ngMocks.get(child, token, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, token)).toEqual([]);
+  });
+
+  it('leaves a custom view container without Angular storage on the parent', () => {
+    let reads = 0;
+    const container: ViewContainerRef = Object.create(
+      ViewContainerRef.prototype,
+      {
+        element: {
+          get: () => {
+            reads += 1;
+            return undefined;
+          },
+        },
+      },
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: Service, useValue: container },
+        { provide: token, useExisting: Service },
+      ],
+    });
+    const fixture = MockRender(
+      '<div><span forwardedChild></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(token)).toBe(container);
+    expect(ngMocks.get(child, token, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, token)).toEqual([]);
+    expect(reads).toBe(0);
+  });
+
+  it('does not read an inherited template reference getter to locate its owner', () => {
+    let reads = 0;
+    const prototype = Object.create(TemplateRef.prototype, {
+      elementRef: {
+        get: () => {
+          reads += 1;
+          return undefined;
+        },
+      },
+    });
+    const template: TemplateRef<object> = Object.create(prototype);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: Service, useValue: template },
+        { provide: token, useExisting: Service },
+      ],
+    });
+    const fixture = MockRender(
+      '<div><span forwardedChild></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(token)).toBe(template);
+    expect(ngMocks.get(child, token, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, token)).toEqual([]);
+    expect(reads).toBe(0);
   });
 
   it('keeps the DOM ancestor lazy when only the alias target is on the container', () => {

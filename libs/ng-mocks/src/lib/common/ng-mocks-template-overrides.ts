@@ -1,4 +1,4 @@
-import { Component, Directive, ExistingProvider, Pipe } from '@angular/core';
+import { Component, Directive, ExistingProvider, NgModule, Pipe } from '@angular/core';
 import { getTestBed, MetadataOverride, TestBed, TestBedStatic } from '@angular/core/testing';
 
 import { generatePipeTemplate } from '../mock-render/func.generate-template';
@@ -15,10 +15,12 @@ import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
-type OverrideKey = 'overrideComponent' | 'overrideDirective' | 'overridePipe';
-type Override = MetadataOverride<Component & Pipe>;
+type OverrideKey = 'overrideComponent' | 'overrideDirective' | 'overridePipe' | 'overrideModule';
+type Override = MetadataOverride<Component & Pipe & NgModule>;
 type OverrideRecord = [OverrideKey, Override];
-type NativeOverrides = Pick<TestBedStatic, OverrideKey>;
+type NativeOverrides = Pick<TestBedStatic, Exclude<OverrideKey, 'overrideModule'>> & {
+  overrideModule?: TestBedStatic['overrideModule'];
+};
 type CompileTypes = (() => unknown) & { ngMocksTemplateOverridesPatched?: boolean };
 type OverrideTestBed = NativeOverrides & {
   _compiler?: {
@@ -312,7 +314,32 @@ const applyOverride = (instance: OverrideTestBed, method: OverrideKey, child: Mi
   if (forwarded.set && 'providers' in forwarded.set) {
     forwarded.set.providers = [...(forwarded.set.providers ?? []), child];
   }
-  instance.ngMocksTemplateOverrides![method].call(instance, child.useExisting, forwarded);
+  instance.ngMocksTemplateOverrides![method]!.call(instance, child.useExisting, forwarded);
+};
+
+// A kept module can receive a new providers list after a caller has queued
+// TestBed overrides. Let Angular reapply only the fields that were replaced.
+const restoreModuleOverrides = (
+  instance: OverrideTestBed,
+  type: Type<unknown>,
+  fields: Record<string, unknown>,
+): void => {
+  for (const [, override] of overrides.get(type) ?? []) {
+    const replay: MetadataOverride<Record<string, unknown>> = {};
+    for (const operation of ['set', 'remove', 'add'] as const) {
+      if (!override[operation]) {
+        continue;
+      }
+      const change: Record<string, unknown> = { ...override[operation] };
+      for (const key of Object.keys(change)) {
+        if (!(key in fields)) {
+          delete change[key];
+        }
+      }
+      replay[operation] = change;
+    }
+    instance.ngMocksTemplateOverrides!.overrideModule!.call(instance, type, replay);
+  }
 };
 
 export const installTemplateOverrides = (instance: OverrideTestBed): void => {
@@ -321,14 +348,24 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
       overrideComponent: instance.overrideComponent,
       overrideDirective: instance.overrideDirective,
       overridePipe: instance.overridePipe,
+      overrideModule: instance.overrideModule,
     };
     coreDefineProperty(instance, 'ngMocksTemplateOverrides', original);
-    for (const method of ['overrideComponent', 'overrideDirective', 'overridePipe'] as const) {
+    for (const method of ['overrideComponent', 'overrideDirective', 'overridePipe', 'overrideModule'] as const) {
+      const delegate = original[method];
+      if (!delegate) {
+        continue;
+      }
       coreDefineProperty(
         instance,
         method,
-        helperCreateClone(original[method], undefined, undefined, (source: Type<unknown>, override: Override) => {
-          const result = original[method].call(instance, source, override);
+        helperCreateClone(delegate, undefined, undefined, (source: Type<unknown>, override: Override) => {
+          const result = delegate.call(instance, source, override);
+          const testBed: typeof TestBed & { ngMocksOverrides?: Map<Type<unknown>, { override: Override }> } = TestBed;
+          if (method === 'overrideModule' && testBed.ngMocksOverrides?.get(source)?.override === override) {
+            restoreModuleOverrides(instance, source, override.set!);
+            return result;
+          }
           const history = overrides.get(source) ?? [];
           const entry: OverrideRecord = [method, override];
           history.push(entry);

@@ -13,6 +13,7 @@ import { getSourceOfMock } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
 import { isMockNgDef } from './func.is-mock-ng-def';
 import { resetDeclarationFactories } from './ng-mocks-declaration-factories';
+import { installFormListeners } from './ng-mocks-form-listeners';
 import { rememberMockDeclarations, resetInjectedDeclarations } from './ng-mocks-injected-declarations';
 import { applyPlatformOverrides, defineTouches } from './ng-mocks-platform-overrides';
 import { resetRuntimeInject } from './ng-mocks-runtime-inject';
@@ -203,6 +204,7 @@ const install = () => {
   if (!(TestBed as any).ngMocksOverridesInstalled) {
     const hooks = mockHelperFasterInstall();
     installViewContainer();
+    installFormListeners();
     initTestBed();
 
     // istanbul ignore else

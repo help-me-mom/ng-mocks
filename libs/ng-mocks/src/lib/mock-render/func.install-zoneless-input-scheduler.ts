@@ -2,15 +2,18 @@ import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture } from '@angular/core/testing';
 
 import { getGlobalState } from '../common/ng-mocks-universe';
+import { getConstructorPrototype } from '../mock-service/check.is-object-prototype';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import {
   copySetterBinding,
+  getAccessorOwner,
   getBindingKey,
   getBindingSource,
   getPairedSetter,
   getReadBinding,
+  isInheritedBinding,
   markScheduledBinding,
 } from './func.binding';
 import { moveBindingValues } from './func.binding-values';
@@ -29,7 +32,7 @@ type Setter = (value: unknown) => void;
 // A stub can copy the scheduled setter to a different object.
 const setters = getGlobalState(
   'render:setters',
-  () => new WeakMap<Setter, { subscription: Subscription; stub?: Setter }>(),
+  () => new WeakMap<Setter, { source: object; input: keyof any; subscription: Subscription; stub?: Setter }>(),
 );
 // Wrapper writes can update shared parameters even when their own setter is sealed or replaced.
 const observers = getGlobalState('render:observers', () => new WeakMap<object, Map<keyof any, Subscription>>());
@@ -90,20 +93,37 @@ const notify = (subscription: Subscription): void => {
   }
 };
 
-const createSetter = (source: object, input: keyof any, subscription: Subscription, callback: Setter) => {
+const shadowData = (receiver: object, input: keyof any, value: unknown): void => {
+  // Native writes to inherited data create a writable, enumerable property on the receiver.
+  helperDefinePropertyDescriptor(receiver, input, { enumerable: true, value });
+  const local = observers.get(receiver)?.get(input);
+  if (local && isObserved(local)) {
+    observe(receiver, input);
+    if (!local.writing) {
+      notify(local);
+    }
+  }
+};
+
+const createSetter = (source: object, input: keyof any, subscription: Subscription, callback: Setter, data = false) => {
   // Binding the callback eagerly can invoke user-defined name and length getters.
-  const write = (value: unknown) => Function.prototype.call.call(callback, source, value);
-  return (next: unknown) => {
+  const write = (receiver: object, value: unknown) => Function.prototype.call.call(callback, receiver, value);
+  return function (this: object, next: unknown) {
+    const receiver = this && isInheritedBinding(this, input, source) ? this : source;
+    if (data && receiver !== source) {
+      shadowData(receiver, input, next);
+      return;
+    }
     // A scheduled input can share its alias with an output. An explicit write can install a handler.
-    clearOutputValue(source, input, next);
+    clearOutputValue(receiver, input, next);
     // One assignment may pass through multiple wrappers for the same property.
     if (subscription.writing) {
-      write(next);
+      write(receiver, next);
       return;
     }
     subscription.writing = true;
     try {
-      write(next);
+      write(receiver, next);
       // setInput caches values and can skip scheduling after a direct proxy write.
       notify(subscription);
     } finally {
@@ -114,6 +134,18 @@ const createSetter = (source: object, input: keyof any, subscription: Subscripti
 
 // Keep the getter intact and return the supplied stub when it is requested again.
 export const getStubSetter = (set?: Setter) => (set && setters.get(set)?.stub) ?? set;
+
+// A renamed setter writes to its source even if the receiver inherits the original field.
+export const renameScheduledSetter = (instance: object, name: string | symbol, set: Setter): Setter => {
+  const current = setters.get(set);
+  if (!current || current.input === name || !isInheritedBinding(instance, current.input, current.source)) {
+    return set;
+  }
+  const renamed: Setter = value => set(value);
+  copySetterBinding(renamed, set);
+  setters.set(renamed, { source: instance, input: name, subscription: current.subscription, stub: set });
+  return renamed;
+};
 
 // Subscribe from the parameter back through each wrapper. An intermediate getter
 // can be replaced independently, including after its original fixture was destroyed.
@@ -145,7 +177,7 @@ export const observeStub = (source: object, input: keyof any, descriptor: Proper
     // A custom setter can update the parameter shared by sibling fixtures.
     const set = createSetter(source, input, parameter ?? subscription, stub);
     copySetterBinding(set, stub);
-    setters.set(set, { subscription, stub });
+    setters.set(set, { source, input, subscription, stub });
     Object.defineProperty(source, input, { set });
   }
   const changed = 'value' in descriptor || 'get' in descriptor;
@@ -160,6 +192,15 @@ export const observeStub = (source: object, input: keyof any, descriptor: Proper
   }
 };
 
+// Observe inherited data at its owner even if the child renders first. Leave class prototypes intact.
+const followsData = (source: object, input: keyof any, descriptor?: PropertyDescriptor) => {
+  if (!descriptor?.writable || !descriptor.configurable) {
+    return false;
+  }
+  const owner = getAccessorOwner(source, getBindingKey(input));
+  return getConstructorPrototype(Object.getOwnPropertyDescriptor(owner, 'constructor')?.value) !== owner;
+};
+
 const observe = (source: object, input: keyof any, shared?: Subscription): Subscription => {
   let properties = observers.get(source);
   if (!properties) {
@@ -172,10 +213,10 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
   // Each wrapper can be rebound without disconnecting the other users of its parameters.
   const subscription = properties.get(input) ?? { listeners: new Set<ChangeDetectorRef>(), writing: false };
   properties.set(input, subscription);
-  // Follow the prototype when it replaces an inherited binding. Its setter is already scheduled.
-  const owner = !own && current ? observe(Object.getPrototypeOf(source), input, shared) : shared;
+  const inherited = !own && (current || followsData(source, input, descriptor));
+  const owner = inherited ? observe(Object.getPrototypeOf(source), input, shared) : shared;
   linkCopy(subscription, owner ?? getReaderSubscription(descriptor) ?? current?.subscription);
-  if (current) {
+  if (current || inherited) {
     return subscription;
   }
   if (
@@ -201,10 +242,10 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
   }
   const binding = {
     get,
-    set: createSetter(source, input, shared ?? subscription, write),
+    set: createSetter(source, input, shared ?? subscription, write, !descriptor?.set),
   };
-  markScheduledBinding(binding, input, descriptor);
-  setters.set(binding.set, { subscription, stub: descriptor?.set });
+  markScheduledBinding(binding, source, input, descriptor);
+  setters.set(binding.set, { source, input, subscription, stub: descriptor?.set });
   helperDefinePropertyDescriptor(source, input, {
     enumerable: descriptor?.enumerable ?? true,
     ...binding,

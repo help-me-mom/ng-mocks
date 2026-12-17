@@ -2,7 +2,7 @@ import { NgModule } from '@angular/core';
 
 import coreConfig from '../common/core.config';
 import CoreDefStack from '../common/core.def-stack';
-import { extendClass } from '../common/core.helpers';
+import { extendClass, flatten } from '../common/core.helpers';
 import coreReflectModuleResolve from '../common/core.reflect.module-resolve';
 import { AnyType, Type } from '../common/core.types';
 import decorateMock from '../common/decorate.mock';
@@ -128,20 +128,47 @@ const getExistingMockModule = (ngModule: Type<any>, isRootModule: boolean): Type
   return undefined;
 };
 
+// A provider override can keep the original module if Angular still sees the same declarations and imports.
+const sameModuleScope = (original: NgModule, resolved: NgModule): boolean => {
+  for (const key of ['declarations', 'imports', 'exports'] as const) {
+    const before = flatten<unknown>(original[key] ?? []);
+    const after = resolved[key] ?? [];
+    if (before.length !== after.length) {
+      return false;
+    }
+    for (let index = 0; index < before.length; index += 1) {
+      if (resolveModuleEntry(before[index]).value !== after[index]) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
 const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any> => {
   if (mockModule) {
     return mockModule;
   }
 
-  const [changed, ngModuleDef, resolutions] = mockNgDef(coreReflectModuleResolve(ngModule), ngModule);
+  const original = coreReflectModuleResolve(ngModule);
+  const [changed, ngModuleDef, resolutions] = mockNgDef(original, ngModule);
+  const keep = ngMocksUniverse.flags.has('skipMock');
+  const policy = keep && ngMocksUniverse.config.get(ngModule)?.__ngMocksKeepModule;
   let selected = ngModule;
-  if (changed) {
-    const parent = ngMocksUniverse.flags.has('skipMock') ? ngModule : Mock;
-    selected = extendClass(parent);
+  const providersOnly = changed && policy && sameModuleScope(original, ngModuleDef);
+  if (changed && (policy === true || providersOnly)) {
+    // Module-scoped services and later TestBed overrides require the original import.
+    ngMocksUniverse.configInstance.set(ngModule, {
+      ...ngMocksUniverse.configInstance.get(ngModule),
+      __ngMocksOverride: providersOnly ? { providers: ngModuleDef.providers } : ngModuleDef,
+    });
+  } else if (changed) {
+    selected = extendClass(keep ? ngModule : Mock);
     NgModule(ngModuleDef)(selected);
     decorateMock(selected, ngModule);
     getModuleResolutionStore().generated.set(selected, resolutions);
-  } else if (ngMocksUniverse.flags.has('cacheModule')) {
+  }
+  if (selected === ngModule && ngMocksUniverse.flags.has('cacheModule')) {
     getModuleResolutionScope(ngMocksUniverse.cacheDeclarations).set(ngModule, resolutions);
   }
 

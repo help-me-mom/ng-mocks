@@ -123,6 +123,19 @@ describe('ng-mocks-change:native callbacks', () => {
     });
   });
 
+  it('reports the unsupported callback without dispatching unrelated listeners', () => {
+    const events: string[] = [];
+    const control = new FormControl('initial');
+    MockRender(template, { control, events });
+    const element = ngMocks.find(CvaDirective);
+
+    expect(() => ngMocks.change(element, 'updated')).toThrow();
+    expect(() => ngMocks.touch(element)).toThrow();
+    expect(events).toEqual([]);
+    expect(control.pristine).toBe(true);
+    expect(control.untouched).toBe(true);
+  });
+
   it('uses the selected onChange callback without a method name', () => {
     TestBed.configureTestingModule({
       declarations: [StandardDirective],

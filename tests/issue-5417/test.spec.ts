@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
@@ -11,8 +12,11 @@ class TargetService {
 
 declare module 'ng-mocks' {
   interface IMockBuilderExtended {
+    buildConfig(): this;
     buildModule(): this;
+    compileTestBed(): this;
     customMock(value: string): this;
+    discovery(): this;
   }
 }
 
@@ -38,6 +42,20 @@ describe('issue-5417', () => {
   });
 
   describe('core', () => {
+    it('allows an extension to use the name buildConfig', () => {
+      MockBuilder.extend('buildConfig', builder => {
+        builder.customMock('configured');
+      });
+      try {
+        const builder = MockBuilder();
+        expect(builder.buildConfig()).toBe(builder);
+        TestBed.configureTestingModule(builder.build());
+        expect(ngMocks.get(TargetService).echo()).toBe('configured');
+      } finally {
+        MockBuilder.extend('buildConfig');
+      }
+    });
+
     it('allows an extension to use the name buildModule', () => {
       MockBuilder.extend('buildModule', () => undefined);
       try {
@@ -45,6 +63,30 @@ describe('issue-5417', () => {
         expect(builder.buildModule()).toBe(builder);
       } finally {
         MockBuilder.extend('buildModule');
+      }
+    });
+
+    it('allows an extension to use the name compileTestBed', async () => {
+      MockBuilder.extend('compileTestBed', builder => {
+        builder.customMock('compiled');
+      });
+      try {
+        const builder = MockBuilder();
+        expect(builder.compileTestBed()).toBe(builder);
+        await builder;
+        expect(ngMocks.get(TargetService).echo()).toBe('compiled');
+      } finally {
+        MockBuilder.extend('compileTestBed');
+      }
+    });
+
+    it('allows an extension to use the name discovery', () => {
+      MockBuilder.extend('discovery', () => undefined);
+      try {
+        const builder = MockBuilder();
+        expect(builder.discovery()).toBe(builder);
+      } finally {
+        MockBuilder.extend('discovery');
       }
     });
 

@@ -1,5 +1,6 @@
-import { DebugElement } from '@angular/core';
+import { DebugElement, NgZone } from '@angular/core';
 
+import coreDefineProperty from '../../common/core.define-property';
 import coreForm from '../../common/core.form';
 import helperDefinePropertyDescriptor from '../../mock-service/helper.define-property-descriptor';
 import mockHelperTrigger from '../events/mock-helper.trigger';
@@ -23,9 +24,7 @@ const setNativeValue = (element: any, value: any, valueAccessor?: any): boolean 
   if (element.tagName === 'SELECT') {
     if (valueAccessor instanceof coreForm.SelectControlValueAccessor) {
       valueAccessor.writeValue(value);
-
-      // Angular decodes a string on change. Only unmatched strings need the raw event value.
-      return typeof value !== 'string' || element.selectedIndex !== -1;
+      return true;
     }
     if (element.multiple && Array.isArray(value)) {
       if (valueAccessor instanceof coreForm.SelectMultipleControlValueAccessor) {
@@ -93,6 +92,46 @@ const setNativeValue = (element: any, value: any, valueAccessor?: any): boolean 
   }
 };
 
+// An unmatched string can start with the ID of an unrelated ngValue option.
+// Leave the native setter available to input listeners. Decode their selection
+// normally and use the raw model value only when the select remains empty.
+const triggerInputAndChange = (
+  el: DebugElement,
+  accessor: { _getOptionValue?: (value: string) => unknown },
+  raw: unknown,
+): void => {
+  if (!(accessor instanceof coreForm.SelectControlValueAccessor)) {
+    mockHelperTrigger(el, 'input');
+    mockHelperTrigger(el, 'change');
+    return;
+  }
+  // Keep the edit and its commit together. Angular can queue another select
+  // write after rendering the options.
+  el.injector.get(NgZone).run(() => {
+    const unmatched = typeof raw === 'string' && el.nativeElement.selectedIndex === -1;
+    mockHelperTrigger(el, 'input');
+    if (!unmatched) {
+      mockHelperTrigger(el, 'change');
+      return;
+    }
+    const key = '_getOptionValue';
+    const original = Object.getOwnPropertyDescriptor(accessor, key);
+    const decode = accessor[key];
+    coreDefineProperty(accessor, key, (value: string) =>
+      el.nativeElement.selectedIndex === -1 ? raw : decode!.call(accessor, value),
+    );
+    try {
+      mockHelperTrigger(el, 'change');
+    } finally {
+      if (original) {
+        Object.defineProperty(accessor, key, original);
+      } else {
+        delete accessor[key];
+      }
+    }
+  });
+};
+
 const restoreValue = (element: any, value: any, descriptor?: PropertyDescriptor): void => {
   if (descriptor) {
     const updatedValue = element.value;
@@ -142,8 +181,7 @@ export default (el: DebugElement, value: any, valueAccessor?: any, change?: (cur
   try {
     // Unchecking with false must not emit a radio selection; legacy value calls still emit their events.
     if (element.tagName !== 'INPUT' || element.type !== 'radio' || value !== false) {
-      mockHelperTrigger(el, 'input');
-      mockHelperTrigger(el, 'change');
+      triggerInputAndChange(el, valueAccessor, value);
     }
     if (restore && descriptor) {
       // Existing accessors were restored before blur; new raw values remain visible through blur.

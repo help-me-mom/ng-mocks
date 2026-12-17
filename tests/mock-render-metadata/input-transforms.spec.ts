@@ -23,6 +23,33 @@ class BaseValue {
 })
 class ChildValueComponent extends BaseValue {}
 
+const childWrites: string[] = [];
+
+@Directive({ standalone: true })
+class ValueHost {
+  @Input() public value = '';
+}
+
+@Component({
+  selector: 'scaled-child-value',
+  standalone: true,
+  hostDirectives: [
+    { directive: ValueHost, inputs: ['value: childValue'] },
+  ],
+  inputs: [
+    {
+      name: 'value',
+      alias: 'childValue',
+      transform: (value: string) => {
+        childWrites.push(value);
+        return Number(value) * 2;
+      },
+    },
+  ],
+  template: '',
+})
+class ScaledChildComponent extends BaseValue {}
+
 const componentInputs = [{ name: 'value', transform: String }];
 const directiveInputs = [
   { name: 'value', alias: 'publicValue', transform: Number },
@@ -60,6 +87,161 @@ class TargetDirective {
 // Input transforms are available from Angular 16.1. Property decorators take
 // precedence over the same input declared in the component metadata array.
 describe('mock-render-metadata:input-transforms', () => {
+  it('initializes the other recipient when only the inherited alias is supplied', () => {
+    // Angular can associate the transform with the field or with its public alias.
+    TestBed.configureTestingModule({
+      imports: [ScaledChildComponent],
+    });
+    const native = MockRender(
+      '<scaled-child-value [baseValue]="base"></scaled-child-value>',
+      { base: '7' },
+    );
+    const expected = ngMocks.findInstance(
+      native,
+      ScaledChildComponent,
+    ).value;
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      imports: [ScaledChildComponent],
+    });
+    const fixture = MockRender(
+      ScaledChildComponent,
+      undefined,
+      false,
+    );
+    fixture.componentRef.setInput('baseValue', '7');
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.value).toBe(expected);
+    expect(ngMocks.findInstance(fixture, ValueHost).value).toBeNull();
+
+    fixture.componentRef.setInput('childValue', '5');
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.value).toBe(10);
+    expect(ngMocks.findInstance(fixture, ValueHost).value).toBe('5');
+  });
+
+  it('initializes an independent host even when it shares the later alias', () => {
+    TestBed.configureTestingModule({
+      imports: [ScaledChildComponent],
+    }).overrideComponent(ScaledChildComponent, {
+      set: {
+        hostDirectives: [
+          { directive: ValueHost, inputs: ['value: baseValue'] },
+        ],
+      },
+    });
+    const fixture = MockRender(
+      ScaledChildComponent,
+      undefined,
+      false,
+    );
+    fixture.componentRef.setInput('childValue', '7');
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.value).toBe(14);
+    expect(ngMocks.findInstance(fixture, ValueHost).value).toBeNull();
+  });
+
+  it('keeps the binding order when both aliases change together', () => {
+    childWrites.length = 0;
+    const hostDirectives = [
+      { directive: ValueHost, inputs: ['value: baseValue'] },
+    ];
+    TestBed.configureTestingModule({
+      imports: [ScaledChildComponent],
+    }).overrideComponent(ScaledChildComponent, {
+      set: { hostDirectives },
+    });
+    const native = MockRender(
+      '<scaled-child-value [childValue]="child" [baseValue]="base"></scaled-child-value>',
+      { child: '7', base: '8' },
+    );
+    const original = ngMocks.findInstance(
+      native,
+      ScaledChildComponent,
+    );
+    const initialValue = original.value;
+    const initialWrites = childWrites.slice();
+    expect(ngMocks.findInstance(native, ValueHost).value).toBe('8');
+    native.componentInstance.child = '9';
+    native.componentInstance.base = '10';
+    native.detectChanges();
+    const updatedValue = original.value;
+    const updatedWrites = childWrites.slice();
+    expect(ngMocks.findInstance(native, ValueHost).value).toBe('10');
+    TestBed.resetTestingModule();
+
+    childWrites.length = 0;
+    TestBed.configureTestingModule({
+      imports: [ScaledChildComponent],
+    }).overrideComponent(ScaledChildComponent, {
+      set: { hostDirectives },
+    });
+    const fixture = MockRender(
+      ScaledChildComponent,
+      undefined,
+      false,
+    );
+    fixture.componentRef.setInput('childValue', '7');
+    fixture.componentRef.setInput('baseValue', '8');
+    fixture.detectChanges();
+
+    // Match the exact order and number of writes from the literal template.
+    const host = ngMocks.findInstance(fixture, ValueHost);
+    expect(fixture.point.componentInstance.value).toBe(initialValue);
+    expect(host.value).toBe('8');
+    expect(childWrites).toEqual(initialWrites);
+
+    fixture.componentRef.setInput('childValue', '9');
+    fixture.componentRef.setInput('baseValue', '10');
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.value).toBe(updatedValue);
+    expect(host.value).toBe('10');
+    expect(childWrites).toEqual(updatedWrites);
+  });
+
+  it('uses the selected alias transform for a write before the first check', () => {
+    childWrites.length = 0;
+    TestBed.configureTestingModule({
+      imports: [ScaledChildComponent],
+    });
+    const native = MockRender(
+      '<scaled-child-value [childValue]="amount"></scaled-child-value>',
+      { amount: '7' },
+    );
+    const original = ngMocks.findInstance(
+      native,
+      ScaledChildComponent,
+    );
+    expect(original.value).toBe(14);
+    expect(ngMocks.findInstance(native, ValueHost).value).toBe('7');
+    expect(childWrites).toEqual(['7']);
+    TestBed.resetTestingModule();
+
+    childWrites.length = 0;
+    TestBed.configureTestingModule({
+      imports: [ScaledChildComponent],
+    });
+    const fixture = MockRender(
+      ScaledChildComponent,
+      undefined,
+      false,
+    );
+    // The inherited alias uses Number on the same field.
+    fixture.componentRef.setInput('childValue', '7');
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.value).toBe(
+      original.value,
+    );
+    expect(ngMocks.input(fixture.point, 'childValue')).toBe(14);
+    expect(ngMocks.input(fixture.point, 'baseValue')).toBe(14);
+    expect(ngMocks.findInstance(fixture, ValueHost).value).toBe('7');
+    expect(childWrites).toEqual(['7']);
+  });
+
   it('updates the shared field through both transformed aliases of a mock component', () => {
     TestBed.configureTestingModule({
       imports: [MockComponent(ChildValueComponent)],

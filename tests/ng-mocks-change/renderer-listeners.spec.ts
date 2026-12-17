@@ -1,0 +1,531 @@
+import {
+  Directive,
+  ElementRef,
+  OnDestroy,
+  Renderer2,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import {
+  ControlValueAccessor,
+  FormControl,
+  FormGroup,
+  FormsModule,
+  NG_VALIDATORS,
+  NG_VALUE_ACCESSOR,
+  NgControl,
+  NgModel,
+  ReactiveFormsModule,
+  Validator,
+} from '@angular/forms';
+
+import { MockRender, ngMocks } from 'ng-mocks';
+
+@Directive({
+  providers: [
+    {
+      provide: NG_VALUE_ACCESSOR,
+      useExisting: CvaDirective,
+      multi: true,
+    },
+  ],
+  selector: 'input[rendererControl]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class CvaDirective implements ControlValueAccessor, OnDestroy {
+  public blurs = 0;
+  private readonly input: HTMLInputElement;
+  private removeInput: () => void = () => undefined;
+  private removeBlur: () => void = () => undefined;
+
+  public constructor(
+    element: ElementRef,
+    private readonly renderer: Renderer2,
+  ) {
+    this.input = element.nativeElement;
+  }
+
+  // The callbacks belong to the listeners. The directive has no onChange or onTouched field.
+  public registerOnChange(callback: (value: string) => void): void {
+    this.removeInput();
+    this.removeInput = this.renderer.listen(this.input, 'input', () =>
+      callback(this.input.value.trim()),
+    );
+  }
+
+  public registerOnTouched(callback: () => void): void {
+    this.removeBlur();
+    this.removeBlur = this.renderer.listen(this.input, 'blur', () => {
+      this.blurs += 1;
+      callback();
+    });
+  }
+
+  public writeValue(value: string): void {
+    this.input.value = value;
+  }
+
+  public ngOnDestroy(): void {
+    this.removeInput();
+    this.removeBlur();
+  }
+}
+
+@Directive({
+  providers: [
+    {
+      provide: NG_VALUE_ACCESSOR,
+      useExisting: CallbackDirective,
+      multi: true,
+    },
+  ],
+  selector: 'input[callbackControl]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class CallbackDirective implements ControlValueAccessor {
+  public onChange: (value: string) => void = () => undefined;
+  public onTouched: () => void = () => undefined;
+
+  public registerOnChange(callback: (value: string) => void): void {
+    this.onChange = callback;
+  }
+
+  public registerOnTouched(callback: () => void): void {
+    this.onTouched = callback;
+  }
+
+  public writeValue(): void {}
+}
+
+@Directive({
+  providers: [
+    {
+      provide: NG_VALIDATORS,
+      useExisting: ValidatorDirective,
+      multi: true,
+    },
+  ],
+  selector: 'input[rendererValidator]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class ValidatorDirective implements Validator, OnDestroy {
+  public readonly events: string[] = [];
+  private removeInput: () => void = () => undefined;
+  private removeBlur: () => void = () => undefined;
+
+  public constructor(
+    private readonly element: ElementRef,
+    private readonly renderer: Renderer2,
+  ) {}
+
+  public registerOnValidatorChange(callback: () => void): void {
+    this.removeInput();
+    this.removeBlur();
+    const input = this.element.nativeElement;
+    this.removeInput = this.renderer.listen(input, 'input', () => {
+      this.events.push('input');
+      callback();
+    });
+    this.removeBlur = this.renderer.listen(input, 'blur', () => {
+      this.events.push('blur');
+      callback();
+    });
+  }
+
+  public validate(): null {
+    return null;
+  }
+
+  public ngOnDestroy(): void {
+    this.removeInput();
+    this.removeBlur();
+  }
+}
+
+@Directive({
+  providers: [
+    {
+      provide: NG_VALUE_ACCESSOR,
+      useExisting: CommitDirective,
+      multi: true,
+    },
+  ],
+  selector: 'input[commitControl]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class CommitDirective implements ControlValueAccessor, OnDestroy {
+  public onChange: (value: string) => void = () => undefined;
+  public onTouched: () => void = () => undefined;
+  private readonly input: HTMLInputElement;
+  private removeBlur: () => void = () => undefined;
+  private removeChange: () => void = () => undefined;
+
+  public constructor(
+    element: ElementRef,
+    private readonly renderer: Renderer2,
+  ) {
+    this.input = element.nativeElement;
+  }
+
+  public registerOnChange(callback: (value: string) => void): void {
+    this.onChange = callback;
+    this.removeBlur();
+    this.removeBlur = this.renderer.listen(this.input, 'blur', () =>
+      callback(this.input.value.trim()),
+    );
+  }
+
+  public registerOnTouched(callback: () => void): void {
+    this.onTouched = callback;
+    this.removeChange();
+    this.removeChange = this.renderer.listen(
+      this.input,
+      'change',
+      callback,
+    );
+  }
+
+  public writeValue(value: string): void {
+    this.input.value = value;
+  }
+
+  public ngOnDestroy(): void {
+    this.removeBlur();
+    this.removeChange();
+  }
+}
+
+describe('ng-mocks-change:renderer listeners', () => {
+  const template =
+    '<input rendererControl [formControl]="control" />';
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      declarations: [CvaDirective],
+      imports: [ReactiveFormsModule],
+    });
+  });
+
+  it('passes the native edit through the selected input and blur listeners', () => {
+    const control = new FormControl('initial', { updateOn: 'blur' });
+    const fixture = MockRender(template, { control });
+    const element = ngMocks.find(CvaDirective);
+    const accessor = ngMocks.get(element, CvaDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    expect(element.nativeElement.value).toBe('initial');
+    const changes: Array<string | null> = [];
+    const subscription = control.valueChanges.subscribe(value =>
+      changes.push(value),
+    );
+
+    // Only the renderer listener trims the edit. Blur commits it.
+    ngMocks.change(element, ' updated ');
+    fixture.detectChanges();
+    subscription.unsubscribe();
+
+    expect(changes).toEqual(['updated']);
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.touched).toBe(true);
+    expect(accessor.blurs).toBe(1);
+    expect(element.nativeElement.value).toBe(' updated ');
+
+    control.setValue('parent');
+    expect(element.nativeElement.value).toBe('parent');
+  });
+
+  it('keeps the original registration methods visible after rendering', () => {
+    const change = CvaDirective.prototype.registerOnChange;
+    const touch = CvaDirective.prototype.registerOnTouched;
+    MockRender(template, { control: new FormControl('initial') });
+    const accessor = ngMocks.findInstance(CvaDirective);
+
+    expect(accessor.registerOnChange).toBe(change);
+    expect(accessor.registerOnTouched).toBe(touch);
+  });
+
+  it('touches the control through the renderer without an edit', () => {
+    const control = new FormControl('initial');
+    MockRender(template, { control });
+    const element = ngMocks.find(CvaDirective);
+    expect(control.untouched).toBe(true);
+
+    ngMocks.touch(element);
+
+    expect(ngMocks.get(element, CvaDirective).blurs).toBe(1);
+    expect(control.touched).toBe(true);
+    expect(control.pristine).toBe(true);
+    expect(control.value).toBe('initial');
+    expect(element.nativeElement.value).toBe('initial');
+  });
+
+  it('uses the listeners registered by ngModel inside a form', async () => {
+    TestBed.configureTestingModule({ imports: [FormsModule] });
+    const fixture = MockRender(
+      `<form>
+        <input rendererControl name="inputName" [(ngModel)]="inputValue" />
+      </form>`,
+      { inputValue: 'initial' },
+    );
+    // NgForm connects the accessor after the first change detection.
+    await fixture.whenStable();
+    const element = ngMocks.find(CvaDirective);
+    const model = ngMocks.get(element, NgModel);
+    const accessor = ngMocks.get(element, CvaDirective);
+    expect(model.valueAccessor).toBe(accessor);
+    expect(element.nativeElement.value).toBe('initial');
+
+    ngMocks.change(element, ' updated ');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.inputValue).toBe('updated');
+    expect(model.control.value).toBe('updated');
+    expect(model.control.dirty).toBe(true);
+    expect(model.control.touched).toBe(true);
+    expect(accessor.blurs).toBe(1);
+  });
+
+  it('uses the new callbacks after replacing the formControl input', () => {
+    const original = new FormControl('original');
+    const fixture = MockRender(template, { control: original });
+    const element = ngMocks.find(CvaDirective);
+    const replacement = new FormControl('replacement');
+    fixture.componentInstance.control = replacement;
+    fixture.detectChanges();
+
+    ngMocks.change(element, ' updated ');
+
+    expect(replacement.value).toBe('updated');
+    expect(replacement.touched).toBe(true);
+    expect(original.value).toBe('original');
+    expect(original.untouched).toBe(true);
+  });
+
+  it('keeps the renderer callbacks when ngModel changes its name', async () => {
+    TestBed.configureTestingModule({ imports: [FormsModule] });
+    const fixture = MockRender(
+      '<input rendererControl [name]="inputName" [(ngModel)]="inputValue" />',
+      { inputName: 'first', inputValue: 'initial' },
+    );
+    await fixture.whenStable();
+    fixture.componentInstance.inputName = 'next';
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = ngMocks.find(CvaDirective);
+
+    ngMocks.touch(element);
+    expect(ngMocks.get(element, NgModel).control.touched).toBe(true);
+    ngMocks.change(element, ' updated ');
+    expect(fixture.componentInstance.inputValue).toBe('updated');
+  });
+
+  it('uses the new listeners after the group replaces a named control', () => {
+    const original = new FormControl('original');
+    const form = new FormGroup({ field: original });
+    const fixture = MockRender(
+      `<form [formGroup]="form">
+        <input rendererControl formControlName="field" />
+      </form>`,
+      { form },
+    );
+    const element = ngMocks.find(CvaDirective);
+    const accessor = ngMocks.get(element, CvaDirective);
+    expect(element.nativeElement.value).toBe('original');
+
+    // Angular registers new callbacks on the same accessor.
+    const replacement = new FormControl('replacement', {
+      updateOn: 'blur',
+    });
+    form.setControl('field', replacement);
+    fixture.detectChanges();
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    expect(element.nativeElement.value).toBe('replacement');
+
+    ngMocks.touch(element);
+    expect(replacement.touched).toBe(true);
+    expect(replacement.pristine).toBe(true);
+    ngMocks.change(element, ' updated ');
+
+    expect(replacement.value).toBe('updated');
+    expect(replacement.dirty).toBe(true);
+    expect(accessor.blurs).toBe(2);
+    expect(original.value).toBe('original');
+    expect(original.pristine).toBe(true);
+    expect(original.untouched).toBe(true);
+  });
+
+  it('touches the control without committing an edit registered on blur', () => {
+    TestBed.configureTestingModule({
+      declarations: [CommitDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input commitControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(CommitDirective);
+    element.nativeElement.value = ' pending ';
+
+    ngMocks.touch(element);
+
+    expect(control.touched).toBe(true);
+    expect(control.pristine).toBe(true);
+    expect(control.value).toBe('initial');
+    expect(element.nativeElement.value).toBe(' pending ');
+  });
+
+  it('changes the control without invoking a touch listener registered on change', () => {
+    TestBed.configureTestingModule({
+      declarations: [CommitDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input commitControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(CommitDirective);
+
+    ngMocks.change(element, ' updated ');
+
+    expect(control.value).toBe(' updated ');
+    expect(control.dirty).toBe(true);
+    expect(control.untouched).toBe(true);
+    expect(element.nativeElement.value).toBe(' updated ');
+  });
+
+  it('keeps the selected callbacks when a validator listens on the same input', () => {
+    TestBed.configureTestingModule({
+      declarations: [CallbackDirective, ValidatorDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender(
+      '<input callbackControl rendererValidator [formControl]="control" />',
+      { control },
+    );
+    const element = ngMocks.find(CallbackDirective);
+    const validator = ngMocks.get(element, ValidatorDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      ngMocks.get(element, CallbackDirective),
+    );
+
+    // The validator registered listeners during setup. Only the accessor can report an edit.
+    ngMocks.change(element, 'updated');
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.untouched).toBe(true);
+
+    ngMocks.touch(element);
+    expect(control.touched).toBe(true);
+    expect(validator.events).toEqual([]);
+
+    ngMocks.trigger(element, 'input');
+    ngMocks.trigger(element, 'blur');
+    expect(validator.events).toEqual(['input', 'blur']);
+  });
+
+  it('leaves read-only registration methods on the accessor', () => {
+    @Directive({
+      providers: [
+        {
+          provide: NG_VALUE_ACCESSOR,
+          useExisting: LockedDirective,
+          multi: true,
+        },
+      ],
+      selector: 'input[lockedControl]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    })
+    class LockedDirective extends CallbackDirective {
+      public constructor() {
+        super();
+        Object.defineProperty(this, 'registerOnChange', {
+          value: this.registerOnChange,
+        });
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [LockedDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input lockedControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(LockedDirective);
+    ngMocks.change(element, 'updated');
+    expect(control.value).toBe('updated');
+    expect(
+      ngMocks.get(element, LockedDirective).registerOnChange,
+    ).toBe(CallbackDirective.prototype.registerOnChange);
+  });
+
+  it('leaves an incomplete accessor for Angular to reject', () => {
+    @Directive({
+      providers: [
+        {
+          provide: NG_VALUE_ACCESSOR,
+          useExisting: IncompleteDirective,
+          multi: true,
+        },
+      ],
+      selector: 'input[incompleteControl]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    })
+    class IncompleteDirective {
+      public writeValue(): void {}
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [IncompleteDirective],
+    });
+    const control = new FormControl('initial');
+    let message = '';
+    try {
+      MockRender(
+        '<input incompleteControl [formControl]="control" />',
+        { control },
+      );
+    } catch (error) {
+      message = (error as Error).message;
+    } finally {
+      // Angular also calls both methods when it disconnects the failed fixture.
+      Object.assign(IncompleteDirective.prototype, {
+        registerOnChange:
+          CallbackDirective.prototype.registerOnChange,
+        registerOnTouched:
+          CallbackDirective.prototype.registerOnTouched,
+      });
+    }
+    expect(message).toContain('registerOnChange');
+  });
+
+  it('reports an unknown callback name without dispatching native events', () => {
+    const control = new FormControl('initial');
+    MockRender(template, { control });
+    const element = ngMocks.find(CvaDirective);
+
+    try {
+      ngMocks.change(element, 'ignored', 'missingChange');
+      fail('an error expected');
+    } catch (error) {
+      expect((error as Error).message).toContain(
+        "please ensure it has 'missingChange' method",
+      );
+    }
+    try {
+      ngMocks.touch(element, 'missingTouch');
+      fail('an error expected');
+    } catch (error) {
+      expect((error as Error).message).toContain(
+        "please ensure it has 'missingTouch' method",
+      );
+    }
+    expect(ngMocks.get(element, CvaDirective).blurs).toBe(0);
+    expect(control.untouched).toBe(true);
+    expect(control.pristine).toBe(true);
+    expect(control.value).toBe('initial');
+    expect(element.nativeElement.value).toBe('initial');
+  });
+});

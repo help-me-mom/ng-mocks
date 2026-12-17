@@ -5,6 +5,7 @@ import { DebugNodeSelector, Type } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import { isMockControlValueAccessor } from '../../common/func.is-mock-control-value-accessor';
 import { isNgDef } from '../../common/func.is-ng-def';
+import { formEvents } from '../../common/ng-mocks-form-listeners';
 import { hasTemplateBinding } from '../crawl/detect-selectors-from-node';
 import mockHelperFind from '../find/mock-helper.find';
 import funcGetLastFixture from '../func.get-last-fixture';
@@ -118,7 +119,7 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
 
     return;
   }
-  const useListener = hasFormListener(el, ['input', 'change'], valueAccessor, methodName);
+  const useListener = hasFormListener(el, formEvents.registerOnChange, valueAccessor, methodName);
   let nativeControl = false;
   if (!valueAccessor) {
     const modelControl = funcGetModelControl(el);

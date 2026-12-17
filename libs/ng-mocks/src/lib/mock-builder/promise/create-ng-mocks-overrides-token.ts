@@ -48,12 +48,13 @@ export default (replaceDef: Set<any>, defValue: Map<any, any>): ValueProvider =>
   for (const proto of [...ngMocksUniverse.touches]) {
     const source: any = proto;
     const value = ngMocksUniverse.getBuildDeclaration(source) || source;
-    if (skipOverride(replaceDef, defValue, source, value)) {
+    const kept = source === value && ngMocksUniverse.configInstance.get(source)?.__ngMocksOverride;
+    if (!kept && skipOverride(replaceDef, defValue, source, value)) {
       continue;
     }
 
     const original = coreReflectMeta(value);
-    const selected = getDeclarationConfig(source)?.__ngMocksMock === value;
+    const selected = kept || getDeclarationConfig(source)?.__ngMocksMock === value;
     const override =
       selected && original
         ? ngMocksUniverse.configInstance.get(source).__ngMocksOverride

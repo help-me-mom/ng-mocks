@@ -103,6 +103,43 @@ describe('mock-render-metadata:shared-aliases', () => {
 
   afterEach(ngMocks.reset);
 
+  it('uses the same fields for shared aliases when rendering a directive by class', () => {
+    TestBed.configureTestingModule({
+      declarations: [ListedDirective],
+    });
+    const events: string[] = [];
+    const native = MockRender(
+      '<div listedFields shared="bound" (sent)="record($event)"></div>',
+      { record: (value: string) => events.push(value) },
+    );
+    const original = ngMocks.findInstance(native, ListedDirective);
+    expect(original.left).toBe('');
+    expect(original.right).toBe('bound');
+    original.leftChanged.emit('left');
+    original.rightChanged.emit('right');
+    expect(events).toEqual(['right']);
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      declarations: [ListedDirective],
+    });
+    // The generated selector must preserve Angular's choice of field.
+    const fixture = MockRender(ListedDirective, {
+      shared: 'bound',
+      sent: (value: string) => events.push(value),
+    });
+    const target = fixture.point.componentInstance;
+    expect(target.left).toBe(original.left);
+    expect(target.right).toBe(original.right);
+    target.leftChanged.emit('class left');
+    target.rightChanged.emit('class right');
+    expect(events).toEqual(['right', 'class right']);
+    expect(ngMocks.input(fixture.point, 'shared')).toBe('bound');
+    expect(ngMocks.output(fixture.point, 'sent')).toBe(
+      target.rightChanged,
+    );
+  });
+
   it('keeps the first position of a field when its last alias matches another field', () => {
     TestBed.configureTestingModule({
       declarations: [RepeatedDirective],

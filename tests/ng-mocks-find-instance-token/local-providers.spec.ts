@@ -5,6 +5,9 @@ import {
   ElementRef,
   forwardRef,
   InjectionToken,
+  Injector,
+  TemplateRef,
+  ViewContainerRef,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -157,6 +160,89 @@ describe('ng-mocks-find-instance-token:local-providers', () => {
       expect(ngMocks.get(child, VALUE)).toBe(instance);
       expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
       expect(reads).toBe(compiledReads);
+      expect(calls).toBe(0);
+    });
+
+    it('keeps a forwarded alias to the local Injector without resolving the parent', () => {
+      @Directive({
+        selector: '[forwardedInjector]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          { provide: VALUE, useExisting: forwardRef(() => Injector) },
+        ],
+      })
+      class ForwardedInjector {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ForwardedInjector],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span forwardedInjector></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = child.injector.get(VALUE);
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(calls).toBe(0);
+    });
+
+    it('keeps a forwarded alias to the local ViewContainerRef without resolving the parent', () => {
+      let reads = 0;
+      @Directive({
+        selector: '[forwardedContainer]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          {
+            provide: VALUE,
+            useExisting: forwardRef(() => {
+              reads += 1;
+              return ViewContainerRef;
+            }),
+          },
+        ],
+      })
+      class ForwardedContainer {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ForwardedContainer],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span forwardedContainer></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = child.injector.get(VALUE);
+      const compiledReads = reads;
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(reads).toBe(compiledReads);
+      expect(calls).toBe(0);
+    });
+
+    it('keeps a forwarded alias to the local TemplateRef without resolving the parent', () => {
+      @Directive({
+        selector: '[forwardedTemplate]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          {
+            provide: VALUE,
+            useExisting: forwardRef(() => TemplateRef),
+          },
+        ],
+      })
+      class ForwardedTemplate {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ForwardedTemplate],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><ng-template #body forwardedTemplate></ng-template></div>',
+      );
+      const anchor = ngMocks.reveal(fixture, '#body');
+      const instance = anchor.injector.get(VALUE);
+      expect(ngMocks.get(anchor, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(anchor, VALUE)).toEqual([
+        instance,
+      ]);
       expect(calls).toBe(0);
     });
 

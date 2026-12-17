@@ -11,7 +11,7 @@ import helperMockService from '../mock-service/helper.mock-service';
 import { hasChangedValues, TrackedValues } from '../mock-service/helper.replace-with-mocks';
 import { createSpyCache, SpyCache } from '../mock-service/spy-cache';
 
-import { buildModule, cloneBuilderData, MockBuilderPromise } from './mock-builder.promise';
+import { buildModule, cloneBuilderData, getBuilderState, MockBuilderPromise } from './mock-builder.promise';
 import areEqualConfigParams from './performance/are-equal-config-params';
 import areEqualMaps from './performance/are-equal-maps';
 import areEqualProviders, { createProviderMatches, snapshotProvider } from './performance/are-equal-providers';
@@ -240,40 +240,51 @@ const build = (
   return requiredMetadata(built.ngModule);
 };
 
-export class MockBuilderPerformance extends MockBuilderPromise {
-  public build(): TestModuleMetadata {
-    return build(resolveProviders(this.buildConfig, this.discovery?.forwardRefs), this.beforeCC, this.discovery);
+const compileTestBed = async (builder: MockBuilderPromise): Promise<IMockBuilderResult> => {
+  const { request, beforeCC } = getBuilderState(builder);
+  const data = resolveProviders(request);
+  const global = ngMocksUniverse.global;
+  const cached: CachedConfig | undefined = global.get('builder:config');
+  if (global.has('bullet') && cached?.promise && matchesConfig(data, beforeCC, cached)) {
+    return cached.promise;
   }
 
-  protected async compileTestBed(): Promise<IMockBuilderResult> {
-    const data = resolveProviders(this.buildConfig);
-    const global = ngMocksUniverse.global;
-    const cached: CachedConfig | undefined = global.get('builder:config');
-    if (global.has('bullet') && cached?.promise && matchesConfig(data, this.beforeCC, cached)) {
-      return cached.promise;
-    }
+  // we need to reset testing module in case if we are in bullet mode but current module does not match.
+  if (global.has('bullet') && global.has('bullet:reset')) {
+    console.warn('ngMocks.faster has zero effect due to changes in testing module between runs');
+    global.delete('bullet');
+    TestBed.resetTestingModule();
+    global.set('bullet', true);
+  }
 
-    // we need to reset testing module in case if we are in bullet mode but current module does not match.
-    if (global.has('bullet') && global.has('bullet:reset')) {
-      console.warn('ngMocks.faster has zero effect due to changes in testing module between runs');
-      global.delete('bullet');
-      TestBed.resetTestingModule();
-      global.set('bullet', true);
-    }
+  // A compilation callback can build another module. Only the current build owns this promise.
+  const ngModule = build(data, beforeCC);
+  const current: CachedConfig = global.get('builder:config');
+  if (global.has('bullet')) {
+    current.instances = new Map();
+    current.spies = createSpyCache();
+    current.partials = [];
+  }
+  current.promise = compile(ngModule, beforeCC).catch(error => {
+    current.promise = undefined;
+    throw error;
+  });
 
-    // A compilation callback can build another module. Only the current build owns this promise.
-    const ngModule = build(data, this.beforeCC);
-    const current: CachedConfig = global.get('builder:config');
-    if (global.has('bullet')) {
-      current.instances = new Map();
-      current.spies = createSpyCache();
-      current.partials = [];
-    }
-    current.promise = compile(ngModule, this.beforeCC).catch(error => {
-      current.promise = undefined;
-      throw error;
-    });
+  return current.promise;
+};
 
-    return current.promise;
+export class MockBuilderPerformance extends MockBuilderPromise {
+  public build(): TestModuleMetadata {
+    const { request, beforeCC, discovery } = getBuilderState(this);
+    return build(resolveProviders(request, discovery?.forwardRefs), beforeCC, discovery);
+  }
+
+  // eslint-disable-next-line unicorn/no-thenable
+  public async then<TResult1 = IMockBuilderResult>(
+    fulfill?: ((value: IMockBuilderResult) => PromiseLike<TResult1>) | undefined | null,
+    reject?: ((reason: any) => PromiseLike<any>) | undefined | null,
+  ): Promise<TResult1> {
+    // Each caller can transform the compilation result independently.
+    return compileTestBed(this).then(fulfill, reject);
   }
 }

@@ -237,15 +237,20 @@ export interface MockBuilderPromise {
   [Symbol.toStringTag]: 'Promise';
 }
 
-export abstract class MockBuilderPromise implements IMockBuilder {
-  protected readonly beforeCC: Set<(testBed: TestBedStatic) => void> = new Set();
-  protected readonly buildConfig: BuilderRequest;
+interface BuilderState {
+  beforeCC: Set<(testBed: TestBedStatic) => void>;
+  discovery?: CoreDefStack<unknown, unknown>;
+  request: BuilderRequest;
+}
 
-  public constructor(
-    configDefault: IMockBuilderConfigAll,
-    protected readonly discovery?: CoreDefStack<unknown, unknown>,
-  ) {
-    this.buildConfig = {
+// Keep internal names available to MockBuilder.extend.
+const builderStates = new WeakMap<MockBuilderPromise, BuilderState>();
+
+export const getBuilderState = (builder: MockBuilderPromise) => builderStates.get(builder)!;
+
+export abstract class MockBuilderPromise implements IMockBuilder {
+  public constructor(configDefault: IMockBuilderConfigAll, discovery?: CoreDefStack<unknown, unknown>) {
+    const request: BuilderRequest = {
       configDefault,
       configDef: new Map(),
       moduleImports: [],
@@ -256,6 +261,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
       providers: [],
       replaceDef: new Set(),
     };
+    builderStates.set(this, { beforeCC: new Set(), discovery, request });
     // istanbul ignore else
     if (typeof Symbol !== 'undefined') {
       (this as any)[Symbol.toStringTag] = 'Promise';
@@ -263,7 +269,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
   }
 
   public beforeCompileComponents(callback: (testBed: TestBedStatic) => void): this {
-    this.beforeCC.add(callback);
+    getBuilderState(this).beforeCC.add(callback);
 
     return this;
   }
@@ -277,7 +283,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
 
   public exclude(input: unknown): this {
     const def = funcExtractForwardRef(input);
-    const data = this.buildConfig;
+    const data = getBuilderState(this).request;
     wipe(data, def);
     data.excludeDef.add(def);
     setConfigDef(data, def);
@@ -292,7 +298,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
 
   public keep(input: any, config?: IMockBuilderConfig): this {
     const definition = normaliseModule(input);
-    const data = this.buildConfig;
+    const data = getBuilderState(this).request;
     selectDef(data, 'keepDef', definition);
     setConfigDef(data, definition.def, config);
 
@@ -313,7 +319,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
       );
     }
 
-    const data = this.buildConfig;
+    const data = getBuilderState(this).request;
     selectDef(data, 'mockDef', definition);
 
     if (mock !== defaultMock) {
@@ -325,8 +331,9 @@ export abstract class MockBuilderPromise implements IMockBuilder {
   }
 
   public provide(def: IMockBuilderProvider): this {
+    const data = getBuilderState(this).request;
     for (const provider of flatten(def)) {
-      this.buildConfig.providers.push({ provider });
+      data.providers.push({ provider });
     }
 
     return this;
@@ -335,7 +342,7 @@ export abstract class MockBuilderPromise implements IMockBuilder {
   public replace(from: Type<any>, to: Type<any>, config?: IMockBuilderConfig): this {
     const { source, destination } = resolveReplacement(from, to, ', for Providers use `.mock` or `.provide`');
 
-    const data = this.buildConfig;
+    const data = getBuilderState(this).request;
     wipe(data, source);
     data.replaceDef.add(source);
     data.defValue.set(source, destination);
@@ -344,14 +351,8 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     return this;
   }
 
-  protected abstract compileTestBed(): Promise<IMockBuilderResult>;
-
-  // eslint-disable-next-line unicorn/no-thenable
-  public async then<TResult1 = IMockBuilderResult>(
+  public abstract then<TResult1 = IMockBuilderResult>(
     fulfill?: ((value: IMockBuilderResult) => PromiseLike<TResult1>) | undefined | null,
     reject?: ((reason: any) => PromiseLike<any>) | undefined | null,
-  ): Promise<TResult1> {
-    // Each caller can transform the compilation result independently.
-    return this.compileTestBed().then(fulfill, reject);
-  }
+  ): Promise<TResult1>;
 }

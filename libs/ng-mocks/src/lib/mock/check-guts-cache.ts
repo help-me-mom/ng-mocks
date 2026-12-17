@@ -10,7 +10,7 @@ import { hasChangedList, ProviderSource } from './clone-providers';
 interface Choices extends Map<AnyDeclaration<unknown>, string | undefined> {
   owner?: object;
   request?: Choices;
-  siblings?: { kept: object[]; original: object[]; resolutions: Choices };
+  siblings?: { kept: object[]; original: Map<object, unknown>; resolutions: Choices };
   dependencies?: Map<unknown[], unknown[]>;
   wrappers?: Map<unknown, ModuleEntry>;
   providers?: Map<ProviderSource, ModuleEntry[]>;
@@ -39,19 +39,22 @@ export const rememberGutsImports = (
 ): void => {
   const remaining: Choices = new Map(resolutions);
   const kept: object[] = [];
+  const original = new Map<object, unknown>();
   for (const entry of metadata.imports) {
+    const { token } = resolveModuleEntry(entry);
+    original.set(entry, token);
     const choices = getGutsChoices(entry);
     if (choices) {
       for (const def of choices.keys()) {
         remaining.delete(def);
       }
-    } else if (typeof entry === 'function' && resolutions.get(entry) === 'keep') {
+    } else if (resolutions.get(token) === 'keep') {
       kept.push(entry);
     }
   }
   // A kept module can share a provider with a wrapper. Resolve its own choices only if it survives.
   if (kept.length > 0) {
-    remaining.siblings = { kept, original: [...metadata.imports], resolutions };
+    remaining.siblings = { kept, original, resolutions };
   }
   if (remaining.size > 0 || remaining.siblings) {
     // Keep sibling choices on the request's arrays. Bare declarations can be shared across requests.

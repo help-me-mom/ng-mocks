@@ -134,7 +134,11 @@ const installInjector = (config: RuntimeInjectConfig): (() => void) => {
       const factoryOwner = config.factoryOwner;
       const direct = construction?.policy && construction.request !== provide ? undefined : construction;
       // A freshly created provider can share an eligible constructor parameter or a root already requested by a field.
-      const owner = direct ?? (factoryOwner?.parameters?.has(provide) ? factoryOwner : undefined);
+      let owner = direct ?? (factoryOwner?.parameters?.has(provide) ? factoryOwner : undefined);
+      // Node providers can request a root in a field initializer. They use the test-wide policy.
+      if (!owner && construction && !factoryOwner && config.mockRoots) {
+        owner = {};
+      }
       if (!skipSelf && config.aliases.has(provide) && !config.overrides.has(provide)) {
         // A shared alias can already contain the real service when a field discovers the mock.
         const target = resolveRootAlias(provide, config.aliases);
