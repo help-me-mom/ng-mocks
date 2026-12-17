@@ -1,3 +1,4 @@
+import CoreDefStack from '../common/core.def-stack';
 import coreDefineProperty from '../common/core.define-property';
 import { flatten } from '../common/core.helpers';
 import { AnyDeclaration } from '../common/core.types';
@@ -12,6 +13,7 @@ import { defaultMock } from './promise/parse-mock-arguments';
 import { IMockBuilder, IMockBuilderExtended } from './types';
 
 export type MockBuilderParam = string | AnyDeclaration<any> | NgModuleWithProviders;
+type BuilderArgs = Array<MockBuilderParam | MockBuilderParam[] | null | undefined>;
 
 /**
  * MockBuilder provides reach and simple interfaces of chain functions
@@ -24,10 +26,14 @@ export function MockBuilder(
   itsModuleAndDependenciesToMock?: MockBuilderParam | MockBuilderParam[] | null | undefined,
 ): IMockBuilderExtended;
 
-export function MockBuilder(...args: Array<MockBuilderParam | MockBuilderParam[] | null | undefined>): IMockBuilder {
+export function MockBuilder(...args: BuilderArgs): IMockBuilder {
+  return createMockBuilder(args);
+}
+
+export function createMockBuilder(args: BuilderArgs, discovery?: CoreDefStack<unknown, unknown>): IMockBuilder {
   const [keep, mock] = args;
 
-  const instance = new MockBuilderPerformance(args.length < 2 ? { export: true } : { dependency: true });
+  const instance = new MockBuilderPerformance(args.length < 2 ? { export: true } : { dependency: true }, discovery);
   const extensions: Map<any, any> = ngMocksUniverse.config.get('MockBuilderExtensions');
   for (const func of extensions ? extensions.keys() : []) {
     if (helperExtractPropertyDescriptor(instance, func)) {

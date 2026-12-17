@@ -59,6 +59,39 @@ describe('mock-render-factory:param getters', () => {
     expect(params.read).toBe(read);
   });
 
+  it('does not copy a binding back onto the prototype that supplies it', () => {
+    const parent = { count: 1 };
+    const params: typeof parent = Object.create(parent);
+    const wrapper = MockRenderFactory(
+      '',
+      [],
+    )(params).componentInstance;
+    const before = Object.getOwnPropertyDescriptor(parent, 'count');
+
+    // Reading the wrapper after an invalid copy would recurse through the prototype.
+    ngMocks.stub(parent, wrapper);
+    expect(Object.getOwnPropertyDescriptor(parent, 'count')).toEqual(
+      before,
+    );
+  });
+
+  it('allows a copy when an intermediate prototype shadows the target', () => {
+    const target = { count: 1 };
+    const parent: typeof target = Object.create(target);
+    parent.count = 2;
+    const params: typeof target = Object.create(parent);
+    const wrapper = MockRenderFactory(
+      '',
+      [],
+    )(params).componentInstance;
+
+    ngMocks.stub(target, wrapper);
+    expect(target.count).toBe(2);
+    target.count = 3;
+    expect(params.count).toBe(3);
+    expect(parent.count).toBe(2);
+  });
+
   it('keeps the parameter when stubbing it with its own wrapper getter', () => {
     const params = { count: 1 };
     const wrapper = MockRender('', params).componentInstance;

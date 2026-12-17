@@ -23,7 +23,10 @@ type CompileTypes = (() => unknown) & { ngMocksTemplateOverridesPatched?: boolea
 type OverrideTestBed = NativeOverrides & {
   _compiler?: {
     compileTypesSync?: CompileTypes;
+    defCleanupOps?: Array<{ fieldName: string; object: { type: unknown } }>;
+    getOverriddenProviders?: (providers: unknown) => unknown[];
     initialNgDefs?: Map<unknown, unknown>;
+    ngMocksProviderLists?: WeakMap<unknown[], unknown[]>;
     pendingComponents?: Set<Type<unknown>>;
     pendingDirectives?: Set<Type<unknown>>;
     resolvers?: Record<'component' | 'directive', OverrideResolver>;
@@ -245,10 +248,40 @@ const invalidateInheritedBindings = (type: Type<unknown>): void => {
   }
 };
 
+export const resolveProviderOverrides = (
+  owner: unknown,
+  field: 'providersResolver' | 'viewProvidersResolver',
+  providers: unknown[],
+): unknown[] => {
+  const compiler = (getTestBed() as unknown as OverrideTestBed)._compiler;
+  const resolved = compiler && compiler.ngMocksProviderLists?.get(providers);
+  if (resolved && compiler.defCleanupOps) {
+    // Two declarations or both visibility scopes can share a list. Only use it where TestBed patched the resolver.
+    for (const { fieldName, object } of compiler.defCleanupOps) {
+      if (fieldName === field && object.type === owner) {
+        return resolved;
+      }
+    }
+  }
+  return providers;
+};
+
 const installCompiler = (instance: OverrideTestBed): void => {
   const compiler = instance._compiler;
   if (!compiler?.compileTypesSync || compiler.compileTypesSync.ngMocksTemplateOverridesPatched) {
     return;
+  }
+  const resolve = compiler.getOverriddenProviders;
+  if (resolve) {
+    // TestBed moves overrides before Ivy resolves forwarded keys. Preserve the actual order without rereading getters.
+    coreDefineProperty(compiler, 'getOverriddenProviders', (providers: unknown) => {
+      const result = resolve.call(compiler, providers);
+      if (Array.isArray(providers) && result.length > 0) {
+        compiler.ngMocksProviderLists ??= new WeakMap();
+        compiler.ngMocksProviderLists.set(providers, result);
+      }
+      return result;
+    });
   }
   const original = compiler.compileTypesSync;
   const compile: CompileTypes = helperCreateClone(original, undefined, undefined, () => {

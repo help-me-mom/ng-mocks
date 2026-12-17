@@ -1,5 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { HOST_TAG_NAME } from '@angular/core';
+import {
+  Directive,
+  HOST_TAG_NAME,
+  InjectionToken,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockRender, ngMocks } from 'ng-mocks';
@@ -24,6 +28,29 @@ describe('ng-mocks-find-instance-token:host-tag-name', () => {
     expect(ngMocks.get(child, HOST_TAG_NAME)).toBe('div');
     expect(ngMocks.findInstance(child, HOST_TAG_NAME)).toBe('div');
     expect(ngMocks.findInstances(parent, HOST_TAG_NAME)).toEqual([
+      'div',
+      'div',
+    ]);
+  });
+
+  it('keeps aliases to equal tag names on the parent and child', () => {
+    const tag = new InjectionToken<string>('tag');
+    @Directive({
+      selector: '[tagAlias]',
+      standalone: false,
+      providers: [{ provide: tag, useExisting: HOST_TAG_NAME }],
+    })
+    class TagAlias {}
+
+    TestBed.configureTestingModule({ declarations: [TagAlias] });
+    const fixture = MockRender(
+      '<div tagAlias><div tagAlias class="child"></div></div>',
+    );
+    const parent = ngMocks.find(fixture, 'div');
+    const child = ngMocks.find(fixture, '.child');
+    expect(child.injector.get(tag)).toBe('div');
+    expect(ngMocks.get(child, tag, undefined)).toBe('div');
+    expect(ngMocks.findInstances(parent, tag)).toEqual([
       'div',
       'div',
     ]);

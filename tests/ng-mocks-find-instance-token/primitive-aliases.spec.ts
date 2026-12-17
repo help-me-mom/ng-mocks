@@ -362,6 +362,50 @@ describe('ng-mocks-find-instance-token:primitive aliases', () => {
     expect(reads).toBe(compiledReads);
   });
 
+  it('keeps an inherited alias when TestBed patches a different provider on the same directive', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const other = new InjectionToken<boolean>('other');
+    const extra = new InjectionToken<boolean>('extra');
+    let reads = 0;
+    @Directive({
+      selector: '[patchedAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          get provide() {
+            reads += 1;
+            return enabled;
+          },
+          useExisting: 'source',
+        },
+        { provide: forwardRef(() => other), useValue: false },
+        { provide: extra, useExisting: 'source' },
+      ],
+    })
+    class PatchedAlias {}
+
+    TestBed.configureTestingModule({
+      declarations: [PatchedAlias],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+        { provide: other, useValue: false },
+      ],
+    });
+    TestBed.overrideProvider(other, { useValue: false });
+    TestBed.overrideProvider(extra, { useValue: true });
+    const fixture = MockRender('<span patchedAlias></span>');
+    const child = ngMocks.find(fixture, 'span');
+    // Ivy overrides the direct token before resolving the forwarded token.
+    expect(child.injector.get(enabled)).toBe(false);
+    const compiledReads = reads;
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(child, enabled)).toEqual([]);
+    expect(ngMocks.get(child, other, undefined)).toBe(false);
+    expect(ngMocks.get(child, extra, undefined)).toBe(true);
+    expect(reads).toBe(compiledReads);
+  });
+
   it('preserves forwarded aliases when another directive reorders its static providers', () => {
     const enabled = new InjectionToken<boolean>('enabled');
     const other = new InjectionToken<boolean>('other');

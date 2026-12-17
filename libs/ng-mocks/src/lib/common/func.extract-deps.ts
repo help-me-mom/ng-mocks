@@ -7,7 +7,7 @@ import { flatten } from './core.helpers';
 import { AnyDeclaration, Type } from './core.types';
 import { getNgType } from './func.get-ng-type';
 import { isNgDef } from './func.is-ng-def';
-import { resolveModuleEntry } from './func.resolve-module-entry';
+import { ModuleEntry, resolveModuleEntry } from './func.resolve-module-entry';
 import ngMocksUniverse from './ng-mocks-universe';
 
 export const funcExtractDeps = (
@@ -15,7 +15,7 @@ export const funcExtractDeps = (
   result: Set<AnyDeclaration<any>>,
   recursive: boolean | 'module' = false,
   visited = new Set<AnyDeclaration<any>>(),
-  shouldTraverse?: (dependency: AnyDeclaration<any>, standaloneImport: boolean) => boolean,
+  shouldTraverse?: (dependency: AnyDeclaration<any>, standaloneImport: boolean, entry: ModuleEntry) => boolean,
   standaloneModules?: Set<Type<unknown>>,
 ): Set<AnyDeclaration<any>> => {
   const visit = (current: any): void => {
@@ -57,7 +57,8 @@ export const funcExtractDeps = (
           field === 'exports' ||
           field === 'hostDirectives' ||
           (type === 'NgModule' && field === 'providers');
-        const itemType = resolveModuleEntry(entry, shared).token;
+        const resolved = resolveModuleEntry(entry, shared);
+        const itemType = resolved.token;
         // A declaration used as a token affects cache reuse without importing its replacement.
         const declarationToken =
           provider && (getNgType(itemType) === 'NgModule' || ngMocksUniverse.getResolution(itemType) === 'replace');
@@ -72,7 +73,7 @@ export const funcExtractDeps = (
           ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
         }
         const standaloneImport = type === 'Component' && field === 'imports';
-        if (!recursive || (shouldTraverse && !shouldTraverse(itemType, standaloneImport))) {
+        if (!recursive || (shouldTraverse && !shouldTraverse(itemType, standaloneImport, resolved))) {
           continue;
         }
         if (standaloneModules && standaloneImport && isNgDef(itemType, 'm')) {

@@ -1,5 +1,6 @@
 import { TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
+import CoreDefStack from '../common/core.def-stack';
 import coreReflectProvidedIn from '../common/core.reflect.provided-in';
 import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { resolveForwardRef } from '../common/func.extract-forward-ref';
@@ -212,7 +213,11 @@ const compile = async (ngModule: TestModuleMetadata, beforeCC: BeforeCompile): P
   return { testBed };
 };
 
-const build = (data: ResolvedBuilderData, beforeCC: BeforeCompile): TestModuleMetadata => {
+const build = (
+  data: ResolvedBuilderData,
+  beforeCC: BeforeCompile,
+  discovery?: CoreDefStack<unknown, unknown>,
+): TestModuleMetadata => {
   const global = ngMocksUniverse.global;
 
   // avoiding influences on cache when users extend the testing module.
@@ -222,7 +227,7 @@ const build = (data: ResolvedBuilderData, beforeCC: BeforeCompile): TestModuleMe
   }
 
   const clone = cloneConfig(data, beforeCC);
-  const { resolved, ...built } = buildModule(data);
+  const { resolved, ...built } = buildModule(data, discovery);
   global.set('builder:config', {
     ...clone,
     ...built,
@@ -237,7 +242,7 @@ const build = (data: ResolvedBuilderData, beforeCC: BeforeCompile): TestModuleMe
 
 export class MockBuilderPerformance extends MockBuilderPromise {
   public build(): TestModuleMetadata {
-    return build(resolveProviders(this.buildConfig), this.beforeCC);
+    return build(resolveProviders(this.buildConfig, this.discovery?.forwardRefs), this.beforeCC, this.discovery);
   }
 
   protected async compileTestBed(): Promise<IMockBuilderResult> {

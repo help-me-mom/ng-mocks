@@ -106,6 +106,95 @@ describe('ng-mocks-find-instance-token:local-providers', () => {
     })
     class ServiceOnly {}
 
+    it('keeps a local alias to ElementRef without resolving the parent factory', () => {
+      @Directive({
+        selector: '[localElement]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [{ provide: VALUE, useExisting: ElementRef }],
+      })
+      class LocalElement {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, LocalElement],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span localElement></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = child.injector.get(VALUE);
+      expect(instance instanceof ElementRef).toBe(true);
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(calls).toBe(0);
+    });
+
+    it('keeps a forwarded alias to ElementRef without repeating the reference or resolving the parent', () => {
+      let reads = 0;
+      @Directive({
+        selector: '[forwardedElement]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          {
+            provide: VALUE,
+            useExisting: forwardRef(() => {
+              reads += 1;
+              return ElementRef;
+            }),
+          },
+        ],
+      })
+      class ForwardedElement {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, ForwardedElement],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span forwardedElement></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = child.injector.get(VALUE);
+      const compiledReads = reads;
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(reads).toBe(compiledReads);
+      expect(calls).toBe(0);
+    });
+
+    it('excludes a forwarded alias to an ElementRef supplied by the parent', () => {
+      @Directive({
+        selector: '[parentElement]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          { provide: Service, useExisting: ElementRef },
+          { provide: VALUE, useExisting: Service },
+        ],
+      })
+      class ParentElement {}
+
+      @Directive({
+        selector: '[childElement]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          { provide: VALUE, useExisting: forwardRef(() => Service) },
+        ],
+      })
+      class ChildElement {}
+
+      TestBed.configureTestingModule({
+        declarations: [ParentElement, ChildElement],
+      });
+      const fixture = MockRender(
+        '<div parentElement><span childElement></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      const instance = ngMocks
+        .find(fixture, 'div')
+        .injector.get(VALUE);
+      expect(child.injector.get(VALUE)).toBe(instance);
+      expect(ngMocks.get(child, VALUE, undefined)).toBeUndefined();
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([]);
+    });
+
     it('includes the native element reference of a structural parent', () => {
       TestBed.configureTestingModule({ declarations: [ServiceOnly] });
       const fixture = MockRender(

@@ -398,6 +398,55 @@ describe('ng-mocks-find-instance-token:view-providers', () => {
     expect(calls).toBe(1);
   });
 
+  it('limits an override of a shared provider list to the patched declaration', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const shared = [{ provide: enabled, useExisting: 'source' }];
+    let calls = 0;
+    @Directive({
+      selector: '[publicAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: shared,
+    })
+    class PublicAlias {}
+
+    @Component({
+      selector: 'private-copy',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      viewProviders: shared,
+    })
+    class PrivateCopy {}
+
+    TestBed.configureTestingModule({
+      declarations: [PublicAlias, PrivateCopy],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useValue: true },
+      ],
+    });
+    TestBed.overrideProvider(enabled, {
+      useFactory: () => {
+        calls += 1;
+        return false;
+      },
+      deps: [],
+    });
+    const fixture = MockRender(
+      '<span publicAlias></span><private-copy></private-copy>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const host = ngMocks.find(fixture, PrivateCopy);
+    expect(ngMocks.get(child, enabled)).toBe(false);
+    expect(calls).toBe(1);
+
+    // TestBed patched the directive. The component still inherits its private alias target.
+    expect(host.injector.get(enabled)).toBe(false);
+    expect(calls).toBe(1);
+    expect(ngMocks.get(host, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(host, enabled)).toEqual([]);
+    expect(calls).toBe(2);
+  });
+
   it('keeps a forwarded private recipe ahead of an inherited public alias', () => {
     const enabled = new InjectionToken<boolean>('enabled');
     let reads = 0;
@@ -560,6 +609,49 @@ describe('ng-mocks-find-instance-token:view-providers', () => {
     const child = ngMocks.find(fixture, 'private-alias');
     const instance = child.injector.get(Service);
     expect(child.injector.get(VALUE)).toBe(instance);
+    expect(ngMocks.get(child, VALUE)).toBe(instance);
+    expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+    expect(calls).toBe(0);
+  });
+
+  it('resolves a public alias to the attached directive despite a private provider for its token', () => {
+    let calls = 0;
+    @Directive({
+      selector: '[attached]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    })
+    class AttachedDirective {}
+
+    @Component({
+      selector: 'public-alias',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      providers: [{ provide: VALUE, useExisting: AttachedDirective }],
+      viewProviders: [
+        { provide: AttachedDirective, useValue: new Service() },
+      ],
+    })
+    class PublicAliasComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [AttachedDirective, PublicAliasComponent],
+      providers: [
+        {
+          provide: VALUE,
+          useFactory: () => {
+            calls += 1;
+            return new Service();
+          },
+        },
+      ],
+    });
+    const fixture = MockRender(
+      '<public-alias attached></public-alias>',
+    );
+    const child = ngMocks.find(fixture, 'public-alias');
+    const instance = child.injector.get(VALUE);
+    expect(instance instanceof AttachedDirective).toBe(true);
+    expect(child.injector.get(AttachedDirective)).not.toBe(instance);
     expect(ngMocks.get(child, VALUE)).toBe(instance);
     expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
     expect(calls).toBe(0);
