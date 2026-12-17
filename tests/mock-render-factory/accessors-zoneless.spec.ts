@@ -507,6 +507,61 @@ describe('mock-render-factory:accessors-zoneless', () => {
     expect(ngMocks.formatText(fixture)).toBe('replacement');
   });
 
+  it('retrieves an explicit wrapper setter after scheduling its new owner', async () => {
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = { text: 'initial' };
+    const wrapper = source(params).componentInstance;
+    const pair = Object.getOwnPropertyDescriptor(wrapper, 'text')!;
+    const target = { value: 'target' };
+    ngMocks.stubMember(target, 'value', pair.get!, 'get');
+    ngMocks.stubMember(target, 'value', pair.set!, 'set');
+    expect(ngMocks.stub(target, 'value', 'set')).toBe(pair.set);
+
+    // Looking up the explicit setter must leave the scheduled write intact.
+    const fixture = render(target);
+    await fixture.whenStable();
+    expect(ngMocks.stub(target, 'value', 'set')).toBe(pair.set);
+    target.value = 'updated';
+    await fixture.whenStable();
+    expect(params.text).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('keeps the scheduler when copying an explicit setter over sealed parameters', async () => {
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = Object.seal({ text: 'initial' });
+    const wrapper = source(params).componentInstance;
+    const pair = Object.getOwnPropertyDescriptor(wrapper, 'text')!;
+    const target = { value: 'target' };
+    ngMocks.stubMember(target, 'value', pair.get!, 'get');
+    ngMocks.stubMember(target, 'value', pair.set!, 'set');
+    const fixture = render(target);
+    await fixture.whenStable();
+
+    // The sealed property cannot notify the fixture itself.
+    const copy = ngMocks.stub({ value: 'copy' }, target);
+    expect(ngMocks.stub(target, 'value', 'set')).toBe(pair.set);
+    copy.value = 'updated';
+    await fixture.whenStable();
+    expect(params.text).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+
+    // A caller can also install the scheduled setter itself on another object.
+    const scheduled = Object.getOwnPropertyDescriptor(
+      target,
+      'value',
+    )!.set!;
+    const other = { value: 'other' };
+    ngMocks.stubMember(other, 'value', scheduled, 'set');
+    expect(ngMocks.stub(other, 'value', 'set')).toBe(scheduled);
+  });
+
   it('keeps a replacement setter when a second factory starts observing the wrapper', async () => {
     const source = MockRenderFactory('', [], {
       configureTestBed: false,

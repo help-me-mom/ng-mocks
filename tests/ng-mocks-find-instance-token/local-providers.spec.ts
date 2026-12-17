@@ -493,6 +493,43 @@ describe('ng-mocks-find-instance-token:local-providers', () => {
       expect(calls).toBe(0);
     });
 
+    it('keeps the parent lazy when another child provider is replaced beside a token getter', () => {
+      let reads = 0;
+      const instance = new Service();
+      @Directive({
+        selector: '[getterChild]',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        providers: [
+          {
+            get provide() {
+              reads += 1;
+              return VALUE;
+            },
+            useValue: instance,
+          },
+          { provide: Service, useClass: Service },
+          { provide: Service, useValue: instance },
+        ],
+      })
+      class GetterChild {}
+
+      TestBed.configureTestingModule({
+        declarations: [LazyParent, GetterChild],
+      });
+      const fixture = MockRender(
+        '<div lazyParent><span getterChild></span></div>',
+      );
+      const child = ngMocks.find(fixture, 'span');
+      expect(child.injector.get(VALUE)).toBe(instance);
+      const compiledReads = reads;
+      expect(ngMocks.get(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstance(child, VALUE)).toBe(instance);
+      expect(ngMocks.findInstances(child, VALUE)).toEqual([instance]);
+      expect(ngMocks.get(child, Service)).toBe(instance);
+      expect(reads).toBe(compiledReads);
+      expect(calls).toBe(0);
+    });
+
     it('keeps distinct forwarded registrations local without resolving them again', () => {
       let reads = 0;
       const instance = new Service();

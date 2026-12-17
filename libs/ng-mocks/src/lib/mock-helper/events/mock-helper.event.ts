@@ -4,8 +4,18 @@ import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
 /**
  * @see https://developer.mozilla.org/de/docs/Web/Events
  */
-const preventBubble = new Set(['invalid', 'error', 'load', 'unload', 'scroll', 'toggle']);
-const localEvents = new Set(['focus', 'blur', 'mouseenter', 'mouseleave', 'pointerenter', 'pointerleave']);
+const preventBubble = new Set(['invalid', 'error', 'load', 'unload', 'toggle']);
+const localEvents = new Set([
+  'focus',
+  'blur',
+  'mouseenter',
+  'mouseleave',
+  'pointerenter',
+  'pointerleave',
+  'scroll',
+  'scrollend',
+]);
+const resourceElements = new Set(['EMBED', 'IFRAME', 'IMG', 'LINK', 'OBJECT', 'SCRIPT', 'STYLE', 'TRACK']);
 // Focus changes and pointer notifications can reach a parent without allowing cancellation.
 const nonCancelable = new Set([
   'focusin',
@@ -42,28 +52,46 @@ const mediaEvents = new Set([
 ]);
 const dispatchFlags = ['bubbles', 'cancelable', 'composed'] as const;
 
-const isEditEvent = (name: string, target?: HTMLElement): boolean => {
-  if (!target || (name !== 'input' && name !== 'change')) {
-    return false;
-  }
-  const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
-    return true;
-  }
-  const editable = name === 'input' && callNative(target, 'getAttribute', 'contenteditable')?.toLowerCase();
+const isEditable = (target: HTMLElement): boolean => {
+  const editable = callNative(target, 'getAttribute', 'contenteditable')?.toLowerCase();
   return editable === '' || editable === 'true' || editable === 'plaintext-only';
 };
 
-// Keep custom events with the same names bubbling on unrelated elements.
+// Only apply native cancellation rules to elements that send these notifications.
+const isNotification = (name: string, target: HTMLElement, tag: string): boolean => {
+  switch (name) {
+    case 'cancel': {
+      return tag === 'INPUT' && (target as HTMLInputElement).type === 'file';
+    }
+    case 'change':
+    case 'input': {
+      return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (name === 'input' && isEditable(target));
+    }
+    case 'close': {
+      return tag === 'DIALOG';
+    }
+    case 'toggle': {
+      return tag === 'DIALOG' || tag === 'DETAILS' || callNative(target, 'hasAttribute', 'popover');
+    }
+    case 'error':
+    case 'load': {
+      return resourceElements.has(tag) || (tag === 'INPUT' && (target as HTMLInputElement).type === 'image');
+    }
+    default: {
+      return false;
+    }
+  }
+};
+
 const eventDefaults = (name: string, target?: HTMLElement): CustomEventInit => {
-  const tag = target?.tagName;
+  const tag = target ? target.tagName : '';
   if (localEvents.has(name) || ((tag === 'AUDIO' || tag === 'VIDEO') && mediaEvents.has(name))) {
     return { bubbles: false, cancelable: false };
   }
   const dialog = tag === 'DIALOG' && (name === 'close' || name === 'cancel');
   return {
     bubbles: !dialog && !preventBubble.has(name),
-    cancelable: !nonCancelable.has(name) && !isEditEvent(name, target),
+    cancelable: !nonCancelable.has(name) && !(target && isNotification(name, target, tag)),
   };
 };
 

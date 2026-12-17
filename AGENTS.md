@@ -285,6 +285,8 @@
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
   Check the final key, code and location after a modifier.
   For [pointer events](tests/ng-mocks-trigger/pointer.spec.ts), check bubbling and cancellation independently.
+  Compare [native notifications](tests/ng-mocks-trigger/notifications.spec.ts) with custom events of the same
+  name. Check `preventDefault()` on the target and on the parent.
   For [text edits](tests/ng-mocks-change/native.spec.ts), read the native value getter during the event.
   Compare the form value with an equivalent input set by the browser.
   Check [named callbacks](tests/ng-mocks-change/explicit-callbacks.spec.ts) with observing host listeners.
@@ -331,6 +333,7 @@
   Copy a whole wrapper. Check the template method receiver and replace only the copy's output handler.
   Copy one getter under a different name. Use it as both a method and a value on the receiving wrapper.
   For a scheduled input, check the stored payload and explicit stubs after a copy changes the key.
+  Schedule two copies of one wrapper. Check that a copied setter still updates a fixture with sealed parameters.
   Keep the [view context](tests/issue-3811/test.spec.ts) on its fixture. Include inherited wrappers and
   public fields that shadow generated members.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
@@ -419,6 +422,8 @@
   Mixed TestBed configuration can resolve the selected modules again. Check local choices against global defaults.
   Copy both metadata arrays. Test an added import and a real module that supersedes a mock.
   Repeat with a bare nested import. Reuse its mock when an explicit choice matches a global default.
+  Supersede one of two wrappers. Check the surviving wrapper and any kept sibling after copying the imports.
+  Interleave wrappers from two requests. Apply each request once in the order of its first active wrapper.
   Request an isolated mock before and after the shared imports to check provider scope.
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
@@ -509,6 +514,10 @@
   Compare [inherited primitive aliases](tests/ng-mocks-find-instance-token/primitive-aliases.spec.ts)
   with equal local values. Distinguish an explicit `undefined` from a missing parent registration.
   Replace a provider through a token getter. Check getter reads and a direct TestBed override.
+  Repeat beside a multi provider or another token's replacement. Check whether TestBed also replaced the
+  [private provider](tests/ng-mocks-find-instance-token/view-providers.spec.ts) with the same token.
+  Check forwarded tokens beside an overridden getter. View Engine can override the resolved token.
+  Ivy matches the original provider key before it resolves the forward reference.
   Resolve an unrelated child token with the same object as the parent before looking up a forwarded alias.
   Run `sh test.sh a9` for [private provider visibility](tests/ng-mocks-render/private-view-provider.spec.ts).
   Check both content queries and [local aliases](tests/ng-mocks-find-instance-token/view-providers.spec.ts).

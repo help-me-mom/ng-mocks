@@ -231,6 +231,206 @@ describe('ng-mocks-find-instance-token:view-providers', () => {
     expect(calls).toBe(0);
   });
 
+  it('resolves a private token getter independently of repeated public providers', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    let reads = 0;
+    @Component({
+      selector: 'private-getter',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '<ng-content></ng-content>',
+      providers: [
+        { provide: enabled, useValue: true },
+        { provide: 'extra', useValue: 'first' },
+        { provide: 'extra', useValue: 'second' },
+      ],
+      viewProviders: [
+        {
+          get provide() {
+            reads += 1;
+            return enabled;
+          },
+          useExisting: 'source',
+        },
+      ],
+    })
+    class PrivateGetterComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateGetterComponent],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender(
+      '<private-getter><span></span></private-getter>',
+    );
+    const host = ngMocks.find(fixture, PrivateGetterComponent);
+    // The host sees its private alias. Projected content sees the public value.
+    expect(host.injector.get(enabled)).toBe(false);
+    expect(ngMocks.find(fixture, 'span').injector.get(enabled)).toBe(
+      true,
+    );
+    const compiledReads = reads;
+    expect(ngMocks.get(host, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(host, enabled)).toEqual([]);
+    expect(ngMocks.get<string>(host, 'extra')).toBe('second');
+    expect(reads).toBe(compiledReads);
+  });
+
+  it('follows TestBed when it overrides a private alias and a public value', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    let calls = 0;
+    @Component({
+      selector: 'private-override',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      providers: [{ provide: enabled, useValue: true }],
+      viewProviders: [{ provide: enabled, useExisting: 'source' }],
+    })
+    class PrivateOverrideComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateOverrideComponent],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    TestBed.overrideProvider(enabled, {
+      useFactory: () => {
+        calls += 1;
+        return false;
+      },
+      deps: [],
+    });
+    const fixture = MockRender(
+      '<private-override></private-override>',
+    );
+    const host = ngMocks.find(fixture, 'private-override');
+    // Some TestBed implementations replace only public providers.
+    const previous = calls;
+    expect(host.injector.get(enabled)).toBe(false);
+    const local = calls > previous;
+    expect(ngMocks.get(host, enabled, undefined)).toBe(
+      local ? false : undefined,
+    );
+    expect(ngMocks.findInstances(host, enabled)).toEqual(
+      local ? [false] : [],
+    );
+  });
+
+  it('keeps a forwarded value when TestBed moves a private alias to the last slot', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const other = new InjectionToken<boolean>('other');
+    let reads = 0;
+    @Component({
+      selector: 'private-order',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      providers: [
+        { provide: enabled, useValue: true },
+        { provide: 'extra', useValue: 'first' },
+        { provide: 'extra', useValue: 'second' },
+      ],
+      viewProviders: [
+        {
+          get provide() {
+            reads += 1;
+            return enabled;
+          },
+          useExisting: 'source',
+        },
+        { provide: forwardRef(() => other), useValue: false },
+      ],
+    })
+    class PrivateOrderComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateOrderComponent],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: other, useValue: false },
+      ],
+    });
+    TestBed.overrideProvider(enabled, { useValue: false });
+    const fixture = MockRender('<private-order></private-order>');
+    const host = ngMocks.find(fixture, PrivateOrderComponent);
+    expect(host.injector.get(other)).toBe(false);
+    const compiledReads = reads;
+    expect(ngMocks.get(host, other, undefined)).toBe(false);
+    expect(ngMocks.findInstances(host, other)).toEqual([false]);
+    expect(reads).toBe(compiledReads);
+  });
+
+  it('preserves a private alias when only the module provider is overridden', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    let calls = 0;
+    @Component({
+      selector: 'private-only',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      viewProviders: [{ provide: enabled, useExisting: 'source' }],
+    })
+    class PrivateOnlyComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateOnlyComponent],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useValue: true },
+      ],
+    });
+    TestBed.overrideProvider(enabled, {
+      useFactory: () => {
+        calls += 1;
+        return false;
+      },
+      deps: [],
+    });
+    const fixture = MockRender('<private-only></private-only>');
+    const host = ngMocks.find(fixture, 'private-only');
+    // The host has no public provider to trigger TestBed's override.
+    expect(host.injector.get(enabled)).toBe(false);
+    expect(calls).toBe(0);
+    expect(ngMocks.get(host, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(host, enabled)).toEqual([]);
+    expect(calls).toBe(1);
+  });
+
+  it('keeps a forwarded private recipe ahead of an inherited public alias', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    let reads = 0;
+    @Component({
+      selector: 'private-recipe',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      providers: [{ provide: enabled, useExisting: 'source' }],
+      viewProviders: [
+        forwardRef(() => {
+          reads += 1;
+          return { provide: enabled, useValue: false };
+        }),
+      ],
+    })
+    class PrivateRecipeComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateRecipeComponent],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<private-recipe></private-recipe>');
+    const host = ngMocks.find(fixture, 'private-recipe');
+    expect(host.injector.get(enabled)).toBe(false);
+    const compiledReads = reads;
+    expect(ngMocks.get(host, enabled, undefined)).toBe(false);
+    expect(ngMocks.findInstances(host, enabled)).toEqual([false]);
+    expect(reads).toBe(compiledReads);
+  });
+
   it('distinguishes a forwarded view value from a forwarded public alias', () => {
     const privateToken = new InjectionToken<Service>('private');
     const local = new Service();

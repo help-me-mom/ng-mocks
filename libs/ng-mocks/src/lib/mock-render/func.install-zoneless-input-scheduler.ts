@@ -195,8 +195,8 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
     get,
     set: createSetter(source, input, shared ?? subscription, write),
   };
-  const stub = markScheduledBinding(binding, input, descriptor);
-  setters.set(binding.set, { subscription, stub });
+  markScheduledBinding(binding, input, descriptor);
+  setters.set(binding.set, { subscription, stub: descriptor?.set });
   helperDefinePropertyDescriptor(source, input, {
     enumerable: descriptor?.enumerable ?? true,
     ...binding,
