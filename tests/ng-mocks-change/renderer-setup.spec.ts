@@ -311,7 +311,13 @@ describe('ng-mocks-change:accessor fields and view initialization', () => {
       selector: 'input[overriddenControl]',
       ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
     })
-    class OverriddenDirective extends FieldDirective {}
+    class OverriddenDirective extends FieldDirective {
+      // The ES5 compiler can lose the inherited constructor dependencies.
+      public constructor(element: ElementRef, renderer: Renderer2) {
+        super(element, renderer);
+      }
+    }
+
     TestBed.configureTestingModule({
       declarations: [OverriddenDirective],
     });
