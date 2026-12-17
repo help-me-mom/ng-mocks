@@ -700,6 +700,8 @@
   the file's Angular version or feature gate as well.
 - Forward injected constructor arguments explicitly in [derived test directives](tests/ng-mocks-change/renderer-setup.spec.ts).
   Angular 14 ES5 can miss the dependencies of an inherited constructor.
+  For custom `NgControl` providers, delegate to a `FormControl`. Angular 13 ES5 Jest cannot call the native
+  `NgControl` constructor from a downlevel subclass.
 - The `features=ivy` gate includes Angular 9–11. These projects share specs between Ivy and View Engine.
   Some Jest runs also use View Engine in a profile named `ivy-zoned`.
   For an Ivy-only fixture, check [the declaration metadata](tests/ng-mocks-input/directive-instance.spec.ts)

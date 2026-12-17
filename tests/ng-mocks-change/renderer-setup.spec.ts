@@ -503,15 +503,15 @@ describe('ng-mocks-change:custom NgControl', () => {
       },
     ],
   })
-  class CustomControlDirective extends NgControl {
-    private readonly inputValue = new FormControl('initial');
+  class CustomControlDirective {
+    public readonly control = new FormControl('initial');
+    public readonly valueAccessor: ControlValueAccessor;
 
     public constructor(
       @Self()
       @Inject(NG_VALUE_ACCESSOR)
       accessors: ControlValueAccessor[],
     ) {
-      super();
       this.valueAccessor = accessors[0];
       this.valueAccessor.writeValue(this.control.value);
       this.valueAccessor.registerOnChange((value: string) =>
@@ -522,8 +522,12 @@ describe('ng-mocks-change:custom NgControl', () => {
       );
     }
 
-    public get control(): FormControl {
-      return this.inputValue;
+    public get touched(): boolean {
+      return this.control.touched;
+    }
+
+    public get value(): string | null {
+      return this.control.value;
     }
 
     public viewToModelUpdate(value: string): void {
@@ -539,7 +543,7 @@ describe('ng-mocks-change:custom NgControl', () => {
     const element = ngMocks.find(FieldDirective);
     const accessor = ngMocks.get(element, FieldDirective);
     const control = ngMocks.get(element, CustomControlDirective);
-    expect(ngMocks.get(element, NgControl)).toBe(control);
+    expect<object>(ngMocks.get(element, NgControl)).toBe(control);
     expect(control.valueAccessor).toBe(accessor);
     expect(element.nativeElement.value).toBe('initial');
 
