@@ -10,7 +10,7 @@ export const wrapperValueKeys = getGlobalState(
 
 type Binding = { get: (name?: string | symbol) => unknown; set: (value: unknown) => void };
 type BindingSource = { source: Record<keyof any, unknown>; key: string | symbol; get: Binding['get'] };
-type BindingTarget = BindingSource | { read: () => unknown; key: string | symbol };
+type BindingTarget = BindingSource | { read: () => unknown; key: string | symbol; owner?: object };
 
 // Fixtures from different package entries can share a wrapper, its parameters or both.
 const bindings = getGlobalState(
@@ -76,14 +76,19 @@ export const copySetterBinding = (set: Binding['set'], original: Binding['set'])
   }
 };
 
-export const markScheduledBinding = (binding: Binding, key: keyof any, descriptor?: PropertyDescriptor): void => {
+export const markScheduledBinding = (
+  binding: Binding,
+  owner: object,
+  key: keyof any,
+  descriptor?: PropertyDescriptor,
+): void => {
   const getter = getAccessorBinding(descriptor, 'get');
   const setter = getAccessorBinding(descriptor, 'set');
   if (!getter && !setter && descriptor?.set) {
     // Keep an existing accessor pair available for stubbing and copying.
     bindings.set(binding.set, binding);
   } else if (getter === setter) {
-    markBinding(binding, getter ? getter.target : { read: binding.get, key: getBindingKey(key) });
+    markBinding(binding, getter ? getter.target : { read: binding.get, key: getBindingKey(key), owner });
   } else if (setter) {
     // Another copy may have scheduled the shared getter first.
     copySetterBinding(binding.set, setter.set);
@@ -109,6 +114,10 @@ export const getAccessorOwner = (source: object, key: string | symbol, installin
   return owner;
 };
 
+// An accessor copied to another object still belongs to its source. Inheritance keeps the receiver.
+export const isInheritedBinding = (instance: object, key: keyof any, owner: object) =>
+  instance !== owner && getAccessorOwner(instance, getBindingKey(key)) === owner;
+
 // Follow aliases without reading user getters. A copy can introduce a cycle or encounter an existing one.
 const resolveBinding = (owner: object, name: string | symbol, target?: BindingTarget, accessor?: keyof Binding) => {
   let instance = owner;
@@ -128,6 +137,10 @@ const resolveBinding = (owner: object, name: string | symbol, target?: BindingTa
       return { instance, key, property, path: seen };
     }
     target = nested.target;
+  }
+  // The first assignment to inherited data stores an output or stub on the child.
+  if (target?.owner && accessor !== 'get' && isInheritedBinding(instance, key, target.owner)) {
+    return { instance, key, path: seen, inherited: true };
   }
   // A generated reader keeps its storage key when its accessors are copied under another name.
   return { instance, key: target?.key ?? key, read: target?.read, path: seen };
@@ -157,7 +170,7 @@ export const getBindingMembers = (instance: object, name: string | symbol, descr
 export const getReadBinding = (instance: object, key: keyof any) => {
   const name = getBindingKey(key);
   const descriptor = helperExtractPropertyDescriptor(instance, name);
-  return resolveReadBinding(instance, name, descriptor) ?? { instance, key: name, path: undefined };
+  return resolveReadBinding(instance, name, descriptor) ?? { instance, key: name, path: undefined, read: undefined };
 };
 
 // A copied setter can store an emitted value on a different field from the one read by the getter.
@@ -185,6 +198,23 @@ export const getStubBinding = (owner: object, name: string | symbol, descriptor?
   }
   const { set } = binding;
   const { instance, key } = member;
+  if (member.inherited) {
+    // A frozen child cannot shadow the field. Keep the stub on the wrapper.
+    if (!Object.isExtensible(instance)) {
+      return undefined;
+    }
+    // The child's own reader only exists after the setter installs its first value.
+    return {
+      instance,
+      key,
+      set,
+      accessor: false,
+      value: undefined,
+      get read() {
+        return getReadBinding(instance, key).read;
+      },
+    };
+  }
   if ('property' in member) {
     const { property } = member;
     // A read-only parameter can only be stubbed on the wrapper.

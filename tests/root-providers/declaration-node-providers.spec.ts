@@ -271,6 +271,36 @@ describe('root-providers:declaration-node-providers', () => {
     expect(owner.local.root).toBe(root);
   });
 
+  it('mocks the root field of a local service when the component keeps its direct root', async () => {
+    await MockBuilder()
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(OwnerComponent, { rootDependencies: 'keep' });
+
+    // The local service requests the root before the component does.
+    const owner =
+      TestBed.createComponent(OwnerComponent).componentInstance;
+    expect(isMockOf(owner.local.root, RootService)).toBe(true);
+    expect(owner.local.root).toBe(TestBed.inject(RootService));
+    expect(owner.direct.value).toBe('real');
+  });
+
+  it('uses the test-wide root mock inside ancestor and view factories', async () => {
+    await MockBuilder()
+      .keep(HostComponent, { shallow: false })
+      .mock(NG_MOCKS_ROOT_PROVIDERS)
+      .keep(ChildComponent, { rootDependencies: 'keep' });
+
+    const child = ngMocks.findInstance(
+      MockRender(HostComponent),
+      ChildComponent,
+    );
+    const root = TestBed.inject(RootService);
+    expect(isMockOf(root, RootService)).toBe(true);
+    expect(child.ancestor).toBe(root);
+    expect(child.view).toBe(root);
+    expect(child.direct.value).toBe('real');
+  });
+
   it('resolves ancestor providers and view providers in their own factories', async () => {
     await MockBuilder()
       .keep(HostComponent, { shallow: false })

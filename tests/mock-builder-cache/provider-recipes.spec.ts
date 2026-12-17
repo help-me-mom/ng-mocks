@@ -116,6 +116,49 @@ describe('MockBuilder:provider recipes', () => {
     expect(constructed).toBe(0);
   });
 
+  it('mocks constructor dependencies of a supplied class', async () => {
+    await MockBuilder().provide(TargetService);
+
+    const service = ngMocks.get(TargetService);
+    expect(service.name()).toBe('target');
+    expect(isMockOf(service.dependency, RootDependency)).toBe(true);
+    expect(constructed).toBe(0);
+  });
+
+  // Only Ivy constructs the token class when the recipe omits useClass.
+  if ('ɵfac' in TargetService) {
+    it('mocks inferred dependencies of a constructor provider', async () => {
+      await MockBuilder().provide({ provide: TargetService });
+
+      const service = ngMocks.get(TargetService);
+      expect(service.name()).toBe('target');
+      expect(isMockOf(service.dependency, RootDependency)).toBe(true);
+      expect(constructed).toBe(0);
+    });
+
+    it('uses explicit dependencies of a constructor provider', async () => {
+      const alternative = new RootDependency();
+      await MockBuilder()
+        .provide({ provide: FACTORY, useValue: alternative })
+        .provide({ provide: TargetService, deps: [FACTORY] });
+
+      expect(ngMocks.get(TargetService).dependency).toBe(alternative);
+      expect(ngMocks.get(RootDependency).name()).toBe('dependency');
+      expect(constructed).toBe(2);
+    });
+  }
+
+  it('ignores the constructor of a class provided as a value', async () => {
+    await MockBuilder().provide({
+      provide: TargetService,
+      useValue: supplied,
+    });
+
+    expect(ngMocks.get(TargetService)).toBe(supplied);
+    expect(ngMocks.get(RootDependency).name()).toBe('dependency');
+    expect(constructed).toBe(1);
+  });
+
   it('mocks constructor dependencies of a supplied useClass recipe', async () => {
     await MockBuilder().provide({
       provide: SERVICE,

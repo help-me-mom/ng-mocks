@@ -45,6 +45,15 @@ class AttributeComponent {
 }
 
 @Directive({
+  selector: 'input',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+  host: { '[value]': 'inputValue' },
+})
+class InputDirective {
+  @Input() public inputValue = '';
+}
+
+@Directive({
   selector: '[metadataTrigger]',
   ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
 })
@@ -215,6 +224,28 @@ describe('mock-render-metadata:css-selector', () => {
     expect(
       ngMocks.formatText(bound({ metadataCard: 'second' })),
     ).toBe('second');
+  });
+
+  it('renders a directive on a void element with its input binding', () => {
+    TestBed.configureTestingModule({
+      declarations: [InputDirective],
+    });
+    const native = MockRender('<input [inputValue]="inputValue">', {
+      inputValue: 'bound',
+    });
+    expect(native.point.nativeElement.value).toBe('bound');
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      declarations: [InputDirective],
+    });
+    // Angular rejects an end tag for a void element.
+    const fixture = MockRender(InputDirective, {
+      inputValue: 'bound',
+    });
+    expect(fixture.point.nativeElement.tagName).toBe('INPUT');
+    expect(fixture.point.componentInstance.inputValue).toBe('bound');
+    expect(fixture.point.nativeElement.value).toBe('bound');
   });
 
   it('handles one click when a directive input matches its selector', () => {

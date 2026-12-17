@@ -13,6 +13,7 @@ import stripSelectorExclusions from '../common/func.strip-selector-exclusions';
 import { rememberTemplateOverrides } from '../common/ng-mocks-template-overrides';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
+import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
 import funcInheritDefinition from './func.inherit-definition';
 
@@ -37,9 +38,12 @@ const registerTemplateMiddleware = (template: Type<unknown>, meta: Directive): v
     // nothing to do
   }
 
-  // Reflecting the clone can append inputs, so keep its array separate from
-  // the metadata used to generate the wrapper's bindings.
-  set.inputs = [...({ ...meta, ...set }.inputs || [])];
+  // Reflection puts the active field first. Copying a shadowed field into
+  // the same class would let Angular select it instead during compilation.
+  const bindings = { ...meta, ...set };
+  for (const key of ['inputs', 'outputs'] as const) {
+    set[key] = resolvePublicBindings(bindings[key] ?? []);
+  }
   // Angular JIT only preserves signal flags through property decorators.
   decorateInputs(
     child,

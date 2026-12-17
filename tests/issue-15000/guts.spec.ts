@@ -479,6 +479,29 @@ describe('issue-15000:guts', () => {
     expect(() => ngMocks.get<string>(API_URL)).toThrow();
   });
 
+  it('ignores a superseded wrapper and its temporary provider module when ordering requests', () => {
+    const excluded = ngMocks.guts(
+      [MULTI, UrlModule],
+      [ParentModule, { ngModule: ConfigModule }],
+      [CONFIG, API_URL],
+    );
+    const kept = ngMocks.guts(API_URL, { ngModule: OtherBaseModule });
+    const [wrapper, providers, ...siblings] = excluded.imports!;
+
+    // BaseModule replaces the nested wrapper. ConfigModule now follows the keep request.
+    TestBed.configureTestingModule({
+      imports: [
+        wrapper,
+        providers,
+        ...kept.imports!,
+        ...siblings,
+        BaseModule,
+      ],
+    });
+
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
   it('groups a filtered provider with the first active wrapper of its request', () => {
     const excluded = ngMocks.guts(
       UrlModule,
@@ -635,6 +658,226 @@ describe('issue-15000:guts', () => {
 
     expect(ngMocks.get(CONFIG)).toBe('base');
     expect(ngMocks.get(MULTI)).toEqual(['base']);
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
+  it('mocks a token from a kept module without adding a mock declaration', () => {
+    TestBed.configureTestingModule(ngMocks.guts(BaseModule, CONFIG));
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+  });
+
+  it('keeps the module injectable when mocking one of its providers', () => {
+    let constructions = 0;
+    @NgModule({
+      providers: [{ provide: CONFIG, useValue: 'configured' }],
+    })
+    class InjectableModule {
+      public constructor() {
+        constructions += 1;
+      }
+    }
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(InjectableModule, CONFIG),
+    );
+
+    // The original token must resolve to the module Angular already constructed.
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(
+      ngMocks.get(InjectableModule) instanceof InjectableModule,
+    ).toBe(true);
+    expect(constructions).toBe(1);
+  });
+
+  it('preserves an earlier TestBed addition to the kept module', () => {
+    TestBed.overrideModule(BaseModule, {
+      add: {
+        providers: [
+          { provide: MULTI, useValue: 'added', multi: true },
+        ],
+      },
+    });
+    TestBed.configureTestingModule(ngMocks.guts(BaseModule, CONFIG));
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'added']);
+  });
+
+  it('keeps an earlier import without replaying its multi providers twice', () => {
+    TestBed.overrideModule(BaseModule, {
+      add: {
+        imports: [
+          {
+            ngModule: OtherModule,
+            providers: [
+              { provide: MULTI, useValue: 'added', multi: true },
+            ],
+          },
+        ],
+      },
+    });
+    TestBed.configureTestingModule(ngMocks.guts(BaseModule, CONFIG));
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(['added', 'base']);
+  });
+
+  it('keeps an earlier removal of a nested provider list', () => {
+    const group = [
+      { provide: MULTI, useValue: 'removed', multi: true },
+    ];
+    @NgModule({
+      providers: [group, { provide: CONFIG, useValue: 'base' }],
+    })
+    class GroupedModule {}
+
+    TestBed.overrideModule(GroupedModule, {
+      remove: { providers: [group] },
+    });
+    TestBed.configureTestingModule(
+      ngMocks.guts(GroupedModule, CONFIG),
+    );
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(() => ngMocks.get(MULTI)).toThrow();
+  });
+
+  it('applies a later TestBed override to the kept module', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(BaseModule, CONFIG),
+    ).overrideModule(BaseModule, {
+      add: {
+        providers: [
+          { provide: MULTI, useValue: 'added', multi: true },
+        ],
+      },
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'added']);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ imports: [BaseModule] });
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+  });
+
+  it('preserves a wrapper provider for the kept module token', () => {
+    const supplied = new BaseModule();
+    const wrapper = {
+      ngModule: BaseModule,
+      providers: [{ provide: BaseModule, useValue: supplied }],
+    };
+    TestBed.configureTestingModule(
+      ngMocks.guts(BaseModule, wrapper, CONFIG),
+    );
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(BaseModule)).toBe(supplied);
+  });
+
+  it('mocks a string token from a kept module', () => {
+    TestBed.configureTestingModule(ngMocks.guts(UrlModule, API_URL));
+
+    expect(ngMocks.get<string>(API_URL)).toBe('');
+  });
+
+  it('applies a provider exclusion to a kept module without adding a mock', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(BaseModule, null, CONFIG),
+    );
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+  });
+
+  it('applies a provider exclusion to an unchanged kept wrapper', () => {
+    const metadata = ngMocks.guts([MULTI, BaseModule], first, CONFIG);
+    TestBed.configureTestingModule(metadata);
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first']);
+  });
+
+  it('keeps a wrapped sibling exclusion when a real import replaces the last mock', () => {
+    const metadata = ngMocks.guts(
+      [MULTI, UrlModule],
+      [first, { ngModule: UrlModule }],
+      [CONFIG, API_URL],
+    );
+    metadata.imports![0] = BaseModule;
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
+  it('keeps a wrapped sibling exclusion when only the imports are copied', () => {
+    const metadata = ngMocks.guts(
+      [MULTI, UrlModule],
+      [first, { ngModule: UrlModule }],
+      [CONFIG, API_URL],
+    );
+    TestBed.configureTestingModule({
+      imports: [...metadata.imports!, BaseModule],
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
+  it('drops the sibling exclusion when a kept wrapper changes its module', () => {
+    const sibling = { ngModule: UrlModule };
+    const metadata = ngMocks.guts(
+      [MULTI, UrlModule],
+      [first, sibling],
+      [CONFIG, API_URL],
+    );
+    sibling.ngModule = ReplacementModule;
+    metadata.imports![0] = BaseModule;
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(ngMocks.get<string>(API_URL)).toBe('/new');
+  });
+
+  it('drops the sibling exclusion when the wrapper changes beside an active mock', () => {
+    const sibling = { ngModule: UrlModule };
+    const metadata = ngMocks.guts(
+      [MULTI, UrlModule],
+      [first, sibling],
+      [CONFIG, API_URL],
+    );
+    sibling.ngModule = ReplacementModule;
+    TestBed.configureTestingModule(metadata);
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get<string>(API_URL)).toBe('/new');
+  });
+
+  it('keeps the wrapped sibling providers and exclusion after removing another sibling', () => {
+    const wrapper = {
+      ngModule: UrlModule,
+      providers: [
+        { provide: MULTI, useValue: 'wrapped', multi: true },
+      ],
+    };
+    const metadata = ngMocks.guts(
+      [MULTI, UrlModule, ConfigModule],
+      [first, wrapper],
+      [CONFIG, API_URL],
+    );
+    const imports = metadata.imports!;
+    imports.splice(imports.indexOf(ConfigModule), 1);
+    imports[0] = BaseModule;
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'wrapped']);
     expect(() => ngMocks.get<string>(API_URL)).toThrow();
   });
 

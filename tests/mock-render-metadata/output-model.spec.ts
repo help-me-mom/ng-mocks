@@ -15,6 +15,7 @@ import {
   MockBuilder,
   MockComponent,
   MockRender,
+  MockRenderFactory,
   ngMocks,
 } from 'ng-mocks';
 
@@ -297,6 +298,32 @@ describe('mock-render-metadata:output-model', () => {
     expect(count()).toEqual(8);
     expect(labels).toEqual(['child']);
     expect(quantities).toEqual([5]);
+  });
+
+  it('keeps a model write after reading its inherited alias before the first check', async () => {
+    TestBed.resetTestingModule();
+    await MockBuilder(InheritedModelComponent);
+    const render = MockRenderFactory(InheritedModelComponent);
+    const fixture = render<{
+      value: number;
+      baseValue: number;
+      childValue: number;
+    }>(undefined, false);
+    const value = fixture.point.componentInstance.value;
+    const changes: number[] = [];
+    value.subscribe(next => changes.push(next));
+
+    // Both names use the same signal. Reading one must leave the other writable.
+    expect(fixture.componentInstance.baseValue).toBe(0);
+    fixture.componentRef.setInput('childValue', 7);
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.value).toBe(value);
+    expect(value()).toBe(7);
+
+    fixture.componentRef.setInput('baseValue', 0);
+    fixture.detectChanges();
+    expect(value()).toBe(0);
+    expect(changes).toEqual([]);
   });
 
   it('notifies both inherited model listeners from one real signal', async () => {

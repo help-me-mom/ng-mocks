@@ -133,6 +133,28 @@ describe('mock-render-param-ref:output payload', () => {
     expect(params.changed).toBe('second');
   });
 
+  it('shadows an inherited function payload without calling it', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const parent: { changed?: Payload } = { changed: undefined };
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(parent);
+    const child: typeof parent = Object.create(parent);
+    const second = factory(child);
+
+    first.point.componentInstance.changed.emit(payload);
+    expect(second.componentInstance.changed).toBe(payload);
+    second.point.componentInstance.changed.emit('child');
+    expect(calls).toEqual([]);
+    expect(child.changed).toBe('child');
+    expect(parent.changed).toBe(payload);
+
+    first.point.componentInstance.changed.emit('parent');
+    expect(calls).toEqual([]);
+    expect(parent.changed).toBe('parent');
+    expect(child.changed).toBe('child');
+  });
+
   it('reads the original callback once and calls it on params through a second wrapper', () => {
     const calls: string[] = [];
     let receiver: object | undefined;

@@ -1,4 +1,8 @@
+// Angular rejects closing tags for HTML void elements.
+const voidElement = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
+
 type TemplateBindings = {
+  aliases: ReadonlyMap<string, unknown>;
   selector?: string;
   scope?: number;
   pipeName?: string;
@@ -8,7 +12,10 @@ type TemplateBindings = {
 
 export const generatePipeTemplate = (name: string): string => `{{ $implicit | ${name} }}`;
 
-export default (declaration: unknown, { selector, scope, pipeName, inputs, outputs }: TemplateBindings): string => {
+export default (
+  declaration: unknown,
+  { aliases, selector, scope, pipeName, inputs, outputs }: TemplateBindings,
+): string => {
   let mockTemplate = '';
 
   if (typeof declaration === 'string') {
@@ -22,12 +29,13 @@ export default (declaration: unknown, { selector, scope, pipeName, inputs, outpu
     }
     for (const input of inputs) {
       // A dashed input name would be parsed as a subtraction.
-      mockTemplate += ` [${input}]="this['${input}']"`;
+      const expression = aliases.has(input) ? `__ngMocksAlias('${input}')` : `this['${input}']`;
+      mockTemplate += ` [${input}]="${expression}"`;
     }
     for (const output of outputs) {
       mockTemplate += ` (${output})="__ngMocksOutput('${output}', $event)"`;
     }
-    mockTemplate += `></${selector}>`;
+    mockTemplate += voidElement.test(selector) ? '>' : `></${selector}>`;
   }
 
   return mockTemplate;

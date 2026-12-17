@@ -2,6 +2,7 @@ import { DebugElement } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import { isNgDef } from '../../common/func.is-ng-def';
+import { hasRendererListener, isRendererEvent } from '../../common/ng-mocks-form-listeners';
 import { resolveQueuedValue } from '../../common/ng-mocks-template-overrides';
 import { getInstanceConstructor } from '../../mock-service/helper.extract-property-descriptor';
 import collectDeclarations from '../../resolve/collect-declarations';
@@ -33,7 +34,10 @@ export const hasFormListener = (
   accessor?: object,
   methodName?: string,
 ): boolean => {
-  const found = el.listeners.some(listener => events.indexOf(listener.name) !== -1);
+  if (accessor && !methodName && hasRendererListener(accessor, el.nativeElement, events)) {
+    return true;
+  }
+  const found = el.listeners.some(listener => events.indexOf(listener.name) !== -1 && !isRendererEvent(listener));
   if (!found || !accessor) {
     return found;
   }

@@ -166,6 +166,36 @@ describe('mock-render-factory:value-keys-zoneless', () => {
     expect(ngMocks.formatText(first)).toBe('updated');
   });
 
+  it('keeps callable stubs separate when a wrapper shadows an inherited parameter', async () => {
+    const parent = { selected: () => 'initial' };
+    const original = () => 'parent';
+    ngMocks.stubMember(parent, 'selected', original);
+    const factory = MockRenderFactory(
+      '{{ selected() }}',
+      ['selected'],
+      {
+        valueKeys: ['selected'],
+      },
+    );
+    const first = factory(parent);
+    const child: typeof parent = Object.create(parent);
+    const second = factory(child);
+    await second.whenStable();
+
+    // The first write creates the child's own field and its own stub.
+    const replacement = () => 'child';
+    ngMocks.stubMember(
+      second.componentInstance,
+      'selected',
+      replacement,
+    );
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('parent');
+    expect(ngMocks.formatText(second)).toBe('child');
+    expect(ngMocks.stub(parent, 'selected')).toBe(original);
+    expect(ngMocks.stub(child, 'selected')).toBe(replacement);
+  });
+
   it('retrieves a callable stub written through a live copy on the original parameter', async () => {
     const source = { selected: () => 'initial' };
     const copy = { selected: () => 'copy' };

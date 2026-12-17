@@ -131,6 +131,179 @@ describe('mock-render-factory:copied-setters-zoneless', () => {
     expect(ngMocks.formatText(second)).toBe('updated');
   });
 
+  it('calls an inherited parameter setter on the child through the wrapper', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = {
+      stored: 'parent',
+      get value() {
+        return this.stored;
+      },
+      set value(next: string) {
+        this.stored = next;
+      },
+    };
+    const first = render(parent);
+    const child: typeof parent = Object.create(parent);
+    child.stored = 'child';
+    const second = render(child);
+    await second.whenStable();
+
+    second.componentInstance.value = 'updated';
+    await second.whenStable();
+    expect(parent.stored).toBe('parent');
+    expect(child.stored).toBe('updated');
+    expect(ngMocks.formatText(first)).toBe('parent');
+    expect(ngMocks.formatText(second)).toBe('updated');
+
+    first.destroy();
+    child.value = 'direct';
+    await second.whenStable();
+    expect(parent.stored).toBe('parent');
+    expect(ngMocks.formatText(second)).toBe('direct');
+  });
+
+  it('shadows an inherited writable parameter on the first child assignment', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = { value: 'initial' };
+    const first = render(parent);
+    const child: typeof parent = Object.create(parent);
+    const second = render(child);
+    await second.whenStable();
+
+    // The child reads the prototype until it writes its own value.
+    parent.value = 'parent';
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('parent');
+
+    child.value = 'child';
+    await second.whenStable();
+    expect(parent.value).toBe('parent');
+    expect(ngMocks.formatText(first)).toBe('parent');
+    expect(ngMocks.formatText(second)).toBe('child');
+
+    parent.value = 'updated';
+    await second.whenStable();
+    expect(child.value).toBe('child');
+    expect(ngMocks.formatText(first)).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('child');
+  });
+
+  it('keeps reading the parent when the child was rendered first', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = { value: 'initial' };
+    const child: typeof parent = Object.create(parent);
+    const first = render(child);
+    const second = render(parent);
+    await second.whenStable();
+
+    parent.value = 'updated';
+    await first.whenStable();
+    expect(child.value).toBe('updated');
+    expect(ngMocks.formatText(first)).toBe('updated');
+
+    child.value = 'local';
+    await first.whenStable();
+    expect(ngMocks.formatText(first)).toBe('local');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('keeps a wrapper stub local when a frozen child inherits a scheduled field', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = { value: 'parent' };
+    const first = render(parent);
+    const child: typeof parent = Object.freeze(Object.create(parent));
+    const second = render(child);
+    await second.whenStable();
+
+    ngMocks.stub(second.componentInstance, { value: 'local' });
+    await second.whenStable();
+    expect(child.value).toBe('parent');
+    expect(ngMocks.formatText(first)).toBe('parent');
+    expect(ngMocks.formatText(second)).toBe('local');
+  });
+
+  it('keeps a copied setter on its source when the child also inherits the original field', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = { value: 'initial' };
+    const first = render(parent);
+    const child: typeof parent & { alias: string } =
+      Object.create(parent);
+    const binding = Object.getOwnPropertyDescriptor(parent, 'value')!;
+    ngMocks.stubMember(child, 'alias', binding.get!, 'get');
+    ngMocks.stubMember(child, 'alias', binding.set!, 'set');
+    const second = render(child);
+    await second.whenStable();
+
+    // The copied pair still reads and writes the parent's field.
+    child.alias = 'shared';
+    await second.whenStable();
+    expect(child.alias).toBe('shared');
+    expect(parent.value).toBe('shared');
+    expect(ngMocks.formatText(first)).toBe('shared');
+    expect(ngMocks.formatText(second)).toBe('shared');
+
+    child.value = 'local';
+    await second.whenStable();
+    expect(child.alias).toBe('shared');
+    expect(ngMocks.formatText(first)).toBe('shared');
+    expect(ngMocks.formatText(second)).toBe('local');
+  });
+
+  it('retrieves a scheduled user setter copied under another name on a child', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = {
+      stored: 'parent',
+      get value() {
+        return this.stored;
+      },
+      set value(next: string) {
+        this.stored = next;
+      },
+    };
+    const fixture = render(parent);
+    await fixture.whenStable();
+    const child: typeof parent & { alias: string } =
+      Object.create(parent);
+    child.stored = 'child';
+    const setter = Object.getOwnPropertyDescriptor(
+      parent,
+      'value',
+    )!.set!;
+    ngMocks.stubMember(child, 'alias', setter, 'set');
+
+    // Retrieving the supplied setter must keep writes connected to the parent.
+    expect(ngMocks.stub(child, 'alias', 'set')).toBe(setter);
+    child.alias = 'updated';
+    await fixture.whenStable();
+    expect(parent.value).toBe('updated');
+    expect(child.stored).toBe('child');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('creates a writable field when the child assigns a value before rendering', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = { value: 'parent' };
+    const first = render(parent);
+    const child: typeof parent = Object.create(parent);
+
+    child.value = 'child';
+    expect(Object.getOwnPropertyDescriptor(child, 'value')).toEqual({
+      configurable: true,
+      enumerable: true,
+      value: 'child',
+      writable: true,
+    });
+
+    const second = render(child);
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('child');
+    child.value = 'updated';
+    await second.whenStable();
+    expect(parent.value).toBe('parent');
+    expect(ngMocks.formatText(first)).toBe('parent');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
   it('updates inherited bindings when the rendered prototype gets a new getter', async () => {
     const render = MockRenderFactory(TargetComponent, ['value']);
     const first = render({ value: 'initial' });

@@ -302,6 +302,30 @@ describe('mock-render-factory:zoneless', () => {
     expect(params.action).toBe(handler);
   });
 
+  it('stores an emitted function on the child when it shadows a scheduled input', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const parent: { action?: Action } = { action: 'parent' };
+    const factory = MockRenderFactory(ActionComponent, ['action']);
+    const first = factory(parent);
+    const child: typeof parent = Object.create(parent);
+    const second = factory(child);
+
+    second.point.componentInstance.changed.emit(payload);
+    await second.whenStable();
+    expect(first.point.componentInstance.current).toBe('parent');
+    expect(second.point.componentInstance.current).toBe(payload);
+
+    second.point.componentInstance.changed.emit('child');
+    await second.whenStable();
+    expect(calls).toEqual([]);
+    expect(parent.action).toBe('parent');
+    expect(second.point.componentInstance.current).toBe('child');
+  });
+
   it('keeps an emitted function as data when a live copy receives the next event', async () => {
     TestBed.configureTestingModule({
       declarations: [ActionComponent],

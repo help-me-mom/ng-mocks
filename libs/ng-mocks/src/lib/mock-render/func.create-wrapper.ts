@@ -6,7 +6,7 @@ import coreDefineProperty from '../common/core.define-property';
 import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolve';
 import coreReflectPipeResolve from '../common/core.reflect.pipe-resolve';
 import { DirectiveIo, Type } from '../common/core.types';
-import funcDirectiveIoParse from '../common/func.directive-io-parse';
+import funcDirectiveIoParse, { findBinding } from '../common/func.directive-io-parse';
 import funcGetType from '../common/func.get-type';
 import { isNgDef } from '../common/func.is-ng-def';
 import { getRenderPipe } from '../common/ng-mocks-template-overrides';
@@ -19,6 +19,12 @@ import resolvePublicBindings from '../resolve/resolve-public-bindings';
 import { markBinding, wrapperFields } from './func.binding';
 import captureInitialBinding from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
+import {
+  addInitialAliases,
+  InitialAliases,
+  installInitialAliases,
+  prependInitialAliases,
+} from './func.initial-aliases';
 import { installInputMirror } from './func.install-prop-reader';
 import generateWrapperOutput, { clearOutputValue } from './func.output-binding';
 import { getTemplateSelector } from './func.reflect-template';
@@ -46,7 +52,22 @@ interface HostSignal {
   query: `__ngMocksHost${number}`;
 }
 
+// A signal initializer has already been converted to the input's read type.
+const preserveSignalInitializer = (node: { transformFn: unknown }, initial: unknown, onWrite?: () => void) => {
+  const transform = node.transformFn;
+  const restore = () => {
+    node.transformFn = transform;
+  };
+  node.transformFn = () => {
+    restore();
+    onWrite?.();
+    return initial;
+  };
+  return restore;
+};
+
 const generateWrapperComponent = ({
+  aliases,
   bindings,
   hostSignals,
   options,
@@ -54,6 +75,7 @@ const generateWrapperComponent = ({
   signalInputs,
   template,
 }: {
+  aliases: InitialAliases;
   bindings: undefined | null | unknown[];
   hostSignals: HostSignal[];
   inputs: Map<string, number>;
@@ -99,6 +121,7 @@ const generateWrapperComponent = ({
       });
 
       if (!bindings) {
+        const initialAliases = installInitialAliases(this, internal, aliases);
         for (const [input, recipients] of inputs) {
           const hosts = hostSignals.filter(host => host.input === input);
           const field = signalInputs.get(input);
@@ -112,6 +135,7 @@ const generateWrapperComponent = ({
               if (initialized) {
                 return value;
               }
+              const deferred = initialAliases?.pending.get(input);
               const targets = hosts.map(host => this[host.query]?.[host.name]);
               if (field) {
                 targets.unshift(this.__ngMocksPoint?.[field]);
@@ -129,18 +153,15 @@ const generateWrapperComponent = ({
                   }
                   // Angular writes one binding to every recipient of a shared alias.
                   // On the first write each signal must keep its own initializer.
-                  const transform = signalNode.transformFn;
-                  const restore = () => {
-                    signalNode.transformFn = transform;
-                    restores.delete(restore);
-                  };
-                  restores.add(restore);
-                  signalNode.transformFn = () => {
-                    resetBinding = captureInitialBinding((angularCore as any).ɵɵgetCurrentView(), value);
-                    restore();
-
-                    return initial;
-                  };
+                  if (deferred) {
+                    deferred.push(() => preserveSignalInitializer(signalNode, initial));
+                  } else {
+                    const restore = preserveSignalInitializer(signalNode, initial, () => {
+                      resetBinding = captureInitialBinding(angularCore.ɵɵgetCurrentView(), value);
+                      restores.delete(restore);
+                    });
+                    restores.add(restore);
+                  }
                 } catch {
                   // Required signal inputs do not have an initial value.
                   value = null;
@@ -149,7 +170,7 @@ const generateWrapperComponent = ({
               }
 
               // Ordinary and required inputs sharing this binding must receive null.
-              if (restores.size !== recipients) {
+              if ((deferred?.length ?? restores.size) !== recipients) {
                 value = null;
               }
 
@@ -157,6 +178,7 @@ const generateWrapperComponent = ({
             },
             set: (newValue: unknown) => {
               clearOutputValue(read, input, newValue);
+              initialAliases?.write(input);
               resetBinding?.();
               resetBinding = undefined;
               // An explicit write can replace an initializer read before the first check.
@@ -188,6 +210,9 @@ const generateWrapperComponent = ({
   coreDefineProperty(MockRenderComponent.prototype, index, undefined, false);
   wrapperFields.set(MockRenderComponent.prototype, new Set(['__ngMocksSignalTarget', index]));
   Component(options)(MockRenderComponent);
+  if (aliases.size > 0) {
+    prependInitialAliases(MockRenderComponent, aliases);
+  }
 
   return MockRenderComponent;
 };
@@ -260,15 +285,28 @@ const getInputBindings = (inputs: DirectiveIo[], bindings?: unknown[] | null) =>
   return { aliases, signals };
 };
 
-const addHostSignals = (hosts: HostSignal[], directive: Type<unknown>, inputs: string[]): void => {
-  // Exposures refer to public input names on the host directive.
-  const { signals } = getInputBindings(resolvePublicBindings(coreReflectDirectiveResolve(directive).inputs!));
+const addHostInputs = (
+  hosts: HostSignal[],
+  aliases: InitialAliases,
+  directive: Type<unknown>,
+  inputs: string[],
+): void => {
+  // Resolve each exposure to the field on this host before grouping inherited aliases.
+  const definitions = coreReflectDirectiveResolve(directive).inputs;
+  const fields: DirectiveIo[] = [];
   for (const exposed of inputs) {
     const { name, alias } = funcDirectiveIoParse(exposed);
-    const field = signals.get(name);
-    if (field) {
-      hosts.push({ directive, input: alias || name, name: field, query: `__ngMocksHost${hosts.length}` });
+    const field = findBinding(definitions, name);
+    if (!field) {
+      continue;
     }
+    fields.push({ name: field.name, alias: alias || name });
+    if (field.isSignal) {
+      hosts.push({ directive, input: alias || name, name: field.name, query: `__ngMocksHost${hosts.length}` });
+    }
+  }
+  if (fields.length > 1) {
+    addInitialAliases(aliases, fields);
   }
 };
 
@@ -278,6 +316,18 @@ const getWrapperBindings = (names: string[], bindings: undefined | null | any[])
   }
 
   return names.filter(name => bindings.indexOf(name) !== -1);
+};
+
+const matchesWrapper = (entry: RenderWrapper, cacheKey: unknown[]): boolean => {
+  if (entry.cacheKey.length !== cacheKey.length) {
+    return false;
+  }
+  for (let index = 0; index < cacheKey.length; index += 1) {
+    if (entry.cacheKey[index] !== cacheKey[index]) {
+      return false;
+    }
+  }
+  return true;
 };
 
 export const getRenderPipeName = (pipe: Type<unknown>): string => coreReflectPipeResolve(getRenderPipe(pipe)).name;
@@ -308,6 +358,10 @@ export default (
     ...(viewProviders ?? [null]),
   ];
   const inputs = meta.inputs ? resolvePublicBindings(meta.inputs) : [];
+  const aliases: InitialAliases = new Map();
+  if (!bindings && inputs.length > 1 && ('ɵcmp' in template || 'ɵdir' in template)) {
+    addInitialAliases(aliases, inputs);
+  }
   const outputs = meta.outputs ? [...meta.outputs] : [];
   const { aliases: inputAliases, signals: signalInputs } = getInputBindings(inputs, bindings);
   const hostSignals: HostSignal[] = [];
@@ -327,7 +381,7 @@ export default (
       if (host.inputs) {
         inputs.push(...host.inputs);
         if (!bindings) {
-          addHostSignals(hostSignals, directive, host.inputs);
+          addHostInputs(hostSignals, aliases, directive, host.inputs);
         }
       }
       if (host.outputs) {
@@ -348,23 +402,19 @@ export default (
   for (const { directive, input, name } of hostSignals) {
     cacheKey.push(directive, input, name);
   }
+  // An override can keep the public names but change which fields share them.
+  for (const [name, groups] of aliases) {
+    cacheKey.push(name, groups.length);
+    for (const names of groups) {
+      cacheKey.push(names.length, ...names);
+    }
+  }
   // A factory still owns its wrapper when the shared cache is disabled or has evicted it.
-  const matches = (entry: RenderWrapper) => {
-    if (entry.cacheKey.length !== cacheKey.length) {
-      return false;
-    }
-    for (let index = 0; index < cacheKey.length; index += 1) {
-      if (entry.cacheKey[index] !== cacheKey[index]) {
-        return false;
-      }
-    }
-    return true;
-  };
-  if (current && matches(current)) {
+  if (current && matchesWrapper(current, cacheKey)) {
     return current;
   }
   for (const cached of caches) {
-    if (matches(cached)) {
+    if (matchesWrapper(cached, cacheKey)) {
       return cached;
     }
   }
@@ -379,6 +429,7 @@ export default (
   // Multiple factories can install different providers for the same declaration.
   const scope = selector && !bound && providers?.length ? ngMocksUniverse.index() : undefined;
   const mockTemplate = funcGenerateTemplate(template, {
+    aliases,
     selector,
     scope,
     inputs: wrapperInputs,
@@ -401,6 +452,7 @@ export default (
   };
 
   const ctor = generateWrapperComponent({
+    aliases,
     bindings,
     hostSignals,
     inputs: recipients,

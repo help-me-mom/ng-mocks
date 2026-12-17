@@ -2,7 +2,7 @@ import { flatten } from '../common/core.helpers';
 import { AnyDeclaration } from '../common/core.types';
 import funcGetType from '../common/func.get-type';
 import { resolveModuleEntry } from '../common/func.resolve-module-entry';
-import { getProviderSource, providerKeys } from '../common/func.resolve-provider';
+import { getProviderSource, providerKeys, recipeKeys } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import markExported from '../mock/mark-exported';
 import { trackValue } from '../mock-service/helper.replace-with-mocks';
@@ -28,12 +28,31 @@ export const touchProvider = (provider: object) => {
 
 export type ProviderRecipes = Map<unknown, object[]>;
 
+// Ivy uses the token's factory for a constructor provider. A node groups recipes by owner,
+// so retain the resolved class here. Read explicit dependencies only if this recipe wins.
+const getProviderRecipe = (provider: object, token: unknown): object => {
+  if (typeof token !== 'function' || !('ɵfac' in token)) {
+    return provider;
+  }
+  for (const key of recipeKeys) {
+    if (key in provider) {
+      return provider;
+    }
+  }
+  return {
+    useClass: token,
+    get deps() {
+      return 'deps' in provider ? provider.deps : undefined;
+    },
+  };
+};
+
 // A later single provider replaces the constructor and dependencies of the previous recipe.
 export const markProviderRecipe = (provider: unknown, token: unknown, recipes: ProviderRecipes): void => {
   if (provider && typeof provider === 'object' && 'provide' in provider) {
     const previous = 'multi' in provider && provider.multi ? recipes.get(token) : undefined;
     const entries = previous ?? [];
-    entries.push(provider);
+    entries.push(getProviderRecipe(provider, token));
     recipes.set(token, entries);
   } else {
     recipes.delete(token);

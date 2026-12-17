@@ -1,12 +1,18 @@
 import { Injectable, InjectionToken, NgModule } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { ngMocks } from 'ng-mocks';
+import { MockModule, ngMocks } from 'ng-mocks';
 
 const MULTI = new InjectionToken<string[]>('multi');
 
 @NgModule({})
 class TargetModule {}
+
+@Injectable()
+class DependencyService {}
+
+@NgModule({ providers: [DependencyService] })
+class DependencyModule {}
 
 describe('ng-mocks-guts:wrapper providers', () => {
   it('reads the module getter once when a wrapper is repeated', () => {
@@ -73,6 +79,47 @@ describe('ng-mocks-guts:wrapper providers', () => {
     expect(reads).toBe(1);
     TestBed.configureTestingModule(metadata);
     expect(ngMocks.get(MULTI)).toEqual(['kept', 'kept']);
+  });
+
+  it('reads a repeated real wrapper once when TestBed also imports a mock', () => {
+    let modules = 0;
+    let reads = 0;
+    const wrapper = {
+      get ngModule() {
+        modules += 1;
+        return TargetModule;
+      },
+      get providers() {
+        reads += 1;
+        return [{ provide: MULTI, multi: true, useValue: 'kept' }];
+      },
+    };
+
+    TestBed.configureTestingModule({
+      imports: [wrapper, wrapper, MockModule(DependencyModule)],
+    });
+
+    expect(modules).toBe(1);
+    expect(reads).toBe(1);
+    expect(ngMocks.get(MULTI)).toEqual(['kept', 'kept']);
+  });
+
+  it('leaves wrapper providers unread when TestBed selects a later mock', () => {
+    let reads = 0;
+    const wrapper = {
+      ngModule: DependencyModule,
+      get providers() {
+        reads += 1;
+        return [{ provide: MULTI, multi: true, useValue: 'unused' }];
+      },
+    };
+
+    TestBed.configureTestingModule({
+      imports: [wrapper, MockModule(DependencyModule)],
+    });
+
+    expect(reads).toBe(0);
+    expect(() => ngMocks.get(MULTI)).toThrow();
   });
 
   it('reuses the provider list when a mocked parent imports the wrapper', () => {

@@ -1,22 +1,42 @@
-// During the first transform Angular has cached this raw value. Later bindings still
-// match the blueprint. Their order and slot count can differ from the input list.
-export default (view: unknown[] | null, initial: unknown): (() => void) | undefined => {
-  const template = view?.[1] as
-    { bindingStartIndex: number; expandoStartIndex: number; blueprint: unknown[] } | undefined;
-  if (!view || !template || !Array.isArray(template.blueprint)) {
+// [class] and [style] reserve a second slot even when a directive input receives
+// the value. Ivy marks the styling key as false and stores the range after it.
+const bindingSize = (data: unknown[], slot: number): number => {
+  const key = data[slot];
+  const shadowed = (Array.isArray(key) ? key[1] : key) === false;
+  return shadowed && typeof data[slot + 1] === 'number' ? 2 : 1;
+};
+
+// During a transform Angular has cached the current value. During a template
+// read the current slot still matches the blueprint.
+export default (view: unknown, initial: unknown, alias?: 'write' | 'skip'): (() => void) | undefined => {
+  if (!Array.isArray(view)) {
+    return undefined;
+  }
+  const template = view[1] as
+    { bindingStartIndex: number; expandoStartIndex: number; blueprint: unknown[]; data: unknown[] } | undefined;
+  if (!template || !Array.isArray(template.blueprint)) {
     return undefined;
   }
 
-  for (let slot = template.expandoStartIndex - 1; slot >= template.bindingStartIndex; slot -= 1) {
-    if (view[slot] !== template.blueprint[slot]) {
-      // The first explicit write must run the transform even if it matches the initializer.
-      return () => {
-        if (Object.is(view[slot], initial)) {
-          view[slot] = template.blueprint[slot];
-        }
-      };
-    }
+  let slot = template.expandoStartIndex - 1;
+  while (slot >= template.bindingStartIndex && view[slot] === template.blueprint[slot]) {
+    slot -= 1;
+  }
+  if (alias) {
+    slot += slot < template.bindingStartIndex ? 1 : bindingSize(template.data, slot);
+  }
+  if (slot < template.bindingStartIndex || slot >= template.expandoStartIndex) {
+    return undefined;
+  }
+  if (alias === 'skip') {
+    // The other alias already supplies this field. Skip the implicit write.
+    view[slot] = initial;
   }
 
-  return undefined;
+  // An explicit write can equal the initializer even after another alias changed the field.
+  return () => {
+    if (Object.is(view[slot], initial)) {
+      view[slot] = template.blueprint[slot];
+    }
+  };
 };

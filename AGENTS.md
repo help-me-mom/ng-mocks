@@ -140,6 +140,8 @@
 
 ## Fix Scope Review
 
+- For a release audit, run independent local reviews after the fixes. Give fresh reviewers the current
+  checkout without earlier findings. Reproduce new reports and review the fixes again before opening a PR.
 - Read the original report separately from later comments. Identify the observed failure and the reporter's proposed
   cause. Compare the reported revision with prior fixes and current `upstream/main`. A related fix or a passing
   adjacent case leaves an unreproduced report unverified.
@@ -152,6 +154,8 @@
   Use the cause to select cases. Unrelated combinations need no tests.
 - For [shared inputs](tests/mock-render-metadata/shared-inputs.spec.ts), compare the first explicit write with
   native TestBed. Include an initializer value and explicit `null`. Check each recipient and its transform count.
+- Keep new request state off the builder instance. Check [extension names](tests/issue-5417/test.spec.ts)
+  against the public methods and the new state keys.
 - For [injected mock declarations](tests/issue-14924), render two siblings after stubbing an unrelated method.
   Check that generated signals and output events stay local. Verify explicit replacements by identity.
 - Identify existing coverage. Add tests for uncovered cases that could share the defect, including cases that
@@ -219,6 +223,11 @@
   For [inherited aliases](tests/mock-render-metadata/inherited-aliases.spec.ts), distinguish multiple names on one
   field from [multiple fields with one name](tests/mock-render-metadata/shared-aliases.spec.ts). Reverse the
   field order in a TestBed override. Compare real and mocked event delivery with the field reported by `ngMocks.output`.
+  Compare a class render with a literal template. Write the earlier alias before the first check.
+  Give each alias a [different transform](tests/mock-render-metadata/input-transforms.spec.ts).
+  Compare values and transform calls with a literal template on each target. Angular can select the
+  transform by field or public alias. Give an aliased host input a distinct exposed name for Angular 15.
+  Check one and both writes when a host also receives one alias. Repeat after reading a signal initializer.
   Check [repeated fields](tests/mock-render-metadata/listed-aliases.spec.ts) in both engines.
   View Engine selects by public name first. Ivy merges repeated fields first.
   Generate a [child mock](tests/mock-render-metadata/inherited-overrides.spec.ts)
@@ -274,6 +283,7 @@
   through `preventDefault()`.
   Repeat a native event name on an unrelated element. Preserve custom event propagation.
   Compare [summary clicks](tests/ng-mocks-trigger/click-controls.spec.ts) with native clicks in the same runner.
+  Check [shadow host delivery](tests/ng-mocks-trigger/shadow-click.spec.ts), cancellation and explicit `composed: false`.
   Enable a disabled option group and click the same option again.
   For [checkbox and radio clicks](tests/ng-mocks-trigger/click-controls.spec.ts), check selection, cancellation,
   form updates and label forwarding. Compare clicks on label content with native clicks in the same runner.
@@ -282,6 +292,8 @@
   Cancel native submissions to prevent navigation. Check [named controls](tests/ng-mocks-trigger/form-names.spec.ts)
   that hide DOM properties on the form. For parent traversal in another window, render the iframe with
   `MockRender`. The commit hook converts `appendChild` to `append`, which Angular 5 and 6 types lack.
+  Pass a named boolean for [event capture](tests/ng-mocks-change/single-select.spec.ts). The commit hook
+  converts a boolean literal to an options object that Angular 5's DOM types reject.
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
   Check the final key, code and location after a modifier.
   For [pointer events](tests/ng-mocks-trigger/pointer.spec.ts), check bubbling and cancellation independently.
@@ -293,8 +305,13 @@
   Distinguish built-in methods from application callbacks with the same name. Check writes after errors.
   Count callback getter reads. Check the receiver and [OnPush rendering after touch](tests/ng-mocks-touch/on-push-accessor.spec.ts).
   Verify native radio selection, option IDs and blur when a callback name is supplied.
+  Try an [unmatched select value](tests/ng-mocks-change/single-select.spec.ts) starting with a registered ID.
+  Check the next selection and a value rewritten by an input listener.
   Check the [selected accessor](tests/ng-mocks-change/native-callbacks.spec.ts) on a native input.
   Compare its own and [inherited listeners](tests/ng-mocks-change/inherited-callbacks.spec.ts) with unrelated listeners.
+  For [renderer listeners](tests/ng-mocks-change/renderer-listeners.spec.ts), check deferred registration,
+  control replacement and an unrelated validator on the same input.
+  Check registration method identity and OnPush rendering after blur.
   Check [direct registration on NgControl](tests/ng-mocks-change/manual-callbacks.spec.ts) without a provider.
   Add and remove host listeners through TestBed. Select a radio whose bound option is false.
   For [custom radios](tests/ng-mocks-change/radio-custom.spec.ts), compare a typed option with a native value
@@ -337,6 +354,9 @@
   For [copied setters](tests/mock-render-factory/copied-setters-zoneless.spec.ts), distinguish a supplied setter
   from the scheduler that wraps it. Replace the prototype accessor after the child gains its own pair.
   Render both the prototype and its child. Check updates before and after the child gains its own setter.
+  Repeat with the child rendered first.
+  Compare an inherited writable field with an explicit copy under another name. Check the first child write,
+  the setter receiver, stub identity and a frozen child.
   Check for [binding cycles](tests/mock-render-factory/param-getters.spec.ts) through an inherited property and a shadowed one.
   Keep the [view context](tests/issue-3811/test.spec.ts) on its fixture. Include inherited wrappers and
   public fields that shadow generated members.
@@ -431,6 +451,9 @@
   Supersede a nested wrapper. Check the order of parent providers and modules kept outside the ordered imports.
   Replace a kept sibling while retaining the declarations. Its choices must not affect the replacement.
   Repeat with two kept siblings and a shared token. Replace the last mock in the original imports and in a copy.
+  Copy only the imports. Retarget a kept wrapper in place with and without a surviving mock.
+  Inject a kept module by its original token after mocking a single provider. Count constructions.
+  Check [module-scoped services](tests/issue-15000/module-scope.spec.ts) and later TestBed overrides.
   Count provider getter reads through TestBed configuration. Discovery and the builder must share the same result.
   Request an isolated mock before and after the shared imports to check provider scope.
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
@@ -452,6 +475,9 @@
   Change a [decorated import](tests/mock-builder-cache/module-imports.spec.ts) or a
   [factory dependency](tests/mock-builder-cache/provider-dependencies.spec.ts) between builds. Count real constructions.
   Compare the [selected provider](tests/mock-builder-cache/provider-recipes.spec.ts) with its token's constructor.
+  Test a constructor provider with and without explicit dependencies. Repeat on a node with a different module value.
+  When testing a declaration's root policy, let a [local provider](tests/root-providers/declaration-node-providers.spec.ts)
+  request the root first. Check the declaration's direct request separately.
   Check the final import order, including [standalone imports](tests/mock-builder-cache/standalone.spec.ts)
   and [replacements](tests/mock-builder-cache/replacement-providers.spec.ts). Check the original module
   alongside a generated sibling. Count forward references per build before Angular compiles the module.
@@ -525,10 +551,13 @@
   Repeat beside a multi provider or another token's replacement. Check whether TestBed also replaced the
   [private provider](tests/ng-mocks-find-instance-token/view-providers.spec.ts) with the same token.
   Check forwarded tokens beside an overridden getter. View Engine can override the resolved token.
+  Forward a multi key and a whole multi recipe beside a singleton. Check both values of a multi getter without reading it again.
   Ivy matches the original provider key before it resolves the forward reference.
   Override a different directive on the same host. Check that its provider order stays local to that directive.
   Repeat with a direct override on the same directive. Check the actual TestBed provider order.
   Test [aliases to native references](tests/ng-mocks-find-instance-token/container-alias.spec.ts) on the element and its container.
+  Check the [local injector, template and view container](tests/ng-mocks-find-instance-token/local-providers.spec.ts)
+  without starting an ancestor factory.
   Forward the entire multi provider. Keep the parent factory lazy without rereading the provider's getters.
   Resolve an unrelated child token with the same object as the parent before looking up a forwarded alias.
   Run `sh test.sh a9` for [private provider visibility](tests/ng-mocks-render/private-view-provider.spec.ts).

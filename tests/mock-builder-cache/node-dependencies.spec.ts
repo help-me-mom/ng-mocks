@@ -146,6 +146,30 @@ describe('MockBuilder:node dependencies', () => {
     expect(constructions).toBe(0);
   });
 
+  // Ivy constructs the token class on the node even when TestBed supplies a value.
+  if ('ɵfac' in TargetService) {
+    it('resolves a node constructor provider independently of the module value', async () => {
+      @Component({
+        selector: 'target-constructor',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        template: '',
+        providers: [{ provide: TargetService }],
+      })
+      class ConstructorComponent {}
+
+      await MockBuilder()
+        .keep(ConstructorComponent)
+        .provide({ provide: TargetService, useValue: MODULE_VALUE });
+      const fixture = MockRender(ConstructorComponent);
+      const local = ngMocks.get(fixture.point, TargetService);
+
+      expect(ngMocks.get(TargetService)).toBe(MODULE_VALUE);
+      expect(local).not.toBe(MODULE_VALUE);
+      expect(isMockOf(local.root, RootService)).toBe(true);
+      expect(constructions).toBe(0);
+    });
+  }
+
   it('skips the constructor of a node class supplied as a value', async () => {
     @Component({
       selector: 'target-value',

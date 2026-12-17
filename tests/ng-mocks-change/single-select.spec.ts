@@ -51,6 +51,24 @@ describe('ng-mocks-change:single-select', () => {
     ),
   );
 
+  it('preserves a numeric value through a plain select change and blur', () => {
+    const values: Array<string | number> = [];
+    MockRender(
+      `<select (input)="record($event)" (change)="record($event)" (blur)="record($event)">
+        <option value="1">One</option>
+      </select>`,
+      {
+        record: (event: Event) =>
+          values.push((event.target as HTMLSelectElement).value),
+      },
+    );
+
+    ngMocks.change('select', 1);
+
+    expect(values).toEqual([1, 1, 1]);
+    expect(ngMocks.find('select').nativeElement.value).toBe('1');
+  });
+
   it('distinguishes a string ngValue from an Angular option ID', () => {
     const fixture = MockRender(TargetComponent);
     const component = fixture.point.componentInstance;
@@ -120,6 +138,139 @@ describe('ng-mocks-change:single-select', () => {
     fixture.detectChanges();
 
     expect(select.nativeNode.selectedIndex).toBe(0);
+  });
+
+  it('keeps an unmatched string that starts with an existing option ID', () => {
+    const fixture = MockRender(TargetComponent);
+    const component = fixture.point.componentInstance;
+    const select = ngMocks.reveal(['formControl', component.choice]);
+    component.choice.setValue('0');
+    const changes: Array<string | null> = [];
+    const subscription = component.choice.valueChanges.subscribe(
+      value => changes.push(value),
+    );
+
+    // ID 0 belongs to '1'. This value does not name either option.
+    ngMocks.change(select, '0: missing');
+    fixture.detectChanges();
+    expect(component.choice.value).toBe('0: missing');
+    expect(select.nativeNode.selectedIndex).toBe(-1);
+    expect(component.choice.dirty).toBe(true);
+    expect(component.choice.touched).toBe(true);
+    expect(
+      Object.getOwnPropertyDescriptor(select.nativeNode, 'value'),
+    ).toBeUndefined();
+
+    ngMocks.change(select, '1');
+    fixture.detectChanges();
+    subscription.unsubscribe();
+    expect(changes).toEqual(['0: missing', '1']);
+    expect(select.nativeNode.selectedIndex).toBe(0);
+  });
+
+  it('passes a missing numeric string through a named callback', () => {
+    const fixture = MockRender(TargetComponent);
+    const component = fixture.point.componentInstance;
+    const select = ngMocks.reveal([
+      'formControl',
+      component.selected,
+    ]);
+    const accessor = select.injector.get(SelectControlValueAccessor);
+    const before = Object.getOwnPropertyDescriptor(
+      accessor,
+      '_getOptionValue',
+    );
+
+    ngMocks.change(select, '0', 'onChange');
+    fixture.detectChanges();
+
+    expect(select.injector.get(NgControl).value).toBe('0');
+    expect(select.nativeNode.selectedIndex).toBe(-1);
+    expect(component.selected.touched).toBe(true);
+    expect(
+      Object.getOwnPropertyDescriptor(accessor, '_getOptionValue'),
+    ).toEqual(before);
+  });
+
+  it('decodes an option selected by an input listener and restores the accessor', () => {
+    const fixture = MockRender(TargetComponent);
+    const component = fixture.point.componentInstance;
+    const select = ngMocks.reveal(['formControl', component.choice]);
+    const accessor = select.injector.get(SelectControlValueAccessor);
+    const element: HTMLSelectElement = select.nativeNode;
+    const decode = Object.getOwnPropertyDescriptor(
+      SelectControlValueAccessor.prototype,
+      '_getOptionValue',
+    )!;
+    Object.defineProperty(accessor, '_getOptionValue', decode);
+    let inputSelection = -1;
+    element.addEventListener('input', () => {
+      element.value = element.options[1].value;
+      inputSelection = element.selectedIndex;
+    });
+
+    ngMocks.change(select, '0: missing');
+    fixture.detectChanges();
+
+    expect(inputSelection).toBe(1);
+    expect(component.choice.value).toBe('0');
+    expect(element.selectedIndex).toBe(1);
+    expect(
+      Object.getOwnPropertyDescriptor(accessor, '_getOptionValue'),
+    ).toEqual(decode);
+  });
+
+  it('uses the selection made by an input listener before the change event', () => {
+    const fixture = MockRender(TargetComponent);
+    const component = fixture.point.componentInstance;
+    const select = ngMocks.reveal(['formControl', component.choice]);
+    const element: HTMLSelectElement = select.nativeNode;
+    const selections: number[] = [];
+    const changes: Array<string | null> = [];
+    const subscription = component.choice.valueChanges.subscribe(
+      value => changes.push(value),
+    );
+    element.addEventListener('input', () => {
+      element.selectedIndex = 1;
+      selections.push(element.selectedIndex);
+    });
+    // Angular 5's DOM types accept a boolean capture argument.
+    const capture = true;
+    element.addEventListener(
+      'change',
+      () => selections.push(element.selectedIndex),
+      capture,
+    );
+    element.addEventListener('blur', () =>
+      selections.push(element.selectedIndex),
+    );
+
+    ngMocks.change(select, '0: missing');
+    selections.push(element.selectedIndex);
+    fixture.detectChanges();
+    subscription.unsubscribe();
+
+    expect(selections).toEqual([1, 1, 1, 1]);
+    expect(changes).toEqual(['0']);
+    expect(element.selectedIndex).toBe(1);
+    expect(component.choice.value).toBe('0');
+    expect(element.value).toBe(element.options[1].value);
+  });
+
+  it('keeps an input listener selection when the supplied value also matches an option', () => {
+    const fixture = MockRender(TargetComponent);
+    const component = fixture.point.componentInstance;
+    const select = ngMocks.reveal(['formControl', component.choice]);
+    const element: HTMLSelectElement = select.nativeNode;
+    element.addEventListener('input', () => {
+      element.selectedIndex = 1;
+    });
+
+    ngMocks.change(select, '1');
+    fixture.detectChanges();
+
+    expect(component.choice.value).toBe('0');
+    expect(element.selectedIndex).toBe(1);
   });
 
   it('passes unmatched strings through without selecting an option', () => {

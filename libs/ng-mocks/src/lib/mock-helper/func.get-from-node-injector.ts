@@ -206,16 +206,6 @@ const matchesInjector = (injector: Injector | undefined, token: unknown, instanc
 // A native alias can belong to the requested node or its structural parent.
 const resolveLocalInstance = (node: DebugNode, token: unknown, instance: unknown) => {
   const local = getLocalInstance(node, token, instance);
-  // Forwarded targets are opaque. An ElementRef still identifies its own node without another injection.
-  if (
-    (token === undefined || (typeof local !== 'boolean' && local.target === undefined)) &&
-    instance instanceof ElementRef
-  ) {
-    const element = Object.getOwnPropertyDescriptor(instance, 'nativeElement');
-    if (element && element.value === node.nativeNode) {
-      return true;
-    }
-  }
   return typeof local === 'boolean' ? local : isElementToken(local.target) || local;
 };
 

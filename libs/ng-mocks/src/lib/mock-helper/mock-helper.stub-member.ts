@@ -1,4 +1,5 @@
 import { createsBindingCycle, getBindingKey, renameBindingGetter } from '../mock-render/func.binding';
+import { renameScheduledSetter } from '../mock-render/func.install-zoneless-input-scheduler';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 import { defineMember, getStubValue, isolateAccessors, rememberStub, writeBinding } from '../mock-service/helper.mock';
 
@@ -17,7 +18,12 @@ export default <T extends object>(instance: T, key: any, value: any, encapsulati
   if (encapsulation && !Object.prototype.hasOwnProperty.call(instance, key)) {
     isolateAccessors(instance, name, def);
   }
-  const member = encapsulation === 'get' ? renameBindingGetter(value, name) : value;
+  const member =
+    encapsulation === 'get'
+      ? renameBindingGetter(value, name)
+      : encapsulation === 'set'
+        ? renameScheduledSetter(instance, name, value)
+        : value;
   defineMember(instance, name, def, member, encapsulation);
   const shared = !!encapsulation && def[encapsulation] !== value && getStubValue(def, encapsulation) !== value;
   rememberStub(instance, name, descriptor, shared);

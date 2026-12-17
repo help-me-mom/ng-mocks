@@ -24,6 +24,23 @@ const resolveList = <T, R>(data: T[], callback: (arg: T) => R | undefined, entri
   return result;
 };
 
+// Angular compares top-level entries when TestBed removes providers from a kept module.
+const resolveGroups = (
+  providers: Provider[],
+  resolve: (provider: Provider) => Provider | undefined,
+  entries?: ModuleEntry[],
+): Provider[] => {
+  const result: Provider[] = [];
+  for (const item of providers) {
+    if (Array.isArray(item)) {
+      result.push(resolveGroups(item, resolve, entries));
+    } else {
+      result.push(...resolveList(flatten<Provider>(item), resolve, entries));
+    }
+  }
+  return result;
+};
+
 const configureProcessMetaKeys = (
   resolve: (def: any) => any,
   resolveProvider: (def: Provider) => any,
@@ -64,6 +81,7 @@ const processMeta = <
   ngModule: T,
   resolve: (def: any) => any,
   resolveProvider: (def: Provider) => any,
+  keepGroups: boolean,
 ): Partial<T> => {
   const mockModuleDef: Partial<T> = {};
   const keys = configureProcessMetaKeys(resolve, resolveProvider);
@@ -80,6 +98,10 @@ const processMeta = <
       // Routes need local mock classes before imports. Class providers need both sets of declarations.
       resolver.afterImports = key === 'declarations' ? afterImports : undefined;
       const list = ngModule[key];
+      if (keepGroups && key === 'providers' && list?.length) {
+        mockModuleDef[key] = resolveGroups(list, resolveProvider, rememberProviderList(list));
+        continue;
+      }
       const inputs = list && flatten(list);
       if (inputs && callback !== resolveProvider) {
         rememberGutsList(list, inputs);
@@ -185,7 +207,12 @@ export default <
     };
     const [mockModuleDef, resolutions] = resolver.capture(() => {
       const { resolve, resolveProvider } = createResolvers(change, resolver, ngModule);
-      const definition = processMeta(ngModuleDef, resolve, resolveProvider);
+      const definition = processMeta(
+        ngModuleDef,
+        resolve,
+        resolveProvider,
+        !!ngMocksUniverse.config.get(ngModule)?.__ngMocksKeepModule,
+      );
       if (!ngModuleDef.skipExports) {
         addExports(resolve, change, ngModuleDef, definition, ngModule);
       }

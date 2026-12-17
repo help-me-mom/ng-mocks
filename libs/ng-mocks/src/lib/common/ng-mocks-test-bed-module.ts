@@ -7,36 +7,36 @@ import { flatten } from './core.helpers';
 import { NG_MOCKS_ROOT_PROVIDERS } from './core.tokens';
 import { AnyDeclaration } from './core.types';
 import { funcExtractDeps } from './func.extract-deps';
-import funcExtractForwardRef from './func.extract-forward-ref';
+import { resolveForwardRef } from './func.extract-forward-ref';
 import { readMockOf } from './func.get-source-of-mock';
-import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
 import { isNgInjectionToken } from './func.is-ng-injection-token';
-import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
 import { isStandalone } from './func.is-standalone';
 import orderImports from './func.order-imports';
-import { getModuleProviders, resolveModuleEntry, withMockResolver } from './func.resolve-module-entry';
+import { getModuleProviders, ModuleEntry, resolveModuleEntry, withMockResolver } from './func.resolve-module-entry';
 import ngMocksUniverse from './ng-mocks-universe';
 
 type Selections = Map<AnyDeclaration<any>, { isMock: boolean; start: number }>;
 
 const collectEntries = (moduleDef: TestModuleMetadata) => {
   const entries = [];
+  const references = ngMocksUniverse.config.get('mockNgDefResolver').forwardRefs;
   for (const key of ['imports', 'declarations'] as const) {
     let previous: unknown;
     for (const input of flatten(moduleDef[key])) {
-      const entry = funcExtractForwardRef(input);
+      const entry = resolveForwardRef(input, references);
       if (!entry || entry === previous) {
         continue;
       }
-      const def = funcGetType(entry);
+      const resolved = typeof entry === 'object' ? resolveModuleEntry(entry) : undefined;
+      const def = resolved ? resolved.token : entry;
       const mockOf = readMockOf(def);
       const isImport = key === 'imports';
       const local = getGutsChoices(entry);
       // MockBuilder already keeps one bare import. Each wrapper or temporary
       // provider module still contributes its own providers in order.
-      previous = isImport && typeof entry === 'function' && def === entry && !local ? entry : undefined;
-      entries.push({ def, entry, isImport, isMock: !!mockOf, local, source: mockOf || def });
+      previous = isImport && typeof entry === 'function' && !local ? entry : undefined;
+      entries.push({ def, entry, isImport, isMock: !!mockOf, local, resolved, source: mockOf || def });
     }
   }
 
@@ -48,18 +48,19 @@ type Entry = ReturnType<typeof collectEntries>[number];
 type Resolutions = NonNullable<ReturnType<typeof getGutsChoices>>;
 
 const getActiveImports = (entries: Entry[]) => {
-  const imports = new Set<unknown>();
-  for (const { entry, isImport } of entries) {
+  const imports = new Map<object, unknown>();
+  for (const { entry, def, isImport } of entries) {
     if (isImport) {
-      imports.add(entry);
+      imports.set(entry, def);
     }
   }
   return imports;
 };
 
-const hasRemovedImport = (original: object[], imports: Set<unknown>) => {
-  for (const entry of original) {
-    if (!imports.has(entry)) {
+// A caller can keep a wrapper object but point it at another module.
+const hasRemovedImport = (original: Map<object, unknown>, imports: Map<object, unknown>) => {
+  for (const [entry, def] of original) {
+    if (imports.get(entry) !== def) {
       return true;
     }
   }
@@ -68,7 +69,7 @@ const hasRemovedImport = (original: object[], imports: Set<unknown>) => {
 
 // Removing the last mock can leave its provider module or a kept sibling in an otherwise real TestBed.
 const needsRebuild = (entries: Entry[], retained?: Resolutions) => {
-  let imports: Set<unknown> | undefined;
+  let imports: Map<object, unknown> | undefined;
   for (const { isMock, local } of entries) {
     if (isMock !== entries[0].isMock) {
       return true;
@@ -80,21 +81,45 @@ const needsRebuild = (entries: Entry[], retained?: Resolutions) => {
       }
     }
   }
-  return retained?.siblings && hasRemovedImport(retained.siblings.original, imports ?? getActiveImports(entries));
+  if (!retained?.siblings) {
+    return false;
+  }
+  // A kept module supplies the original recipe until we apply exclusions and bare token mocks.
+  for (const [def, choice] of retained) {
+    if (choice === 'exclude' || (choice === 'mock' && (typeof def === 'string' || isNgInjectionToken(def)))) {
+      return true;
+    }
+  }
+  return hasRemovedImport(retained.siblings.original, imports ?? getActiveImports(entries));
 };
 
 // A copied imports array can combine wrappers from separate ngMocks.guts calls.
 // Apply each request once, even if it supplied several wrappers.
-const collectRequests = (retained: Resolutions | undefined, entries: Entry[], imports: Set<unknown>) => {
+const collectRequests = (retained: Resolutions | undefined, entries: Entry[], selected: Selections) => {
+  const active: Entry[] = [];
   const requests = new Map<Resolutions, Set<Resolutions>>();
-  for (const { local } of entries) {
+  const pending = new Set<Resolutions>();
+  for (let index = 0; index < entries.length; index += 1) {
+    const { local, source } = entries[index];
+    const superseded = index < selected.get(source)!.start;
+    if (!superseded) {
+      active.push(entries[index]);
+    }
     if (!local) {
       continue;
     }
     const request = local.request ?? local;
-    // A temporary module outlives its wrapper in a copy. Only a kept sibling can still need its choices.
-    if (local.owner && !imports.has(local.owner) && !request.siblings) {
+    // A discarded wrapper or its temporary provider module can still identify a kept sibling.
+    if (superseded || local.owner) {
+      if (request.siblings && !requests.has(request)) {
+        requests.set(request, new Set());
+        pending.add(request);
+      }
       continue;
+    }
+    // The first active wrapper determines this request's position.
+    if (pending.delete(request)) {
+      requests.delete(request);
     }
     const group = requests.get(request) ?? new Set();
     if (local !== request) {
@@ -103,9 +128,10 @@ const collectRequests = (retained: Resolutions | undefined, entries: Entry[], im
     requests.set(request, group);
   }
   // Choices carried only by the arrays precede the active wrappers.
-  return retained?.siblings && !requests.has(retained)
-    ? new Map<Resolutions, Set<Resolutions>>([[retained, new Set()], ...requests])
-    : requests;
+  if (retained?.siblings && !requests.has(retained)) {
+    return { active, requests: new Map<Resolutions, Set<Resolutions>>([[retained, new Set()], ...requests]) };
+  }
+  return { active, requests };
 };
 
 const invalidPlacement = ({ def, isImport }: Entry): boolean =>
@@ -127,10 +153,18 @@ const selectEntries = (entries: Entry[]): Selections => {
 
 type Dependencies = Set<AnyDeclaration<unknown>>;
 
+const collectWrapperProviders = (entry: ModuleEntry, scoped: Dependencies): void => {
+  if (entry.wrapper) {
+    for (const provider of flatten(getModuleProviders(entry) ?? [])) {
+      scoped.add(resolveModuleEntry(provider).token);
+    }
+  }
+};
+
 // Only surviving kept imports can claim choices shared with a superseded wrapper.
 const getSiblingChoices = (
   request: Resolutions,
-  imports: Set<unknown>,
+  imports: Map<object, unknown>,
   shouldTraverse: (dependency: AnyDeclaration<unknown>) => boolean,
   dependencies: Dependencies,
   visited: Dependencies,
@@ -141,27 +175,27 @@ const getSiblingChoices = (
   }
   const scoped: Dependencies = new Set();
   const seen: Dependencies = new Set();
-  const { kept, resolutions } = siblings;
+  const { kept, original, resolutions } = siblings;
+  let removed = false;
   for (const source of kept) {
-    if (!imports.has(source)) {
+    if (imports.get(source) !== original.get(source)) {
+      removed = true;
       continue;
     }
-    funcExtractDeps(source, scoped, 'module', seen, (token, _standalone, entry) => {
+    const resolved = resolveModuleEntry(source);
+    collectWrapperProviders(resolved, scoped);
+    funcExtractDeps(resolved.token, scoped, 'module', seen, (token, _standalone, entry) => {
       if (resolutions.get(token) === 'exclude' || !shouldTraverse(token)) {
         return false;
       }
-      if (entry.wrapper) {
-        for (const provider of flatten(getModuleProviders(entry) ?? [])) {
-          scoped.add(resolveModuleEntry(provider).token);
-        }
-      }
+      collectWrapperProviders(entry, scoped);
       return true;
     });
   }
   for (const def of seen) {
     visited.add(def);
   }
-  const choices: Resolutions = new Map(hasRemovedImport(kept, imports) ? undefined : request);
+  const choices: Resolutions = new Map(removed ? undefined : request);
   for (const dependency of scoped) {
     dependencies.add(dependency);
     if (resolutions.has(dependency)) {
@@ -173,7 +207,7 @@ const getSiblingChoices = (
 
 const keepRealDependencies = (
   selected: Selections,
-  imports: Set<unknown>,
+  imports: Map<object, unknown>,
   requests: Map<Resolutions, Set<Resolutions>>,
 ) => {
   const builder = createMockBuilder([NG_MOCKS_ROOT_PROVIDERS], ngMocksUniverse.config.get('mockNgDefResolver'));
@@ -195,43 +229,54 @@ const keepRealDependencies = (
       }
     }
   }
+  let keepModules: true | 'providers' = true;
   for (const [source, { isMock }] of selected) {
+    if (isMock) {
+      // Only a change to the declaration scope requires a separate class in a mixed graph.
+      keepModules = 'providers';
+      continue;
+    }
     // Temporary provider modules preserve registration order. Their recipes
     // have already been resolved and do not request a keep in other modules.
-    if (!isMock && !getGutsChoices(source)) {
+    if (!getGutsChoices(source)) {
       funcExtractDeps(source, dependencies, 'module', visited, shouldTraverse);
     }
   }
+  const keepDependency = (def: AnyDeclaration<unknown>) => {
+    const options = { dependency: true, __ngMocksKeepModule: isNgDef(def, 'm') && keepModules };
+    builder.keep(def, options);
+  };
   for (const dependency of dependencies) {
-    if (!selected.has(dependency) && !ngMocksUniverse.getResolution(dependency)) {
-      builder.keep(dependency, { dependency: true });
+    if (selected.has(dependency)) {
+      continue;
+    }
+    // A global module keep also needs the TestBed override policy for its providers.
+    const resolution = ngMocksUniverse.getResolution(dependency);
+    if (!resolution || (resolution === 'keep' && isNgDef(dependency, 'm'))) {
+      keepDependency(dependency);
     }
   }
 
-  return { builder, choices };
+  return { builder, choices, keepDependency, keepModules };
 };
 
-// Let Angular validate invalid placements before MockBuilder infers where each declaration belongs.
-export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined => {
-  if (!moduleDef || typeof moduleDef !== 'object' || (moduleDef.providers ?? []).indexOf(mockBuilderProvider) !== -1) {
-    return moduleDef;
-  }
+const resolveTestBedModule = (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined => {
   const entries = collectEntries(moduleDef);
   const retained =
     getGutsChoices(moduleDef.imports) ?? getGutsChoices(moduleDef.declarations) ?? getGutsChoices(moduleDef.providers);
   if (!needsRebuild(entries, retained)) {
     return moduleDef;
   }
+  // Let Angular validate invalid placements before MockBuilder infers where each declaration belongs.
   if (entries.some(invalidPlacement)) {
     return undefined;
   }
 
   const selected = selectEntries(entries);
   // Keep the provider choices of ngMocks.guts when resolving a mixed TestBed again.
-  const active = entries.filter(({ source }, index) => index >= selected.get(source)!.start);
+  const { active, requests } = collectRequests(retained, entries, selected);
   const activeImports = getActiveImports(active);
-  const requests = collectRequests(retained, active, activeImports);
-  const { builder, choices } = withMockResolver(() => keepRealDependencies(selected, activeImports, requests));
+  const { builder, choices, keepDependency, keepModules } = keepRealDependencies(selected, activeImports, requests);
   // Both token overloads must mock the module recipe without supplying a value.
   const tokenOptions = { dependency: true, __ngMocksUseRecipe: true };
   for (const [def, choice] of choices) {
@@ -239,7 +284,7 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
       continue;
     }
     if (choice === 'keep') {
-      builder.keep(def, { dependency: true });
+      keepDependency(def);
     } else if (choice === 'exclude') {
       builder.exclude(def);
     } else if (typeof def === 'string') {
@@ -250,11 +295,11 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
   }
   const imports: unknown[] = [];
   const providerModules: unknown[] = [];
-  for (const { def, entry, isImport, isMock, local, source } of active) {
+  for (const { def, entry, isImport, isMock, local, resolved, source } of active) {
     if (local?.owner && !activeImports.has(local.owner)) {
       continue;
     }
-    const target = isNgModuleDefWithProviders(entry) ? { ngModule: source, providers: entry.providers } : source;
+    const target = resolved?.wrapper ? { ngModule: source, providers: getModuleProviders(resolved) } : source;
     if (isImport) {
       imports.push(target);
       // Reusing the temporary module keeps its resolved recipes in the original order.
@@ -264,7 +309,7 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
       }
     }
     const module = isNgDef(source, 'm');
-    const options = { export: !module, exportAll: false, onRoot: true };
+    const options = { export: !module, exportAll: false, onRoot: true, __ngMocksKeepModule: module && keepModules };
     if (isMock) {
       const config = { ...options, __ngMocksMock: def, __ngMocksUseRecipe: choices.size > 0 && module };
       // Injectable declarations interpret a second argument as a provider override.
@@ -282,4 +327,11 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
     imports: orderImports([...built.imports!, ...providerModules], imports),
     providers: [...(moduleDef.providers ?? []), ...built.providers!],
   };
+};
+
+export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined => {
+  if (!moduleDef || typeof moduleDef !== 'object' || (moduleDef.providers ?? []).indexOf(mockBuilderProvider) !== -1) {
+    return moduleDef;
+  }
+  return withMockResolver(() => resolveTestBedModule(moduleDef));
 };
