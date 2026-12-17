@@ -1,9 +1,10 @@
 import { Component, DebugNode, ElementRef, TemplateRef, ViewContainerRef } from '@angular/core';
 
 import { flatten, isReference } from '../common/core.helpers';
+import { isForwardReference } from '../common/func.extract-forward-ref';
 import getViewEngineProvider, { getElementDefinition } from '../common/func.get-view-engine-provider';
 import { isNgDef } from '../common/func.is-ng-def';
-import { getResolvedAlias, isForwardReference } from '../common/ng-mocks-provider-aliases';
+import { getProviderAlias, getResolvedAliases } from '../common/ng-mocks-provider-aliases';
 import { resolveProviderOverrides, resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
@@ -21,7 +22,7 @@ const createsInstance = (provider: unknown, primitive: boolean): boolean =>
   typeof provider === 'function' ||
   (!!provider &&
     typeof provider === 'object' &&
-    !('useExisting' in provider) &&
+    !getProviderAlias(provider) &&
     (primitive || !('useFactory' in provider || 'useValue' in provider)));
 
 const getRecipes = (directives: unknown[]) => {
@@ -107,7 +108,13 @@ const matchSingles = (tokens: unknown[], recipes: unknown[], multiCount: (index:
   return matchProviders(tokens, recipes);
 };
 
-const getProviders = (tokens: unknown[], recipes: unknown[], multiCount: (index: number) => number, offset = 0) => {
+const getProviders = (
+  tokens: unknown[],
+  recipes: unknown[],
+  multiCount: (index: number) => number,
+  aliases?: Map<object, unknown>,
+  offset = 0,
+) => {
   const registered = new Map<unknown, unknown>();
   if (recipes.length === 0) {
     return registered;
@@ -126,6 +133,16 @@ const getProviders = (tokens: unknown[], recipes: unknown[], multiCount: (index:
       registered.clear();
     } else {
       registered.set(token, provider);
+    }
+  }
+  // Angular only runs the active alias factory. An opaque recipe elsewhere
+  // in the list cannot replace a registration that has already resolved.
+  if (aliases) {
+    for (const provider of aliases.keys()) {
+      const key = readValue(provider, 'provide');
+      if (tokens.indexOf(key) !== -1) {
+        registered.set(key, provider);
+      }
     }
   }
   return registered;
@@ -169,8 +186,10 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean | {
   const start = ivy.node.directiveStart - tokens.length;
   // Ivy retains the multi factory in its blueprint. Reading the recipe could invoke a getter again.
   const multiCount = (index: number) => ivy.view?.[1]?.blueprint?.[start + index]?.multi?.length ?? 0;
-  const regular = getProviders(publicTokens, publicRecipes, multiCount, privateCount);
-  const view = getProviders(privateTokens, viewProviders, multiCount);
+  const publicAliases = getResolvedAliases(ivy.view, ivy.node, false);
+  const privateAliases = getResolvedAliases(ivy.view, ivy.node, true);
+  const regular = getProviders(publicTokens, publicRecipes, multiCount, publicAliases, privateCount);
+  const view = getProviders(privateTokens, viewProviders, multiCount, privateAliases);
   // Ivy has already resolved forwarded aliases. Inspect visible slots without running user code again.
   const hasInstance = (includePrivate: boolean): boolean => {
     for (let index = includePrivate ? 0 : privateCount; index < all.length; index += 1) {
@@ -210,14 +229,20 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean | {
       // Keep a registered primitive without rerunning a forward reference to its recipe.
       return primitive;
     }
-    const provider = providers.get(token);
+    const provider = providers.get(token) as object;
     providers.delete(token);
-    const alias = typeof provider !== 'function' && helperExtractPropertyDescriptor(provider, 'useExisting');
+    const aliases = providers === view ? privateAliases : publicAliases;
+    const alias = typeof provider !== 'function' && getProviderAlias(provider, aliases);
     if (!alias) {
       return true;
     }
-    token = alias.get || isForwardReference(alias.value) ? getResolvedAlias(ivy.view, ivy.node, provider) : alias.value;
+    token = alias.get || isForwardReference(alias.value) ? aliases?.get(provider) : alias.value;
     if (token === undefined) {
+      // An unset alias getter can select a local class. Do not instantiate
+      // an unrelated parent provider to compare its result.
+      if (readValue(provider, 'useClass')) {
+        return true;
+      }
       return hasInstance(providers === view) || { target: undefined };
     }
     // A public alias cannot see private providers, even on the same host.

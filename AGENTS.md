@@ -316,9 +316,13 @@
   For [renderer listeners](tests/ng-mocks-change/renderer-listeners.spec.ts), check deferred registration,
   control replacement and an unrelated validator on the same input.
   Compare [constructor and initialization listeners](tests/ng-mocks-change/renderer-setup.spec.ts) with callback registration.
+  Include class fields, a TestBed provider override and a listener installed in `ngAfterViewInit`.
+  Check registration method identity after a control replacement or a rename inside and outside a form.
+  Queue two renames before waiting for the form to stabilize.
   Inject a listener on the same element. Check that the selected accessor still receives the edit.
   Repeat with a kept factory and direct, private and re-exported standalone imports. Verify reset with a sealed validator.
   Include a [signal field](tests/ng-mocks-change/signal-renderer.spec.ts) and an accessor that only writes through the renderer.
+  Create a standalone root directly. Repeat after TestBed reset and after a template override.
   Check registration method identity and OnPush rendering after blur.
   Check [direct registration on NgControl](tests/ng-mocks-change/manual-callbacks.spec.ts) without a provider.
   Add and remove host listeners through TestBed. Select a radio whose bound option is false.
@@ -364,6 +368,7 @@
   Render both the prototype and its child. Check updates before and after the child gains its own setter.
   Render the child first. Check a sealed parent and an intermediate prototype.
   Distinguish an inherited function payload from a callback and check the receiver.
+  Repeat after deleting a child field and through a sealed accessor with an intermediate prototype.
   Copy only the getter before the first child write. Update the source after its fixture is destroyed.
   Compare an inherited writable field with an explicit copy under another name. Check the first child write,
   the setter receiver, stub identity and a frozen child.
@@ -561,6 +566,11 @@
   `viewProviders` with the native injector. Check that lookup does not evaluate forward references again.
   Compare [inherited primitive aliases](tests/ng-mocks-find-instance-token/primitive-aliases.spec.ts)
   with equal local values. Distinguish an explicit `undefined` from a missing parent registration.
+  Forward the whole recipe. Check the first alias before and after the second resolves.
+  Check [provider precedence](tests/ng-mocks-find-instance-token/provider-precedence.spec.ts) with an
+  unset factory or alias. Count getter reads and verify the factory receiver.
+  Include [host directives](tests/ng-mocks-find-instance-token/host-directives.spec.ts) and a shared
+  public and private recipe. Resolve the public alias from projected content.
   Replace a provider through a token getter. Check getter reads and a direct TestBed override.
   Repeat beside a multi provider or another token's replacement. Check whether TestBed also replaced the
   [private provider](tests/ng-mocks-find-instance-token/view-providers.spec.ts) with the same token.

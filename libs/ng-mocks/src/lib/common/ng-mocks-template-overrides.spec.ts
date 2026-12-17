@@ -81,6 +81,51 @@ describe('ng-mocks-template-overrides', () => {
     expect(Accessor.ɵdir.onInit).toBe(original.onInit);
   });
 
+  it('observes host directives appended by early Ivy and restores their definitions', () => {
+    // The root compiler returns a new result instead of appending to the matches.
+    class Accessor {
+      public writeValue(): void {}
+      public registerOnChange(): void {}
+    }
+    const host = { type: Accessor, factory: () => new Accessor() };
+    class Owner {
+      public static ɵcmp = {
+        findHostDirectiveDefs: (
+          current: object,
+          matches: Array<typeof host>,
+          configs: Map<object, object>,
+        ) => {
+          matches.push(host);
+          configs.set(host, current);
+        },
+      };
+    }
+    const factory = host.factory;
+    const append = Owner.ɵcmp.findHostDirectiveDefs;
+    const compiler = {
+      applyProviderOverrides: () => undefined,
+      compileTypesSync: () => false,
+      seenComponents: new Set([Owner]),
+    };
+    installTemplateOverrides({
+      _compiler: compiler,
+      overrideComponent: TestBed.overrideComponent,
+      overrideDirective: TestBed.overrideDirective,
+      overridePipe: TestBed.overridePipe,
+    });
+    compiler.applyProviderOverrides();
+    const matches: Array<typeof host> = [];
+    const configs = new Map<object, object>();
+    Owner.ɵcmp.findHostDirectiveDefs(Owner.ɵcmp, matches, configs);
+    expect(matches).toEqual([host]);
+    expect(configs.get(host)).toBe(Owner.ɵcmp);
+    expect(host.factory).not.toBe(factory);
+
+    TestBed.resetTestingModule();
+    expect(host.factory).toBe(factory);
+    expect(Owner.ɵcmp.findHostDirectiveDefs).toBe(append);
+  });
+
   it('keeps a pass-through field lazy and restores its inherited hook after reset', () => {
     // The root compiler does not generate a pass-through input for FormField.
     // Angular must be free to delegate without selecting the accessor.

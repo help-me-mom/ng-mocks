@@ -78,10 +78,13 @@ const observeListeners = <T>(
   }
 };
 
+const registrations = new WeakMap<object, { restore: () => void; pending: number }>();
+
 const observeRegistration = (
   accessor: Partial<ControlValueAccessor>,
   key: keyof typeof formEvents,
   entries: Set<Listener>,
+  rearm: boolean,
   previous?: unknown,
 ) => {
   const own = Object.getOwnPropertyDescriptor(accessor, key);
@@ -89,31 +92,40 @@ const observeRegistration = (
   if (typeof register !== 'function' || (own && !own.configurable) || (previous && previous !== register)) {
     return;
   }
-  coreDefineProperty(
-    accessor,
-    key,
-    function (this: ControlValueAccessor, ...params: unknown[]) {
-      // Restore the original method before the application runs. A replacement
-      // control reuses this accessor's wiring with a fresh callback.
-      if (own) {
-        Object.defineProperty(accessor, key, own);
-      } else {
-        delete accessor[key];
-      }
-      return observeListeners(
-        entries,
-        () => register.apply(this, params),
-        name => formEvents[key].indexOf(name) !== -1,
-        () => {
-          // Angular disconnects the old control before it registers the replacement.
-          if (Object.isExtensible(accessor)) {
-            observeRegistration(accessor, key, entries, register);
-          }
-        },
-      );
-    },
-    own?.enumerable,
-  );
+  const queued = registrations.get(register);
+  if (queued) {
+    // NgForm can enqueue several setups before it registers the first callback.
+    queued.pending += 1;
+    return;
+  }
+  const restore = () => {
+    if (own) {
+      Object.defineProperty(accessor, key, own);
+    } else {
+      delete accessor[key];
+    }
+  };
+  const registration = { restore, pending: 1 };
+  const wrapper = function (this: ControlValueAccessor, ...params: unknown[]) {
+    // Restore the original method before the last queued registration runs.
+    registration.pending -= 1;
+    if (!registration.pending) {
+      restore();
+    }
+    return observeListeners(
+      entries,
+      () => register.apply(this, params),
+      name => formEvents[key].indexOf(name) !== -1,
+      () => {
+        // Angular disconnects the old control before it registers the replacement.
+        if (rearm && Object.isExtensible(accessor)) {
+          observeRegistration(accessor, key, entries, rearm, register);
+        }
+      },
+    );
+  };
+  registrations.set(wrapper, registration);
+  coreDefineProperty(accessor, key, wrapper, own?.enumerable);
 };
 
 const getListeners = (accessor: object) => {
@@ -122,11 +134,11 @@ const getListeners = (accessor: object) => {
   return entries;
 };
 
-export const observeAccessor = (accessor: ControlValueAccessor | null | undefined) => {
+export const observeAccessor = (accessor: ControlValueAccessor | null | undefined, rearm = true) => {
   if (accessor && !(accessor instanceof MockControlValueAccessorProxy) && Object.isExtensible(accessor)) {
     const entries = getListeners(accessor);
-    observeRegistration(accessor, 'registerOnChange', entries);
-    observeRegistration(accessor, 'registerOnTouched', entries);
+    observeRegistration(accessor, 'registerOnChange', entries, rearm);
+    observeRegistration(accessor, 'registerOnTouched', entries, rearm);
   }
 };
 
@@ -157,18 +169,37 @@ export const observeInitialization = (accessor: object, init: () => void) =>
 
 const observed = new WeakSet<NgControl>();
 
-// NgModel can defer registration until its parent form is ready.
 const observeSetup = (changes: OnChanges['ngOnChanges']) =>
   function (this: NgControl, updates: SimpleChanges): void {
-    if (updates.form || updates.name || !observed.has(this)) {
-      observed.add(this);
-      observeAccessor(this.valueAccessor);
+    if (!updates.form && observed.has(this)) {
+      return changes.call(this, updates);
     }
-    changes.call(this, updates);
+    observed.add(this);
+    const accessor = this.valueAccessor;
+    observeAccessor(accessor);
+    try {
+      changes.call(this, updates);
+    } finally {
+      // Replacing a FormControl removes both the original listener and Angular's
+      // temporary cleanup listener. The second removal can rearm an unused wrapper.
+      if (accessor && updates.form?.previousValue) {
+        for (const key of Object.keys(formEvents)) {
+          registrations.get(Object.getOwnPropertyDescriptor(accessor, key)?.value)?.restore();
+        }
+      }
+    }
   };
 
 export const installFormListeners = () => {
-  for (const type of [coreForm.FormControlDirective, coreForm.FormControlName, coreForm.NgModel]) {
+  for (const type of [coreForm.FormControlDirective, coreForm.FormControlName]) {
     coreDefineProperty(type.prototype, 'ngOnChanges', observeSetup(type.prototype.ngOnChanges));
   }
+  // A rename need not reconnect NgModel. Observe each actual setup, including
+  // registrations deferred by NgForm, without rearming on listener disposal.
+  const model = coreForm.NgModel.prototype;
+  const setup = Object.getOwnPropertyDescriptor(model, '_setUpControl')!.value;
+  coreDefineProperty(model, '_setUpControl', function (this: NgControl) {
+    observeAccessor(this.valueAccessor, false);
+    return setup.call(this);
+  });
 };

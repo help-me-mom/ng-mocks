@@ -351,6 +351,73 @@ describe('mock-render-factory:zoneless', () => {
     expect(second.point.componentInstance.current).toBe('child');
   });
 
+  it('keeps an inherited event separate from an explicit child callback', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const parent: { stored: Action; action: Action } = {
+      stored: 'initial',
+      get action(): Action {
+        return this.stored;
+      },
+      set action(value: Action) {
+        this.stored = value;
+      },
+    };
+    const child: typeof parent = Object.create(parent);
+    const factory = MockRenderFactory(ActionComponent, ['action']);
+    const first = factory(parent);
+    const second = factory(child);
+
+    first.point.componentInstance.changed.emit(payload);
+    await second.whenStable();
+    expect(second.point.componentInstance.current).toBe(payload);
+    second.point.componentInstance.changed.emit('child');
+    expect(calls).toEqual([]);
+    expect(child.action).toBe('child');
+
+    // The same function can be a handler on the child and data on the parent.
+    child.action = payload;
+    second.point.componentInstance.changed.emit('handled');
+    first.point.componentInstance.changed.emit('parent');
+    expect(calls).toEqual(['handled']);
+    expect(parent.action).toBe('parent');
+    expect(child.action).toBe(payload);
+  });
+
+  it('inherits a sealed accessor event through an intermediate scheduler', () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const parent: { stored: Action; action: Action } = {
+      stored: 'initial',
+      get action(): Action {
+        return this.stored;
+      },
+      set action(value: Action) {
+        this.stored = value;
+      },
+    };
+    Object.seal(parent);
+    const child: typeof parent = Object.create(parent);
+    const grandchild: typeof parent = Object.create(child);
+    const factory = MockRenderFactory(ActionComponent, ['action']);
+    const first = factory(parent);
+    const second = factory(grandchild);
+
+    first.point.componentInstance.changed.emit(payload);
+    second.point.componentInstance.changed.emit('next');
+
+    expect(calls).toEqual([]);
+    expect(grandchild.action).toBe('next');
+    expect(child.action).toBe(payload);
+    expect(parent.action).toBe(payload);
+  });
+
   it('calls an inherited handler on the instance without changing the derived prototype', () => {
     TestBed.configureTestingModule({
       declarations: [ActionComponent],

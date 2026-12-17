@@ -13,7 +13,7 @@ import { funcExtractDeps } from './func.extract-deps';
 import { readMockOf } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
-import { observeFormDeclaration, resetFormDeclarations } from './ng-mocks-form-declarations';
+import { observeFormDeclaration, rememberAccessorOverride, resetFormDeclarations } from './ng-mocks-form-declarations';
 import { hasModuleRemoval, resolveModuleOverrides } from './ng-mocks-module-overrides';
 import { observeAliases, resetAliases } from './ng-mocks-provider-aliases';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
@@ -41,6 +41,7 @@ type OverrideTestBed = NativeOverrides & {
       module?: { resolve(type: Type<unknown>): NgModule | null };
     };
   } | null;
+  createComponent?: TestBedStatic['createComponent'];
   ngMocksTemplateOverrides?: NativeOverrides;
 };
 type Middleware = ExistingProvider & { provide: Type<unknown>; useExisting: Type<unknown> };
@@ -68,34 +69,20 @@ export const rememberTemplateDeclaration = (declaration: Type<unknown>): void =>
   templateDeclarations.add(declaration);
 };
 
-// The same standalone declaration can be imported directly or re-exported by several modules.
-const getTemplateDeclarations = (...fields: Array<'imports' | 'exports'>) => {
+// Only the registered pipe receives its TestBed overrides. Follow public re-exports through the module graph.
+export const getRenderPipe = (source: Type<unknown>): Type<unknown> => {
   const queue = [...templateDeclarations];
   const visited = new Set<Type<unknown>>();
   for (let index = 0; index < queue.length; index += 1) {
     const declaration = queue[index];
-    if (visited.has(declaration)) {
-      continue;
-    }
-    visited.add(declaration);
-    if (!isNgDef(declaration, 'm')) {
-      continue;
-    }
-    const metadata = coreReflectModuleResolve(declaration);
-    for (const field of fields) {
-      for (const item of flatten(metadata[field] ?? [])) {
-        queue.push(funcGetType(item));
-      }
-    }
-  }
-  return visited;
-};
-
-// Only the registered pipe receives its TestBed overrides.
-export const getRenderPipe = (source: Type<unknown>): Type<unknown> => {
-  for (const declaration of getTemplateDeclarations('exports')) {
     if (readMockOf(declaration) === source) {
       return declaration;
+    }
+    if (isNgDef(declaration, 'm') && !visited.has(declaration)) {
+      visited.add(declaration);
+      for (const item of flatten(coreReflectModuleResolve(declaration).exports ?? [])) {
+        queue.push(funcGetType(item));
+      }
     }
   }
   return source;
@@ -316,16 +303,14 @@ const installCompiler = (instance: OverrideTestBed): void => {
         observeFormDeclaration(component);
         observeAliases(component);
       }
-      // TestBed can omit standalone directives from its compilation queue.
-      const directives = new Set(compiler.seenDirectives);
-      for (const directive of getTemplateDeclarations('imports', 'exports')) {
-        if (Object.prototype.hasOwnProperty.call(directive, 'ɵdir')) {
-          directives.add(directive);
-        }
-      }
-      for (const directive of directives) {
+      for (const directive of compiler.seenDirectives ?? []) {
         observeFormDeclaration(directive);
         observeAliases(directive);
+      }
+      // Recompiling a direct standalone root replaces its definition without
+      // adding the component to the testing module's declarations.
+      for (const type of overrides.keys()) {
+        observeAliases(type);
       }
       return apply.call(compiler);
     });
@@ -412,6 +397,20 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
       overrideModule: instance.overrideModule,
     };
     coreDefineProperty(instance, 'ngMocksTemplateOverrides', original);
+    const create = instance.createComponent;
+    if (create) {
+      // TestBed also accepts a standalone root without a testing module import.
+      coreDefineProperty(
+        instance,
+        'createComponent',
+        helperCreateClone(create, undefined, undefined, (...args: Parameters<TestBedStatic['createComponent']>) => {
+          if (!templateDeclarations.has(args[0])) {
+            observeAliases(args[0]);
+          }
+          return create.apply(instance, args);
+        }),
+      );
+    }
     for (const method of ['overrideComponent', 'overrideDirective', 'overridePipe', 'overrideModule'] as const) {
       const delegate = original[method];
       if (!delegate) {
@@ -422,6 +421,12 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
         method,
         helperCreateClone(delegate, undefined, undefined, (source: Type<unknown>, override: Override) => {
           const result = delegate.call(instance, source, override);
+          if (method === 'overrideComponent' || method === 'overrideDirective') {
+            const providers = override.set?.providers ?? override.add?.providers;
+            if (providers) {
+              rememberAccessorOverride(source, providers);
+            }
+          }
           const testBed: typeof TestBed & { ngMocksOverrides?: Map<Type<unknown>, { override: Override }> } = TestBed;
           if (method === 'overrideModule' && testBed.ngMocksOverrides?.get(source)?.override === override) {
             restoreModuleOverrides(instance, source, override.set!);
