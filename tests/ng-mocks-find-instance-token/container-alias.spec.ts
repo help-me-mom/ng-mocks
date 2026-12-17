@@ -1,5 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Directive, forwardRef, InjectionToken } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  forwardRef,
+  InjectionToken,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockRender, ngMocks } from 'ng-mocks';
@@ -135,6 +140,47 @@ describe('ng-mocks-find-instance-token:container-alias', () => {
       instance,
     ]);
     expect(calls).toBe(0);
+  });
+
+  it('keeps the DOM ancestor lazy when the container supplies an alias to ElementRef', () => {
+    @Directive({
+      selector: '[anchorElement]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [{ provide: Service, useExisting: ElementRef }],
+    })
+    class AnchorElement {}
+
+    TestBed.configureTestingModule({ declarations: [AnchorElement] });
+    const fixture = MockRender(
+      '<div lazyAncestor><ng-container anchorElement><span childAlias></span></ng-container></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(token);
+    expect(instance instanceof ElementRef).toBe(true);
+    expect(ngMocks.get(child, token)).toBe(instance);
+    expect(ngMocks.findInstances(child, token)).toEqual([instance]);
+    expect(calls).toBe(0);
+  });
+
+  it('resolves a forwarded child alias to the ElementRef of its container', () => {
+    @Directive({
+      selector: '[anchorElement]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [{ provide: Service, useExisting: ElementRef }],
+    })
+    class AnchorElement {}
+
+    TestBed.configureTestingModule({ declarations: [AnchorElement] });
+    const fixture = MockRender(
+      '<div lazyAncestor><ng-container anchorElement><span forwardedChild></span></ng-container></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    const instance = child.injector.get(token);
+    const initial = reads;
+    expect(ngMocks.get(child, token)).toBe(instance);
+    expect(ngMocks.findInstances(child, token)).toEqual([instance]);
+    expect(calls).toBe(0);
+    expect(reads).toBe(initial);
   });
 
   it('keeps the DOM ancestor lazy when only the alias target is on the container', () => {

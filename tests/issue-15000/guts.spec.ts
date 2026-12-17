@@ -424,6 +424,47 @@ describe('issue-15000:guts', () => {
     expect(ngMocks.get<string>(API_URL)).toBe('/api');
   });
 
+  it('keeps an explicit request-wide choice when an unrelated real sibling remains', () => {
+    const excluded = ngMocks.guts(
+      UrlModule,
+      [{ ngModule: BaseModule }, { ngModule: ConfigModule }],
+      API_URL,
+    );
+    const kept = ngMocks.guts([API_URL, OtherModule], {
+      ngModule: OtherBaseModule,
+    });
+    const [wrapper, ...siblings] = excluded.imports!;
+
+    TestBed.configureTestingModule({
+      imports: [wrapper, ...kept.imports!, ...siblings],
+    });
+
+    expect(ngMocks.get<string>(API_URL)).toBe('/api');
+  });
+
+  it('leaves the provider list of an excluded nested wrapper unread', () => {
+    let reads = 0;
+    const wrapper = {
+      ngModule: OtherModule,
+      get providers() {
+        reads += 1;
+        return [{ provide: API_URL, useValue: '/skipped' }];
+      },
+    };
+    @NgModule({ imports: [wrapper] })
+    class ExcludedWrapperParent {}
+
+    const metadata = ngMocks.guts(
+      ExcludedWrapperParent,
+      { ngModule: BaseModule },
+      OtherModule,
+    );
+    metadata.imports!.push(BaseModule);
+    TestBed.configureTestingModule(metadata);
+    expect(reads).toBe(0);
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
   it('uses the first active wrapper to order requests on the original imports array', () => {
     const excluded = ngMocks.guts(
       UrlModule,
@@ -529,6 +570,178 @@ describe('issue-15000:guts', () => {
 
     expect(ngMocks.get<string>(API_URL)).toBe('/new');
     expect(ngMocks.get(MULTI)).toEqual(['base']);
+  });
+
+  it('discards the removed sibling exclusion while keeping the nested wrapper active', () => {
+    const metadata = ngMocks.guts([MULTI, UrlModule], ParentModule, [
+      CONFIG,
+      API_URL,
+    ]);
+    const imports = metadata.imports!;
+    imports[imports.indexOf(UrlModule)] = ReplacementModule;
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get<string>(API_URL)).toBe('/new');
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'first']);
+  });
+
+  it('keeps a sibling exclusion when a nested bare mock has no provider choices', () => {
+    const metadata = ngMocks.guts(
+      UrlModule,
+      BareParentModule,
+      API_URL,
+    );
+    TestBed.configureTestingModule(metadata);
+
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+    expect(ngMocks.get(CONFIG)).toBe('');
+  });
+
+  it('keeps a sibling exclusion after replacing the last mock in a copy of the imports', () => {
+    const metadata = ngMocks.guts([MULTI, UrlModule], ParentModule, [
+      CONFIG,
+      API_URL,
+    ]);
+    const imports = [...metadata.imports!];
+    imports[0] = BaseModule;
+    TestBed.configureTestingModule({ imports });
+
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
+  it('preserves a kept sibling exclusion after replacing the last mock in place', () => {
+    const metadata = ngMocks.guts([MULTI, UrlModule], ParentModule, [
+      CONFIG,
+      API_URL,
+    ]);
+    metadata.imports![0] = BaseModule;
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
+  it('preserves a kept sibling exclusion when a real import replaces a direct wrapper', () => {
+    const metadata = ngMocks.guts([MULTI, UrlModule], first, [
+      CONFIG,
+      API_URL,
+    ]);
+    metadata.imports![0] = BaseModule;
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
+  it('keeps an exclusion for a provider on a retained re-export', () => {
+    @NgModule({ exports: [UrlModule] })
+    class ReexportModule {}
+
+    const metadata = ngMocks.guts(
+      [MULTI, ReexportModule, ConfigModule],
+      ParentModule,
+      [CONFIG, API_URL],
+    );
+    const imports = metadata.imports!;
+    imports.splice(imports.indexOf(ConfigModule), 1);
+    imports.push(BaseModule);
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
+  it('keeps an exclusion for a provider on a retained nested wrapper', () => {
+    let reads = 0;
+    const wrapper = {
+      ngModule: OtherModule,
+      get providers() {
+        reads += 1;
+        return [{ provide: API_URL, useValue: '/wrapper' }];
+      },
+    };
+    @NgModule({
+      imports: [{ ngModule: OtherBaseModule }, wrapper],
+    })
+    class WrappedModule {}
+
+    const metadata = ngMocks.guts(
+      [MULTI, WrappedModule, ConfigModule],
+      ParentModule,
+      [CONFIG, API_URL],
+    );
+    const imports = metadata.imports!;
+    imports.splice(imports.indexOf(ConfigModule), 1);
+    imports.push(BaseModule);
+    TestBed.configureTestingModule(metadata);
+
+    expect(reads).toBe(1);
+    expect(ngMocks.get(CONFIG)).toBe('base');
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
+  });
+
+  it('keeps an unchanged real wrapper and sibling in their original order', () => {
+    const metadata = ngMocks.guts(
+      [BaseModule, CONFIG, MULTI, OtherBaseModule],
+      ParentModule,
+    );
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(CONFIG)).toBe('first');
+    expect(ngMocks.get(MULTI)).toEqual(['base', 'other', 'first']);
+  });
+
+  it('discards the removed sibling exclusion when a different kept module remains', () => {
+    const metadata = ngMocks.guts(
+      [MULTI, UrlModule, OtherModule],
+      ParentModule,
+      [CONFIG, API_URL],
+    );
+    const imports = metadata.imports!;
+    imports.splice(imports.indexOf(UrlModule), 1);
+    imports.push(BaseModule, ReplacementModule);
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get<string>(API_URL)).toBe('/new');
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+  });
+
+  it('keeps only the active sibling exclusions after copying nested imports', () => {
+    const metadata = ngMocks.guts(
+      [MULTI, UrlModule, ConfigModule],
+      ParentModule,
+      [CONFIG, API_URL],
+    );
+    const imports = [...metadata.imports!];
+    imports.splice(imports.indexOf(UrlModule), 1);
+    TestBed.configureTestingModule({
+      imports: [...imports, BaseModule, ReplacementModule],
+    });
+
+    expect(ngMocks.get<string>(API_URL)).toBe('/new');
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['base']);
+  });
+
+  it('keeps an exclusion shared by a surviving module and a superseded wrapper', () => {
+    const metadata = ngMocks.guts(
+      [UrlModule, ConfigModule],
+      {
+        ngModule: OtherModule,
+        providers: [{ provide: CONFIG, useValue: 'wrapper' }],
+      },
+      [CONFIG, API_URL],
+    );
+    metadata.imports!.push(OtherModule);
+    TestBed.configureTestingModule(metadata);
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(() => ngMocks.get<string>(API_URL)).toThrow();
   });
 
   it('keeps a sibling exclusion when adding a real module to copied wrapper imports', () => {

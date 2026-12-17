@@ -145,10 +145,19 @@ const trackGeneratedProviders = (providers: unknown[], supplied: ReadonlySet<unk
   }
 };
 
-export const buildModule = ({ forwardRefs, ...data }: ResolvedBuilderData) => {
+export const buildModule = (
+  { forwardRefs, ...data }: ResolvedBuilderData,
+  discovery?: CoreDefStack<unknown, unknown>,
+) => {
   const stash = new MockBuilderStash();
   stash.backup();
   const defStack = new CoreDefStack(forwardRefs);
+  // Mixed TestBed metadata has already resolved imports and wrapper getters. Keep the builder's decisions isolated.
+  if (discovery) {
+    for (const [source, entry] of discovery.moduleEntries) {
+      defStack.moduleEntries.set(source, entry);
+    }
+  }
   ngMocksUniverse.config.set('mockNgDefResolver', defStack);
   ngMocksUniverse.flags.add('hasRootModule');
 
@@ -232,7 +241,10 @@ export abstract class MockBuilderPromise implements IMockBuilder {
   protected readonly beforeCC: Set<(testBed: TestBedStatic) => void> = new Set();
   protected readonly buildConfig: BuilderRequest;
 
-  public constructor(configDefault: IMockBuilderConfigAll) {
+  public constructor(
+    configDefault: IMockBuilderConfigAll,
+    protected readonly discovery?: CoreDefStack<unknown, unknown>,
+  ) {
     this.buildConfig = {
       configDefault,
       configDef: new Map(),

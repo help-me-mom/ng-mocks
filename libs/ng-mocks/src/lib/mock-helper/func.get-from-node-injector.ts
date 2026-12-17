@@ -19,7 +19,7 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 import { getDeclaredParent } from './crawl/el-def-get-parent';
 import nestedCheckParent from './crawl/nested-check-parent';
 import { Node } from './func.get-from-node';
-import resolveLocalInstance from './func.is-local-instance';
+import getLocalInstance from './func.is-local-instance';
 import { getIvyDirectives } from './func.parse-provider-tokens-directives';
 
 // Angular creates these references at the node without listing them in providerTokens.
@@ -37,7 +37,8 @@ const hasNodeFactory = (token: object): boolean =>
   typeof Object.getOwnPropertyDescriptor(token, '__NG_ELEMENT_ID__')?.value === 'function';
 
 export const isElementToken = (token: unknown): boolean =>
-  (typeof token === 'function' && hasNodeFactory(token)) || elementTokens.has(token);
+  elementTokens.has(token) ||
+  ((typeof token === 'function' || (!!token && typeof token === 'object')) && hasNodeFactory(token));
 
 // Root views, including dynamically created components, can have their own external injector.
 const inheritsUnregisteredToken = (node: DebugNode, token: unknown): boolean => {
@@ -201,6 +202,22 @@ const getParentWithInjector = (node: DebugNode, parent: DebugNode | null, token:
 // A missing provider must not match an explicitly provided undefined.
 const matchesInjector = (injector: Injector | undefined, token: unknown, instance: unknown): boolean =>
   !!injector && Object.is(instance, coreInjector(token, injector, {}));
+
+// A native alias can belong to the requested node or its structural parent.
+const resolveLocalInstance = (node: DebugNode, token: unknown, instance: unknown) => {
+  const local = getLocalInstance(node, token, instance);
+  // Forwarded targets are opaque. An ElementRef still identifies its own node without another injection.
+  if (
+    (token === undefined || (typeof local !== 'boolean' && local.target === undefined)) &&
+    instance instanceof ElementRef
+  ) {
+    const element = Object.getOwnPropertyDescriptor(instance, 'nativeElement');
+    if (element && element.value === node.nativeNode) {
+      return true;
+    }
+  }
+  return typeof local === 'boolean' ? local : isElementToken(local.target) || local;
+};
 
 const matchesParent = (
   node: DebugNode,

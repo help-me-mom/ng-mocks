@@ -17,10 +17,12 @@ export const createDependencyFilter =
   };
 
 // Resolve forward references before comparing the cache or deciding which aliases to keep.
-export default ({ providers, ...data }: BuilderRequest): ResolvedBuilderData => {
+export default (
+  { providers, ...data }: BuilderRequest,
+  forwardRefs = new Map<unknown, unknown>(),
+): ResolvedBuilderData => {
   const providerDef: BuilderData['providerDef'] = new Map();
   const resolved = new Map<object, object>();
-  const forwardRefs = new Map<unknown, unknown>();
   const resolve = (entry: unknown) => funcResolveProvider(entry, resolved, forwardRefs);
   for (const entry of providers) {
     if ('remove' in entry) {

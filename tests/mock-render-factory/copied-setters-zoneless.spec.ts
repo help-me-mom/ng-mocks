@@ -85,6 +85,116 @@ describe('mock-render-factory:copied-setters-zoneless', () => {
     expect(ngMocks.formatText(fixture)).toBe('updated');
   });
 
+  it('keeps an inherited proxy setter and its notifications when adding a getter', async () => {
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = Object.seal({ value: 'initial' });
+    const wrapper = source(params).componentInstance;
+    const setter = Object.getOwnPropertyDescriptor(
+      wrapper,
+      'value',
+    )!.set!;
+    const target = ngMocks.stub({ value: '' }, wrapper);
+    const fixture = render(target);
+    await fixture.whenStable();
+    const child: typeof target = Object.create(target);
+
+    ngMocks.stub(child, 'value', 'get');
+    expect(ngMocks.stub(child, 'value', 'set')).toBe(setter);
+    child.value = 'updated';
+    await fixture.whenStable();
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('isolates a generated accessor copied from a rendered child of rendered parameters', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: '' };
+    ngMocks.stub(source, 'value', 'get');
+    ngMocks.stub(source, 'value', 'set');
+    source.value = 'initial';
+    const first = render(source);
+    const child: typeof source = Object.create(source);
+    const second = render(child);
+    await second.whenStable();
+
+    const copy = ngMocks.stub({ value: '' }, child);
+    copy.value = 'local';
+    expect(copy.value).toBe('local');
+    expect(source.value).toBe('initial');
+    expect(child.value).toBe('initial');
+    source.value = 'updated';
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('updates inherited bindings when the rendered prototype gets a new getter', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const first = render({ value: 'initial' });
+    const parent = first.componentInstance;
+    const child: typeof parent = Object.create(parent);
+    const second = render(child);
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('initial');
+
+    // The child still inherits this binding when the prototype starts reading a local value.
+    ngMocks.stubMember(parent, 'value', () => 'changed', 'get');
+    await second.whenStable();
+    expect(child.value).toBe('changed');
+    expect(ngMocks.formatText(first)).toBe('changed');
+    expect(ngMocks.formatText(second)).toBe('changed');
+  });
+
+  it('keeps the original getter live when the child gains its own setter', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const params = { value: 'initial' };
+    const first = render(params);
+    const parent = first.componentInstance;
+    const child: typeof parent = Object.create(parent);
+    const second = render(child);
+    const replacement = render({ value: 'replacement' });
+    await second.whenStable();
+
+    // Installing a setter gives the child its own copy of the original getter.
+    ngMocks.stubMember(child, 'value', () => undefined, 'set');
+    ngMocks.stub(parent, replacement.componentInstance);
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('replacement');
+    expect(ngMocks.formatText(second)).toBe('initial');
+
+    params.value = 'updated';
+    await second.whenStable();
+    expect(child.value).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('keeps the copied data getter subscribed when a child replaces only the setter', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'initial' };
+    render(source);
+    const parent = ngMocks.stub({ value: '' }, source);
+    const first = render(parent);
+    const child: typeof parent = Object.create(parent);
+    const second = render(child);
+    const replacement = { value: 'replacement' };
+    render(replacement);
+    await second.whenStable();
+
+    ngMocks.stubMember(child, 'value', () => undefined, 'set');
+    ngMocks.stub(parent, replacement);
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('replacement');
+    expect(ngMocks.formatText(second)).toBe('initial');
+
+    source.value = 'updated';
+    await second.whenStable();
+    expect(child.value).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
   it('uses the copied setter identity even when a prototype has the same scheduler', async () => {
     const source = MockRenderFactory('', []);
     const render = MockRenderFactory(TargetComponent, ['value']);

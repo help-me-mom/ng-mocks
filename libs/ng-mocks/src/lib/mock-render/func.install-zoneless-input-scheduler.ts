@@ -134,7 +134,8 @@ export const observeStub = (source: object, input: keyof any, descriptor: Proper
     return;
   }
   // Read the property just installed. A getter-only stub retains the shared setter.
-  const stub = Object.getOwnPropertyDescriptor(source, input)!.set;
+  const installed = Object.getOwnPropertyDescriptor(source, input)!;
+  const stub = installed.set;
   const current = stub && setters.get(stub);
   const { owner, parameter } = observeReadBinding(source, input);
   if ('value' in descriptor) {
@@ -147,8 +148,13 @@ export const observeStub = (source: object, input: keyof any, descriptor: Proper
     setters.set(set, { subscription, stub });
     Object.defineProperty(source, input, { set });
   }
-  if ('value' in descriptor || 'get' in descriptor) {
-    linkCopy(subscription, owner ?? getReaderSubscription(descriptor) ?? current?.subscription);
+  const changed = 'value' in descriptor || 'get' in descriptor;
+  // An own setter can also make an inherited getter independent of its prototype.
+  const reader = owner ?? getReaderSubscription(installed);
+  if (changed || reader) {
+    linkCopy(subscription, reader ?? current?.subscription);
+  }
+  if (changed) {
     // Installing a copied getter can change the current value without calling a setter.
     notify(subscription);
   }
@@ -162,11 +168,13 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
   }
   const own = Object.getOwnPropertyDescriptor(source, input);
   const descriptor = own ?? helperExtractPropertyDescriptor(source, input);
-  const current = own?.set && setters.get(own.set);
+  const current = descriptor?.set && setters.get(descriptor.set);
   // Each wrapper can be rebound without disconnecting the other users of its parameters.
   const subscription = properties.get(input) ?? { listeners: new Set<ChangeDetectorRef>(), writing: false };
   properties.set(input, subscription);
-  linkCopy(subscription, shared ?? getReaderSubscription(descriptor) ?? current?.subscription);
+  // Follow the prototype when it replaces an inherited binding. Its setter is already scheduled.
+  const owner = !own && current ? observe(Object.getPrototypeOf(source), input, shared) : shared;
+  linkCopy(subscription, owner ?? getReaderSubscription(descriptor) ?? current?.subscription);
   if (current) {
     return subscription;
   }

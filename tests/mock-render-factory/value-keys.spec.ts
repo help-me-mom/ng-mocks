@@ -295,6 +295,49 @@ describe('mock-render-factory:value-keys', () => {
     expect(ngMocks.stub(wrapper, 'action', 'get')).toBe(getter);
   });
 
+  it('keeps an inherited renamed getter when adding an explicit setter', () => {
+    const params = { read: 'original' };
+    const source = MockRenderFactory('', ['read'])(
+      params,
+    ).componentInstance;
+    const getter = Object.getOwnPropertyDescriptor(
+      source,
+      'read',
+    )!.get!;
+    const parent = { action: '' };
+    ngMocks.stubMember(parent, 'action', getter, 'get');
+    const child: typeof parent = Object.create(parent);
+
+    ngMocks.stubMember(child, 'action', () => undefined, 'set');
+    ngMocks.stubMember(parent, 'action', () => 'new', 'get');
+    expect(ngMocks.stub(child, 'action', 'get')).toBe(getter);
+    expect(child.action).toBe('original');
+    params.read = 'updated';
+    expect(child.action).toBe('updated');
+    expect(parent.action).toBe('new');
+  });
+
+  it('keeps an inherited renamed getter when generating a setter', () => {
+    const params = { read: 'original' };
+    const source = MockRenderFactory('', ['read'])(
+      params,
+    ).componentInstance;
+    const getter = Object.getOwnPropertyDescriptor(
+      source,
+      'read',
+    )!.get!;
+    const parent = { action: '' };
+    ngMocks.stubMember(parent, 'action', getter, 'get');
+    const child: typeof parent = Object.create(parent);
+
+    const setter = ngMocks.stub(child, 'action', 'set');
+    expect(ngMocks.stub(child, 'action', 'get')).toBe(getter);
+    expect(ngMocks.stub(child, 'action', 'set')).toBe(setter);
+    child.action = 'local';
+    expect(child.action).toBe('original');
+    expect(params.read).toBe('original');
+  });
+
   it('restores a renamed getter to its original key after copying the wrapper', () => {
     const render = MockRenderFactory('', ['read', 'action'], {
       valueKeys: ['read'],

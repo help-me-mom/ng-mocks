@@ -1,6 +1,12 @@
 import funcGetName, { getFunctionName } from '../common/func.get-name';
 import { getGlobalState } from '../common/ng-mocks-universe';
-import { createsBindingCycle, getBindingTarget, getStubBinding, getStubGetter } from '../mock-render/func.binding';
+import {
+  createsBindingCycle,
+  getAccessorOwner,
+  getBindingTarget,
+  getStubBinding,
+  getStubGetter,
+} from '../mock-render/func.binding';
 import { getBindingOwner, replacements } from '../mock-render/func.binding-values';
 import { getStubSetter, observeStub } from '../mock-render/func.install-zoneless-input-scheduler';
 import { resetOutputValue } from '../mock-render/func.output-binding';
@@ -16,13 +22,8 @@ const getMockName = (instance: object) => {
   return typeof prototype === 'function' ? (getFunctionName(prototype) ?? 'arrowFunction') : funcGetName(instance);
 };
 
-const getSuppliedAccessors = (source: object, key: string | symbol) => {
-  let owner = source;
-  while (owner && !Object.prototype.hasOwnProperty.call(owner, key)) {
-    owner = Object.getPrototypeOf(owner);
-  }
-  return replacements.get(owner)?.get(key);
-};
+const getSuppliedAccessors = (source: object, key: string | symbol) =>
+  replacements.get(getAccessorOwner(source, key))?.get(key);
 
 export const defineMember = (
   instance: object,
@@ -42,8 +43,9 @@ export const defineMember = (
   const supplied =
     retained && !Object.prototype.hasOwnProperty.call(instance, key) && getSuppliedAccessors(instance, key);
   Object.defineProperty(instance, key, member);
-  if (supplied && supplied[other] === retained) {
-    recordStub(instance, key, { [other]: retained }, false);
+  // Renamed getters and scheduled setters can wrap the accessor supplied by the caller.
+  if (supplied && getStubValue(supplied, other) === getStubValue(member, other)) {
+    recordStub(instance, key, { [other]: supplied[other] }, false);
   }
   return member;
 };

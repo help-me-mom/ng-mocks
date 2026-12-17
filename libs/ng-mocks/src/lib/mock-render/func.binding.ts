@@ -100,13 +100,22 @@ export const getBindingSource = (instance: object, key: keyof any) => getBinding
 
 export const getPairedSetter = (descriptor?: PropertyDescriptor) => getAccessorBinding(descriptor, 'get')?.set;
 
+// A binding installed on a prototype also applies to descendants unless a nearer property shadows it.
+export const getAccessorOwner = (source: object, key: string | symbol, installingOn?: object) => {
+  let owner = source;
+  while (owner && owner !== installingOn && !Object.prototype.hasOwnProperty.call(owner, key)) {
+    owner = Object.getPrototypeOf(owner);
+  }
+  return owner;
+};
+
 // Follow aliases without reading user getters. A copy can introduce a cycle or encounter an existing one.
 const resolveBinding = (owner: object, name: string | symbol, target?: BindingTarget, accessor?: keyof Binding) => {
   let instance = owner;
   let key = name;
   const seen = new Set<BindingSource>();
   while (target && 'source' in target) {
-    if ((target.source === owner && target.key === name) || seen.has(target)) {
+    if ((target.key === name && getAccessorOwner(target.source, name, owner) === owner) || seen.has(target)) {
       return undefined;
     }
     seen.add(target);
