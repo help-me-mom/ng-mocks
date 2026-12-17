@@ -69,6 +69,65 @@ describe('ng-mocks-change:single-select', () => {
     expect(ngMocks.find('select').nativeElement.value).toBe('1');
   });
 
+  it('reports the option selected by index during a plain select edit', () => {
+    MockRender(`<select>
+      <option value="first">First</option>
+      <option value="second">Second</option>
+    </select>`);
+    const select = ngMocks.find<HTMLSelectElement>('select');
+    const element = select.nativeElement;
+    const values: string[] = [];
+    element.addEventListener('input', () => {
+      values.push(element.value);
+      element.selectedIndex = 1;
+    });
+    element.addEventListener('change', () =>
+      values.push(element.value),
+    );
+    element.addEventListener('blur', () =>
+      values.push(element.value),
+    );
+
+    ngMocks.change(select, 'missing');
+
+    expect(values).toEqual(['missing', 'second', 'second']);
+    expect(element.selectedIndex).toBe(1);
+    expect(element.value).toBe('second');
+    expect(
+      Object.getOwnPropertyDescriptor(element, 'value'),
+    ).toBeUndefined();
+  });
+
+  it('applies each plain select write before the next listener runs', () => {
+    MockRender(`<select>
+      <option value="first">First</option>
+      <option value="second">Second</option>
+    </select>`);
+    const select = ngMocks.find<HTMLSelectElement>('select');
+    const element = select.nativeElement;
+    const prototype = Object.getPrototypeOf(element);
+    const selections: number[] = [];
+    element.addEventListener('input', () => {
+      element.value = 'second';
+      selections.push(element.selectedIndex);
+    });
+    element.addEventListener('change', () => {
+      selections.push(element.selectedIndex);
+      // The final selection must survive restoration of the native setter.
+      element.selectedIndex = 0;
+    });
+    element.addEventListener('blur', () =>
+      selections.push(element.selectedIndex),
+    );
+
+    ngMocks.change(select, 'missing');
+
+    expect(selections).toEqual([1, 1, 0]);
+    expect(Object.getPrototypeOf(element) === prototype).toBe(true);
+    expect(element.selectedIndex).toBe(0);
+    expect(element.value).toBe('first');
+  });
+
   it('distinguishes a string ngValue from an Angular option ID', () => {
     const fixture = MockRender(TargetComponent);
     const component = fixture.point.componentInstance;

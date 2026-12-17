@@ -2,6 +2,7 @@ import {
   Directive,
   ElementRef,
   OnDestroy,
+  OnInit,
   Renderer2,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -194,6 +195,103 @@ class CommitDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+@Directive({
+  providers: [
+    {
+      provide: NG_VALUE_ACCESSOR,
+      useExisting: WriterDirective,
+      multi: true,
+    },
+  ],
+  selector: 'input[writerControl]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class WriterDirective implements ControlValueAccessor {
+  public onChange: (value: string) => void = () => undefined;
+  public onTouched: () => void = () => undefined;
+
+  public constructor(
+    private readonly element: ElementRef,
+    private readonly renderer: Renderer2,
+  ) {}
+
+  public registerOnChange(callback: (value: string) => void): void {
+    this.onChange = callback;
+  }
+
+  public registerOnTouched(callback: () => void): void {
+    this.onTouched = callback;
+  }
+
+  public writeValue(value: string): void {
+    this.renderer.setProperty(
+      this.element.nativeElement,
+      'value',
+      value,
+    );
+  }
+}
+
+@Directive({
+  selector: 'input[siblingListener]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class SiblingDirective implements OnInit, OnDestroy {
+  public readonly events: string[] = [];
+  private readonly removeInput: () => void;
+  private removeBlur: () => void = () => undefined;
+
+  public constructor(
+    private readonly element: ElementRef,
+    private readonly renderer: Renderer2,
+  ) {
+    this.removeInput = renderer.listen(
+      element.nativeElement,
+      'input',
+      () => {
+        this.events.push('input');
+      },
+    );
+  }
+
+  public ngOnInit(): void {
+    this.removeBlur = this.renderer.listen(
+      this.element.nativeElement,
+      'blur',
+      () => {
+        this.events.push('blur');
+      },
+    );
+  }
+
+  public ngOnDestroy(): void {
+    this.removeInput();
+    this.removeBlur();
+  }
+}
+
+@Directive({
+  providers: [
+    SiblingDirective,
+    {
+      provide: NG_VALUE_ACCESSOR,
+      useExisting: InjectingDirective,
+      multi: true,
+    },
+  ],
+  selector: 'input[injectingControl]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class InjectingDirective extends WriterDirective {
+  public constructor(
+    element: ElementRef,
+    renderer: Renderer2,
+    public readonly sibling: SiblingDirective,
+  ) {
+    super(element, renderer);
+  }
+}
+
 describe('ng-mocks-change:renderer listeners', () => {
   const template =
     '<input rendererControl [formControl]="control" />';
@@ -243,6 +341,23 @@ describe('ng-mocks-change:renderer listeners', () => {
 
     expect(accessor.registerOnChange).toBe(change);
     expect(accessor.registerOnTouched).toBe(touch);
+  });
+
+  it('disconnects listeners without adding methods to a sealed accessor', () => {
+    const fixture = MockRender(template, {
+      control: new FormControl('initial'),
+    });
+    const accessor = ngMocks.findInstance(CvaDirective);
+    Object.seal(accessor);
+
+    fixture.destroy();
+
+    expect(accessor.registerOnChange).toBe(
+      CvaDirective.prototype.registerOnChange,
+    );
+    expect(accessor.registerOnTouched).toBe(
+      CvaDirective.prototype.registerOnTouched,
+    );
   });
 
   it('touches the control through the renderer without an edit', () => {
@@ -423,6 +538,140 @@ describe('ng-mocks-change:renderer listeners', () => {
     ngMocks.trigger(element, 'input');
     ngMocks.trigger(element, 'blur');
     expect(validator.events).toEqual(['input', 'blur']);
+  });
+
+  it('keeps sibling setup listeners separate when the accessor only writes through the renderer', () => {
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective, SiblingDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender(
+      '<input writerControl siblingListener [formControl]="control" />',
+      { control },
+    );
+    const element = ngMocks.find(WriterDirective);
+    const sibling = ngMocks.get(element, SiblingDirective);
+
+    ngMocks.change(element, 'updated');
+    expect(control.value).toBe('updated');
+    expect(control.untouched).toBe(true);
+
+    ngMocks.touch(element);
+    expect(control.touched).toBe(true);
+    expect(sibling.events).toEqual([]);
+  });
+
+  it('does not count a listener installed while resolving a constructor dependency', () => {
+    TestBed.configureTestingModule({
+      declarations: [InjectingDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input injectingControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(InjectingDirective);
+    const accessor = ngMocks.get(element, InjectingDirective);
+
+    ngMocks.change(element, 'updated');
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(accessor.sibling.events).toEqual([]);
+
+    ngMocks.trigger(element, 'input');
+    expect(accessor.sibling.events).toEqual(['input']);
+  });
+
+  it('allows a validator to be sealed after registration', () => {
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective, ValidatorDirective],
+    });
+    MockRender(
+      '<input writerControl rendererValidator [formControl]="control" />',
+      {
+        control: new FormControl('initial'),
+      },
+    );
+    const validator = ngMocks.findInstance(ValidatorDirective);
+    Object.seal(validator);
+
+    expect(() => TestBed.resetTestingModule()).not.toThrow();
+    expect(validator.registerOnValidatorChange).toBe(
+      ValidatorDirective.prototype.registerOnValidatorChange,
+    );
+  });
+
+  it('keeps validator events separate when the accessor only writes through the renderer', () => {
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective, ValidatorDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender(
+      '<input writerControl rendererValidator [formControl]="control" />',
+      { control },
+    );
+    const element = ngMocks.find(WriterDirective);
+    const validator = ngMocks.get(element, ValidatorDirective);
+
+    ngMocks.change(element, 'updated');
+    expect(control.value).toBe('updated');
+    expect(element.nativeElement.value).toBe('updated');
+    expect(control.untouched).toBe(true);
+
+    ngMocks.touch(element);
+    expect(control.touched).toBe(true);
+    expect(validator.events).toEqual([]);
+  });
+
+  it('keeps deferred validator listeners separate from the model callbacks', async () => {
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective, ValidatorDirective],
+      imports: [FormsModule],
+    });
+    const fixture = MockRender(
+      `<form>
+        <input writerControl rendererValidator name="inputName" [(ngModel)]="inputValue" />
+      </form>`,
+      { inputValue: 'initial' },
+    );
+    // NgForm connects the validator after ngOnChanges has returned.
+    await fixture.whenStable();
+    const element = ngMocks.find(WriterDirective);
+    const model = ngMocks.get(element, NgModel);
+    const validator = ngMocks.get(element, ValidatorDirective);
+
+    ngMocks.change(element, 'updated');
+    expect(fixture.componentInstance.inputValue).toBe('updated');
+    expect(model.untouched).toBe(true);
+
+    ngMocks.touch(element);
+    expect(model.touched).toBe(true);
+    expect(validator.events).toEqual([]);
+  });
+
+  it('keeps validator events separate after replacing a named control', () => {
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective, ValidatorDirective],
+    });
+    const form = new FormGroup({ field: new FormControl('initial') });
+    const fixture = MockRender(
+      `<form [formGroup]="form">
+        <input writerControl rendererValidator formControlName="field" />
+      </form>`,
+      { form },
+    );
+    const element = ngMocks.find(WriterDirective);
+    const validator = ngMocks.get(element, ValidatorDirective);
+    const replacement = new FormControl('replacement');
+    form.setControl('field', replacement);
+    fixture.detectChanges();
+
+    ngMocks.change(element, 'updated');
+    expect(replacement.value).toBe('updated');
+    expect(replacement.untouched).toBe(true);
+
+    ngMocks.touch(element);
+    expect(replacement.touched).toBe(true);
+    expect(validator.events).toEqual([]);
   });
 
   it('leaves read-only registration methods on the accessor', () => {

@@ -326,6 +326,55 @@ describe('mock-render-factory:zoneless', () => {
     expect(second.point.componentInstance.current).toBe('child');
   });
 
+  it('shadows an emitted function inherited from a sealed parent without calling it', async () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const parent: { action?: Action } = Object.seal({
+      action: undefined,
+    });
+    const child: typeof parent = Object.create(parent);
+    const factory = MockRenderFactory(ActionComponent, ['action']);
+    const first = factory(parent);
+    const second = factory(child);
+
+    // The inherited function is the parent's last event.
+    first.point.componentInstance.changed.emit(payload);
+    expect(child.action).toBe(payload);
+    second.point.componentInstance.changed.emit('child');
+    await second.whenStable();
+    expect(calls).toEqual([]);
+    expect(parent.action).toBe(payload);
+    expect(child.action).toBe('child');
+    expect(second.point.componentInstance.current).toBe('child');
+  });
+
+  it('calls an inherited handler on the instance without changing the derived prototype', () => {
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    let receiver: object | undefined;
+    class Base {
+      public action(): void {
+        receiver = this;
+      }
+    }
+    class Params extends Base {}
+
+    // The base method is locked. Other instances must still inherit it directly.
+    Object.seal(Base.prototype);
+    const params = new Params();
+    const fixture = MockRender(ActionComponent, params);
+    fixture.point.componentInstance.changed.emit('event');
+
+    expect(receiver === params).toBe(true);
+    expect(
+      Object.getOwnPropertyDescriptor(Params.prototype, 'action'),
+    ).toBeUndefined();
+  });
+
   it('keeps an emitted function as data when a live copy receives the next event', async () => {
     TestBed.configureTestingModule({
       declarations: [ActionComponent],

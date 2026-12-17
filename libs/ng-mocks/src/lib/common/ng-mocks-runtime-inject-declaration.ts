@@ -3,21 +3,38 @@ import * as angularCore from '@angular/core';
 
 import coreDefineProperty from './core.define-property';
 
-// Angular's node injector delegates a request to the environment injector in its current view.
-// Capture that request before a child environment injector can construct a provider of its own.
-export default (factory: () => any, resolve: (token: unknown, get: () => any) => any): any => {
-  const view = (angularCore as any).ɵɵgetCurrentView();
-  const node = (angularCore as any).ɵɵdirectiveInject(Injector)._tNode;
-  const pending: Array<{ resolving: boolean }> = [];
+interface NodeFactory {
+  resolving: boolean;
+}
+
+type View = Record<number, NodeFactory> & { 1: { blueprint: NodeFactory[] } };
+interface Node {
+  providerIndexes: number;
+  directiveEnd: number;
+}
+
+// Angular passes the view and node as the last two arguments to an Ivy factory.
+export const getPendingFactories = (view: View, node: Node) => {
+  const pending: NodeFactory[] = [];
   // Only another factory on the owner's own node can start a different request at the same location.
-  // The low 20 bits give the start of this node's providers. directiveEnd includes its directives.
-  for (let index = node.providerIndexes & 1_048_575; index < node.directiveEnd; index += 1) {
+  // Early Ivy stores the first provider in 16 bits. Later layouts use 20.
+  const start = node.providerIndexes & 1_048_575;
+  for (let index = start > node.directiveEnd ? start & 65_535 : start; index < node.directiveEnd; index += 1) {
     const entry = view[index];
     if (entry === view[1].blueprint[index] && entry.resolving === false) {
       pending.push(entry);
     }
   }
 
+  return pending;
+};
+
+// Angular's node injector delegates a request to the environment injector in its current view.
+// Capture that request before a child environment injector can construct a provider of its own.
+export default (factory: () => any, resolve: (token: unknown, get: () => any) => any): any => {
+  const view = (angularCore as any).ɵɵgetCurrentView();
+  const node = (angularCore as any).ɵɵdirectiveInject(Injector)._tNode;
+  const pending = getPendingFactories(view, node);
   const restorers: Array<() => void> = [];
   let resolving = false;
   const wrap = (location: any[], slot: number) => {

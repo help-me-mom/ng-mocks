@@ -47,7 +47,37 @@ export const hasRendererListener = (accessor: object, element: HTMLElement, even
 };
 
 // Renderer2.listen registrations do not appear in Ivy's DebugElement.listeners.
-// Observe only the selected accessor's registration, never sibling validators or writeValue.
+// Only record events while the accessor itself is running.
+const observeListeners = <T>(
+  entries: Set<Listener>,
+  run: () => T,
+  accept?: (name: string) => boolean,
+  rearm?: () => void,
+): T => {
+  const add = EventManager.prototype.addEventListener;
+  EventManager.prototype.addEventListener = function (...args) {
+    const remove = add.apply(this, args);
+    rememberRendererEvent(getDebugNode(args[0]), args[1]);
+    // A blur listener can commit an edit without reporting a touch.
+    if (accept && !accept(args[1])) {
+      return remove;
+    }
+    const entry = { element: args[0], name: args[1] };
+    entries.add(entry);
+    return () => {
+      remove();
+      if (entries.delete(entry)) {
+        rearm?.();
+      }
+    };
+  };
+  try {
+    return run();
+  } finally {
+    EventManager.prototype.addEventListener = add;
+  }
+};
+
 const observeRegistration = (
   accessor: Partial<ControlValueAccessor>,
   key: keyof typeof formEvents,
@@ -70,48 +100,69 @@ const observeRegistration = (
       } else {
         delete accessor[key];
       }
-      const add = EventManager.prototype.addEventListener;
-      EventManager.prototype.addEventListener = function (...args) {
-        const remove = add.apply(this, args);
-        rememberRendererEvent(getDebugNode(args[0]), args[1]);
-        // A blur listener can commit an edit without reporting a touch.
-        if (formEvents[key].indexOf(args[1]) === -1) {
-          return remove;
-        }
-        const entry = { element: args[0], name: args[1] };
-        entries.add(entry);
-        return () => {
-          remove();
+      return observeListeners(
+        entries,
+        () => register.apply(this, params),
+        name => formEvents[key].indexOf(name) !== -1,
+        () => {
           // Angular disconnects the old control before it registers the replacement.
-          if (entries.delete(entry) && Object.isExtensible(accessor)) {
+          if (Object.isExtensible(accessor)) {
             observeRegistration(accessor, key, entries, register);
           }
-        };
-      };
-      try {
-        return register.apply(this, params);
-      } finally {
-        EventManager.prototype.addEventListener = add;
-      }
+        },
+      );
     },
     own?.enumerable,
   );
 };
 
+const getListeners = (accessor: object) => {
+  const entries = listeners.get(accessor) ?? new Set<Listener>();
+  listeners.set(accessor, entries);
+  return entries;
+};
+
+export const observeAccessor = (accessor: ControlValueAccessor | null | undefined) => {
+  if (accessor && !(accessor instanceof MockControlValueAccessorProxy) && Object.isExtensible(accessor)) {
+    const entries = getListeners(accessor);
+    observeRegistration(accessor, 'registerOnChange', entries);
+    observeRegistration(accessor, 'registerOnTouched', entries);
+  }
+};
+
+export const observeCreation = (create: () => object, pending?: Array<{ resolving: boolean }>) => {
+  const entries = new Set<Listener>();
+  // A constructor dependency can listen on the same element while the factory resolves it.
+  const accessor = observeListeners(
+    entries,
+    create,
+    pending &&
+      (() => {
+        for (const entry of pending) {
+          if (entry.resolving) {
+            return false;
+          }
+        }
+        return true;
+      }),
+  );
+  if (entries.size > 0) {
+    listeners.set(accessor, entries);
+  }
+  return accessor;
+};
+
+export const observeInitialization = (accessor: object, init: () => void) =>
+  observeListeners(getListeners(accessor), init);
+
+const observed = new WeakSet<NgControl>();
+
 // NgModel can defer registration until its parent form is ready.
 const observeSetup = (changes: OnChanges['ngOnChanges']) =>
   function (this: NgControl, updates: SimpleChanges): void {
-    const accessor = this.valueAccessor;
-    if (
-      accessor &&
-      !(accessor instanceof MockControlValueAccessorProxy) &&
-      Object.isExtensible(accessor) &&
-      (!listeners.has(accessor) || updates.form || updates.name)
-    ) {
-      const entries = listeners.get(accessor) ?? new Set<Listener>();
-      listeners.set(accessor, entries);
-      observeRegistration(accessor, 'registerOnChange', entries);
-      observeRegistration(accessor, 'registerOnTouched', entries);
+    if (updates.form || updates.name || !observed.has(this)) {
+      observed.add(this);
+      observeAccessor(this.valueAccessor);
     }
     changes.call(this, updates);
   };

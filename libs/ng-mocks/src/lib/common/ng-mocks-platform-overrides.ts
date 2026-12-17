@@ -15,6 +15,7 @@ import funcExtractForwardRef from './func.extract-forward-ref';
 import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
+import { getComponentAnnotation } from './func.is-standalone';
 import ngMocksUniverse from './ng-mocks-universe';
 
 const generateTouches = (moduleDef: Partial<Record<dependencyKeys, any>>, touches: Set<any>): void => {
@@ -34,7 +35,11 @@ const generateTouches = (moduleDef: Partial<Record<dependencyKeys, any>>, touche
       }
 
       if (!Object.prototype.hasOwnProperty.call(def, '__ngMocksTouches')) {
-        const meta = coreReflectMeta(def);
+        const annotation = getComponentAnnotation(def);
+        const meta =
+          annotation?.templateUrl || annotation?.styleUrl || annotation?.styleUrls?.length
+            ? annotation
+            : coreReflectMeta(def);
         // Direct dependencies stay complete when a cycle returns to a declaration still being traversed.
         const local = meta ? flatten(coreConfig.dependencies.map(key => meta[key] || [])) : [];
         coreDefineProperty(def, '__ngMocksTouches', local, false);

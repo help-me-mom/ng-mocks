@@ -16,7 +16,7 @@ import {
   isInheritedBinding,
   markScheduledBinding,
 } from './func.binding';
-import { moveBindingValues } from './func.binding-values';
+import { inheritedData, moveBindingValues } from './func.binding-values';
 import { clearOutputValue } from './func.output-binding';
 
 type Params = Record<keyof any, unknown>;
@@ -192,51 +192,66 @@ export const observeStub = (source: object, input: keyof any, descriptor: Proper
   }
 };
 
-// Observe inherited data at its owner even if the child renders first. Leave class prototypes intact.
-const followsData = (source: object, input: keyof any, descriptor?: PropertyDescriptor) => {
-  if (!descriptor?.writable || !descriptor.configurable) {
-    return false;
+// Follow fields and accessors on ordinary parameters. Leave class prototypes intact.
+const getObservedPrototype = (source: object, input: keyof any, descriptor?: PropertyDescriptor) => {
+  if (!descriptor?.configurable && !descriptor?.writable) {
+    return undefined;
   }
   const owner = getAccessorOwner(source, getBindingKey(input));
-  return getConstructorPrototype(Object.getOwnPropertyDescriptor(owner, 'constructor')?.value) !== owner;
+  return getConstructorPrototype(Object.getOwnPropertyDescriptor(owner, 'constructor')?.value) === owner
+    ? undefined
+    : (owner as Params);
 };
 
-const observe = (source: object, input: keyof any, shared?: Subscription): Subscription => {
+const getSubscription = (source: object, input: keyof any): Subscription => {
   let properties = observers.get(source);
   if (!properties) {
     properties = new Map();
     observers.set(source, properties);
   }
-  const own = Object.getOwnPropertyDescriptor(source, input);
-  const descriptor = own ?? helperExtractPropertyDescriptor(source, input);
-  const current = descriptor?.set && setters.get(descriptor.set);
   // Each wrapper can be rebound without disconnecting the other users of its parameters.
   const subscription = properties.get(input) ?? { listeners: new Set<ChangeDetectorRef>(), writing: false };
   properties.set(input, subscription);
-  const inherited = !own && (current || followsData(source, input, descriptor));
-  const owner = inherited ? observe(Object.getPrototypeOf(source), input, shared) : shared;
-  linkCopy(subscription, owner ?? getReaderSubscription(descriptor) ?? current?.subscription);
-  if (current || inherited) {
-    return subscription;
-  }
-  if (
-    (!own && !Object.isExtensible(source)) ||
-    own?.configurable === false ||
-    (descriptor && 'value' in descriptor && descriptor.writable === false) ||
-    (descriptor && !('value' in descriptor) && !descriptor.set)
-  ) {
-    return subscription;
-  }
+  return subscription;
+};
 
+const canInstallSetter = (source: object, own?: PropertyDescriptor, descriptor?: PropertyDescriptor): boolean => {
+  if (own ? !own.configurable : !Object.isExtensible(source)) {
+    return false;
+  }
+  return !descriptor || ('value' in descriptor ? !!descriptor.writable : !!descriptor.set);
+};
+
+const installSetter = (
+  source: object,
+  input: keyof any,
+  subscription: Subscription,
+  descriptor?: PropertyDescriptor,
+  parent?: Params,
+  shared?: Subscription,
+): void => {
+  // Keep reading data from a sealed prototype until the first local write.
   // Accessors must stay lazy when the first change detection is deferred.
+  const inherited = subscription.source;
   let value: unknown = descriptor?.value;
-  const get = descriptor?.get ?? (() => value);
+  const get = descriptor?.get ?? (() => (parent ? parent[input] : value));
   const write =
     descriptor?.set ??
     ((next: unknown) => {
       clearOutputValue(get, input, next);
+      if (parent) {
+        parent = undefined;
+        inheritedData.delete(get);
+        // A replacement getter can follow another source while retaining this setter.
+        if (subscription.source === inherited) {
+          linkCopy(subscription);
+        }
+      }
       value = next;
     });
+  if (parent) {
+    inheritedData.set(get, parent);
+  }
   if (!descriptor?.set) {
     moveBindingValues(source, input, get);
   }
@@ -250,6 +265,22 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
     enumerable: descriptor?.enumerable ?? true,
     ...binding,
   });
+};
+
+const observe = (source: object, input: keyof any, shared?: Subscription): Subscription => {
+  const own = Object.getOwnPropertyDescriptor(source, input);
+  const descriptor = own ?? helperExtractPropertyDescriptor(source, input);
+  const current = descriptor?.set && setters.get(descriptor.set);
+  const subscription = getSubscription(source, input);
+  const parent = own || current ? undefined : getObservedPrototype(source, input, descriptor);
+  // A sealed field cannot be wrapped, but writes through its wrapper can still notify descendants.
+  const owner = !own && (current || parent) ? observe(Object.getPrototypeOf(source), input, shared) : shared;
+  linkCopy(subscription, owner ?? getReaderSubscription(descriptor) ?? current?.subscription);
+  // Observing an intermediate prototype can install the setter for all its descendants.
+  const inherited = parent && (descriptor!.configurable || helperExtractPropertyDescriptor(source, input)!.set);
+  if (!current && !inherited && canInstallSetter(source, own, descriptor)) {
+    installSetter(source, input, subscription, descriptor, parent, shared);
+  }
   return subscription;
 };
 

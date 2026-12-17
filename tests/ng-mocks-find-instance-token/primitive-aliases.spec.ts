@@ -722,6 +722,72 @@ describe('ng-mocks-find-instance-token:primitive aliases', () => {
     expect(reads).toBe(resolved);
   });
 
+  it('keeps dynamic aliases inherited after an unrelated child provider returns the same primitive', () => {
+    const theme = new InjectionToken<string>('theme');
+    const alias = new InjectionToken<string>('alias');
+    const other = new InjectionToken<string>('other');
+    let reads = 0;
+    @Directive({
+      selector: '[parentAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: 'source', useValue: 'dark' },
+        { provide: theme, useExisting: 'source' },
+        { provide: alias, useExisting: 'source' },
+      ],
+    })
+    class ParentAlias {}
+
+    @Directive({
+      selector: '[childAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: other, useValue: 'dark' },
+        {
+          provide: alias,
+          get useExisting() {
+            reads += 1;
+            return 'source';
+          },
+        },
+        {
+          provide: theme,
+          useExisting: forwardRef(() => {
+            reads += 1;
+            return 'source';
+          }),
+        },
+      ],
+    })
+    class ChildAlias {}
+
+    TestBed.configureTestingModule({
+      declarations: [ParentAlias, ChildAlias],
+    });
+    const fixture = MockRender(
+      '<div parentAlias><span childAlias></span></div>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(theme)).toBe('dark');
+    expect(child.injector.get(alias)).toBe('dark');
+    const resolved = reads;
+    expect(ngMocks.get(child, theme, undefined)).toBeUndefined();
+    expect(ngMocks.get(child, alias, undefined)).toBeUndefined();
+
+    // Resolving a different token must not change which node owns the alias target.
+    expect(child.injector.get(other)).toBe('dark');
+    expect(ngMocks.get(child, alias, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(fixture, alias)).toEqual(['dark']);
+    expect(ngMocks.get(child, theme, undefined)).toBeUndefined();
+    expect(
+      ngMocks.findInstance(child, theme, undefined),
+    ).toBeUndefined();
+    expect(ngMocks.findInstances(child, theme)).toEqual([]);
+    expect(ngMocks.findInstances(fixture, theme)).toEqual(['dark']);
+    expect(ngMocks.get(child, other)).toBe('dark');
+    expect(reads).toBe(resolved);
+  });
+
   it('keeps the only registration of an alias with an undefined value', () => {
     const theme = new InjectionToken<string | undefined>('theme');
     @Directive({

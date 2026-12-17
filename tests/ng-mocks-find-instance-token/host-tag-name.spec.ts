@@ -1,6 +1,9 @@
 import { CommonModule } from '@angular/common';
 import {
+  Component,
   Directive,
+  ExistingProvider,
+  forwardRef,
   HOST_TAG_NAME,
   InjectionToken,
 } from '@angular/core';
@@ -54,6 +57,106 @@ describe('ng-mocks-find-instance-token:host-tag-name', () => {
       'div',
       'div',
     ]);
+  });
+
+  it('keeps forwarded aliases to equal tag names on the parent and child', () => {
+    const tag = new InjectionToken<string>('tag');
+    let reads = 0;
+    let receiver: object | undefined;
+    const alias: ExistingProvider = {
+      get provide() {
+        receiver = this;
+        reads += 1;
+        return tag;
+      },
+      get multi() {
+        receiver = this;
+        reads += 1;
+        return false;
+      },
+      useExisting: forwardRef(() => {
+        reads += 1;
+        return HOST_TAG_NAME;
+      }),
+    };
+    @Directive({
+      selector: '[tagAlias]',
+      standalone: false,
+      providers: [[alias]],
+    })
+    class TagAlias {}
+
+    TestBed.configureTestingModule({ declarations: [TagAlias] });
+    const fixture = MockRender(
+      '<div tagAlias><div tagAlias class="child"></div></div>',
+    );
+    const parent = ngMocks.find(fixture, 'div');
+    const child = ngMocks.find(fixture, '.child');
+    // Let Angular resolve both aliases before counting further reads.
+    expect(parent.injector.get(tag)).toBe('div');
+    expect(child.injector.get(tag)).toBe('div');
+    expect(receiver).toBe(alias);
+    const resolved = reads;
+    expect(ngMocks.get(child, tag, undefined)).toBe('div');
+    expect(ngMocks.findInstance(child, tag, undefined)).toBe('div');
+    expect(ngMocks.findInstances(parent, tag)).toEqual([
+      'div',
+      'div',
+    ]);
+    expect(reads).toBe(resolved);
+  });
+
+  it('tracks the resolved alias separately for each node and view', () => {
+    const tag = new InjectionToken<string>('tag');
+    let local = false;
+    let reads = 0;
+    @Directive({
+      selector: '[tagAlias]',
+      standalone: false,
+      providers: [
+        {
+          provide: tag,
+          useExisting: forwardRef(() => {
+            reads += 1;
+            return local ? HOST_TAG_NAME : 'source';
+          }),
+        },
+      ],
+    })
+    class TagAlias {}
+
+    @Component({
+      selector: 'tag-parent',
+      standalone: false,
+      providers: [
+        { provide: 'source', useValue: 'div' },
+        { provide: tag, useExisting: 'source' },
+      ],
+      template: '<div tagAlias></div><div tagAlias></div>',
+    })
+    class TagParent {}
+
+    TestBed.configureTestingModule({
+      declarations: [TagParent, TagAlias],
+    });
+    const fixture = MockRender(
+      '<tag-parent></tag-parent><tag-parent></tag-parent>',
+    );
+    const [first, sibling, repeated] = ngMocks.findAll(
+      fixture,
+      'div',
+    );
+    // Both siblings share a view. The first node repeats in the next view.
+    local = true;
+    expect(first.injector.get(tag)).toBe('div');
+    local = false;
+    expect(sibling.injector.get(tag)).toBe('div');
+    expect(repeated.injector.get(tag)).toBe('div');
+    const resolved = reads;
+    expect(ngMocks.get(first, tag, undefined)).toBe('div');
+    expect(ngMocks.get(sibling, tag, undefined)).toBeUndefined();
+    expect(ngMocks.get(repeated, tag, undefined)).toBeUndefined();
+    expect(reads).toBe(resolved);
   });
 
   it('skips container and text nodes when collecting tag names', () => {
