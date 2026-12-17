@@ -30,7 +30,7 @@ interface NodeInjector extends Injector {
       type: number;
       declTNode?: BindingNode;
       firstChild: { index: number };
-      blueprint: Array<{ canSeeViewProviders: boolean }>;
+      blueprint: Array<{ canSeeViewProviders: boolean; multi?: unknown[] }>;
       data: Array<{ type: Type<unknown> }>;
     };
   };

@@ -431,6 +431,51 @@ describe('ng-mocks-find-instance-token:view-providers', () => {
     expect(reads).toBe(compiledReads);
   });
 
+  it('keeps a forwarded private multi provider local without creating the module value', () => {
+    let calls = 0;
+    let reads = 0;
+    const items = new InjectionToken<Service[]>('items');
+    @Component({
+      selector: 'private-multi',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      viewProviders: [
+        forwardRef(() => {
+          reads += 1;
+          return {
+            provide: items,
+            multi: true,
+            useExisting: Service,
+          };
+        }),
+      ],
+    })
+    class PrivateMulti {}
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateMulti],
+      providers: [
+        Service,
+        {
+          provide: items,
+          useFactory: () => {
+            calls += 1;
+            return [];
+          },
+        },
+      ],
+    });
+    const fixture = MockRender('<private-multi></private-multi>');
+    const host = ngMocks.find(fixture, PrivateMulti);
+    const values = host.injector.get(items);
+    const compiledReads = reads;
+    expect(values).toEqual([ngMocks.get(Service)]);
+    expect(ngMocks.get(host, items)).toBe(values);
+    expect(ngMocks.findInstances(host, items)).toEqual([values]);
+    expect(reads).toBe(compiledReads);
+    expect(calls).toBe(0);
+  });
+
   it('distinguishes a forwarded view value from a forwarded public alias', () => {
     const privateToken = new InjectionToken<Service>('private');
     const local = new Service();

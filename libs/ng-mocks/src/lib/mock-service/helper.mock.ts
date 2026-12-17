@@ -16,27 +16,53 @@ const getMockName = (instance: object) => {
   return typeof prototype === 'function' ? (getFunctionName(prototype) ?? 'arrowFunction') : funcGetName(instance);
 };
 
-export const getMemberDescriptor = (
+const getSuppliedAccessors = (source: object, key: string | symbol) => {
+  let owner = source;
+  while (owner && !Object.prototype.hasOwnProperty.call(owner, key)) {
+    owner = Object.getPrototypeOf(owner);
+  }
+  return replacements.get(owner)?.get(key);
+};
+
+export const defineMember = (
+  instance: object,
+  key: string | symbol,
   def: PropertyDescriptor | undefined,
   value: unknown,
   accessType?: 'get' | 'set',
-): PropertyDescriptor => ({
-  ...(accessType ? { get: def?.get, set: def?.set, [accessType]: value } : { writable: true, value }),
-  configurable: true,
-  enumerable: true,
-});
+): PropertyDescriptor => {
+  const member: PropertyDescriptor = {
+    ...(accessType ? { get: def?.get, set: def?.set, [accessType]: value } : { writable: true, value }),
+    configurable: true,
+    enumerable: true,
+  };
+  // An inherited counterpart becomes an own accessor. Its prototype can change independently.
+  const other = accessType === 'get' ? 'set' : 'get';
+  const retained = member[other];
+  const supplied =
+    retained && !Object.prototype.hasOwnProperty.call(instance, key) && getSuppliedAccessors(instance, key);
+  Object.defineProperty(instance, key, member);
+  if (supplied && supplied[other] === retained) {
+    recordStub(instance, key, { [other]: retained }, false);
+  }
+  return member;
+};
 
 export const getStubValue = (def: PropertyDescriptor | undefined, field: 'get' | 'set' | 'value') =>
   field === 'set' ? getStubSetter(def?.set) : field === 'get' ? getStubGetter(def) : def?.value;
 
+const isSuppliedScheduler = (source: object, key: string | symbol, set: PropertyDescriptor['set']): boolean =>
+  set !== getStubSetter(set) && getSuppliedAccessors(source, key)?.set === set;
+
 // Copy a generated pair and its current value without sharing future writes.
-export const isolateAccessors = (def: PropertyDescriptor, key: string | symbol): void => {
+export const isolateAccessors = (source: object, key: string | symbol, def: PropertyDescriptor): void => {
   // A copied proxy still writes to the original parameter. A sealed parameter needs the proxy's notification.
-  if (def.set && !getBindingTarget(def, 'set')) {
-    def.set = getStubSetter(def.set);
+  const original = getStubSetter(def.set);
+  if (def.set !== original && !getBindingTarget(def, 'set') && !isSuppliedScheduler(source, key, def.set)) {
+    def.set = original;
   }
   const getter = getGeneratedAccessor(def.get);
-  const setter = getGeneratedAccessor(def.set);
+  const setter = getGeneratedAccessor(original);
   if (!getter && !setter) {
     return;
   }
@@ -67,14 +93,13 @@ const createMock = <T>(
     return mock;
   }
 
-  const mockDef = getMemberDescriptor(def, mock, accessType);
+  const mockDef = defineMember(instance, name, def, mock, accessType);
   const getter = getGeneratedAccessor(mockDef.get);
   const setter = getGeneratedAccessor(getStubSetter(mockDef.set));
   if (getter && setter) {
     setter.target = getter;
   }
 
-  Object.defineProperty(instance, name, mockDef);
   // Replacing only the setter keeps the getter subscribed to its original source.
   observeStub(instance, name, accessType === 'set' ? { set: mock } : mockDef);
 
@@ -92,11 +117,11 @@ const recordStub = (
   owner = instance,
 ): void => {
   registerSpyInstance(instance, 'stub');
-  const accessor = descriptor.get ?? descriptor.set;
+  const accessor = descriptor.get ?? getStubSetter(descriptor.set);
   if (!accessor && typeof descriptor.value !== 'function') {
     return;
   }
-  if (shared && accessor) {
+  if (shared && accessor && getGeneratedAccessor(accessor)) {
     sharedAccessors.set(accessor, true);
   }
   const members = replacements.get(owner) ?? new Map();
@@ -130,14 +155,24 @@ export const writeBinding = (instance: object, key: string | symbol, value: unkn
   return true;
 };
 
-export const copyStub = (target: object, key: string | symbol, def?: PropertyDescriptor, replay = false): void => {
+export const copyStub = (
+  source: object,
+  target: object,
+  key: string | symbol,
+  def?: PropertyDescriptor,
+  replay = false,
+): void => {
   if (def && !createsBindingCycle(target, key, def)) {
     // Replay preserves an explicitly removed accessor and the remaining function's identity.
     const shared = replay && (!def.get || !def.set);
     if (!shared) {
-      isolateAccessors(def, key);
+      isolateAccessors(source, key, def);
     }
     if (helperMockService.definePropertyDescriptor(target, key, def)) {
+      // Keep notifications on the property. Only expose the scheduler if the caller supplied it.
+      if (def.set && !isSuppliedScheduler(source, key, def.set)) {
+        def.set = getStubSetter(def.set);
+      }
       rememberStub(target, key, def, shared);
     }
   }
@@ -179,7 +214,7 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
     if (other && (!own || sharedAccessors.has(other))) {
       // Only the retained accessor needs a local copy before pairing.
       def[accessType] = undefined;
-      isolateAccessors(def, name);
+      isolateAccessors(instance, name, def);
     }
   }
   // Generating a method stub must not invoke a user setter.

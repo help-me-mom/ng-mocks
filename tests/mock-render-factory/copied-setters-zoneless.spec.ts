@@ -1,0 +1,345 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Input,
+  provideZonelessChangeDetection,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import {
+  MockComponent,
+  MockRender,
+  MockRenderFactory,
+  ngMocks,
+} from 'ng-mocks';
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'target-mock-render-factory-copied-setters-zoneless',
+  standalone: false,
+  template: '{{ value }}',
+})
+class TargetComponent {
+  @Input() public value?: string;
+}
+
+describe('mock-render-factory:copied-setters-zoneless', () => {
+  // Some included runners load Zone.js, so explicit zoneless setup emits NG0914.
+  ngMocks.ignoreOnConsole('warn');
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      declarations: [TargetComponent],
+      providers: [provideZonelessChangeDetection()],
+    });
+  });
+
+  it('retrieves a copied wrapper setter installed on a live input', async () => {
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = { value: 'initial' };
+    const wrapper = source(params).componentInstance;
+    const setter = Object.getOwnPropertyDescriptor(
+      wrapper,
+      'value',
+    )!.set!;
+    const target = { value: 'target' };
+    const fixture = render(target);
+    ngMocks.stub(target, wrapper);
+    await fixture.whenStable();
+
+    const copy = ngMocks.stub({ value: '' }, target);
+    expect(ngMocks.stub(target, 'value', 'set')).toBe(setter);
+    expect(ngMocks.stub(copy, 'value', 'set')).toBe(setter);
+    copy.value = 'updated';
+    await fixture.whenStable();
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('keeps the original setter visible on successive copies over sealed parameters', async () => {
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = Object.seal({ value: 'initial' });
+    const wrapper = source(params).componentInstance;
+    const setter = Object.getOwnPropertyDescriptor(
+      wrapper,
+      'value',
+    )!.set!;
+    const target = ngMocks.stub({ value: '' }, wrapper);
+    const fixture = render(target);
+    await fixture.whenStable();
+
+    // Copies need the scheduler for writes while exposing the original setter for stubbing.
+    const copy = ngMocks.stub({ value: '' }, target);
+    const next = ngMocks.stub({ value: '' }, copy);
+    expect(ngMocks.stub(copy, 'value', 'set')).toBe(setter);
+    expect(ngMocks.stub(next, 'value', 'set')).toBe(setter);
+    next.value = 'updated';
+    await fixture.whenStable();
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('uses the copied setter identity even when a prototype has the same scheduler', async () => {
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = Object.seal({ value: 'initial' });
+    const wrapper = source(params).componentInstance;
+    const setter = Object.getOwnPropertyDescriptor(
+      wrapper,
+      'value',
+    )!.set!;
+    const target = ngMocks.stub({ value: '' }, wrapper);
+    const fixture = render(target);
+    await fixture.whenStable();
+    const scheduled = Object.getOwnPropertyDescriptor(
+      target,
+      'value',
+    )!.set!;
+    const prototype = { value: '' };
+    ngMocks.stubMember(prototype, 'value', scheduled, 'set');
+
+    const child: typeof prototype = Object.create(prototype);
+    ngMocks.stub(child, target);
+    expect(ngMocks.stub(child, 'value', 'set')).toBe(setter);
+    child.value = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('preserves a scheduled setter supplied on a callable replacement', async () => {
+    const params = Object.seal({ value: 'initial' });
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    const scheduled = Object.getOwnPropertyDescriptor(
+      fixture.componentInstance,
+      'value',
+    )!.set!;
+    const source = Object.assign(() => 'source', { value: 'source' });
+    const replacement = Object.assign(() => 'replacement', {
+      value: '',
+    });
+    ngMocks.stubMember(replacement, 'value', scheduled, 'set');
+
+    const copy = ngMocks.stub(source, replacement);
+    expect(copy()).toBe('replacement');
+    expect(ngMocks.stub(copy, 'value', 'set')).toBe(scheduled);
+    copy.value = 'updated';
+    await fixture.whenStable();
+    expect(source.value).toBe('source');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('preserves an inherited scheduled setter supplied on a prototype', async () => {
+    const params = Object.seal({ value: 'initial' });
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    const scheduled = Object.getOwnPropertyDescriptor(
+      fixture.componentInstance,
+      'value',
+    )!.set!;
+    const prototype = { value: '' };
+    ngMocks.stubMember(prototype, 'value', scheduled, 'set');
+    const inherited: typeof prototype = Object.create(prototype);
+
+    const copy = ngMocks.stub({ value: '' }, inherited);
+    expect(ngMocks.stub(copy, 'value', 'set')).toBe(scheduled);
+    copy.value = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('keeps an explicitly borrowed user setter scheduled on a copy', async () => {
+    let current = 'initial';
+    const params = {
+      get value() {
+        return current;
+      },
+      set value(next: string) {
+        current = next;
+      },
+    };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    const scheduled = Object.getOwnPropertyDescriptor(
+      params,
+      'value',
+    )!.set!;
+    const target = { value: '' };
+    ngMocks.stubMember(target, 'value', scheduled, 'set');
+
+    const copy = ngMocks.stub({ value: '' }, target);
+    expect(ngMocks.stub(copy, 'value', 'set')).toBe(scheduled);
+    copy.value = 'updated';
+    await fixture.whenStable();
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('keeps an explicitly borrowed user setter when adding a getter', async () => {
+    let current = 'initial';
+    const params = {
+      get value() {
+        return current;
+      },
+      set value(next: string) {
+        current = next;
+      },
+    };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    const scheduled = Object.getOwnPropertyDescriptor(
+      params,
+      'value',
+    )!.set!;
+    const target = { value: '' };
+    ngMocks.stubMember(target, 'value', scheduled, 'set');
+
+    ngMocks.stub(target, 'value', 'get');
+    expect(ngMocks.stub(target, 'value', 'set')).toBe(scheduled);
+    target.value = 'updated';
+    await fixture.whenStable();
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('preserves a borrowed user setter when adding a getter on a child', async () => {
+    let current = 'initial';
+    const params = {
+      get value() {
+        return current;
+      },
+      set value(next: string) {
+        current = next;
+      },
+    };
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    const scheduled = Object.getOwnPropertyDescriptor(
+      params,
+      'value',
+    )!.set!;
+    const prototype = { value: '' };
+    ngMocks.stubMember(prototype, 'value', scheduled, 'set');
+    const child: typeof prototype = Object.create(prototype);
+
+    ngMocks.stub(child, 'value', 'get');
+    expect(ngMocks.stub(child, 'value', 'set')).toBe(scheduled);
+    // The child owns its accessor pair now. Changing the prototype must leave it intact.
+    ngMocks.stubMember(prototype, 'value', () => undefined, 'set');
+    expect(ngMocks.stub(child, 'value', 'set')).toBe(scheduled);
+    child.value = 'updated';
+    await fixture.whenStable();
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('isolates a borrowed scheduled setter when its new owner gains a getter', async () => {
+    const source = { value: '' };
+    ngMocks.stub(source, 'value', 'get');
+    const setter = ngMocks.stub(source, 'value', 'set');
+    source.value = 'initial';
+    const fixture = MockRender(TargetComponent, source);
+    await fixture.whenStable();
+    const scheduled = Object.getOwnPropertyDescriptor(
+      source,
+      'value',
+    )!.set!;
+    const target = { value: '' };
+    ngMocks.stubMember(target, 'value', scheduled, 'set');
+    expect(ngMocks.stub(target, 'value', 'set')).toBe(scheduled);
+
+    // Pairing a getter on the target must leave the source setter connected to its own getter.
+    ngMocks.stub(target, 'value', 'get');
+    target.value = 'local';
+    expect(target.value).toBe('local');
+    expect(source.value).toBe('initial');
+    source.value = 'updated';
+    await fixture.whenStable();
+    expect(target.value).toBe('local');
+    expect(source.value).toBe('updated');
+    expect(ngMocks.stub(source, 'value', 'set')).toBe(setter);
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('keeps a scheduled setter reinstalled on its owner when adding a getter', async () => {
+    const params = { value: '' };
+    ngMocks.stub(params, 'value', 'set');
+    const fixture = MockRender(TargetComponent, params);
+    await fixture.whenStable();
+    const scheduled = Object.getOwnPropertyDescriptor(
+      params,
+      'value',
+    )!.set!;
+
+    ngMocks.stubMember(params, 'value', scheduled, 'set');
+    ngMocks.stub(params, 'value', 'get');
+    params.value = 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.stub(params, 'value', 'set')).toBe(scheduled);
+    expect(params.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('replays the original proxy and an explicitly supplied scheduled setter on sibling mocks', async () => {
+    @Component({
+      selector: 'child-accessor',
+      standalone: false,
+      template: '',
+    })
+    class Child {
+      public value = '';
+      public explicit = '';
+    }
+
+    const mock = MockComponent(Child);
+    TestBed.configureTestingModule({
+      declarations: [mock],
+      providers: [{ provide: Child, useClass: mock }],
+    });
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = MockRenderFactory(
+      '<child-accessor></child-accessor><child-accessor></child-accessor>',
+    );
+    source.configureTestBed();
+    render.configureTestBed();
+    parent.configureTestBed();
+    const params = Object.seal({ value: 'initial' });
+    const wrapper = source(params).componentInstance;
+    const setter = Object.getOwnPropertyDescriptor(
+      wrapper,
+      'value',
+    )!.set!;
+    const seed = ngMocks.get(Child);
+    ngMocks.stub(seed, wrapper);
+    const fixture = render(seed);
+    await fixture.whenStable();
+
+    // Both fields write through the scheduler. Only the second setter was supplied explicitly.
+    const scheduled = Object.getOwnPropertyDescriptor(
+      seed,
+      'value',
+    )!.set!;
+    ngMocks.stubMember(seed, 'explicit', scheduled, 'set');
+    const children = ngMocks.findAll(parent(), Child);
+    const first = ngMocks.get(children[0], Child);
+    const second = ngMocks.get(children[1], Child);
+    expect(first).not.toBe(seed);
+    expect(second).not.toBe(first);
+    expect(ngMocks.stub(first, 'value', 'set')).toBe(setter);
+    expect(ngMocks.stub(second, 'explicit', 'set')).toBe(scheduled);
+    first.value = 'updated';
+    await fixture.whenStable();
+    expect(seed.value).toBe('updated');
+    expect(second.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+});

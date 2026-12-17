@@ -44,7 +44,7 @@ export const applyStubOverrides = (
     ) {
       continue;
     }
-    copyStub(instance, key, desc);
+    copyStub(source, instance, key, desc);
   }
 };
 
@@ -59,7 +59,7 @@ const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?
   let applyOverrides = override;
   const skipProps: Array<string | symbol> = [];
   if (typeof override === 'function') {
-    correctInstance = cloneWithDescriptors(override, copyStub);
+    correctInstance = cloneWithDescriptors(override, copyStub.bind(undefined, override));
     applyOverrides = instance;
     skipProps.push(...Object.getOwnPropertyNames(correctInstance), ...Object.getOwnPropertySymbols(correctInstance));
   }
