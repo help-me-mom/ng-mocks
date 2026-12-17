@@ -1,6 +1,6 @@
 import { isReference } from '../common/core.helpers';
 
-import { getAccessorOwner, getBindingReader, getReadBinding, getWriteBinding } from './func.binding';
+import { getBindingReader, getReadBinding, getWriteBinding } from './func.binding';
 import { getBindingOwner, inheritedData, outputValues } from './func.binding-values';
 
 type OutputBinding = ReturnType<typeof getReadBinding>;
@@ -9,23 +9,61 @@ export const resetOutputValue = (source: object, key: keyof any): void => {
   outputValues.get(source)?.delete(key);
 };
 
+const createOutputState = (source: object, key: keyof any, writing: boolean) => {
+  let values = outputValues.get(source);
+  if (!values) {
+    values = new Map();
+    outputValues.set(source, values);
+  }
+  const state = { events: new WeakMap<object, boolean>(), writing };
+  values.set(key, state);
+  return state;
+};
+
+// A field belongs to its current owner, even after a child deletes its own field.
+// An inherited getter can instead read the last event stored by an intermediate receiver.
+const getOutputOwner = (source: object, key: keyof any, value: object): object => {
+  let owner = source;
+  let getter: PropertyDescriptor['get'];
+  let receiver: object | undefined;
+  for (let current = source; current; current = Object.getPrototypeOf(current)) {
+    const descriptor = Object.getOwnPropertyDescriptor(current, key);
+    if (descriptor) {
+      // Schedulers can retain the same getter on several intermediate prototypes.
+      if (getter && getter !== descriptor.get) {
+        break;
+      }
+      if (!descriptor.get) {
+        return current;
+      }
+      getter = descriptor.get;
+      owner = current;
+    }
+    if (!receiver && outputValues.get(current)?.get(key)?.events.has(value)) {
+      receiver = current;
+    }
+  }
+  return receiver ?? owner;
+};
+
 // A custom setter can ignore the assignment and retain the previous event.
 export const clearOutputValue = (source: object, key: keyof any, value: unknown): void => {
   const state = outputValues.get(source)?.get(key);
-  if (state && !state.writing && isReference(value)) {
-    state.events.delete(value);
+  if (!isReference(value) || state?.writing) {
+    return;
+  }
+  if (state) {
+    state.events.set(value, false);
+  } else if (getOutputOwner(source, key, value) !== source) {
+    // A child setter can reject this handler and still return a different inherited event.
+    createOutputState(source, key, false).events.set(value, false);
   }
 };
 
 export const isOutputValue = (binding: OutputBinding, value: object): boolean => {
   const { instance, key, read } = binding;
-  // Ordinary data can still belong to a prototype. User getters run on the receiver.
-  const owner = read ? inheritedData.get(read) : getAccessorOwner(instance, key);
-  const inherited = owner && owner !== instance && Object.getOwnPropertyDescriptor(owner, key)!.value === value;
-  return !!outputValues
-    .get(inherited ? owner : getBindingOwner(binding))
-    ?.get(key)
-    ?.events.has(value);
+  const owner = read ? (inheritedData.get(read) ?? read) : getOutputOwner(instance, key, value);
+  return !!outputValues.get(owner)?.get(key)?.events.get(value);
 };
 
 const assignOutput = (
@@ -41,20 +79,14 @@ const assignOutput = (
 
   const { instance, key } = binding;
   const source = getBindingOwner(binding);
-  let values = outputValues.get(source);
-  if (!values) {
-    values = new Map();
-    outputValues.set(source, values);
-  }
   // A setter can ignore the event or emit again before or after it stores the value.
-  let state = values.get(key);
+  let state = outputValues.get(source)?.get(key);
   const nested = !!state?.writing;
   if (!state?.writing) {
-    state = { events: new WeakMap(), writing: true };
+    state = createOutputState(source, key, true);
     if (previous) {
       state.events.set(previous, true);
     }
-    values.set(key, state);
   }
   if (isReference(event)) {
     state.events.set(event, true);
@@ -88,8 +120,15 @@ export default <T extends object>(instance: T) =>
         handler = typeof emit === 'function' ? emit : observer.next;
       }
       if (typeof handler === 'function') {
+        // Keep an explicit child handler independent of its parent's last event.
+        const owner = getBindingOwner(binding);
+        const state = outputValues.get(owner)?.get(binding.key);
+        if (state) {
+          state.events = new WeakMap([[value, false]]);
+        } else {
+          clearOutputValue(owner, binding.key, value);
+        }
         // The callback can have its own property named call.
-        resetOutputValue(getBindingOwner(binding), binding.key);
         return Function.prototype.call.call(handler, typeof value === 'function' ? binding.instance : value, event);
       }
     }

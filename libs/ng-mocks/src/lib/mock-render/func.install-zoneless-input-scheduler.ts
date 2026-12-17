@@ -194,7 +194,7 @@ export const observeStub = (source: object, input: keyof any, descriptor: Proper
 
 // Follow fields and accessors on ordinary parameters. Leave class prototypes intact.
 const getObservedPrototype = (source: object, input: keyof any, descriptor?: PropertyDescriptor) => {
-  if (!descriptor?.configurable && !descriptor?.writable) {
+  if (!descriptor?.configurable && !descriptor?.writable && !descriptor?.set) {
     return undefined;
   }
   const owner = getAccessorOwner(source, getBindingKey(input));
@@ -276,10 +276,10 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
   // A sealed field cannot be wrapped, but writes through its wrapper can still notify descendants.
   const owner = !own && (current || parent) ? observe(Object.getPrototypeOf(source), input, shared) : shared;
   linkCopy(subscription, owner ?? getReaderSubscription(descriptor) ?? current?.subscription);
-  // Observing an intermediate prototype can install the setter for all its descendants.
-  const inherited = parent && (descriptor!.configurable || helperExtractPropertyDescriptor(source, input)!.set);
+  // An intermediate prototype can now have a scheduler. A sealed accessor still needs a local setter.
+  const inherited = parent && helperExtractPropertyDescriptor(source, input)!.configurable;
   if (!current && !inherited && canInstallSetter(source, own, descriptor)) {
-    installSetter(source, input, subscription, descriptor, parent, shared);
+    installSetter(source, input, subscription, descriptor, descriptor?.set ? undefined : parent, shared);
   }
   return subscription;
 };

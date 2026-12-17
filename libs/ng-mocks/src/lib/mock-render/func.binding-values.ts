@@ -3,7 +3,7 @@ import { getGlobalState } from '../common/ng-mocks-universe';
 type Values<T> = WeakMap<object, Map<keyof any, T>>;
 
 interface OutputValues {
-  events: WeakMap<object, true>;
+  events: WeakMap<object, boolean>;
   writing: boolean;
 }
 

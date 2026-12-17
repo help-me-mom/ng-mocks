@@ -126,7 +126,95 @@ class ModuleFieldComponent {
 })
 class PrivateFieldModule {}
 
+@Component({
+  imports: [FieldModule],
+  template: '<input rendererControl [formField]="f.name" />',
+})
+class StandaloneFieldComponent {
+  public readonly model = signal({ name: 'initial' });
+  public readonly f = form(this.model);
+}
+
 describe('ng-mocks-change:direct signal renderer imports', () => {
+  it('uses the accessor in a standalone component created directly by TestBed', () => {
+    const fixture = TestBed.createComponent(TargetComponent);
+    fixture.detectChanges();
+    const input = ngMocks.find(fixture, 'input');
+
+    ngMocks.change(input, ' updated ');
+
+    expect(fixture.componentInstance.model().name).toBe('updated');
+    expect(fixture.componentInstance.f.name().touched()).toBe(true);
+  });
+
+  it('observes a standalone field again after TestBed resets', () => {
+    const first = TestBed.createComponent(TargetComponent);
+    first.detectChanges();
+    TestBed.resetTestingModule();
+
+    const second = TestBed.createComponent(TargetComponent);
+    second.detectChanges();
+    ngMocks.change(ngMocks.find(second, 'input'), ' again ');
+
+    expect(second.componentInstance.model().name).toBe('again');
+    expect(second.componentInstance.f.name().touched()).toBe(true);
+    expect(first.componentInstance.model().name).toBe('initial');
+  });
+
+  it('uses the overridden template on a directly created component', () => {
+    TestBed.overrideComponent(TargetComponent, {
+      set: {
+        template:
+          '<input id="override" rendererControl [formField]="f.name" />',
+      },
+    });
+    const fixture = TestBed.createComponent(TargetComponent);
+    fixture.detectChanges();
+
+    ngMocks.change(ngMocks.find(fixture, '#override'), ' updated ');
+
+    expect(fixture.componentInstance.model().name).toBe('updated');
+    expect(fixture.componentInstance.f.name().touched()).toBe(true);
+  });
+
+  it('follows a module imported by a standalone component', () => {
+    TestBed.configureTestingModule({
+      imports: [StandaloneFieldComponent],
+    });
+    const component = MockRender(StandaloneFieldComponent).point
+      .componentInstance;
+
+    ngMocks.change('input', ' updated ');
+
+    expect(component.model().name).toBe('updated');
+    expect(component.f.name().touched()).toBe(true);
+  });
+
+  it('uses the directives added by a module override', () => {
+    @NgModule({})
+    class EmptyModule {}
+
+    TestBed.configureTestingModule({ imports: [EmptyModule] });
+    TestBed.overrideModule(EmptyModule, {
+      add: {
+        imports: [FormField, CvaDirective],
+        exports: [FormField, CvaDirective],
+      },
+    });
+    const model = signal({ name: 'initial' });
+    const f = TestBed.runInInjectionContext(() => form(model));
+    MockRender(
+      '<input rendererControl [formField]="field" />',
+      { field: f.name },
+      { valueKeys: ['field'] },
+    );
+
+    ngMocks.change('input', ' updated ');
+
+    expect(model().name).toBe('updated');
+    expect(f.name().touched()).toBe(true);
+  });
+
   it('uses the accessor when the test imports both directives directly', () => {
     TestBed.configureTestingModule({
       imports: [FormField, CvaDirective],

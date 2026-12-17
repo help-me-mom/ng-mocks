@@ -278,6 +278,116 @@ describe('ng-mocks-find-instance-token:view-providers', () => {
     expect(reads).toBe(compiledReads);
   });
 
+  it('distinguishes an active public factory from an unset private factory getter', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const other = new InjectionToken<boolean>('other');
+    let reads = 0;
+    class Recipe {
+      public provide = enabled;
+      public useExisting = 'source';
+      public calls = 0;
+
+      public get useFactory() {
+        reads += 1;
+        return function (this: Recipe) {
+          this.calls += 1;
+          return false;
+        };
+      }
+    }
+    const recipe = new Recipe();
+    @Component({
+      selector: 'factory-alias',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      providers: [recipe],
+      viewProviders: [
+        {
+          provide: other,
+          get useFactory() {
+            reads += 1;
+            return undefined;
+          },
+          useExisting: 'source',
+        },
+      ],
+    })
+    class FactoryAliasComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [FactoryAliasComponent],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+        { provide: other, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<factory-alias></factory-alias>');
+    const host = ngMocks.find(fixture, FactoryAliasComponent);
+    expect(host.injector.get(enabled)).toBe(false);
+    expect(host.injector.get(other)).toBe(false);
+    const resolved = reads;
+
+    expect(ngMocks.get(host, enabled)).toBe(false);
+    expect(ngMocks.get(host, other, undefined)).toBeUndefined();
+    expect(recipe.calls).toBe(1);
+    expect(reads).toBe(resolved);
+  });
+
+  it('keeps the private target when projected content resolves the same alias recipe', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    let target = 'local';
+    let reads = 0;
+    let calls = 0;
+    const shared = {
+      provide: enabled,
+      get useExisting() {
+        reads += 1;
+        return target;
+      },
+    };
+    @Component({
+      selector: 'shared-alias',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '<ng-content></ng-content>',
+      providers: [shared],
+      viewProviders: [shared, { provide: 'local', useValue: false }],
+    })
+    class SharedAliasComponent {}
+
+    TestBed.configureTestingModule({
+      declarations: [SharedAliasComponent],
+      providers: [
+        { provide: 'remote', useValue: true },
+        {
+          provide: enabled,
+          useFactory: () => {
+            calls += 1;
+            return false;
+          },
+        },
+      ],
+    });
+    const fixture = MockRender(
+      '<shared-alias><span></span></shared-alias>',
+    );
+    const host = ngMocks.find(fixture, SharedAliasComponent);
+    expect(host.injector.get(enabled)).toBe(false);
+    expect(ngMocks.get(host, enabled)).toBe(false);
+
+    // Angular resolves the public alias separately when projected content requests it.
+    target = 'remote';
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(enabled)).toBe(true);
+    const resolved = reads;
+    expect(host.injector.get(enabled)).toBe(false);
+    expect(ngMocks.get(host, enabled, undefined)).toBe(false);
+    expect(ngMocks.findInstance(host, enabled)).toBe(false);
+    expect(ngMocks.findInstances(host, enabled)).toEqual([false]);
+    expect(reads).toBe(resolved);
+    expect(calls).toBe(0);
+  });
+
   it('follows TestBed when it overrides a private alias and a public value', () => {
     const enabled = new InjectionToken<boolean>('enabled');
     let calls = 0;

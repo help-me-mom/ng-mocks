@@ -155,6 +155,199 @@ describe('mock-render-param-ref:output payload', () => {
     expect(child.changed).toBe('child');
   });
 
+  it('uses the parent event again after deleting a child output', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const parent: { changed?: Payload } = { changed: undefined };
+    const child: typeof parent = Object.create(parent);
+    const grandchild: typeof parent = Object.create(child);
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(parent);
+    const second = factory(child);
+    const third = factory(grandchild);
+
+    first.point.componentInstance.changed.emit(payload);
+    second.point.componentInstance.changed.emit('child');
+    expect(child.changed).toBe('child');
+
+    // Both descendants read the parent field again after deletion.
+    delete child.changed;
+    expect(third.componentInstance.changed).toBe(payload);
+    expect(second.componentInstance.changed).toBe(payload);
+    second.point.componentInstance.changed.emit('next');
+    expect(calls).toEqual([]);
+    expect(child).toEqual({ changed: 'next' });
+    expect(parent.changed).toBe(payload);
+  });
+
+  it('keeps an event stored by an intermediate receiver of an inherited setter', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const parent: { stored: Payload; changed: Payload } = {
+      stored: 'initial',
+      get changed(): Payload {
+        return this.stored;
+      },
+      set changed(value: Payload) {
+        this.stored = value;
+      },
+    };
+    const child: typeof parent = Object.create(parent);
+    const grandchild: typeof parent = Object.create(child);
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(child);
+    const second = factory(grandchild);
+
+    // The setter belongs to the parent, but the child stores the event.
+    first.point.componentInstance.changed.emit(payload);
+    expect(second.componentInstance.changed).toBe(payload);
+    second.point.componentInstance.changed.emit('next');
+    expect(calls).toEqual([]);
+    expect(parent.stored).toBe('initial');
+    expect(child.stored).toBe(payload);
+    expect(grandchild.stored).toBe('next');
+  });
+
+  it('keeps a function payload as data through an inherited accessor', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    let reads = 0;
+    const parent: { stored: Payload; changed: Payload } = {
+      stored: 'initial',
+      get changed(): Payload {
+        reads += 1;
+        return this.stored;
+      },
+      set changed(value: Payload) {
+        this.stored = value;
+      },
+    };
+    const child: typeof parent = Object.create(parent);
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(parent);
+    const second = factory(child);
+
+    // The getter returns the parent's event until the child stores its own.
+    first.point.componentInstance.changed.emit(payload);
+    expect(second.componentInstance.changed).toBe(payload);
+    expect(reads).toBe(2);
+    second.point.componentInstance.changed.emit('child');
+    expect(reads).toBe(3);
+    expect(calls).toEqual([]);
+    expect(child.stored).toBe('child');
+    expect(parent.stored).toBe(payload);
+  });
+
+  it('keeps an inherited event when the setter rejects a new callback', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const rejected = () => calls.push('rejected');
+    const parent: { stored: Payload; changed: Payload } = {
+      stored: 'initial',
+      get changed(): Payload {
+        return this.stored;
+      },
+      set changed(value: Payload) {
+        if (value !== rejected) {
+          this.stored = value;
+        }
+      },
+    };
+    const child: typeof parent = Object.create(parent);
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(parent);
+    const second = factory(child);
+
+    first.point.componentInstance.changed.emit(payload);
+    second.componentInstance.changed = rejected;
+    second.point.componentInstance.changed.emit('next');
+
+    expect(calls).toEqual([]);
+    expect(child.stored).toBe('next');
+    expect(parent.stored).toBe(payload);
+  });
+
+  it('uses an explicitly assigned child callback even when the parent emitted it', () => {
+    const calls: string[] = [];
+    const payload = (value: string) => calls.push(value);
+    const parent: { stored: Payload; changed: Payload } = {
+      stored: 'initial',
+      get changed(): Payload {
+        return this.stored;
+      },
+      set changed(value: Payload) {
+        this.stored = value;
+      },
+    };
+    const child: typeof parent = Object.create(parent);
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(parent);
+    const second = factory(child);
+
+    first.point.componentInstance.changed.emit(payload);
+    second.componentInstance.changed = payload;
+    second.point.componentInstance.changed.emit('one');
+    second.point.componentInstance.changed.emit('two');
+    first.point.componentInstance.changed.emit('parent');
+    expect(calls).toEqual(['one', 'two']);
+    expect(child.stored).toBe(payload);
+    expect(parent.stored).toBe('parent');
+  });
+
+  it('keeps the existing child handler when the parent later emits it', () => {
+    let receiver: object | undefined;
+    const handler = function (this: object) {
+      receiver = this;
+    };
+    const parent: { stored: Payload; changed: Payload } = {
+      stored: 'initial',
+      get changed(): Payload {
+        return this.stored;
+      },
+      set changed(value: Payload) {
+        this.stored = value;
+      },
+    };
+    const child: typeof parent = Object.create(parent);
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(parent);
+    const second = factory(child);
+
+    second.componentInstance.changed = handler;
+    first.point.componentInstance.changed.emit(handler);
+    second.point.componentInstance.changed.emit('child');
+    expect(receiver === child).toBe(true);
+    expect(child.stored).toBe(handler);
+    expect(parent.stored).toBe(handler);
+  });
+
+  it('remembers a child callback invoked before the parent emits it', () => {
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const parent: { stored: Payload; changed: Payload } = {
+      stored: 'initial',
+      get changed(): Payload {
+        return this.stored;
+      },
+      set changed(value: Payload) {
+        this.stored = value;
+      },
+    };
+    const child: typeof parent = Object.create(parent);
+    child.changed = handler;
+    const factory = MockRenderFactory(TargetComponent, ['changed']);
+    const first = factory(parent);
+    const second = factory(child);
+
+    second.point.componentInstance.changed.emit('before');
+    first.point.componentInstance.changed.emit(handler);
+    second.point.componentInstance.changed.emit('after');
+
+    expect(calls).toEqual(['before', 'after']);
+    expect(child.stored).toBe(handler);
+    expect(parent.stored).toBe(handler);
+  });
+
   it('reads the original callback once and calls it on params through a second wrapper', () => {
     const calls: string[] = [];
     let receiver: object | undefined;

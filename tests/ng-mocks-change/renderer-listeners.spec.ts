@@ -418,6 +418,26 @@ describe('ng-mocks-change:renderer listeners', () => {
     expect(original.untouched).toBe(true);
   });
 
+  it('restores both registration methods after replacing the formControl input', () => {
+    const fixture = MockRender(template, {
+      control: new FormControl('initial'),
+    });
+    const accessor = ngMocks.findInstance(CvaDirective);
+    const change = accessor.registerOnChange;
+    const touch = accessor.registerOnTouched;
+
+    // Angular disconnects the old control before it registers the new callbacks.
+    fixture.componentInstance.control = new FormControl(
+      'replacement',
+    );
+    fixture.detectChanges();
+
+    expect(accessor.registerOnChange).toBe(change);
+    expect(accessor.registerOnTouched).toBe(touch);
+    Object.seal(accessor);
+    fixture.destroy();
+  });
+
   it('keeps the renderer callbacks when ngModel changes its name', async () => {
     TestBed.configureTestingModule({ imports: [FormsModule] });
     const fixture = MockRender(
@@ -425,15 +445,85 @@ describe('ng-mocks-change:renderer listeners', () => {
       { inputName: 'first', inputValue: 'initial' },
     );
     await fixture.whenStable();
+    const accessor = ngMocks.findInstance(CvaDirective);
+    const change = accessor.registerOnChange;
+    const touch = accessor.registerOnTouched;
     fixture.componentInstance.inputName = 'next';
     fixture.detectChanges();
     await fixture.whenStable();
     const element = ngMocks.find(CvaDirective);
 
+    expect(accessor.registerOnChange).toBe(change);
+    expect(accessor.registerOnTouched).toBe(touch);
     ngMocks.touch(element);
     expect(ngMocks.get(element, NgModel).control.touched).toBe(true);
     ngMocks.change(element, ' updated ');
     expect(fixture.componentInstance.inputValue).toBe('updated');
+  });
+
+  it('restores the registration methods after ngModel reconnects inside a form', async () => {
+    TestBed.configureTestingModule({ imports: [FormsModule] });
+    const fixture = MockRender(
+      '<form><input rendererControl [name]="inputName" [(ngModel)]="inputValue" /></form>',
+      { inputName: 'first', inputValue: 'initial' },
+    );
+    await fixture.whenStable();
+    const accessor = ngMocks.findInstance(CvaDirective);
+    const change = accessor.registerOnChange;
+    const touch = accessor.registerOnTouched;
+
+    fixture.componentInstance.inputName = 'next';
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(accessor.registerOnChange).toBe(change);
+    expect(accessor.registerOnTouched).toBe(touch);
+    ngMocks.change('input', ' updated ');
+    expect(fixture.componentInstance.inputValue).toBe('updated');
+  });
+
+  it('observes both registrations when a form queues two renames', async () => {
+    TestBed.configureTestingModule({ imports: [FormsModule] });
+    const fixture = MockRender(
+      '<form><input rendererControl [name]="inputName" [(ngModel)]="inputValue" /></form>',
+      { inputName: 'first', inputValue: 'initial' },
+    );
+    await fixture.whenStable();
+    const accessor = ngMocks.findInstance(CvaDirective);
+    const change = accessor.registerOnChange;
+    const touch = accessor.registerOnTouched;
+
+    fixture.componentInstance.inputName = 'second';
+    fixture.detectChanges();
+    fixture.componentInstance.inputName = 'third';
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(accessor.registerOnChange).toBe(change);
+    expect(accessor.registerOnTouched).toBe(touch);
+    ngMocks.change('input', ' updated ');
+    expect(fixture.componentInstance.inputValue).toBe('updated');
+    expect(accessor.blurs).toBe(1);
+  });
+
+  it('leaves registration methods intact when the formControlName input changes', () => {
+    const form = new FormGroup({
+      first: new FormControl('initial'),
+      next: new FormControl('replacement'),
+    });
+    const fixture = MockRender(
+      '<form [formGroup]="form"><input rendererControl [formControlName]="key" /></form>',
+      { form, key: 'first' },
+    );
+    const accessor = ngMocks.findInstance(CvaDirective);
+    const change = accessor.registerOnChange;
+    const touch = accessor.registerOnTouched;
+
+    fixture.componentInstance.key = 'next';
+    fixture.detectChanges();
+
+    expect(accessor.registerOnChange).toBe(change);
+    expect(accessor.registerOnTouched).toBe(touch);
   });
 
   it('uses the new listeners after the group replaces a named control', () => {

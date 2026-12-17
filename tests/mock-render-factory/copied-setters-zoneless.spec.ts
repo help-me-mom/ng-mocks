@@ -300,6 +300,35 @@ describe('mock-render-factory:copied-setters-zoneless', () => {
     expect(ngMocks.formatText(second)).toBe('local');
   });
 
+  it('schedules a child that reads a sealed parent accessor', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = Object.seal({
+      stored: 'initial',
+      get value() {
+        return this.stored;
+      },
+      set value(next: string) {
+        this.stored = next;
+      },
+    });
+    const child: typeof parent = Object.create(parent);
+    const first = render(parent);
+    const second = render(child);
+    await second.whenStable();
+
+    // The getter still reads the parent's storage until the child writes.
+    first.componentInstance.value = 'updated';
+    await second.whenStable();
+    expect(child.value).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('updated');
+
+    child.value = 'local';
+    await second.whenStable();
+    expect(parent.stored).toBe('updated');
+    expect(ngMocks.formatText(first)).toBe('updated');
+    expect(ngMocks.formatText(second)).toBe('local');
+  });
+
   it('keeps a copied getter live after the first child write over a sealed field', async () => {
     const render = MockRenderFactory(TargetComponent, ['value']);
     const source = { value: 'source' };
