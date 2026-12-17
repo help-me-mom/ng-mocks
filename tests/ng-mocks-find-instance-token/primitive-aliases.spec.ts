@@ -1,4 +1,9 @@
-import { Directive, forwardRef, InjectionToken } from '@angular/core';
+import {
+  Directive,
+  forwardRef,
+  InjectionToken,
+  Provider,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockRender, ngMocks } from 'ng-mocks';
@@ -852,6 +857,263 @@ describe('ng-mocks-find-instance-token:primitive aliases', () => {
     expect(ngMocks.findInstances(child, enabled)).toEqual([]);
     expect(ngMocks.findInstances(fixture, enabled)).toEqual([false]);
     expect(reads).toBe(compiledReads);
+  });
+
+  it('keeps the first host value when the next host registers an alias', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    let useAlias = false;
+    let reads = 0;
+    @Directive({
+      selector: '[hostRecipe]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        forwardRef(() => {
+          reads += 1;
+          return useAlias
+            ? { provide: enabled, useExisting: 'source' }
+            : { provide: enabled, useValue: false };
+        }),
+      ],
+    })
+    class HostRecipe {
+      public constructor() {
+        useAlias = true;
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [HostRecipe],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender(
+      '<span hostRecipe></span><span hostRecipe></span>',
+    );
+    const hosts = ngMocks.findAll(fixture, HostRecipe);
+    expect(hosts[0].injector.get(enabled)).toBe(false);
+    const compiledReads = reads;
+
+    // View Engine compiles both providers before the first constructor runs.
+    // Ivy registers the alias on the second host only.
+    const second = 'ɵdir' in HostRecipe ? undefined : false;
+    expect(ngMocks.get(hosts[0], enabled, undefined)).toBe(false);
+    expect(ngMocks.get(hosts[1], enabled, undefined)).toBe(second);
+    expect(ngMocks.findInstances(hosts[0], enabled)).toEqual([false]);
+    expect(reads).toBe(compiledReads);
+  });
+
+  it('keeps a forwarded alias separate from a multi provider in a group getter', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const items = new InjectionToken<boolean[]>('items');
+    const providers: Provider[] = [];
+    let reads = 0;
+    Object.defineProperty(providers, 0, {
+      get: () => {
+        reads += 1;
+        return [
+          { provide: items, multi: true, useValue: true },
+          forwardRef(() => {
+            reads += 1;
+            return { provide: enabled, useExisting: 'source' };
+          }),
+          { provide: items, multi: true, useExisting: 'source' },
+        ];
+      },
+    });
+    @Directive({
+      selector: '[groupGetter]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers,
+    })
+    class GroupGetter {}
+
+    TestBed.configureTestingModule({
+      declarations: [GroupGetter],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<span groupGetter></span>');
+    const child = ngMocks.find(fixture, 'span');
+    const compiledReads = reads;
+
+    // Only the multi array belongs to this node. Both aliases use the module value.
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.get(child, items)).toEqual([true, false]);
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(fixture, enabled)).toEqual([false]);
+    expect(reads).toBe(compiledReads);
+  });
+
+  it('resolves an inherited alias supplied by a provider list getter', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const providers: Provider[] = [];
+    let reads = 0;
+    Object.defineProperty(providers, 0, {
+      get: () => {
+        reads += 1;
+        return {
+          provide: enabled,
+          useExisting: forwardRef(() => 'source'),
+        };
+      },
+    });
+    @Directive({
+      selector: '[listGetter]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers,
+    })
+    class ListGetter {}
+
+    TestBed.configureTestingModule({
+      declarations: [ListGetter],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<span listGetter></span>');
+    const child = ngMocks.find(fixture, 'span');
+
+    expect(child.injector.get(enabled)).toBe(false);
+    const resolved = reads;
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(fixture, enabled)).toEqual([false]);
+    expect(reads).toBe(resolved);
+  });
+
+  it('resolves a forwarded recipe supplied by a provider list getter', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const providers: Provider[] = [];
+    Object.defineProperty(providers, 0, {
+      get: () =>
+        forwardRef(() => ({
+          provide: enabled,
+          useExisting: 'source',
+        })),
+    });
+    @Directive({
+      selector: '[forwardedEntry]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers,
+    })
+    class ForwardedEntry {}
+
+    TestBed.configureTestingModule({
+      declarations: [ForwardedEntry],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<span forwardedEntry></span>');
+    const child = ngMocks.find(fixture, 'span');
+
+    expect(child.providerTokens).toContain(enabled);
+    expect(child.injector.get(enabled)).toBe(false);
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+  });
+
+  it('keeps an inherited alias to a forwarded empty string token', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    @Directive({
+      selector: '[emptyKey]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: enabled, useExisting: forwardRef(() => '') },
+      ],
+    })
+    class EmptyKey {}
+
+    TestBed.configureTestingModule({
+      declarations: [EmptyKey],
+      providers: [
+        { provide: '', useValue: false },
+        { provide: enabled, useValue: false },
+      ],
+    });
+    const fixture = MockRender('<span emptyKey></span>');
+    const child = ngMocks.find(fixture, 'span');
+
+    expect(child.injector.get(enabled)).toBe(false);
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(fixture, enabled)).toEqual([false]);
+  });
+
+  it('uses the forwarded token inside a forwarded alias recipe', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    let reads = 0;
+    @Directive({
+      selector: '[forwardedKey]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        forwardRef(() => ({
+          provide: forwardRef(() => {
+            reads += 1;
+            return enabled;
+          }),
+          useExisting: 'source',
+        })),
+      ],
+    })
+    class ForwardedKey {}
+
+    TestBed.configureTestingModule({
+      declarations: [ForwardedKey],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<span forwardedKey></span>');
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(enabled)).toBe(false);
+    const resolved = reads;
+
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(fixture, enabled)).toEqual([false]);
+    expect(reads).toBe(resolved);
+  });
+
+  it('uses a token getter beside a forwarded provider without reading it again', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const local = new InjectionToken<boolean>('local');
+    let reads = 0;
+    @Directive({
+      selector: '[getterKey]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          get provide() {
+            reads += 1;
+            return enabled;
+          },
+          useExisting: 'source',
+        },
+        forwardRef(() => ({ provide: local, useValue: false })),
+      ],
+    })
+    class GetterKey {}
+
+    TestBed.configureTestingModule({
+      declarations: [GetterKey],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender('<span getterKey></span>');
+    const child = ngMocks.find(fixture, 'span');
+    expect(child.injector.get(enabled)).toBe(false);
+    const resolved = reads;
+
+    expect(ngMocks.get(child, local)).toBe(false);
+    expect(ngMocks.get(child, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(fixture, enabled)).toEqual([false]);
+    expect(reads).toBe(resolved);
   });
 
   it('keeps the first forwarded alias inherited before and after the second resolves', () => {

@@ -1,6 +1,7 @@
 import { Component, Directive, ExistingProvider, NgModule, Pipe } from '@angular/core';
 import { getTestBed, MetadataOverride, TestBed, TestBedStatic } from '@angular/core/testing';
 
+import { invalidateModuleSelections } from '../mock/check-guts-cache';
 import { generatePipeTemplate } from '../mock-render/func.generate-template';
 import funcInheritDefinition from '../mock-render/func.inherit-definition';
 import helperCreateClone from '../mock-service/helper.create-clone';
@@ -13,8 +14,16 @@ import { funcExtractDeps } from './func.extract-deps';
 import { readMockOf } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
-import { observeFormDeclaration, rememberAccessorOverride, resetFormDeclarations } from './ng-mocks-form-declarations';
-import { hasModuleRemoval, resolveModuleOverrides } from './ng-mocks-module-overrides';
+import { resolveModuleEntry } from './func.resolve-module-entry';
+import { rememberModuleInjector } from './ng-mocks-declaration-factories';
+import { observeFormDeclaration, resetFormDeclarations } from './ng-mocks-form-declarations';
+import {
+  getModuleLists,
+  getModuleReplays,
+  resolveModuleOverrides,
+  selectedOverride,
+  updateModuleLists,
+} from './ng-mocks-module-overrides';
 import { observeAliases, resetAliases } from './ng-mocks-provider-aliases';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
@@ -29,10 +38,7 @@ type OverrideTestBed = NativeOverrides & {
   _compiler?: {
     applyProviderOverrides?: () => void;
     compileTypesSync?: CompileTypes;
-    defCleanupOps?: Array<{ fieldName: string; object: { type: unknown } }>;
-    getOverriddenProviders?: (providers: unknown) => unknown[];
     initialNgDefs?: Map<unknown, unknown>;
-    ngMocksProviderLists?: WeakMap<unknown[], unknown[]>;
     pendingComponents?: Set<Type<unknown>>;
     pendingDirectives?: Set<Type<unknown>>;
     seenComponents?: Set<Type<unknown>>;
@@ -80,7 +86,8 @@ export const getRenderPipe = (source: Type<unknown>): Type<unknown> => {
     }
     if (isNgDef(declaration, 'm') && !visited.has(declaration)) {
       visited.add(declaration);
-      for (const item of flatten(coreReflectModuleResolve(declaration).exports ?? [])) {
+      const metadata = getActiveModule(declaration, coreReflectModuleResolve(declaration));
+      for (const item of flatten(metadata.exports ?? [])) {
         queue.push(funcGetType(item));
       }
     }
@@ -112,7 +119,7 @@ export const refreshPipeWrappers = (instance: OverrideTestBed): void => {
   }
 };
 
-const changes = ([, { set, add, remove }]: OverrideRecord, key: keyof Directive | 'name'): boolean =>
+const changes = ([, { set, add, remove }]: OverrideRecord, key: keyof Directive | 'name' | 'exports'): boolean =>
   [set, add, remove].some(change => !!change && key in change);
 
 const changesAliases = (entry: OverrideRecord): boolean => changes(entry, 'inputs') || changes(entry, 'outputs');
@@ -259,40 +266,10 @@ const invalidateInheritedBindings = (type: Type<unknown>): void => {
   }
 };
 
-export const resolveProviderOverrides = (
-  owner: unknown,
-  field: 'providersResolver' | 'viewProvidersResolver',
-  providers: unknown[],
-): unknown[] => {
-  const compiler = (getTestBed() as unknown as OverrideTestBed)._compiler;
-  const resolved = compiler && compiler.ngMocksProviderLists?.get(providers);
-  if (resolved && compiler.defCleanupOps) {
-    // Two declarations or both visibility scopes can share a list. Only use it where TestBed patched the resolver.
-    for (const { fieldName, object } of compiler.defCleanupOps) {
-      if (fieldName === field && object.type === owner) {
-        return resolved;
-      }
-    }
-  }
-  return providers;
-};
-
 const installCompiler = (instance: OverrideTestBed): void => {
   const compiler = instance._compiler;
   if (!compiler?.compileTypesSync || compiler.compileTypesSync.ngMocksTemplateOverridesPatched) {
     return;
-  }
-  const resolve = compiler.getOverriddenProviders;
-  if (resolve) {
-    // TestBed moves overrides before Ivy resolves forwarded keys. Preserve the actual order without rereading getters.
-    coreDefineProperty(compiler, 'getOverriddenProviders', (providers: unknown) => {
-      const result = resolve.call(compiler, providers);
-      if (Array.isArray(providers) && result.length > 0) {
-        compiler.ngMocksProviderLists ??= new WeakMap();
-        compiler.ngMocksProviderLists.set(providers, result);
-      }
-      return result;
-    });
   }
   const apply = compiler.applyProviderOverrides;
   if (apply) {
@@ -347,6 +324,16 @@ const applyOverride = (instance: OverrideTestBed, method: OverrideKey, child: Mi
   instance.ngMocksTemplateOverrides![method]!.call(instance, child.useExisting, forwarded);
 };
 
+export const getOverriddenModules = () => {
+  const modules = new Set<Type<unknown>>();
+  for (const [type, queue] of overrides) {
+    if (queue[0][0] === 'overrideModule') {
+      modules.add(type);
+    }
+  }
+  return modules;
+};
+
 export const getRetainedModule = (type: Type<unknown>, metadata: NgModule) => {
   const queue = overrides.get(type);
   if (!queue) {
@@ -356,37 +343,26 @@ export const getRetainedModule = (type: Type<unknown>, metadata: NgModule) => {
   const testBed: typeof TestBed & { ngMocksOverrides?: Map<Type<unknown>, unknown> } = TestBed;
   const compiler = (getTestBed() as unknown as OverrideTestBed)._compiler;
   const previous = testBed.ngMocksOverrides?.has(type);
-  const resolved = previous ? undefined : compiler?.resolvers?.module?.resolve(type);
-  const { original, added } = resolveModuleOverrides(metadata, queue, resolved ?? undefined);
+  // Dependency discovery and module generation share one resolution for this build.
+  const entry = resolveModuleEntry(type);
+  if (!entry.moduleOverride) {
+    const resolved = previous ? undefined : compiler?.resolvers?.module?.resolve(type);
+    entry.moduleOverride = resolveModuleOverrides(metadata, queue, resolved ?? undefined);
+  }
+  const { original, added, active, replaceProviders } = entry.moduleOverride;
   // Removing the last mocked entry must also replace the earlier generated list.
-  return { original, added, restore: previous && !!(added.providers || added.imports) };
+  return {
+    original: { ...active, providers: replaceProviders ? [] : original.providers },
+    addedProviders: replaceProviders ? active.providers : added.providers,
+    active,
+    restore: previous && Object.keys(added).length > 0,
+    restoreImports: previous && !!added.imports,
+  };
 };
 
-// Let TestBed reapply only the replaced fields that have no resolved removals.
-const restoreModuleOverrides = (
-  instance: OverrideTestBed,
-  type: Type<unknown>,
-  fields: Record<string, unknown>,
-): void => {
-  const queue = overrides.get(type) ?? [];
-  const kept = !readMockOf(type);
-  for (const [, override] of queue) {
-    const replay: MetadataOverride<Record<string, unknown>> = {};
-    for (const operation of ['set', 'remove', 'add'] as const) {
-      if (!override[operation]) {
-        continue;
-      }
-      const change: Record<string, unknown> = { ...override[operation] };
-      for (const key of Object.keys(change)) {
-        if (!(key in fields) || (kept && (key === 'providers' || key === 'imports') && hasModuleRemoval(queue, key))) {
-          delete change[key];
-        }
-      }
-      replay[operation] = change;
-    }
-    instance.ngMocksTemplateOverrides!.overrideModule!.call(instance, type, replay);
-  }
-};
+// Dependency discovery and provider fallbacks must follow the same TestBed overrides.
+export const getActiveModule = (type: Type<unknown>, metadata: NgModule) =>
+  getRetainedModule(type, metadata)?.active ?? metadata;
 
 export const installTemplateOverrides = (instance: OverrideTestBed): void => {
   if (!instance.ngMocksTemplateOverrides) {
@@ -420,33 +396,55 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
         instance,
         method,
         helperCreateClone(delegate, undefined, undefined, (source: Type<unknown>, override: Override) => {
-          const result = delegate.call(instance, source, override);
-          if (method === 'overrideComponent' || method === 'overrideDirective') {
-            const providers = override.set?.providers ?? override.add?.providers;
-            if (providers) {
-              rememberAccessorOverride(source, providers);
-            }
+          if (method === 'overrideModule') {
+            rememberModuleInjector(source);
           }
-          const testBed: typeof TestBed & { ngMocksOverrides?: Map<Type<unknown>, { override: Override }> } = TestBed;
-          if (method === 'overrideModule' && testBed.ngMocksOverrides?.get(source)?.override === override) {
-            restoreModuleOverrides(instance, source, override.set!);
+          const testBed: typeof TestBed & {
+            ngMocksMockDeclarations?: Map<Type<unknown>, Type<unknown>>;
+            ngMocksOverrides?: Map<Type<unknown>, { override: Override; lists?: ReturnType<typeof getModuleLists> }>;
+          } = TestBed;
+          const current = method === 'overrideModule' && testBed.ngMocksOverrides?.get(source);
+          const mocks = testBed.ngMocksMockDeclarations;
+          const active = current && current.lists && mocks ? selectedOverride(override, mocks) : override;
+          const result =
+            method === 'overrideModule'
+              ? original.overrideModule!.call(instance, source, active)
+              : delegate.call(instance, source, override);
+          if (current && current.override === override) {
+            const { lists, replays } = getModuleReplays(source, override.set!, overrides.get(source) ?? []);
+            current.lists = lists;
+            for (const replay of replays) {
+              original.overrideModule!.call(instance, source, replay);
+            }
             return result;
           }
-          if (
-            method === 'overrideModule' &&
-            ngMocksUniverse.global.get('builder:config')?.buildConfig?.get(source)?.__ngMocksKeepModule
-          ) {
-            ngMocksUniverse.global.delete('builder:config');
+          if (method === 'overrideModule') {
+            // A mixed scope can keep a parent through a generated subclass.
+            // Forward a later override without changing a fully mocked module.
+            const selected = mocks?.get(source);
+            if (selected && readMockOf(selected) === source && selected.prototype instanceof source) {
+              rememberModuleInjector(selected);
+              original.overrideModule!.call(instance, selected, selectedOverride(override, mocks!));
+            }
+            const set = current && current.lists && updateModuleLists(current.lists, override, active);
+            if (set) {
+              original.overrideModule!.call(instance, source, { set });
+            }
+            invalidateModule(source);
           }
           const history = overrides.get(source) ?? [];
           const entry: OverrideRecord = [method, override];
           history.push(entry);
           overrides.set(source, history);
-          if (changesBindings(entry)) {
+          const bindingsChanged = changesBindings(entry);
+          if (bindingsChanged) {
             invalidateBindings(source, override);
-            if (method === 'overridePipe') {
-              refreshPipeWrappers(instance);
-            }
+          }
+          if (
+            (method === 'overridePipe' && bindingsChanged) ||
+            (method === 'overrideModule' && changes(entry, 'exports'))
+          ) {
+            refreshPipeWrappers(instance);
           }
           installCompiler(instance);
           const child = middleware.get(source);
@@ -472,10 +470,22 @@ export const rememberTemplateOverrides = (alias: Middleware): void => {
   }
 };
 
+// A replacement can keep a shared provider through any of its nested imports.
+const invalidateModule = (source: Type<unknown>) => {
+  invalidateModuleSelections(source);
+  const cached = ngMocksUniverse.global.get('builder:config');
+  if (cached?.nativeModules.has(source)) {
+    ngMocksUniverse.global.delete('builder:config');
+  }
+};
+
 export const resetTemplateOverrides = (): void => {
   resetAliases();
   resetFormDeclarations();
-  for (const source of overrides.keys()) {
+  for (const [source, queue] of overrides) {
+    if (queue[0][0] === 'overrideModule') {
+      invalidateModule(source);
+    }
     if (hasBindingOverrides(source)) {
       invalidateBindings(source);
     }

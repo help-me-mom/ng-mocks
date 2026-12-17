@@ -13,6 +13,7 @@ import funcExtractForwardRef from './func.extract-forward-ref';
 import funcGetType from './func.get-type';
 import { isNeverMockProvider } from './func.is-never-mock-provider';
 import { isNgInjectionToken } from './func.is-ng-injection-token';
+import { observeFormDeclaration } from './ng-mocks-form-declarations';
 import withDeclarationInjector from './ng-mocks-runtime-inject-declaration';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
@@ -194,6 +195,11 @@ const installInjector = (config: RuntimeInjectConfig): (() => void) => {
 
 const installDeclaration = (declaration: any, config: RuntimeInjectConfig, restorers: Array<() => void>): void => {
   const definition = declaration.ɵcmp ?? declaration.ɵdir ?? declaration.ɵpipe;
+  // A TestBed flush replaces the injector. Its restoration must retain the
+  // form listener observer even when the scope is first visited during rendering.
+  if ('providersResolver' in definition) {
+    observeFormDeclaration(declaration, definition, true);
+  }
   const factoryDescriptor = Object.getOwnPropertyDescriptor(definition, 'factory') as PropertyDescriptor;
   // Compose with the active accessor factory when TestBed already installed one.
   const factory = factoryDescriptor.value ?? declaration.ɵfac;

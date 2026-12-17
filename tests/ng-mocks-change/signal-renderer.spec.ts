@@ -2,8 +2,10 @@ import {
   Component,
   Directive,
   ElementRef,
+  forwardRef,
   NgModule,
   OnDestroy,
+  OnInit,
   Renderer2,
   signal,
 } from '@angular/core';
@@ -55,6 +57,62 @@ class CvaDirective implements ControlValueAccessor, OnDestroy {
   public writeValue(value: string): void {
     this.input.value = value;
   }
+
+  public ngOnDestroy(): void {
+    this.removeInput();
+    this.removeBlur();
+  }
+}
+
+@Directive({
+  providers: [
+    {
+      provide: NG_VALUE_ACCESSOR,
+      useExisting: forwardRef(() => FieldDirective),
+      multi: true,
+    },
+  ],
+  selector: 'input[fieldControl]',
+})
+class FieldDirective
+  implements ControlValueAccessor, OnInit, OnDestroy
+{
+  public blurs = 0;
+  private readonly input: HTMLInputElement;
+  private readonly removeInput: () => void;
+  private removeBlur: () => void = () => undefined;
+  private onChange: (value: string) => void = () => undefined;
+  private onTouched: () => void = () => undefined;
+
+  public constructor(
+    element: ElementRef,
+    private readonly renderer: Renderer2,
+  ) {
+    this.input = element.nativeElement;
+    this.removeInput = renderer.listen(this.input, 'input', () =>
+      this.onChange(this.input.value.trim()),
+    );
+  }
+
+  public ngOnInit(): void {
+    this.removeBlur = this.renderer.listen(this.input, 'blur', () => {
+      this.blurs += 1;
+      this.onTouched();
+    });
+  }
+
+  // The listeners are installed independently of callback registration.
+  public registerOnChange = (callback: (value: string) => void) => {
+    this.onChange = callback;
+  };
+
+  public registerOnTouched = (callback: () => void) => {
+    this.onTouched = callback;
+  };
+
+  public writeValue = (value: string) => {
+    this.input.value = value;
+  };
 
   public ngOnDestroy(): void {
     this.removeInput();
@@ -136,6 +194,36 @@ class StandaloneFieldComponent {
 }
 
 describe('ng-mocks-change:direct signal renderer imports', () => {
+  it('uses the setup listeners when the accessor methods are fields', () => {
+    TestBed.configureTestingModule({
+      imports: [FormField, FieldDirective],
+    });
+    const model = signal({ name: 'initial' });
+    const f = TestBed.runInInjectionContext(() => form(model));
+    MockRender(
+      '<input fieldControl [formField]="field" />',
+      { field: f.name },
+      { valueKeys: ['field'] },
+    );
+    const input = ngMocks.find<HTMLInputElement>('input');
+    const accessor = ngMocks.get(input, FieldDirective);
+    expect(input.injector.get(NG_VALUE_ACCESSOR)[0]).toBe(accessor);
+    expect(input.nativeElement.value).toBe('initial');
+
+    // The listener installed in ngOnInit reports a blur without an edit.
+    ngMocks.touch(input);
+    expect(accessor.blurs).toBe(1);
+    expect(f.name().touched()).toBe(true);
+    expect(f.name().dirty()).toBe(false);
+
+    // The constructor listener trims only the model value.
+    ngMocks.change(input, ' updated ');
+    expect(model().name).toBe('updated');
+    expect(input.nativeElement.value).toBe(' updated ');
+    expect(f.name().dirty()).toBe(true);
+    expect(accessor.blurs).toBe(2);
+  });
+
   it('uses the accessor in a standalone component created directly by TestBed', () => {
     const fixture = TestBed.createComponent(TargetComponent);
     fixture.detectChanges();

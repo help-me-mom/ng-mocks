@@ -13,6 +13,82 @@ import { resetAliases } from '../common/ng-mocks-provider-aliases';
 
 import { ngMocks } from './mock-helper';
 
+describe('func.is-local-instance:unobserved provider groups', () => {
+  it('matches a repeated forwarded key to the remaining slot without reading it again', () => {
+    const local = new InjectionToken<boolean>('local');
+    let reads = 0;
+    const key = forwardRef(() => {
+      reads += 1;
+      return local;
+    });
+    @Directive({
+      selector: '[repeatedKey]',
+      providers: [
+        { provide: key, useValue: true },
+        { provide: 'other', useValue: 'other' },
+        { provide: key, useValue: false },
+      ],
+    })
+    class RepeatedKey {}
+    @Component({
+      imports: [RepeatedKey],
+      providers: [{ provide: local, useValue: false }],
+      template: '<span repeatedKey></span>',
+    })
+    class Host {}
+
+    TestBed.configureTestingModule({ imports: [Host] });
+    TestBed.inject(Injector);
+    // Simulate providers registered before the observer was installed.
+    resetAliases();
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const child = ngMocks.find(fixture, RepeatedKey);
+    const resolved = reads;
+
+    expect(ngMocks.get(child, local)).toBe(false);
+    expect(ngMocks.findInstances(child, local)).toEqual([false]);
+    expect(reads).toBe(resolved);
+  });
+
+  it('keeps a local value beside a forwarded multi recipe without resolving the recipe again', () => {
+    const local = new InjectionToken<boolean>('local');
+    const items = new InjectionToken<string[]>('items');
+    let reads = 0;
+    @Directive({
+      selector: '[group]',
+      providers: [
+        { provide: items, useValue: 'first', multi: true },
+        forwardRef(() => {
+          reads += 1;
+          return { provide: items, useValue: 'second', multi: true };
+        }),
+        { provide: local, useValue: false },
+      ],
+    })
+    class Group {}
+    @Component({
+      imports: [Group],
+      providers: [{ provide: local, useValue: false }],
+      template: '<span group></span>',
+    })
+    class Host {}
+
+    TestBed.configureTestingModule({ imports: [Host] });
+    TestBed.inject(Injector);
+    // Let Angular register the group without an ng-mocks provider resolver.
+    resetAliases();
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const child = ngMocks.find(fixture, Group);
+    const resolved = reads;
+
+    expect(ngMocks.get(child, local)).toBe(false);
+    expect(ngMocks.get(child, items)).toEqual(['first', 'second']);
+    expect(reads).toBe(resolved);
+  });
+});
+
 describe('func.is-local-instance:unobserved aliases', () => {
   const value = new InjectionToken<object>('value');
   const container = new InjectionToken<object>('container');

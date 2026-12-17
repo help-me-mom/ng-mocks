@@ -2,6 +2,7 @@ import { NgModule, Provider } from '@angular/core';
 
 import helperCreateClone from '../mock-service/helper.create-clone';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
+import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { resolveForwardRef } from './func.extract-forward-ref';
 import { getGlobalState } from './ng-mocks-universe';
@@ -12,17 +13,32 @@ const sources = getGlobalState('provider:sources', () => new WeakMap<object, obj
 
 export const getProviderSource = (provider: object) => sources.get(provider);
 
-export const canShareRecipe = (source: object): source is Provider & { multi: unknown } =>
-  'provide' in source && 'multi' in source && !('useValue' in source) && !('useExisting' in source);
+const canShareRecipe = (source: object): source is Provider & { multi: unknown } => {
+  if (!('provide' in source) || !('multi' in source) || 'useValue' in source) {
+    return false;
+  }
+  // Angular selects the factory before the alias, even when both keys are present.
+  if ('useExisting' in source && !('useFactory' in source || 'useClass' in source)) {
+    return false;
+  }
+  // An explicit false is a singleton. Leave dynamic flags for Angular to read.
+  const multi = helperExtractPropertyDescriptor(source, 'multi');
+  return !(multi && 'value' in multi) || !!multi.value;
+};
+
+export const getSharedSource = (provider: object) => {
+  const source = getProviderSource(provider);
+  return source && canShareRecipe(source) ? source : undefined;
+};
 
 // Angular uses a multi recipe as its instance key. Only share it with an active registration.
 export const shareProviderRecipes = (
   providers: NonNullable<NgModule['providers']>,
-  moduleProviders: ReadonlySet<object>,
+  moduleProviders?: ReadonlySet<object>,
 ): void => {
   for (let index = 0; index < providers.length; index += 1) {
-    const source = getProviderSource(providers[index]);
-    if (source && moduleProviders.has(source) && canShareRecipe(source) && source.multi) {
+    const source = getSharedSource(providers[index]);
+    if (source && (!moduleProviders || moduleProviders.has(source)) && source.multi) {
       providers[index] = source;
     }
   }
@@ -37,7 +53,8 @@ export const snapshotRecipe = (provider: { provide: unknown }) => {
   const snapshot: Record<string, unknown> = { provide: provider.provide };
   const source = originalProvider(provider);
   for (const key of providerKeys) {
-    if (key in source) {
+    // The factory receiver tracks extra descriptors without evaluating inactive aliases.
+    if (key in source && !(key === 'useExisting' && snapshot.useFactory)) {
       snapshot[key] = source[key];
     }
   }
@@ -60,7 +77,10 @@ const resolveRecipe = (provider: Record<string, unknown>, provide: unknown) => {
           return provider[key];
         }
         // Keep the receiver and the descriptor stable when Angular first reads the factory.
-        factory ??= helperCreateClone(provider[key], copy, provider);
+        if (!factory) {
+          const current = provider[key];
+          factory = current && helperCreateClone(current, copy, provider);
+        }
         return factory;
       },
     });
@@ -78,7 +98,9 @@ export default (input: unknown, resolved: Map<object, object>, references?: Map<
     }
     const token = provider.provide;
     const provide = resolveForwardRef(token, references);
-    if (provide !== token) {
+    // Keep the first key stable. Restore shared multi recipes once the active imports are known.
+    const key = helperExtractPropertyDescriptor(provider, 'provide');
+    if (provide !== token || !key || key.get) {
       const copy = resolveRecipe(provider, provide);
       resolved.set(provider, copy);
       return copy;

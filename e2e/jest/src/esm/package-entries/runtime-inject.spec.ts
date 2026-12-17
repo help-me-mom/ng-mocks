@@ -3,6 +3,7 @@ import {
   EnvironmentInjector,
   inject,
   Injectable,
+  ɵgetComponentDef,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { jest } from '@jest/globals';
@@ -21,6 +22,8 @@ class Owner {
 
 describe('package entries:runtime injection', () => {
   it('restores a CommonJS injector when the ESM entry resets TestBed', () => {
+    const definition = ɵgetComponentDef(Owner)!;
+    const factory = definition.factory;
     TestBed.configureTestingModule({
       ...commonJs.MockBuilder(Owner).build(),
       teardown: { destroyAfterEach: false },
@@ -31,10 +34,13 @@ describe('package entries:runtime injection', () => {
         TestBed.createComponent(Owner).componentInstance.value;
       expect(isMockOf(mock, Lifetime)).toBe(true);
       expect(env.get(Lifetime)).toBe(mock);
+      expect(definition.factory).not.toBe(factory);
 
       // TestBed leaves the injector alive, so the reset hook must restore it.
       TestBed.resetTestingModule();
       expect(isMockOf(env.get(Lifetime), Lifetime)).toBe(false);
+      // The CommonJS listener observer must release the component factory too.
+      expect(definition.factory).toBe(factory);
     } finally {
       env.destroy();
     }

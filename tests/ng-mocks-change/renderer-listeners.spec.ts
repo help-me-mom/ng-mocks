@@ -1,9 +1,13 @@
+import { CommonModule } from '@angular/common';
 import {
   Directive,
   ElementRef,
+  InjectionToken,
+  Injector,
   OnDestroy,
   OnInit,
   Renderer2,
+  Self,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -669,6 +673,171 @@ describe('ng-mocks-change:renderer listeners', () => {
 
     ngMocks.trigger(element, 'input');
     expect(accessor.sibling.events).toEqual(['input']);
+  });
+
+  it('keeps the change callback when ngOnInit resolves a local listener', () => {
+    @Directive({
+      selector: 'input[lazyControl]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [SiblingDirective],
+    })
+    class LazyDirective implements ControlValueAccessor, OnInit {
+      public sibling?: SiblingDirective;
+      public onChange: (value: string) => void = () => undefined;
+      public onTouched: () => void = () => undefined;
+
+      public constructor(
+        private readonly element: ElementRef,
+        private readonly injector: Injector,
+        @Self() control: NgControl,
+      ) {
+        control.valueAccessor = this;
+      }
+
+      public ngOnInit(): void {
+        // Only the local provider listens for input events.
+        this.sibling = this.injector.get(SiblingDirective);
+      }
+
+      public registerOnChange = (
+        callback: (value: string) => void,
+      ) => {
+        this.onChange = callback;
+      };
+
+      public registerOnTouched = (callback: () => void) => {
+        this.onTouched = callback;
+      };
+
+      public writeValue = (value: string) => {
+        this.element.nativeElement.value = value;
+      };
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [LazyDirective],
+      imports: [CommonModule],
+    });
+    const controls = [
+      new FormControl('initial'),
+      new FormControl('initial'),
+    ];
+    MockRender(
+      '<input *ngFor="let control of controls" lazyControl [formControl]="control" />',
+      { controls },
+    );
+    const elements = ngMocks.findAll(LazyDirective);
+    expect(elements.length).toBe(2);
+
+    // View Engine creates both inputs before either one requests the shared provider definition.
+    for (let index = 0; index < elements.length; index += 1) {
+      const element = elements[index];
+      const control = controls[index];
+      const accessor = ngMocks.get(element, LazyDirective);
+      const sibling = element.injector.get(SiblingDirective);
+      expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+        accessor,
+      );
+      expect(accessor.sibling).toBe(sibling);
+      expect(element.nativeElement.value).toBe('initial');
+      expect(control.pristine).toBe(true);
+
+      ngMocks.change(element, 'updated');
+      expect(control.value).toBe('updated');
+      expect(control.dirty).toBe(true);
+      expect(control.untouched).toBe(true);
+      expect(sibling.events).toEqual([]);
+
+      ngMocks.trigger(element, 'input');
+      expect(sibling.events).toEqual(['input']);
+    }
+  });
+
+  it('keeps the change callback when ngOnInit resolves a multi provider', () => {
+    const listeners = new InjectionToken<SiblingDirective[]>(
+      'listeners',
+    );
+    @Directive({
+      selector: 'input[lazyMultiControl]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: listeners,
+          useClass: SiblingDirective,
+          multi: true,
+        },
+      ],
+    })
+    class LazyMultiDirective implements ControlValueAccessor, OnInit {
+      public sibling?: SiblingDirective;
+      public onChange: (value: string) => void = () => undefined;
+      public onTouched: () => void = () => undefined;
+
+      public constructor(
+        private readonly element: ElementRef,
+        private readonly injector: Injector,
+        @Self() control: NgControl,
+      ) {
+        control.valueAccessor = this;
+      }
+
+      public ngOnInit(): void {
+        // The multi provider installs its own listener during accessor setup.
+        this.sibling = this.injector.get(listeners)[0];
+      }
+
+      public registerOnChange = (
+        callback: (value: string) => void,
+      ) => {
+        this.onChange = callback;
+      };
+
+      public registerOnTouched = (callback: () => void) => {
+        this.onTouched = callback;
+      };
+
+      public writeValue = (value: string) => {
+        this.element.nativeElement.value = value;
+      };
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [LazyMultiDirective],
+      imports: [CommonModule],
+    });
+    const controls = [
+      new FormControl('initial'),
+      new FormControl('initial'),
+    ];
+    MockRender(
+      '<input *ngFor="let control of controls" lazyMultiControl [formControl]="control" />',
+      { controls },
+    );
+    const elements = ngMocks.findAll(LazyMultiDirective);
+    expect(elements.length).toBe(2);
+
+    // The shared multi factory creates a separate listener for each input.
+    for (let index = 0; index < elements.length; index += 1) {
+      const element = elements[index];
+      const control = controls[index];
+      const accessor = ngMocks.get(element, LazyMultiDirective);
+      const sibling = element.injector.get(listeners)[0];
+      expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+        accessor,
+      );
+      expect(accessor.sibling).toBe(sibling);
+      expect(element.nativeElement.value).toBe('initial');
+      expect(control.pristine).toBe(true);
+
+      ngMocks.change(element, 'updated');
+      expect(control.value).toBe('updated');
+      expect(control.dirty).toBe(true);
+      expect(control.untouched).toBe(true);
+      expect(sibling.events).toEqual([]);
+
+      ngMocks.trigger(element, 'input');
+      expect(sibling.events).toEqual(['input']);
+    }
   });
 
   it('allows a validator to be sealed after registration', () => {

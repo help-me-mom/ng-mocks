@@ -6,14 +6,17 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 
 import coreDefineProperty from './core.define-property';
 import coreForm from './core.form';
+import { isReference } from './core.helpers';
 import { Type } from './core.types';
-import { isForwardReference } from './func.extract-forward-ref';
 import { readMockOf } from './func.get-source-of-mock';
-import { observeAccessor, observeCreation, observeInitialization } from './ng-mocks-form-listeners';
-import { getPendingFactories } from './ng-mocks-runtime-inject-declaration';
+import { observeAccessor, observeCreation, observeInitialization, observeViewFactory } from './ng-mocks-form-listeners';
+import { getPendingFactories, getProviderStart } from './ng-mocks-runtime-inject-declaration';
+import { getGlobalState } from './ng-mocks-universe';
 
-const originals = new Map<object, Map<string, PropertyDescriptor | undefined>>();
-const accessorOverrides = new Set<Type<unknown>>();
+const originals = getGlobalState(
+  'forms:originals',
+  () => new Map<object, Map<string, PropertyDescriptor | undefined>>(),
+);
 
 const replaceMethod = (target: object, key: string, method: unknown) => {
   const methods = originals.get(target) ?? new Map();
@@ -33,77 +36,89 @@ interface SignalField {
 type Factory = (...args: unknown[]) => object;
 interface Definition {
   factory?: Factory;
-  providersResolver?: unknown;
 }
 
-const readOwn = (target: object, key: string | number) => Object.getOwnPropertyDescriptor(target, key)?.value;
+const isAccessor = (target: object) => 'registerOnChange' in target && 'writeValue' in target;
+const isSignalField = (target: object): target is SignalField =>
+  'ɵngControlCreate' in target && 'controlValueAccessor' in target;
 
-// Methods declared as class fields are absent from the prototype. Check the
-// provider token without invoking a recipe getter or resolving a forward reference.
-const hasAccessorProvider = (type: Type<unknown>, providers: unknown[]): boolean => {
-  for (let index = 0; index < providers.length; index += 1) {
-    const provider = readOwn(providers, index);
-    if (Array.isArray(provider)) {
-      if (hasAccessorProvider(type, provider)) {
-        return true;
-      }
-    } else if (provider && helperExtractPropertyDescriptor(provider, 'provide')?.value === coreForm.NG_VALUE_ACCESSOR) {
-      const target = helperExtractPropertyDescriptor(provider, 'useExisting')?.value;
-      if (target === type || isForwardReference(target)) {
-        return true;
-      }
+// A directive can register itself through inject(NgControl) without declaring a provider.
+export const mayHaveFormControl = (scope: Array<{ type: Type<unknown>; providersResolver?: unknown }>) => {
+  for (const { type, providersResolver } of scope) {
+    // A sibling directive can supply both NgControl and the value accessor.
+    if (providersResolver || isSignalField(type.prototype)) {
+      return true;
     }
   }
   return false;
 };
 
-export const rememberAccessorOverride = (type: Type<unknown>, providers: unknown[]) => {
-  if (hasAccessorProvider(type, providers)) {
-    accessorOverrides.add(type);
+// An accessor supplied by useClass or useFactory has no directive factory.
+// Keep Ivy's own multi resolver and observe each returned instance separately.
+const observeProvider = (entry: { factory: Factory; multi?: Array<() => object> }) => {
+  if (originals.has(entry)) {
+    return;
   }
+  const { factory, multi } = entry;
+  replaceMethod(entry, 'factory', function (this: unknown, ...args: unknown[]) {
+    const location = args.slice(-2) as Parameters<typeof getPendingFactories>;
+    if (!multi) {
+      // A local service can be selected by an alias or assigned directly to NgControl.
+      return observeCreation(() => factory.apply(this, args), getPendingFactories(...location));
+    }
+    const factories = [];
+    for (const create of multi) {
+      factories.push(() => observeCreation(create, getPendingFactories(...location)));
+    }
+    return factory.apply({ ...entry, multi: factories }, args);
+  });
 };
 
-const isAccessor = (type: Type<unknown>, definition?: Definition) => {
-  if (accessorOverrides.has(type) || ('registerOnChange' in type.prototype && 'writeValue' in type.prototype)) {
-    return !readMockOf(type);
+const observeControlProviders = (...[view, node]: Parameters<typeof getPendingFactories>) => {
+  const start = getProviderStart(node);
+  let control = false;
+  let accessor = false;
+  for (let index = start; index < node.directiveStart; index += 1) {
+    const token = view[1].data[index];
+    control ||= token === coreForm.NgControl;
+    accessor ||= token === coreForm.NG_VALUE_ACCESSOR;
   }
-  if (definition && !readOwn(definition, 'providersResolver')) {
-    return false;
-  }
-  const annotations = readOwn(type, '__annotations__');
-  if (Array.isArray(annotations)) {
-    for (let index = 0; index < annotations.length; index += 1) {
-      const annotation = readOwn(annotations, index);
-      const providers = annotation && readOwn(annotation, 'providers');
-      if (Array.isArray(providers) && hasAccessorProvider(type, providers)) {
-        return !readMockOf(type);
-      }
+  if (control || accessor) {
+    for (let index = start; index < node.directiveStart; index += 1) {
+      observeProvider(view[1].blueprint[index]);
     }
   }
-  return false;
+  return control;
 };
 
 const observeInit = (owner: object, key: string) => {
   const init = helperExtractPropertyDescriptor(owner, key)?.value;
-  if (typeof init === 'function') {
+  if (typeof init === 'function' && !originals.get(owner)?.has(key)) {
     replaceMethod(
       owner,
       key,
-      helperCreateClone(init, undefined, undefined, function (this: object) {
-        return observeInitialization(this, () => init.call(this));
+      helperCreateClone(init, undefined, undefined, function (this: object, ...args: unknown[]) {
+        return isReference(this) && isAccessor(this)
+          ? observeInitialization(this, () => init.apply(this, args))
+          : init.apply(this, args);
       }),
     );
   }
 };
 
+const observePrototype = (prototype: object) => {
+  observeInit(prototype, 'ngOnInit');
+  observeInit(prototype, 'ngAfterViewInit');
+};
+
 // Ivy instantiates the accessor before NgControl receives it. A listener can
 // outlive several control registrations on the same directive.
-export const observeFormDeclaration = (type: Type<unknown>, resolved?: Definition) => {
+export const observeFormDeclaration = (type: Type<unknown>, resolved?: Definition, forms = false) => {
   if (resolved && originals.has(resolved)) {
     return;
   }
   const prototype = type.prototype;
-  if ('ɵngControlCreate' in prototype && 'controlValueAccessor' in prototype) {
+  if (isSignalField(prototype)) {
     const create = prototype.ɵngControlCreate;
     replaceMethod(prototype, 'ɵngControlCreate', function (this: SignalField, host: { hasPassThrough: boolean }) {
       if (!host.hasPassThrough) {
@@ -112,7 +127,8 @@ export const observeFormDeclaration = (type: Type<unknown>, resolved?: Definitio
       return create.call(this, host);
     });
   }
-  if (!isAccessor(type, resolved)) {
+  const known = isAccessor(prototype);
+  if ((!known && !forms) || readMockOf(type)) {
     return;
   }
   const declaration = type as Type<unknown> & {
@@ -121,53 +137,100 @@ export const observeFormDeclaration = (type: Type<unknown>, resolved?: Definitio
     ɵcmp: Definition;
   };
   const definition = resolved ?? declaration.ɵcmp ?? declaration.ɵdir!;
-  const factory = definition.factory ?? declaration.ɵfac;
+  let factory = definition.factory;
   replaceMethod(definition, 'factory', function (this: unknown, ...args: unknown[]) {
-    const pending =
-      args.length >= 2 ? getPendingFactories(...(args.slice(-2) as Parameters<typeof getPendingFactories>)) : undefined;
-    return observeCreation(() => factory.apply(this, args), pending);
+    // Ivy compiles the factory only when a view first matches this declaration.
+    const create = (factory ??= declaration.ɵfac);
+    const location = args.length >= 2 ? (args.slice(-2) as Parameters<typeof getPendingFactories>) : undefined;
+    if (!(location && observeControlProviders(...location)) && !known) {
+      return create.apply(this, args);
+    }
+    const pending = location && getPendingFactories(...location);
+    const instance = observeCreation(() => create.apply(this, args), pending);
+    // Field-based accessors become identifiable only after construction.
+    if (!known && isAccessor(instance)) {
+      observePrototype(prototype);
+    }
+    return instance;
   });
   // Early Ivy snapshots the hook on the definition. Later compilers read it from the prototype.
   if ('onInit' in definition) {
     observeInit(definition, 'onInit');
     observeInit(definition, 'afterViewInit');
-  } else {
-    observeInit(prototype, 'ngOnInit');
-    observeInit(prototype, 'ngAfterViewInit');
+  } else if (known) {
+    observePrototype(prototype);
   }
 };
 
 interface ViewProvider {
   flags: number;
   parent: unknown;
-  provider: { token: Type<object>; value: Type<object> };
+  provider: { token: unknown; value: Type<object> | Factory };
 }
 interface ViewElement {
   _debugContext?: { elDef: { element: { publicProviders: Record<string, ViewProvider> } } };
 }
 
 // View Engine creates a DebugElement before it constructs the local directives.
-// Restore the constructor before it runs so metadata readers see the declaration.
+// Restore eager declarations before construction. Repeated views can still
+// request a shared lazy provider after the first view initializes.
+const restoreEagerProvider = (entry: ViewProvider, create: ViewProvider['provider']['value']) => {
+  if (!(entry.flags & 4096)) {
+    entry.provider.value = create;
+    originals.delete(entry.provider);
+  }
+};
+
 const observeViewAccessors = (node: ViewElement) => {
   const definition = node._debugContext?.elDef;
   if (!definition) {
     return;
   }
   const providers = definition.element.publicProviders;
-  for (const key of Object.keys(providers)) {
-    const { flags, parent, provider } = providers[key];
-    const type = provider.token;
-    if (parent !== definition || !(flags & 16_384) || provider.value !== type || !isAccessor(type)) {
+  const keys = Object.keys(providers);
+  let control = false;
+  for (const key of keys) {
+    if (providers[key].provider.token === coreForm.NgControl) {
+      control = true;
+      break;
+    }
+  }
+  // An accessor can resolve a local service lazily through Injector. Keep its
+  // listeners separate even if no constructor lists the service as a dependency.
+  for (const key of keys) {
+    const entry = providers[key];
+    const { flags, parent, provider } = entry;
+    // Repeated embedded views can share a provider that is still lazy.
+    if (parent !== definition || originals.has(provider)) {
       continue;
     }
-    provider.value = class {
-      public constructor(...args: unknown[]) {
-        provider.value = type;
-        return observeCreation(() => new type(...args));
-      }
-    };
-    observeInit(type.prototype, 'ngOnInit');
-    observeInit(type.prototype, 'ngAfterViewInit');
+    if ((control || provider.token === coreForm.NG_VALUE_ACCESSOR) && flags & 1024) {
+      const create = provider.value as Factory;
+      replaceMethod(provider, 'value', (...args: unknown[]) => {
+        restoreEagerProvider(entry, create);
+        return observeViewFactory(create, args);
+      });
+      continue;
+    }
+    const type = provider.value as Type<object>;
+    const directive = flags & 16_384 && provider.token === type && (control || isAccessor(type.prototype));
+    if (!(directive || (control && flags & 512)) || readMockOf(type)) {
+      continue;
+    }
+    replaceMethod(
+      provider,
+      'value',
+      class {
+        public constructor(...args: unknown[]) {
+          restoreEagerProvider(entry, type);
+          const instance = observeCreation(() => new type(...args));
+          if (isAccessor(instance)) {
+            observePrototype(type.prototype);
+          }
+          return instance;
+        }
+      },
+    );
   }
 };
 
@@ -193,5 +256,4 @@ export const resetFormDeclarations = () => {
     }
   }
   originals.clear();
-  accessorOverrides.clear();
 };

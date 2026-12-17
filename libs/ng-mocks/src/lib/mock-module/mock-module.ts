@@ -19,6 +19,7 @@ import {
   withMockResolver,
 } from '../common/func.resolve-module-entry';
 import { Mock } from '../common/mock';
+import { restoreModuleProviders } from '../common/ng-mocks-module-overrides';
 import {
   getModuleResolutions,
   getModuleResolutionScope,
@@ -26,11 +27,12 @@ import {
 } from '../common/ng-mocks-module-resolutions';
 import { getRetainedModule } from '../common/ng-mocks-template-overrides';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import checkGutsCache, { reuseGutsSelection } from '../mock/check-guts-cache';
+import checkGutsCache, { rememberKeptModule, reuseGutsSelection } from '../mock/check-guts-cache';
 import { rememberProviderList } from '../mock/clone-providers';
 import returnCachedMock from '../mock/return-cached-mock';
 import { trackDependencyList, trackValue } from '../mock-service/helper.replace-with-mocks';
 
+import markProviders from './mark-providers';
 import mockNgDef from './mock-ng-def';
 
 const flagMock = (resolution?: string): boolean => resolution === 'mock' && ngMocksUniverse.flags.has('skipMock');
@@ -134,13 +136,13 @@ const getProviderOverride = (original: NgModule, resolved: NgModule): NgModule |
   const override: NgModule = { providers: resolved.providers };
   for (const key of ['declarations', 'imports', 'exports'] as const) {
     const before = flatten<unknown>(original[key] ?? []);
-    const after = resolved[key] ?? [];
+    const after = flatten<unknown>(resolved[key] ?? []);
     if (before.length !== after.length) {
       return undefined;
     }
     for (let index = 0; index < before.length; index += 1) {
       const entry = resolveModuleEntry(before[index]);
-      if (entry.value === after[index]) {
+      if (before[index] === after[index] || entry.value === after[index]) {
         continue;
       }
       // Changing a wrapper's providers keeps its module in the same scope.
@@ -161,22 +163,22 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any
   const keep = ngMocksUniverse.flags.has('skipMock');
   const policy = keep && ngMocksUniverse.config.get(ngModule)?.__ngMocksKeepModule;
   const metadata = coreReflectModuleResolve(ngModule);
-  const retained = policy ? getRetainedModule(ngModule, metadata) : undefined;
-  const original = retained?.original ?? metadata;
+  const retained = keep ? getRetainedModule(ngModule, metadata) : undefined;
+  // Resolve the active scope against the selected mocks before restoring additional providers.
+  const original = retained ? (policy ? retained.original : retained.active) : metadata;
   const [changed, ngModuleDef, resolutions] = mockNgDef(original, ngModule);
-  if (retained?.added.providers) {
-    ngModuleDef.providers = [...(ngModuleDef.providers ?? []), ...retained.added.providers];
-  }
   let selected = ngModule;
   const override =
     (changed || retained?.restore) &&
     policy &&
-    (getProviderOverride(original, ngModuleDef) ?? (policy === true && ngModuleDef));
-  // Compare only the module's own imports before restoring TestBed's additions.
-  if (retained?.added.imports) {
-    ngModuleDef.imports = [...(ngModuleDef.imports ?? []), ...retained.added.imports];
-    if (override) {
-      override.imports = ngModuleDef.imports;
+    // TestBed must still be able to override a parent after a child import changes.
+    (getProviderOverride(original, ngModuleDef) ?? ((policy === true || retained) && ngModuleDef));
+  if (retained && policy) {
+    markProviders(retained.addedProviders);
+    restoreModuleProviders(ngModuleDef, retained.addedProviders, override || undefined);
+    if (override && retained.restoreImports) {
+      // The previous configuration can have rewritten a wrapper in the removed group.
+      override.imports = ngModuleDef.imports ?? [];
     }
   }
   if (override) {
@@ -191,12 +193,20 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>): Type<any
     decorateMock(selected, ngModule);
     getModuleResolutionStore().generated.set(selected, resolutions);
   }
+  // TestBed updates an unchanged import directly. Rebuilding its parent
+  // would register the same multi providers twice.
+  if (keep && (override || selected !== ngModule)) {
+    rememberKeptModule(ngModule);
+  }
   if (selected === ngModule && ngMocksUniverse.flags.has('cacheModule')) {
     getModuleResolutionScope(ngMocksUniverse.cacheDeclarations).set(ngModule, resolutions);
   }
 
   // A replacement may import the original class alongside the generated one.
-  ngMocksUniverse.config.get('ngMocksModuleDefinitions')?.set(selected, ngModuleDef);
+  ngMocksUniverse.config.get('ngMocksModuleDefinitions')?.set(selected, {
+    definition: ngModuleDef,
+    kept: keep ? ngModule : undefined,
+  });
   return selected;
 };
 
@@ -210,7 +220,7 @@ const wrapModule = (entry: ModuleEntry, mockModule: Type<unknown>, providers: Ng
       ? entry.wrapper
       : { ngModule: mockModule, ...(selected ? { providers: selected } : {}) };
   // Keep the resolved list even when the wrapper retains its original forward references.
-  ngMocksUniverse.config.get('ngMocksModuleDefinitions')?.set(wrapper, resolved?.[1] ?? {});
+  ngMocksUniverse.config.get('ngMocksModuleDefinitions')?.set(wrapper, { definition: resolved?.[1] ?? {} });
   return wrapper;
 };
 

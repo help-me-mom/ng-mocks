@@ -81,4 +81,22 @@ describe('ng-mocks-module-overrides', () => {
     expect(original).toBe(metadata);
     expect(added).toEqual({});
   });
+
+  it('uses the replacement lists for dependency discovery', () => {
+    const metadata = {
+      imports: [class ImportedModule {}],
+      providers: [{ provide: 'config', useValue: 'base' }],
+    };
+    const { active } = resolveModuleOverrides(metadata, [
+      ['overrideModule', { remove: metadata }],
+      [
+        'overrideModule',
+        { set: { imports: undefined, providers: [] } },
+      ],
+    ]);
+
+    // Discovery sees the new lists. TestBed still owns the replacement.
+    expect(active.imports).toEqual([]);
+    expect(active.providers).toEqual([]);
+  });
 });

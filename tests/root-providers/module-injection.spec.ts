@@ -77,6 +77,26 @@ describe('root-providers:module-injection', () => {
     expect(constructions).toBe(0);
   });
 
+  it('mocks the root requested by a factory added to a kept module', async () => {
+    TestBed.overrideModule(OriginalModule, {
+      add: {
+        providers: [
+          {
+            provide: OWNER,
+            useFactory: () => ({ root: inject(RootService) }),
+          },
+        ],
+      },
+    });
+    await MockBuilder(OriginalModule).mock(NG_MOCKS_ROOT_PROVIDERS);
+
+    // The factory makes the first request for the root service.
+    const owner = TestBed.inject(OWNER);
+    expect(isMockOf(owner.root, RootService)).toBe(true);
+    expect(owner.root).toBe(TestBed.inject(RootService));
+    expect(constructions).toBe(0);
+  });
+
   it('mocks the root of a lazy provider from a replacement module', async () => {
     await MockBuilder()
       .replace(OriginalModule, LazyModule)

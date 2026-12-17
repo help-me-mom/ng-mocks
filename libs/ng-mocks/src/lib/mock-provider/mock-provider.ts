@@ -9,7 +9,7 @@ import {
 
 import { AnyDeclaration, AnyType } from '../common/core.types';
 import funcImportExists from '../common/func.import-exists';
-import { applyPartialMock } from '../mock-helper/mock-helper.stub';
+import { applyProviderPartial } from '../common/ng-mocks-injected-declarations';
 import helperUseFactory from '../mock-service/helper.use-factory';
 
 /**
@@ -236,6 +236,6 @@ export function MockProvider(
       return override;
     }
 
-    return applyPartialMock(value, override);
+    return applyProviderPartial(def, value, override);
   });
 }

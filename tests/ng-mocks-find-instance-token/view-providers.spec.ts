@@ -33,6 +33,110 @@ describe('ng-mocks-find-instance-token:view-providers', () => {
     return;
   }
 
+  it('keeps a private alias inherited when its class is unset', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const recipe = {
+      provide: enabled,
+      useClass: undefined,
+      useExisting: forwardRef(() => 'source'),
+    };
+    @Component({
+      selector: 'unset-class-alias',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      viewProviders: [recipe],
+    })
+    class UnsetClassAlias {}
+
+    TestBed.configureTestingModule({
+      declarations: [UnsetClassAlias],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender(
+      '<unset-class-alias></unset-class-alias>',
+    );
+    const host = ngMocks.find(fixture, UnsetClassAlias);
+    expect(host.injector.get(enabled)).toBe(false);
+    expect(ngMocks.get(host, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(fixture, enabled)).toEqual([false]);
+  });
+
+  it('keeps a private alias inherited beside an equal local value', () => {
+    const enabled = new InjectionToken<boolean>('enabled');
+    const other = new InjectionToken<boolean>('other');
+    @Component({
+      selector: 'private-alias-value',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      viewProviders: [
+        { provide: enabled, useExisting: forwardRef(() => 'source') },
+        { provide: other, useValue: false },
+      ],
+    })
+    class PrivateAliasValue {}
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateAliasValue],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: enabled, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender(
+      '<private-alias-value></private-alias-value>',
+    );
+    const host = ngMocks.find(fixture, PrivateAliasValue);
+
+    expect(ngMocks.get(host, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.get(host, other)).toBe(false);
+    expect(ngMocks.get(host, enabled, undefined)).toBeUndefined();
+    expect(ngMocks.findInstances(fixture, enabled)).toEqual([false]);
+  });
+
+  it('uses the forwarded private key registered on each host', () => {
+    const first = new InjectionToken<boolean>('first');
+    const second = new InjectionToken<boolean>('second');
+    let current = first;
+    @Component({
+      selector: 'private-key',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: '',
+      viewProviders: [
+        {
+          provide: forwardRef(() => current),
+          useExisting: forwardRef(() => 'source'),
+        },
+      ],
+    })
+    class PrivateKey {
+      public constructor() {
+        // The next host registers the same recipe under another token.
+        current = second;
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateKey],
+      providers: [
+        { provide: 'source', useValue: false },
+        { provide: first, useExisting: 'source' },
+        { provide: second, useExisting: 'source' },
+      ],
+    });
+    const fixture = MockRender(
+      '<private-key></private-key><private-key></private-key>',
+    );
+    const hosts = ngMocks.findAll(fixture, PrivateKey);
+    expect(hosts[0].providerTokens).toContain(first);
+    expect(hosts[1].providerTokens).toContain(second);
+
+    expect(ngMocks.get(hosts[0], first, undefined)).toBeUndefined();
+    expect(ngMocks.get(hosts[1], second, undefined)).toBeUndefined();
+  });
+
   describe('projected content', () => {
     const shared = new Service();
     const privateValue = new Service();

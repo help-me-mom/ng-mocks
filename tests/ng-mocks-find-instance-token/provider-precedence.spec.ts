@@ -110,6 +110,88 @@ describe('ng-mocks-find-instance-token:provider precedence', () => {
     expect(parentCalls).toBe(0);
   });
 
+  it('keeps a local class getter lazy during lookup when the alias is unset', () => {
+    class Service {}
+    const token = new InjectionToken<Service>('service');
+    let reads = 0;
+    let parentCalls = 0;
+    const recipe = {
+      provide: token,
+      get useExisting() {
+        return undefined;
+      },
+      get useClass() {
+        reads += 1;
+        return Service;
+      },
+    };
+    @Directive({
+      selector: '[classGetter]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [recipe],
+    })
+    class ClassGetter {}
+
+    TestBed.configureTestingModule({
+      declarations: [ClassGetter],
+      providers: [
+        {
+          provide: token,
+          useFactory: () => {
+            parentCalls += 1;
+            return new Service();
+          },
+        },
+      ],
+    });
+    const fixture = MockRender('<span classGetter></span>');
+    const child = ngMocks.find(fixture, 'span');
+    const service = child.injector.get(token);
+    const resolved = reads;
+
+    expect(ngMocks.get(child, token)).toBe(service);
+    expect(ngMocks.findInstance(child, token)).toBe(service);
+    expect(reads).toBe(resolved);
+    expect(parentCalls).toBe(0);
+  });
+
+  it('uses the constructor token when the alias getter is unset', () => {
+    class Service {}
+    let parentCalls = 0;
+    const recipe = {
+      provide: Service,
+      get useExisting() {
+        return undefined;
+      },
+      deps: [],
+    };
+    @Directive({
+      selector: '[constructorFallback]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [recipe],
+    })
+    class ConstructorFallback {}
+
+    TestBed.configureTestingModule({
+      declarations: [ConstructorFallback],
+      providers: [
+        {
+          provide: Service,
+          useFactory: () => {
+            parentCalls += 1;
+            return new Service();
+          },
+        },
+      ],
+    });
+    const fixture = MockRender('<span constructorFallback></span>');
+    const child = ngMocks.find(fixture, 'span');
+    const service = child.injector.get(Service);
+
+    expect(ngMocks.get(child, Service)).toBe(service);
+    expect(parentCalls).toBe(0);
+  });
+
   it('keeps value and factory overrides of an alias recipe', () => {
     const enabled = new InjectionToken<boolean>('enabled');
     const other = new InjectionToken<boolean>('other');

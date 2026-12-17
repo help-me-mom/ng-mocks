@@ -39,10 +39,7 @@ const getMockClass = (pipe: Type<any>, transformValue?: PipeTransform['transform
   Pipe(coreReflectPipeResolve(pipe))(mock);
   decorateMock(mock, pipe, {
     init: (instance: PipeTransform) => {
-      if (transform) {
-        instance.transform = transform;
-      }
-      if (!instance.transform) {
+      if (!transform && !instance.transform) {
         helperMockService.mock(instance, 'transform', `${funcGetName(instance)}.transform`);
       }
     },

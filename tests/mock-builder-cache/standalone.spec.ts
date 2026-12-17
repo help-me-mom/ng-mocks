@@ -159,6 +159,25 @@ describe('MockBuilder:standalone module dependencies', () => {
     expect(ngMocks.get(service)).toBe(ngMocks.get(RootService));
   });
 
+  it('updates a retained standalone import after a provider override and reset', async () => {
+    const builder = MockBuilder()
+      .replace(OriginalModule, ReplacementModule)
+      .exclude(FactoryModule)
+      .mock(NG_MOCKS_ROOT_PROVIDERS);
+    builder.build();
+
+    // The replacement keeps FactoryModule. Only its factory needs RootService.
+    TestBed.overrideModule(FactoryModule, { set: { providers: [] } });
+    await builder;
+    expect(() => ngMocks.get(service)).toThrow();
+    expect(ngMocks.get(RootService).value).toBe('real');
+
+    TestBed.resetTestingModule();
+    await builder;
+    expect(isMockOf(ngMocks.get(service), RootService)).toBe(true);
+    expect(ngMocks.get(service)).toBe(ngMocks.get(RootService));
+  });
+
   it('keeps the original standalone import when a separate path mocks the host', async () => {
     await MockBuilder()
       .replace(OriginalModule, ReplacementModule)
@@ -596,6 +615,111 @@ describe('MockBuilder:standalone provider tokens', () => {
 
     expect(ngMocks.get(ChildComponent)).toBe(supplied);
     expect(ngMocks.get(value)).toBe('');
+  });
+
+  it('ignores a TestBed import added to the original module in a shallow host', async () => {
+    @NgModule({})
+    class AddedModule {}
+    @NgModule({})
+    class ShallowModule {}
+    @Component({
+      standalone: true,
+      imports: [ShallowModule],
+      template: '',
+    })
+    class ShallowHost {}
+
+    ngMocks.globalReplace(AddedModule, ReplacementProvidersModule);
+    try {
+      TestBed.overrideModule(ShallowModule, {
+        add: { imports: [AddedModule] },
+      });
+      await MockBuilder(ShallowHost).mock(SiblingModule);
+
+      // The shallow host imports the mock. The original module cannot keep the sibling's provider.
+      expect(() => ngMocks.get(ReplacementProvidersModule)).toThrow();
+      expect(ngMocks.get(value)).toBe('');
+    } finally {
+      ngMocks.globalWipe(AddedModule);
+    }
+  });
+
+  it('ignores a TestBed import added to the original module in a mocked host', async () => {
+    @NgModule({})
+    class AddedToOriginalModule {}
+    @NgModule({})
+    class HostImportModule {}
+    @Component({
+      standalone: true,
+      imports: [HostImportModule],
+      template: '',
+    })
+    class MockedHost {}
+
+    ngMocks.globalReplace(
+      AddedToOriginalModule,
+      ReplacementProvidersModule,
+    );
+    try {
+      TestBed.overrideModule(HostImportModule, {
+        add: { imports: [AddedToOriginalModule] },
+      });
+      await MockBuilder().mock(MockedHost).mock(SiblingModule);
+
+      // The generated host uses its own mock of HostImportModule.
+      expect(() => ngMocks.get(ReplacementProvidersModule)).toThrow();
+      expect(ngMocks.get(value)).toBe('');
+    } finally {
+      ngMocks.globalWipe(AddedToOriginalModule);
+    }
+  });
+
+  it('uses the child override through a shared standalone component', () => {
+    let reads = 0;
+    @NgModule({
+      providers: [
+        {
+          get provide() {
+            reads += 1;
+            return value;
+          },
+          useValue: 'removed',
+        },
+      ],
+    })
+    class SharedChildModule {}
+    @Component({
+      standalone: true,
+      imports: [SharedChildModule],
+      template: '',
+    })
+    class SharedHost {}
+    @NgModule({ imports: [SharedHost] })
+    class MockedBranchModule {}
+    @NgModule({ imports: [SharedHost] })
+    class KeptBranchModule {}
+    @NgModule({ imports: [MockedBranchModule, KeptBranchModule] })
+    class RootModule {}
+
+    ngMocks.globalKeep(KeptBranchModule);
+    try {
+      TestBed.overrideModule(SharedChildModule, {
+        set: {
+          providers: [{ provide: value, useValue: 'replacement' }],
+        },
+      });
+
+      // Discovery reaches the shared host first through the mocked branch.
+      const metadata = MockBuilder(null, RootModule).build();
+      expect(reads).toBe(0);
+      TestBed.configureTestingModule(metadata);
+      expect(
+        ngMocks.get(SharedChildModule) instanceof SharedChildModule,
+      ).toBe(true);
+      expect(ngMocks.get(value)).toBe('replacement');
+    } finally {
+      ngMocks.globalWipe(KeptBranchModule);
+    }
   });
 
   it('uses the replacement imports when another module imports the same component', async () => {

@@ -17,8 +17,8 @@ export default (
   ngModule: NgMeta,
   { keepDef, providerDef, mockDef }: BuilderData,
   resolutions: CoreDefStack<any, any>,
-): Set<object> => {
-  const { moduleProviders, recipes } = getModuleRecipes(ngModule.imports, providerDef);
+) => {
+  const { moduleProviders, nativeModules, recipes } = getModuleRecipes(ngModule.imports, providerDef);
   ngMocksUniverse.config.set('ngMocksProviderRecipes', recipes);
   for (const entry of ngModule.imports) {
     if (isNgModuleDefWithProviders(entry) && entry.providers) {
@@ -68,5 +68,5 @@ export default (
     ngMocksUniverse.touches.add(def);
   }
 
-  return moduleProviders;
+  return { moduleProviders, nativeModules };
 };

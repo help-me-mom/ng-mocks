@@ -118,6 +118,43 @@ describe('ng-mocks-guts:forwarded providers', () => {
     expect(values).toBe(0);
   });
 
+  it('keeps a provider that exposes its token through a proxy', () => {
+    const recipe = new Proxy(
+      { provide: FIRST, useValue: 'configured' },
+      {
+        getOwnPropertyDescriptor: (target, key) => {
+          return key === 'provide'
+            ? undefined
+            : Object.getOwnPropertyDescriptor(target, key);
+        },
+      },
+    );
+
+    TestBed.configureTestingModule(ngMocks.guts(FIRST, recipe));
+    expect(ngMocks.get(FIRST)).toBe('configured');
+  });
+
+  it('keeps an alias with a token getter and an unset factory', () => {
+    let reads = 0;
+    const recipe = {
+      get provide() {
+        reads += 1;
+        return FIRST;
+      },
+      useFactory: undefined,
+      useExisting: 'source',
+    };
+    const metadata = ngMocks.guts(
+      [FIRST, 'source'],
+      [recipe, { provide: 'source', useValue: 'retained' }],
+    );
+
+    // Resolving the token must leave Angular free to select the alias.
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(FIRST)).toBe('retained');
+    expect(reads).toBe(1);
+  });
+
   it('keeps a direct multi alias to a forwarded token', () => {
     let reads = 0;
     const token = forwardRef(() => {
@@ -280,6 +317,23 @@ describe('ng-mocks-guts:forwarded providers', () => {
 
     const metadata = ngMocks.guts([Service, ReexportModule]);
 
+    expect(metadata.providers).toEqual([]);
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(Service)).toBe(value);
+  });
+
+  it('preserves a class provider added by TestBed without adding a fallback', () => {
+    class Service {}
+    const value = new Service();
+    @NgModule({})
+    class OverriddenModule {}
+
+    TestBed.overrideModule(OverriddenModule, {
+      add: { providers: [{ provide: Service, useValue: value }] },
+    });
+    const metadata = ngMocks.guts([Service, OverriddenModule]);
+
+    // A fallback in the testing module would replace the supplied instance.
     expect(metadata.providers).toEqual([]);
     TestBed.configureTestingModule(metadata);
     expect(ngMocks.get(Service)).toBe(value);

@@ -1,8 +1,11 @@
 import { NgModule } from '@angular/core';
 
 import { flatten } from '../../common/core.helpers';
+import coreReflectModuleResolve from '../../common/core.reflect.module-resolve';
+import { isNgDef } from '../../common/func.is-ng-def';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import { getModuleProviders, ModuleEntry, resolveModuleEntry } from '../../common/func.resolve-module-entry';
+import { getActiveModule } from '../../common/ng-mocks-template-overrides';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import {
   markProviderRecipe,
@@ -173,15 +176,17 @@ const resolveHosts = (groups: Registration[]) => {
 
 // MockBuilder resolves kept modules first, but Angular registers providers in the final import order.
 export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unknown>) => {
-  const definitions: Map<unknown, NgModule> = ngMocksUniverse.config.get('ngMocksModuleDefinitions');
+  const definitions: Map<unknown, { definition: NgModule; kept?: unknown }> =
+    ngMocksUniverse.config.get('ngMocksModuleDefinitions');
   const modules = new Map<unknown, Registration>();
+  const nativeModules = new Set<unknown>();
   const collect = (entries: unknown[]): Registration[] => {
     const groups: Registration[] = [];
     const trailing: Registration[] = [];
     for (const raw of flatten(entries)) {
       const { wrapper: entry, token: selected } = resolveModuleEntry(raw);
       if (entry) {
-        const resolved = definitions.get(entry);
+        const resolved = definitions.get(entry)?.definition;
         trailing.push({ imports: [], providers: [], native: !resolved, source: resolved ?? entry });
       }
       const previous = modules.get(selected);
@@ -192,13 +197,21 @@ export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unkn
       const group: Registration = { imports: [], providers: [] };
       modules.set(selected, group);
       groups.push(group);
-      const definition = definitions.get(selected) ?? collectDeclarations(selected).NgModule;
+      const generated = definitions.get(selected);
+      const definition =
+        generated?.definition ??
+        (isNgDef(selected, 'm') ? getActiveModule(selected, coreReflectModuleResolve(selected)) : undefined);
       if (definition) {
-        group.native = !definitions.has(selected);
+        group.native = !generated;
         group.module = selected;
         group.source = definition;
+        // A kept module can use a generated subclass. Its source still receives TestBed overrides.
+        if (generated?.kept) {
+          nativeModules.add(generated.kept);
+        }
         // Dependency discovery skips conditional imports. Track the lists retained by this replacement.
         if (group.native) {
+          nativeModules.add(selected);
           for (const list of [definition.imports, definition.exports]) {
             if (list) {
               trackDependencyList(list);
@@ -265,5 +278,5 @@ export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unkn
       }
     }
   }
-  return { moduleProviders, recipes };
+  return { moduleProviders, nativeModules, recipes };
 };

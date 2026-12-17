@@ -15,11 +15,8 @@ import {
   getProviderTarget,
   resolveModuleEntry,
 } from '../common/func.resolve-module-entry';
-import funcResolveProvider, {
-  canShareRecipe,
-  getProviderSource,
-  shareProviderRecipes,
-} from '../common/func.resolve-provider';
+import funcResolveProvider, { getSharedSource, shareProviderRecipes } from '../common/func.resolve-provider';
+import { getActiveModule } from '../common/ng-mocks-template-overrides';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { rememberGutsImport, rememberGutsImports } from '../mock/check-guts-cache';
 import { MockComponent } from '../mock-component/mock-component';
@@ -63,13 +60,7 @@ const skipDef = (def: any, skip: Set<any>, exclude: Set<any>): boolean => {
 // Only rewrite lists created here. Kept modules and caller-owned wrappers retain their own recipes.
 const trackProviderList = ({ ownedProviders }: Data, providers: Provider[]): void => {
   for (const provider of providers) {
-    const source = getProviderSource(provider);
-    if (!source || !canShareRecipe(source)) {
-      continue;
-    }
-    // The resolved copy uses getters even for static flags. Leave dynamic flags lazy.
-    const multi = helperExtractPropertyDescriptor(source, 'multi');
-    if (!multi || multi.get || multi.value) {
+    if (getSharedSource(provider)) {
       ownedProviders.push(providers);
       return;
     }
@@ -114,10 +105,12 @@ const collectImportedProviders = (imports: unknown[], fallback: Set<unknown>) =>
       providers = getModuleProviders(entry);
     } else {
       const meta = collectDeclarations(entry.value);
-      flatten(meta.NgModule?.imports ?? meta.Component?.imports ?? [], pending);
+      // A fallback would shadow a class provider added to a kept module by TestBed.
+      const module = isNgDef(entry.value, 'm') ? getActiveModule(entry.value, meta.NgModule) : undefined;
+      flatten(module?.imports ?? meta.Component?.imports ?? [], pending);
       // Re-exported modules contribute providers even when they are absent from imports.
-      flatten(meta.NgModule?.exports ?? [], pending);
-      providers = meta.NgModule?.providers;
+      flatten(module?.exports ?? [], pending);
+      providers = module?.providers;
     }
     for (const provider of flatten(providers ?? [])) {
       const { token, value } = resolveModuleEntry(provider);

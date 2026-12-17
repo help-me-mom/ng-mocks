@@ -63,6 +63,28 @@ describe('MockModule:explicit class', () => {
     Dependency.constructed = 0;
   });
 
+  it('removes one provider after setting providers on a supplied mock before configuration', () => {
+    @NgModule({})
+    class OtherModule {}
+
+    const dependency = MockModule(DependencyModule);
+    const removed = { provide: MULTI, useValue: 1, multi: true };
+    const kept = { provide: MULTI, useValue: 2, multi: true };
+    TestBed.overrideModule(dependency, {
+      set: { providers: [removed, kept] },
+    });
+    // Mixing a real module with the mock reapplies the earlier TestBed override.
+    TestBed.configureTestingModule({
+      imports: [OtherModule, dependency],
+    }).overrideModule(dependency, {
+      remove: { providers: [removed] },
+    });
+
+    expect(ngMocks.get(MULTI)).toEqual([2]);
+    expect(() => ngMocks.get(Dependency)).toThrow();
+    expect(Dependency.constructed).toBe(0);
+  });
+
   it('applies native provider recipes to the supplied module after configuration', async () => {
     const mock = MockModule(DependencyModule);
     // View Engine compiles plain useValue objects as literals; an instance

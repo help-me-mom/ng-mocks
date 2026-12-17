@@ -7,6 +7,7 @@ import funcGetType from '../../common/func.get-type';
 import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
 import { ModuleEntry } from '../../common/func.resolve-module-entry';
 import { getProviderSource } from '../../common/func.resolve-provider';
+import { getActiveModule, getOverriddenModules } from '../../common/ng-mocks-template-overrides';
 import ngMocksUniverse, { getDeclarationConfigKey } from '../../common/ng-mocks-universe';
 
 import initExcludeDef from './init-exclude-def';
@@ -39,8 +40,7 @@ const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, r
   const { configDef, defValue, replaceDef } = data;
   const visited = new Set<AnyDeclaration<unknown>>();
   const pending = [...dependencies];
-  // Only a standalone host can lose imports through a TestBed override inside a replacement.
-  // Resolve its conditional providers with the final module registrations.
+  // Resolve conditional standalone imports with the final module registrations.
   const include = createDependencyFilter(configDef, data.excludeDef, replaceDef);
   // Replacement metadata is left intact. Its imports still register providers
   // even when the builder excludes or replaces the same modules elsewhere.
@@ -57,6 +57,7 @@ const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, r
       'module',
       visited,
       (token, standaloneImport) => !standaloneImport || include(token),
+      { resolveModule: getActiveModule },
     );
     for (const child of children) {
       if (!dependencies.has(child)) {
@@ -149,12 +150,36 @@ export default (data: BuilderData) => {
   const shouldTraverse = createDependencyFilter(configDef, excludeDef, replaceDef);
   const visited = new Set<AnyDeclaration<unknown>>();
   const standaloneModules = new Set<Type<unknown>>();
-  for (const defs of [keepDef, mockDef]) {
+  const deferred = new Set<Type<unknown>>();
+  const overridden = getOverriddenModules();
+  const mocked = overridden.size > 0 ? new Set<Type<unknown>>() : undefined;
+  for (const defs of [keepDef, mockDef, deferred]) {
     for (const dependency of defs) {
       dependencies.add(dependency);
     }
     for (const def of defs) {
-      funcExtractDeps(def, dependencies, true, visited, shouldTraverse, standaloneModules);
+      funcExtractDeps(def, dependencies, true, visited, shouldTraverse, {
+        // TestBed overrides target the original module. A generated mock has its own lists.
+        keepDeclaration:
+          overridden.size > 0
+            ? (type, inherited) => {
+                if (configDef.has(type) || type === def) {
+                  return keepDef.has(type);
+                }
+                const resolution = ngMocksUniverse.getResolution(type);
+                // Kept modules resolve first in initModules. Wait for a kept sibling
+                // before reading the original lists of a shared implicit mock.
+                if (!inherited && !resolution && overridden.has(type)) {
+                  deferred.add(type);
+                  return 'defer';
+                }
+                return resolution ? resolution === 'keep' : inherited && !ngMocksUniverse.touches.has(type);
+              }
+            : undefined,
+        mocked,
+        resolveModule: overridden.size > 0 ? getActiveModule : undefined,
+        standaloneModules,
+      });
     }
   }
 

@@ -60,6 +60,145 @@ describe('MockBuilder:replacement providers', () => {
     expect(ngMocks.get(VALUE)).toBe('');
   });
 
+  it('keeps a shared multi provider when a replacement registers it through a wrapper', async () => {
+    const token = new InjectionToken<string[]>('multi');
+    const recipe = {
+      provide: token,
+      useValue: 'replacement',
+      multi: true,
+    };
+    @NgModule({})
+    class MultiModule {}
+    @NgModule({ providers: [recipe] })
+    class DirectReplacementModule {}
+    @NgModule({
+      imports: [{ ngModule: MultiModule, providers: [recipe] }],
+    })
+    class WrappedReplacementModule {}
+    @NgModule({
+      providers: [
+        { provide: token, useValue: 'sibling', multi: true },
+      ],
+    })
+    class MultiSiblingModule {}
+
+    await MockBuilder()
+      .replace(OriginalModule, DirectReplacementModule)
+      .mock(MultiSiblingModule);
+    const expected = ngMocks.get(token);
+    expect(expected).toEqual(['sibling', 'replacement']);
+    TestBed.resetTestingModule();
+
+    // Moving the same recipe into a wrapper must keep both registrations.
+    await MockBuilder()
+      .replace(OriginalModule, WrappedReplacementModule)
+      .mock(MultiSiblingModule);
+    expect(ngMocks.get(token)).toEqual(expected);
+  });
+
+  it('mocks the sibling provider when TestBed clears the replacement imports', async () => {
+    @NgModule({})
+    class DisplacedWrapperModule {}
+    @NgModule({
+      imports: [
+        {
+          ngModule: DisplacedWrapperModule,
+          providers: [{ provide: VALUE, useValue: 'configured' }],
+        },
+      ],
+    })
+    class DisplacedWrapperReplacementModule {}
+
+    TestBed.overrideModule(DisplacedWrapperReplacementModule, {
+      set: { imports: [] },
+    });
+    await MockBuilder()
+      .replace(OriginalModule, DisplacedWrapperReplacementModule)
+      .mock(SiblingModule);
+
+    // The displaced wrapper was the only real registration of VALUE.
+    expect(() => ngMocks.get(DisplacedWrapperModule)).toThrow();
+    expect(ngMocks.get(VALUE)).toBe('');
+  });
+
+  it('keeps the sibling provider when TestBed adds a wrapper to the replacement', async () => {
+    const token = new InjectionToken<string[]>('multi');
+    @NgModule({})
+    class AddedWrapperModule {}
+    @NgModule({})
+    class AddedWrapperReplacementModule {}
+    @NgModule({
+      providers: [
+        { provide: token, useValue: 'sibling', multi: true },
+      ],
+    })
+    class AddedWrapperSiblingModule {}
+
+    TestBed.overrideModule(AddedWrapperReplacementModule, {
+      add: {
+        imports: [
+          {
+            ngModule: AddedWrapperModule,
+            providers: [
+              { provide: token, useValue: 'added', multi: true },
+            ],
+          },
+        ],
+      },
+    });
+    await MockBuilder()
+      .replace(OriginalModule, AddedWrapperReplacementModule)
+      .mock(AddedWrapperSiblingModule);
+
+    // A multi token exposes both registrations in import order.
+    expect(ngMocks.get(token)).toEqual(['sibling', 'added']);
+  });
+
+  it('updates the replacement providers after an override and reset', async () => {
+    const builder = MockBuilder()
+      .replace(OriginalModule, ReplacementModule)
+      .mock(SiblingModule);
+    builder.build();
+
+    TestBed.overrideModule(ReplacementModule, {
+      add: { providers: [{ provide: VALUE, useValue: 'added' }] },
+    });
+    await builder;
+    expect(ngMocks.get(VALUE)).toBe('added');
+
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(VALUE)).toBe('');
+  });
+
+  it('updates the shared token policy on a cached replacement', async () => {
+    const token = new InjectionToken<string[]>('multi');
+    @NgModule({
+      providers: [
+        { provide: token, useValue: 'sibling', multi: true },
+      ],
+    })
+    class CachedSiblingModule {}
+    const builder = MockBuilder()
+      .replace(OriginalModule, ReplacementModule)
+      .mock(CachedSiblingModule);
+    builder.build();
+
+    TestBed.overrideModule(ReplacementModule, {
+      add: {
+        providers: [
+          { provide: token, useValue: 'added', multi: true },
+        ],
+      },
+    });
+    await builder;
+    expect(ngMocks.get(token)).toEqual(['sibling', 'added']);
+
+    TestBed.resetTestingModule();
+    await builder;
+    expect(() => ngMocks.get(token)).toThrow();
+  });
+
   it('resolves a forwarded replacement import once per build', async () => {
     let reads = 0;
     let current = SiblingModule;
@@ -255,6 +394,28 @@ describe('MockBuilder:replacement providers', () => {
     expect(ngMocks.get(VALUE)).toBe('');
   });
 
+  it('does not keep a sibling import when a real wrapper uses the module as a token', () => {
+    @NgModule({})
+    class EmptyModule {}
+    @NgModule({
+      imports: [
+        {
+          ngModule: EmptyModule,
+          providers: [{ provide: TokenModule, useValue: supplied }],
+        },
+      ],
+    })
+    class RealModule {}
+    @NgModule({ imports: [TokenModule] })
+    class SiblingImportModule {}
+
+    TestBed.configureTestingModule({
+      imports: [RealModule, MockModule(SiblingImportModule)],
+    });
+
+    expect(ngMocks.get(VALUE)).toBe('');
+  });
+
   it('keeps sibling providers mocked when a real module uses another module as a token', () => {
     TestBed.configureTestingModule({
       imports: [TokenRegistrationModule, MockModule(SiblingModule)],
@@ -309,6 +470,37 @@ describe('MockBuilder:replacement providers', () => {
     ngMocks.globalReplace(OriginalModule, ReplacementModule);
     await builder;
 
+    expect(ngMocks.get(REPLACEMENT)).toBe('replacement');
+    expect(ngMocks.get(VALUE)).toBe('');
+  });
+
+  it('keeps the sibling provider mocked when TestBed adds an import to the original module', async () => {
+    ngMocks.globalReplace(TokenModule, TokenReplacementModule);
+    TestBed.overrideModule(ReplacementModule, {
+      add: { imports: [TokenModule] },
+    });
+    await MockBuilder(null, [ReplacementModule, SiblingModule]);
+
+    // The generated mock does not import the replacement that provides VALUE.
+    expect(() => ngMocks.get(TokenReplacementModule)).toThrow();
+    expect(ngMocks.get(VALUE)).toBe('');
+  });
+
+  it('updates a cached global replacement after a TestBed override and reset', async () => {
+    ngMocks.globalReplace(OriginalModule, ReplacementModule);
+    const builder = MockBuilder(null, ParentModule);
+    builder.build();
+
+    TestBed.overrideModule(ReplacementModule, {
+      add: { providers: [{ provide: VALUE, useValue: 'added' }] },
+    });
+    await builder;
+
+    // The replacement now shares VALUE with the sibling that registers it last.
+    expect(ngMocks.get(VALUE)).toBe('sibling');
+
+    TestBed.resetTestingModule();
+    await builder;
     expect(ngMocks.get(REPLACEMENT)).toBe('replacement');
     expect(ngMocks.get(VALUE)).toBe('');
   });

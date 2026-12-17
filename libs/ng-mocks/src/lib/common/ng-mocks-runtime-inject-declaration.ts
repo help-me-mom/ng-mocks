@@ -5,21 +5,28 @@ import coreDefineProperty from './core.define-property';
 
 interface NodeFactory {
   resolving: boolean;
+  factory: (...args: unknown[]) => object;
+  multi?: Array<() => object>;
 }
 
-type View = Record<number, NodeFactory> & { 1: { blueprint: NodeFactory[] } };
+type View = Record<number, NodeFactory> & { 1: { blueprint: NodeFactory[]; data: unknown[] } };
 interface Node {
   providerIndexes: number;
+  directiveStart: number;
   directiveEnd: number;
 }
+
+// Early Ivy stores the first provider in 16 bits. Later layouts use 20.
+export const getProviderStart = (node: Node) => {
+  const start = node.providerIndexes & 1_048_575;
+  return start > node.directiveEnd ? start & 65_535 : start;
+};
 
 // Angular passes the view and node as the last two arguments to an Ivy factory.
 export const getPendingFactories = (view: View, node: Node) => {
   const pending: NodeFactory[] = [];
   // Only another factory on the owner's own node can start a different request at the same location.
-  // Early Ivy stores the first provider in 16 bits. Later layouts use 20.
-  const start = node.providerIndexes & 1_048_575;
-  for (let index = start > node.directiveEnd ? start & 65_535 : start; index < node.directiveEnd; index += 1) {
+  for (let index = getProviderStart(node); index < node.directiveEnd; index += 1) {
     const entry = view[index];
     if (entry === view[1].blueprint[index] && entry.resolving === false) {
       pending.push(entry);

@@ -174,6 +174,91 @@ describe('issue-14933', () => {
     expect(originalValue.label).toBe('original');
   });
 
+  it('removes an environment wrapper after mocking a sibling provider', () => {
+    const token = new InjectionToken<string>('value');
+    const group = makeEnvironmentProviders([secondProvider]);
+    @NgModule({
+      providers: [
+        firstProvider,
+        group,
+        thirdProvider,
+        { provide: token, useValue: 'real' },
+      ],
+    })
+    class GroupedProvidersModule {}
+
+    // TestBed removes the whole wrapper from the configured module.
+    TestBed.configureTestingModule(
+      ngMocks.guts(GroupedProvidersModule, token),
+    ).overrideModule(GroupedProvidersModule, {
+      remove: { providers: [group] },
+    });
+
+    expect(ngMocks.get(token)).toBe('');
+    expect(ngMocks.get(MULTI)).toEqual(['first', 'third']);
+  });
+
+  it('leaves a mocked factory unread when removing another environment wrapper', () => {
+    let reads = 0;
+    const retained = makeEnvironmentProviders([
+      {
+        provide: FACTORY,
+        get useFactory() {
+          reads += 1;
+          return () => factoryValue;
+        },
+      },
+    ]);
+    const removed = makeEnvironmentProviders([
+      { provide: CONFIG, useFactory: () => originalValue },
+    ]);
+    @NgModule({ providers: [retained, removed] })
+    class FactoryGroupsModule {}
+
+    // Only the second group provides CONFIG. The first factory stays mocked.
+    TestBed.configureTestingModule(
+      ngMocks.guts(FactoryGroupsModule, FACTORY),
+    ).overrideModule(FactoryGroupsModule, {
+      remove: { providers: [removed] },
+    });
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(Object.keys(ngMocks.get(FACTORY))).toEqual([]);
+    expect(reads).toBe(0);
+  });
+
+  it('mocks and excludes providers inside a kept environment wrapper', () => {
+    const token = new InjectionToken<string>('value');
+    const group = makeEnvironmentProviders([
+      firstProvider,
+      makeEnvironmentProviders([
+        { provide: token, useValue: 'real' },
+        factoryProvider,
+      ]),
+      secondProvider,
+    ]);
+    let reads = 0;
+    Object.defineProperty(group, 'label', {
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        return 'group';
+      },
+    });
+    @NgModule({ providers: [group] })
+    class NestedEnvironmentModule {}
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(NestedEnvironmentModule, token, FACTORY),
+    );
+
+    // Resolving the nested providers must leave unrelated metadata idle.
+    expect(ngMocks.get(token)).toBe('');
+    expect(() => ngMocks.get(FACTORY)).toThrow();
+    expect(ngMocks.get(MULTI)).toEqual(['first', 'second']);
+    expect(reads).toBe(0);
+  });
+
   it('uses the first provider list when reading an environment wrapper', async () => {
     const token = new InjectionToken<string>('value');
     const providers = [{ provide: token, useValue: 'first' }];
@@ -187,6 +272,29 @@ describe('issue-14933', () => {
     });
 
     await MockBuilder().provide(wrapper);
+    expect(ngMocks.get(token)).toBe('first');
+    expect(reads).toBe(1);
+  });
+
+  it('reads an environment list once in a real wrapper beside a mocked module', () => {
+    const token = new InjectionToken<string>('value');
+    const providers = [{ provide: token, useValue: 'first' }];
+    const group = makeEnvironmentProviders(providers);
+    let reads = 0;
+    Object.defineProperty(group, 'ɵproviders', {
+      get: () => {
+        reads += 1;
+        return reads === 1 ? providers : [];
+      },
+    });
+
+    TestBed.configureTestingModule({
+      imports: [
+        { ngModule: TargetModule, providers: [group] },
+        MockModule(ImportedModule),
+      ],
+    });
+
     expect(ngMocks.get(token)).toBe('first');
     expect(reads).toBe(1);
   });

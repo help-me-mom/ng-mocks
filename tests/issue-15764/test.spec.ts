@@ -100,6 +100,44 @@ describe('issue-15764', () => {
     });
   });
 
+  it('keeps the pipe declaration mocked when a real wrapper supplies its value', () => {
+    @NgModule({})
+    class WrapperModule {}
+    const supplied = new LeafPipe();
+
+    TestBed.configureTestingModule({
+      imports: [
+        {
+          ngModule: WrapperModule,
+          providers: [{ provide: LeafPipe, useValue: supplied }],
+        },
+        MockModule(LeafModule),
+      ],
+    });
+
+    // The wrapper uses the pipe only as a token. The mock module owns the template pipe.
+    const fixture = MockRender("{{ 'value' | activeResolution }}");
+    expect(ngMocks.get(LeafPipe)).toBe(supplied);
+    expect(ngMocks.formatText(fixture)).toBe('');
+  });
+
+  it('keeps the pipe declaration mocked when a real module supplies its value', () => {
+    const supplied = new LeafPipe();
+    @NgModule({
+      providers: [{ provide: LeafPipe, useValue: supplied }],
+    })
+    class ValueModule {}
+
+    TestBed.configureTestingModule({
+      imports: [ValueModule, MockModule(LeafModule)],
+    });
+
+    // The module provider must keep its value when the sibling selects a mock pipe.
+    const fixture = MockRender("{{ 'value' | activeResolution }}");
+    expect(ngMocks.get(LeafPipe)).toBe(supplied);
+    expect(ngMocks.formatText(fixture)).toBe('');
+  });
+
   it('mocks a separate pipe value when the import keeps the real pipe', async () => {
     ngMocks.globalKeep(LeafPipe);
     const retained = MockModule(LeafModule);
