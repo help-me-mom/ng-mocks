@@ -8,6 +8,7 @@ import { hasChangedValues, TrackedValues } from '../mock-service/helper.replace-
 import { hasChangedList, ProviderSource } from './clone-providers';
 
 interface Choices extends Map<AnyDeclaration<unknown>, string | undefined> {
+  request?: Choices;
   dependencies?: Map<unknown[], unknown[]>;
   wrappers?: Map<unknown, ModuleEntry>;
   providers?: Map<ProviderSource, ModuleEntry[]>;
@@ -28,11 +29,8 @@ const remember = (key: string, target: object, value: Choices | Selection): void
 export const getGutsChoices = (target: unknown): Choices | undefined =>
   ngMocksUniverse.config.get('ngMocksGutsChoices')?.get(target);
 
-export const rememberGutsChoices = (target: object): void =>
-  remember('ngMocksGutsChoices', target, ngMocksUniverse.config.get('ngMocksDepsResolution'));
-
 // Keep choices for real siblings on the array. Superseding a tagged import drops its own choices.
-export const rememberGutsImports = (imports: object[], resolutions: Choices): void => {
+export const rememberGutsImports = (imports: object[], resolutions: Choices, owned: object[]): void => {
   const remaining = new Map(resolutions);
   for (const entry of imports) {
     const choices = getGutsChoices(entry);
@@ -45,19 +43,34 @@ export const rememberGutsImports = (imports: object[], resolutions: Choices): vo
   if (remaining.size > 0) {
     remember('ngMocksGutsChoices', imports, remaining);
   }
+  // Keep the request identity and sibling choices when callers copy or interleave imports.
+  for (const entry of owned) {
+    const choices = getGutsChoices(entry);
+    if (choices) {
+      choices.request = remaining;
+    } else {
+      // Even an empty map identifies the temporary module's already resolved providers.
+      remember('ngMocksGutsChoices', entry, remaining);
+    }
+  }
 };
 
 const getSelection = (target: unknown): Selection | undefined =>
   ngMocksUniverse.config.get('ngMocksGutsCache')?.get(target);
 
-// A copied array still contains the original class. Only carry explicit choices that
-// affected this mock, since another request can reuse it with unrelated providers.
-export const rememberGutsImport = (entry: object, optional: ReadonlyMap<unknown, unknown>): void => {
+// A copied array still contains the generated entries. Carry only the explicit
+// choices for each declaration and the providers on its own wrapper.
+export const rememberGutsImport = (
+  entry: object,
+  optional: ReadonlyMap<unknown, unknown>,
+  declaration = entry,
+  tokens?: ReadonlySet<unknown>,
+): void => {
   const resolutions: Choices = ngMocksUniverse.config.get('ngMocksDepsResolution');
-  const selected = getSelection(entry);
+  const selected = getSelection(declaration);
   const choices = getGutsChoices(entry) ?? new Map();
   for (const [def, choice] of resolutions) {
-    if (selected && !optional.has(def) && selected.choices.get(def) === choice) {
+    if (!optional.has(def) && ((selected && selected.choices.get(def) === choice) || tokens?.has(def))) {
       choices.set(def, choice);
     }
   }

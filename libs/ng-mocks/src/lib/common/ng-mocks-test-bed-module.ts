@@ -46,14 +46,26 @@ type Entry = ReturnType<typeof collectEntries>[number];
 // A copied imports array can combine wrappers from separate ngMocks.guts calls.
 // Apply each request once, even if it supplied several wrappers.
 const collectGutsChoices = (moduleDef: TestModuleMetadata, entries: Entry[]) => {
-  const requests = new Set([getGutsChoices(moduleDef.imports)]);
+  type Resolutions = Map<AnyDeclaration<unknown>, string | undefined>;
+  const requests = new Map<Resolutions, Set<Resolutions>>();
   for (const { entry } of entries) {
-    requests.add(getGutsChoices(entry));
+    const local = getGutsChoices(entry);
+    if (!local) {
+      continue;
+    }
+    const request = local.request ?? local;
+    const group = requests.get(request) ?? new Set([request]);
+    group.add(local);
+    requests.set(request, group);
   }
-  const choices = new Map<AnyDeclaration<unknown>, string | undefined>();
-  for (const request of requests) {
-    for (const [def, choice] of request ?? []) {
-      choices.set(def, choice);
+  // The original array can still carry choices after all its wrappers were superseded.
+  const siblings = getGutsChoices(moduleDef.imports);
+  const choices: Resolutions = new Map(siblings && !requests.has(siblings) ? siblings : undefined);
+  for (const group of requests.values()) {
+    for (const local of group) {
+      for (const [def, choice] of local) {
+        choices.set(def, choice);
+      }
     }
   }
   return choices;

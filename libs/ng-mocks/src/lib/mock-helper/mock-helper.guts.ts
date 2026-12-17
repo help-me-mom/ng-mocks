@@ -21,7 +21,7 @@ import funcResolveProvider, {
   shareProviderRecipes,
 } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import { rememberGutsChoices, rememberGutsImport, rememberGutsImports } from '../mock/check-guts-cache';
+import { rememberGutsImport, rememberGutsImports } from '../mock/check-guts-cache';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockDirective } from '../mock-directive/mock-directive';
 import { MockModule, resolveMockModule } from '../mock-module/mock-module';
@@ -39,6 +39,7 @@ type Data = {
   mock: any[];
   moduleProviders: any[];
   optional: Map<any, any>;
+  ownedImports: object[];
   ownedProviders: Provider[][];
   provided: Set<unknown>;
   providers: any[];
@@ -81,7 +82,7 @@ const flushModuleProviders = (data: Data): void => {
     const providers = moduleProviders.splice(0);
     trackProviderList(data, providers);
     NgModule({ providers })(ProvidersModule);
-    rememberGutsChoices(ProvidersModule);
+    data.ownedImports.push(ProvidersModule);
     imports.push(ProvidersModule);
   }
 };
@@ -210,9 +211,17 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
 
   // Read only active wrapper lists. Each occurrence still contributes its providers.
   const original = flatten(getModuleProviders(entry) ?? []);
-  const providers = original
-    .map(data.resolveProvider)
-    .filter(provider => includeProvider(data, resolveModuleEntry(provider).token));
+  // An exclusion belongs to this wrapper even when it removes the provider from the result.
+  const tokens = new Set<unknown>([def]);
+  const providers: unknown[] = [];
+  for (const input of original) {
+    const provider = data.resolveProvider(input);
+    const { token } = resolveModuleEntry(provider);
+    tokens.add(token);
+    if (includeProvider(data, token)) {
+      providers.push(provider);
+    }
+  }
   if (data.skip.has(source) && providers.length === 0) {
     return;
   }
@@ -232,7 +241,8 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
     }
     // A caller can copy the imports array. Only tag wrappers created for this request.
     if (resolved !== wrapper) {
-      rememberGutsChoices(resolved);
+      data.ownedImports.push(resolved);
+      rememberGutsImport(resolved, data.optional, resolved.ngModule, tokens);
     }
     addImport(data, resolved);
     return;
@@ -242,7 +252,8 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
   if (ngModule !== WrapperModule) {
     // Keep choices on a request-owned entry even when callers copy both metadata arrays.
     const imported = { ngModule: resolved.ngModule };
-    rememberGutsChoices(imported);
+    data.ownedImports.push(imported);
+    rememberGutsImport(imported, data.optional, resolved.ngModule, tokens);
     addImport(data, imported);
   }
   data.providers.push(...(resolved.providers ?? []));
@@ -404,6 +415,7 @@ const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data =
     mock,
     moduleProviders: [],
     optional,
+    ownedImports: [],
     ownedProviders: [],
     provided: new Set(),
     providers: [],
@@ -452,7 +464,7 @@ export default (keep: any, mock: any = null, exclude: any = null): TestModuleMet
     for (const def of data.optional.keys()) {
       resolutions.delete(def);
     }
-    rememberGutsImports(data.imports, resolutions);
+    rememberGutsImports(data.imports, resolutions, data.ownedImports);
     return metadata;
   } finally {
     for (const key of keys) {

@@ -1,6 +1,6 @@
 import funcGetName, { getFunctionName } from '../common/func.get-name';
 import { getGlobalState } from '../common/ng-mocks-universe';
-import { createsBindingCycle, getStubBinding, getStubGetter } from '../mock-render/func.binding';
+import { createsBindingCycle, getBindingTarget, getStubBinding, getStubGetter } from '../mock-render/func.binding';
 import { getBindingOwner, replacements } from '../mock-render/func.binding-values';
 import { getStubSetter, observeStub } from '../mock-render/func.install-zoneless-input-scheduler';
 import { resetOutputValue } from '../mock-render/func.output-binding';
@@ -31,8 +31,8 @@ export const getStubValue = (def: PropertyDescriptor | undefined, field: 'get' |
 
 // Copy a generated pair and its current value without sharing future writes.
 export const isolateAccessors = (def: PropertyDescriptor, key: string | symbol): void => {
-  // Copy the stub itself. The notification belongs to the source fixture.
-  if (def.set) {
+  // A copied proxy still writes to the original parameter. A sealed parameter needs the proxy's notification.
+  if (def.set && !getBindingTarget(def, 'set')) {
     def.set = getStubSetter(def.set);
   }
   const getter = getGeneratedAccessor(def.get);
@@ -160,17 +160,16 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
   const field = accessType ?? 'value';
   const binding = accessType ? undefined : getStubBinding(instance, name, own);
   const existing = binding ? binding.value : getStubValue(own, field);
+  const supplied = replacements.get(binding ? getBindingOwner(binding) : instance)?.get(binding?.key ?? name);
   if (
     own &&
     (!own.configurable ||
       isStub(existing) ||
-      (typeof existing === 'function' &&
-        getStubValue(
-          replacements.get(binding ? getBindingOwner(binding) : instance)?.get(binding?.key ?? name),
-          field,
-        ) === existing))
+      (typeof existing === 'function' && getStubValue(supplied, field) === existing))
   ) {
-    return existing;
+    // The caller can supply a setter that another fixture already scheduled.
+    const member = field === 'set' && own.set === supplied?.set ? own.set : existing;
+    return member;
   }
 
   // Replacing one accessor must preserve the other, even on a prototype.

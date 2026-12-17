@@ -60,6 +60,85 @@ describe('mock-render-factory:value-keys-zoneless', () => {
     expect(first.componentInstance.read()).toBe('replacement');
   });
 
+  it('shares a callable stub after scheduling two copies of a wrapper', async () => {
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory('{{ read() }}', ['read']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = { read: () => 'source' };
+    const wrapper = source(params).componentInstance;
+    const first = ngMocks.stub({ read: () => 'first' }, wrapper);
+    const second = ngMocks.stub({ read: () => 'second' }, wrapper);
+
+    // Both copies share a getter. Each render installs its own setter.
+    const left = render(first);
+    const right = render(second);
+    await right.whenStable();
+    const replacement = () => 'replacement';
+    ngMocks.stubMember(second, 'read', replacement);
+    await right.whenStable();
+
+    expect(params.read).toBe(replacement);
+    expect(ngMocks.formatText(left)).toBe('replacement');
+    expect(ngMocks.formatText(right)).toBe('replacement');
+    expect(ngMocks.stub(first, 'read')).toBe(replacement);
+  });
+
+  it('forwards a callable stub through a wrapper copied into a live input', async () => {
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory('{{ read() }}', ['read']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const params = { read: () => 'source' };
+    const wrapper = source(params).componentInstance;
+    const target = { read: () => 'target' };
+    const fixture = render(target);
+
+    // Installing both accessors must preserve writes through the copied setter.
+    ngMocks.stub(target, wrapper);
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('source');
+    const read = () => 'replacement';
+    ngMocks.stub(target, { read });
+    await fixture.whenStable();
+
+    expect(params.read).toBe(read);
+    expect(ngMocks.formatText(fixture)).toBe('replacement');
+    params.read = () => 'updated';
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('keeps a callable stub local when the copied getter and setter have different sources', async () => {
+    const source = MockRenderFactory('', []);
+    const render = MockRenderFactory('{{ read() }}', ['read']);
+    source.configureTestBed();
+    render.configureTestBed();
+    const left = { read: () => 'left' };
+    const right = { read: () => 'right' };
+    const getter = Object.getOwnPropertyDescriptor(
+      source(left).componentInstance,
+      'read',
+    )!.get!;
+    const setter = Object.getOwnPropertyDescriptor(
+      source(right).componentInstance,
+      'read',
+    )!.set!;
+    const target = { read: () => 'target' };
+    const fixture = render(target);
+    ngMocks.stubMember(target, 'read', getter, 'get');
+    ngMocks.stubMember(target, 'read', setter, 'set');
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('left');
+
+    // Neither source owns the whole binding.
+    ngMocks.stubMember(target, 'read', () => 'replacement');
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('replacement');
+    expect(left.read()).toBe('left');
+    expect(right.read()).toBe('right');
+  });
+
   it('retrieves a callable stub installed before copying a scheduled parameter', async () => {
     const source = { selected: () => 'initial' };
     const selected = () => 'stubbed';

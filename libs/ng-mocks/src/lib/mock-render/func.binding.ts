@@ -30,7 +30,7 @@ const getAccessorBinding = (descriptor: PropertyDescriptor | undefined, accessor
   return method && bindings.get(method);
 };
 
-const getBindingTarget = (descriptor: PropertyDescriptor | undefined, accessor: keyof Binding) => {
+export const getBindingTarget = (descriptor: PropertyDescriptor | undefined, accessor: keyof Binding) => {
   const target = getAccessorBinding(descriptor, accessor)?.target;
   return target && 'source' in target ? target : undefined;
 };
@@ -68,15 +68,15 @@ const getBinding = (descriptor?: PropertyDescriptor) => {
     : undefined;
 };
 
-// A scheduler can wrap a setter independently of the getter that reads this field.
+// Keep the original getter and target, but use the setter installed on this copy.
 export const copySetterBinding = (set: Binding['set'], original: Binding['set']): void => {
   const binding = bindings.get(original);
   if (binding) {
-    bindings.set(set, binding);
+    bindings.set(set, { ...binding, set });
   }
 };
 
-export const markScheduledBinding = (binding: Binding, key: keyof any, descriptor?: PropertyDescriptor) => {
+export const markScheduledBinding = (binding: Binding, key: keyof any, descriptor?: PropertyDescriptor): void => {
   const getter = getAccessorBinding(descriptor, 'get');
   const setter = getAccessorBinding(descriptor, 'set');
   if (!getter && !setter && descriptor?.set) {
@@ -85,12 +85,9 @@ export const markScheduledBinding = (binding: Binding, key: keyof any, descripto
   } else if (getter === setter) {
     markBinding(binding, getter ? getter.target : { read: binding.get, key: getBindingKey(key) });
   } else if (setter) {
-    // Keep the surviving proxy's origin without restoring a broken pair.
-    bindings.set(binding.set, setter);
+    // Another copy may have scheduled the shared getter first.
+    copySetterBinding(binding.set, setter.set);
   }
-
-  // A replacement setter still belongs to the user when the proxy getter survives.
-  return setter ? undefined : descriptor?.set;
 };
 
 // JavaScript treats numeric property keys and their string forms as the same field.
