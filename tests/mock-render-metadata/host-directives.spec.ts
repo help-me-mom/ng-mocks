@@ -69,7 +69,7 @@ class NestedComponent {}
 
 @Directive({
   standalone: true,
-  inputs: ['value: childValue'],
+  inputs: ['value: childAlias'],
 })
 class ChildHostDirective extends HostDirective {}
 
@@ -128,7 +128,7 @@ describe('mock-render-metadata:host input aliases', () => {
     const hostDirectives = [
       {
         directive: ChildHostDirective,
-        inputs: ['childValue', 'value: baseValue'],
+        inputs: ['childAlias: childValue', 'value: baseValue'],
       },
     ];
     TestBed.configureTestingModule({
@@ -163,7 +163,7 @@ describe('mock-render-metadata:host input aliases', () => {
 describe('mock-render-metadata:shared host input aliases', () => {
   @Directive({
     standalone: true,
-    inputs: ['value: otherValue'],
+    inputs: ['value: otherAlias'],
   })
   class OtherHostDirective extends HostDirective {
     @Input() public title = 'initial';
@@ -177,11 +177,15 @@ describe('mock-render-metadata:shared host input aliases', () => {
         hostDirectives: [
           {
             directive: ChildHostDirective,
-            inputs: ['childValue', 'value: shared'],
+            inputs: ['childAlias: childValue', 'value: shared'],
           },
           {
             directive: OtherHostDirective,
-            inputs: ['otherValue', 'value: shared', 'title'],
+            inputs: [
+              'otherAlias: otherValue',
+              'value: shared',
+              'title',
+            ],
           },
         ],
       },

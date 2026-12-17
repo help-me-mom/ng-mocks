@@ -225,6 +225,8 @@
   field order in a TestBed override. Compare real and mocked event delivery with the field reported by `ngMocks.output`.
   Compare a class render with a literal template. Write the earlier alias before the first check.
   Give each alias a [different transform](tests/mock-render-metadata/input-transforms.spec.ts).
+  Compare values and transform calls with a literal template on each target. Angular can select the
+  transform by field or public alias. Give an aliased host input a distinct exposed name for Angular 15.
   Check one and both writes when a host also receives one alias. Repeat after reading a signal initializer.
   Check [repeated fields](tests/mock-render-metadata/listed-aliases.spec.ts) in both engines.
   View Engine selects by public name first. Ivy merges repeated fields first.
@@ -290,6 +292,8 @@
   Cancel native submissions to prevent navigation. Check [named controls](tests/ng-mocks-trigger/form-names.spec.ts)
   that hide DOM properties on the form. For parent traversal in another window, render the iframe with
   `MockRender`. The commit hook converts `appendChild` to `append`, which Angular 5 and 6 types lack.
+  Pass a named boolean for [event capture](tests/ng-mocks-change/single-select.spec.ts). The commit hook
+  converts a boolean literal to an options object that Angular 5's DOM types reject.
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
   Check the final key, code and location after a modifier.
   For [pointer events](tests/ng-mocks-trigger/pointer.spec.ts), check bubbling and cancellation independently.

@@ -234,10 +234,12 @@ describe('ng-mocks-change:single-select', () => {
       element.selectedIndex = 1;
       selections.push(element.selectedIndex);
     });
+    // Angular 5's DOM types accept a boolean capture argument.
+    const capture = true;
     element.addEventListener(
       'change',
       () => selections.push(element.selectedIndex),
-      { capture: true },
+      capture,
     );
     element.addEventListener('blur', () =>
       selections.push(element.selectedIndex),

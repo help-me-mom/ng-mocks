@@ -93,13 +93,14 @@ describe('mock-render-metadata:input-transforms', () => {
       imports: [ScaledChildComponent],
     });
     const native = MockRender(
-      '<scaled-child-value [baseValue]="base"></scaled-child-value>',
-      { base: '7' },
+      `<scaled-child-value [baseValue]="base"></scaled-child-value>
+       <scaled-child-value [childValue]="child"></scaled-child-value>`,
+      { base: '7', child: '5' },
     );
-    const expected = ngMocks.findInstance(
+    const [base, child] = ngMocks.findInstances(
       native,
       ScaledChildComponent,
-    ).value;
+    );
     TestBed.resetTestingModule();
 
     TestBed.configureTestingModule({
@@ -113,24 +114,38 @@ describe('mock-render-metadata:input-transforms', () => {
     fixture.componentRef.setInput('baseValue', '7');
     fixture.detectChanges();
 
-    expect(fixture.point.componentInstance.value).toBe(expected);
+    expect(fixture.point.componentInstance.value).toBe(base.value);
     expect(ngMocks.findInstance(fixture, ValueHost).value).toBeNull();
 
     fixture.componentRef.setInput('childValue', '5');
     fixture.detectChanges();
-    expect(fixture.point.componentInstance.value).toBe(10);
+    expect(fixture.point.componentInstance.value).toBe(child.value);
     expect(ngMocks.findInstance(fixture, ValueHost).value).toBe('5');
   });
 
   it('initializes an independent host even when it shares the later alias', () => {
+    const hostDirectives = [
+      { directive: ValueHost, inputs: ['value: baseValue'] },
+    ];
     TestBed.configureTestingModule({
       imports: [ScaledChildComponent],
     }).overrideComponent(ScaledChildComponent, {
-      set: {
-        hostDirectives: [
-          { directive: ValueHost, inputs: ['value: baseValue'] },
-        ],
-      },
+      set: { hostDirectives },
+    });
+    const native = MockRender(
+      '<scaled-child-value [childValue]="amount"></scaled-child-value>',
+      { amount: '7' },
+    );
+    const expected = ngMocks.findInstance(
+      native,
+      ScaledChildComponent,
+    ).value;
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      imports: [ScaledChildComponent],
+    }).overrideComponent(ScaledChildComponent, {
+      set: { hostDirectives },
     });
     const fixture = MockRender(
       ScaledChildComponent,
@@ -140,7 +155,7 @@ describe('mock-render-metadata:input-transforms', () => {
     fixture.componentRef.setInput('childValue', '7');
     fixture.detectChanges();
 
-    expect(fixture.point.componentInstance.value).toBe(14);
+    expect(fixture.point.componentInstance.value).toBe(expected);
     expect(ngMocks.findInstance(fixture, ValueHost).value).toBeNull();
   });
 
@@ -215,9 +230,8 @@ describe('mock-render-metadata:input-transforms', () => {
       native,
       ScaledChildComponent,
     );
-    expect(original.value).toBe(14);
+    const expectedWrites = childWrites.slice();
     expect(ngMocks.findInstance(native, ValueHost).value).toBe('7');
-    expect(childWrites).toEqual(['7']);
     TestBed.resetTestingModule();
 
     childWrites.length = 0;
@@ -236,10 +250,14 @@ describe('mock-render-metadata:input-transforms', () => {
     expect(fixture.point.componentInstance.value).toBe(
       original.value,
     );
-    expect(ngMocks.input(fixture.point, 'childValue')).toBe(14);
-    expect(ngMocks.input(fixture.point, 'baseValue')).toBe(14);
+    expect(ngMocks.input(fixture.point, 'childValue')).toBe(
+      original.value,
+    );
+    expect(ngMocks.input(fixture.point, 'baseValue')).toBe(
+      original.value,
+    );
     expect(ngMocks.findInstance(fixture, ValueHost).value).toBe('7');
-    expect(childWrites).toEqual(['7']);
+    expect(childWrites).toEqual(expectedWrites);
   });
 
   it('updates the shared field through both transformed aliases of a mock component', () => {
