@@ -20,6 +20,22 @@ class ScopedService {
   public constructor(public readonly module: BaseModule) {}
 }
 
+@NgModule({})
+class ConfigModule {}
+
+const configured = {
+  ngModule: ConfigModule,
+  providers: [{ provide: CONFIG, useValue: 'configured' }],
+};
+
+@NgModule({ imports: [configured] })
+class WrapperParentModule {}
+
+@Injectable({ providedIn: WrapperParentModule })
+class ParentService {
+  public constructor(public readonly module: WrapperParentModule) {}
+}
+
 // @see https://github.com/help-me-mom/ng-mocks/issues/15000
 describe('issue-15000:module scope', () => {
   it('keeps a module-scoped service when mocking another provider', () => {
@@ -67,6 +83,53 @@ describe('issue-15000:module scope', () => {
     expect(ngMocks.get(CONFIG)).toBe('');
     expect(ngMocks.get(ScopedService).module).toBe(
       ngMocks.get(BaseModule),
+    );
+  });
+
+  it('keeps the parent scope when mocking an imported wrapper provider', () => {
+    TestBed.configureTestingModule(
+      ngMocks.guts(WrapperParentModule, CONFIG),
+    );
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get(ParentService).module).toBe(
+      ngMocks.get(WrapperParentModule),
+    );
+  });
+
+  it('keeps the parent scope when an unrelated mock accompanies the wrapper', () => {
+    @NgModule({ providers: [{ provide: 'other', useValue: 'real' }] })
+    class OtherModule {}
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(WrapperParentModule, [
+        CONFIG,
+        { ngModule: OtherModule },
+      ]),
+    ).overrideModule(WrapperParentModule, {
+      add: { providers: [{ provide: 'added', useValue: 'parent' }] },
+    });
+
+    // Only the wrapper provider changed. The parent still owns the service.
+    expect(ngMocks.get(CONFIG)).toBe('');
+    expect(ngMocks.get<string>('other')).toBe('');
+    expect(ngMocks.get(ParentService).module).toBe(
+      ngMocks.get(WrapperParentModule),
+    );
+    expect(ngMocks.get<string>('added')).toBe('parent');
+  });
+
+  it('keeps a removed wrapper out of the parent scope when mocking its provider', () => {
+    TestBed.overrideModule(WrapperParentModule, {
+      remove: { imports: [configured] },
+    });
+    TestBed.configureTestingModule(
+      ngMocks.guts(WrapperParentModule, CONFIG),
+    );
+
+    expect(() => ngMocks.get(ConfigModule)).toThrow();
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(ParentService).module).toBe(
+      ngMocks.get(WrapperParentModule),
     );
   });
 

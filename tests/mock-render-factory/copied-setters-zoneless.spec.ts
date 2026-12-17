@@ -162,6 +162,44 @@ describe('mock-render-factory:copied-setters-zoneless', () => {
     expect(ngMocks.formatText(second)).toBe('direct');
   });
 
+  it('follows a replacement getter when the child was rendered first', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = {
+      stored: 'parent',
+      get value() {
+        return this.stored;
+      },
+      set value(next: string) {
+        this.stored = next;
+      },
+    };
+    const child: typeof parent = Object.create(parent);
+    child.stored = 'child';
+    const first = render(child);
+    const second = render(parent);
+    await second.whenStable();
+
+    // The child must use the new getter with its own stored value.
+    ngMocks.stubMember(
+      parent,
+      'value',
+      function (this: typeof parent) {
+        return 'new-' + this.stored;
+      },
+      'get',
+    );
+    await first.whenStable();
+    expect(child.value).toBe('new-child');
+    expect(ngMocks.formatText(first)).toBe('new-child');
+    expect(ngMocks.formatText(second)).toBe('new-parent');
+
+    first.componentInstance.value = 'local';
+    await first.whenStable();
+    expect(parent.stored).toBe('parent');
+    expect(child.stored).toBe('local');
+    expect(ngMocks.formatText(first)).toBe('new-local');
+  });
+
   it('shadows an inherited writable parameter on the first child assignment', async () => {
     const render = MockRenderFactory(TargetComponent, ['value']);
     const parent = { value: 'initial' };
@@ -204,6 +242,110 @@ describe('mock-render-factory:copied-setters-zoneless', () => {
     child.value = 'local';
     await first.whenStable();
     expect(ngMocks.formatText(first)).toBe('local');
+    expect(ngMocks.formatText(second)).toBe('updated');
+  });
+
+  it('reads a sealed parent field until the first child write', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = Object.seal({ value: 'initial' });
+    const child: typeof parent = Object.create(parent);
+    const fixture = render(child);
+    await fixture.whenStable();
+
+    // A direct write to the sealed field needs explicit change detection.
+    parent.value = 'updated';
+    fixture.detectChanges();
+    expect(child.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+
+    child.value = 'local';
+    await fixture.whenStable();
+    expect(parent.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('local');
+
+    parent.value = 'later';
+    fixture.detectChanges();
+    expect(child.value).toBe('local');
+    expect(ngMocks.formatText(fixture)).toBe('local');
+  });
+
+  it('schedules the child on wrapper writes to a sealed parent until the child writes', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const parent = Object.seal({ value: 'initial' });
+    const child: typeof parent = Object.create(parent);
+    const first = render(parent);
+    const second = render(child);
+    await second.whenStable();
+
+    // The wrapper can notify both fixtures even though the field is sealed.
+    const detector = second.changeDetectorRef;
+    const mark = detector.markForCheck.bind(detector);
+    let checks = 0;
+    ngMocks.stubMember(detector, 'markForCheck', () => {
+      checks += 1;
+      mark();
+    });
+    first.componentInstance.value = 'updated';
+    expect(checks).toBe(1);
+    await second.whenStable();
+    expect(ngMocks.formatText(second)).toBe('updated');
+
+    child.value = 'local';
+    await second.whenStable();
+    checks = 0;
+    first.componentInstance.value = 'later';
+    expect(checks).toBe(0);
+    await second.whenStable();
+    expect(ngMocks.formatText(first)).toBe('later');
+    expect(ngMocks.formatText(second)).toBe('local');
+  });
+
+  it('keeps a copied getter live after the first child write over a sealed field', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const source = { value: 'source' };
+    const parent = Object.seal({ value: 'parent' });
+    const child: typeof parent = Object.create(parent);
+    const first = render(source);
+    const fixture = render(child);
+    const getter = Object.getOwnPropertyDescriptor(
+      source,
+      'value',
+    )!.get!;
+    ngMocks.stubMember(child, 'value', getter, 'get');
+    first.destroy();
+    await fixture.whenStable();
+    expect(ngMocks.formatText(fixture)).toBe('source');
+
+    // The original setter stops following the parent. The getter still reads the source.
+    child.value = 'local';
+    await fixture.whenStable();
+    expect(parent.value).toBe('parent');
+    expect(child.value).toBe('source');
+
+    source.value = 'updated';
+    await fixture.whenStable();
+    expect(child.value).toBe('updated');
+    expect(ngMocks.formatText(fixture)).toBe('updated');
+  });
+
+  it('keeps reading a sealed field when the intermediate prototype renders later', async () => {
+    const render = MockRenderFactory(TargetComponent, ['value']);
+    const base = Object.seal({ value: 'initial' });
+    const parent: typeof base = Object.create(base);
+    const child: typeof parent = Object.create(parent);
+    const first = render(child);
+    const second = render(parent);
+    await second.whenStable();
+
+    // Rendering the parent must preserve the value inherited by the child.
+    expect(child.value).toBe('initial');
+    first.detectChanges();
+    expect(ngMocks.formatText(first)).toBe('initial');
+
+    parent.value = 'updated';
+    await first.whenStable();
+    expect(base.value).toBe('initial');
+    expect(ngMocks.formatText(first)).toBe('updated');
     expect(ngMocks.formatText(second)).toBe('updated');
   });
 

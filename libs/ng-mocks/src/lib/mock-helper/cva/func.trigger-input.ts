@@ -132,25 +132,51 @@ const triggerInputAndChange = (
   });
 };
 
-const restoreValue = (element: any, value: any, descriptor?: PropertyDescriptor): void => {
+// Older DOM proxies reject writes to own accessors on a select. Use a temporary
+// prototype for this element only. The first edit restores the native setter.
+const exposeSelectValue = (element: HTMLSelectElement, raw: unknown) => {
+  const prototype = Object.getPrototypeOf(element);
+  const temporary = Object.create(prototype);
+  const restore = () => Object.setPrototypeOf(element, prototype);
+  const index = element.selectedIndex;
+  helperDefinePropertyDescriptor(temporary, 'value', {
+    get: () => {
+      if (element.selectedIndex === index) {
+        return raw;
+      }
+      restore();
+      return element.value;
+    },
+    set: (value: string) => {
+      restore();
+      element.value = value;
+    },
+  });
+  Object.setPrototypeOf(element, temporary);
+  return restore;
+};
+
+const restoreValue = (element: any, descriptor?: PropertyDescriptor): void => {
   if (descriptor) {
     const updatedValue = element.value;
     helperDefinePropertyDescriptor(element, 'value', descriptor);
     element.value = updatedValue;
-  } else if (
-    (element.tagName === 'INPUT' && element.type !== 'file') ||
-    element.tagName === 'TEXTAREA' ||
-    element.tagName === 'SELECT'
-  ) {
+  } else if ((element.tagName === 'INPUT' && element.type !== 'file') || element.tagName === 'TEXTAREA') {
     // File inputs keep their synthetic value because their native setter rejects nonempty strings.
     // Remove the temporary own property so later browser and Angular writes use the DOM setter.
     const updatedValue = element.value;
     delete element.value;
-    // A select already received its value before the events; listeners may have changed selectedIndex.
-    if (element.tagName !== 'SELECT' || updatedValue !== value) {
-      element.value = updatedValue;
-    }
+    element.value = updatedValue;
   }
+};
+
+const exposeValue = (element: any, value: unknown, descriptor?: PropertyDescriptor) => {
+  if (element.tagName === 'SELECT' && !descriptor) {
+    return exposeSelectValue(element, value);
+  }
+  // Text and custom controls historically receive the original value, including numbers.
+  mockHelperStubMember(element, 'value', value);
+  return () => restoreValue(element, descriptor);
 };
 
 export default (el: DebugElement, value: any, valueAccessor?: any, change?: (current: unknown) => void): void => {
@@ -172,12 +198,8 @@ export default (el: DebugElement, value: any, valueAccessor?: any, change?: (cur
   change?.(nativeString ? element.value : value);
   const descriptor = Object.getOwnPropertyDescriptor(element, 'value');
   const nativeValue = nativeString || setNativeValue(element, value, valueAccessor);
-  if (!nativeValue) {
-    // Text and custom controls historically receive the original value, including numbers.
-    mockHelperStubMember(element, 'value', value);
-  }
-
-  let restore = !nativeValue;
+  const restore = nativeValue ? undefined : exposeValue(element, value, descriptor);
+  let restored = false;
   try {
     // Unchecking with false must not emit a radio selection; legacy value calls still emit their events.
     if (element.tagName !== 'INPUT' || element.type !== 'radio' || value !== false) {
@@ -185,13 +207,13 @@ export default (el: DebugElement, value: any, valueAccessor?: any, change?: (cur
     }
     if (restore && descriptor) {
       // Existing accessors were restored before blur; new raw values remain visible through blur.
-      restore = false;
-      restoreValue(element, value, descriptor);
+      restored = true;
+      restore();
     }
     mockHelperTrigger(el, 'blur');
   } finally {
-    if (restore) {
-      restoreValue(element, value, descriptor);
+    if (!restored) {
+      restore?.();
     }
   }
 };

@@ -9,6 +9,11 @@ interface OutputValues {
 
 export const outputValues = getGlobalState('render:outputs', (): Values<OutputValues> => new WeakMap());
 export const replacements = getGlobalState('stub:replacements', (): Values<PropertyDescriptor> => new WeakMap());
+// A local scheduler can still read a sealed field and its last output from the prototype.
+export const inheritedData = getGlobalState(
+  'render:inheritedData',
+  () => new WeakMap<() => unknown, Record<keyof any, unknown>>(),
+);
 
 // Copies of a generated data binding share its reader. Callbacks still run on their own params.
 export const getBindingOwner = (binding: { instance: object; read?: () => unknown }) =>

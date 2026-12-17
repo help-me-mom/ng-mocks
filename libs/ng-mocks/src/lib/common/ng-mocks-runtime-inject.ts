@@ -195,7 +195,8 @@ const installInjector = (config: RuntimeInjectConfig): (() => void) => {
 const installDeclaration = (declaration: any, config: RuntimeInjectConfig, restorers: Array<() => void>): void => {
   const definition = declaration.ɵcmp ?? declaration.ɵdir ?? declaration.ɵpipe;
   const factoryDescriptor = Object.getOwnPropertyDescriptor(definition, 'factory') as PropertyDescriptor;
-  const factory = declaration.ɵfac;
+  // Compose with the active accessor factory when TestBed already installed one.
+  const factory = factoryDescriptor.value ?? declaration.ɵfac;
 
   definition.factory = function (this: any, ...args: any[]): any {
     const previous = config.construction;

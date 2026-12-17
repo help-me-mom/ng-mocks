@@ -51,6 +51,78 @@ describe('issue-15004:resources', () => {
     constructions = 0;
   });
 
+  it('lets Angular fetch an external template before inspecting the component definition', async () => {
+    // Keep the URL out of Angular 5's build-time resource transform.
+    const templateUrl = 'pending-issue-15004.html';
+    class PendingComponent {}
+    Component({
+      selector: 'pending-issue-15004',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      templateUrl,
+    })(PendingComponent);
+    const requests: string[] = [];
+    TestBed.configureTestingModule({
+      declarations: [PendingComponent],
+    });
+    TestBed.configureCompiler({
+      providers: [
+        {
+          provide: ResourceLoader,
+          useValue: {
+            get: (url: string): Promise<string> => {
+              requests.push(url);
+              return Promise.resolve('loaded');
+            },
+          },
+        },
+      ],
+    });
+
+    await TestBed.compileComponents();
+    const fixture = TestBed.createComponent(PendingComponent);
+    fixture.detectChanges();
+
+    expect(requests.length).toBe(1);
+    expect(requests[0]).toContain(templateUrl);
+    expect(ngMocks.formatText(fixture)).toBe('loaded');
+  });
+
+  it('resolves external styles on a component with an inline template', async () => {
+    const styleUrls = ['styled-issue-15004.css'];
+    class StyledComponent {}
+    Component({
+      selector: 'styled-issue-15004',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      template: 'styled',
+      styleUrls,
+    })(StyledComponent);
+    const requests: string[] = [];
+    TestBed.configureTestingModule({
+      declarations: [StyledComponent],
+    });
+    TestBed.configureCompiler({
+      providers: [
+        {
+          provide: ResourceLoader,
+          useValue: {
+            get: (url: string): Promise<string> => {
+              requests.push(url);
+              return Promise.resolve(':host { display: block }');
+            },
+          },
+        },
+      ],
+    });
+
+    await TestBed.compileComponents();
+    const fixture = TestBed.createComponent(StyledComponent);
+    fixture.detectChanges();
+
+    expect(requests.length).toBe(1);
+    expect(requests[0]).toContain('styled-issue-15004.css');
+    expect(ngMocks.formatText(fixture)).toBe('styled');
+  });
+
   describe('rejected compilation', () => {
     ngMocks.ignoreOnConsole('error');
 

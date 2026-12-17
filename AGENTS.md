@@ -193,6 +193,8 @@
   before and after the change with `sh test.sh e2e`. Keep the workload and limits unchanged.
   Check [binding reads](tests/mock-builder-cache/kept-bindings.spec.ts) and
   [wrapper order](tests/issue-15000/test.spec.ts) separately.
+- For [external resources](tests/issue-15004/resources.spec.ts), configure an unresolved JIT component before
+  compilation. Check that discovery leaves templates and styles for Angular's resource loader.
 - For module cache changes, run `sh test.sh jest` to check [CommonJS and ESM reuse](e2e/jest/src/esm/issue-15749/test.spec.ts).
   Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
   For [shared setup](e2e/jest/src/esm/package-entries), configure ESM before loading CommonJS.
@@ -307,10 +309,16 @@
   Verify native radio selection, option IDs and blur when a callback name is supplied.
   Try an [unmatched select value](tests/ng-mocks-change/single-select.spec.ts) starting with a registered ID.
   Check the next selection and a value rewritten by an input listener.
+  For plain selects, check both `value` and `selectedIndex` during change and blur.
+  Angular 5's Jest DOM proxy rejects writes through own accessors on selects.
   Check the [selected accessor](tests/ng-mocks-change/native-callbacks.spec.ts) on a native input.
   Compare its own and [inherited listeners](tests/ng-mocks-change/inherited-callbacks.spec.ts) with unrelated listeners.
   For [renderer listeners](tests/ng-mocks-change/renderer-listeners.spec.ts), check deferred registration,
   control replacement and an unrelated validator on the same input.
+  Compare [constructor and initialization listeners](tests/ng-mocks-change/renderer-setup.spec.ts) with callback registration.
+  Inject a listener on the same element. Check that the selected accessor still receives the edit.
+  Repeat with a kept factory and direct, private and re-exported standalone imports. Verify reset with a sealed validator.
+  Include a [signal field](tests/ng-mocks-change/signal-renderer.spec.ts) and an accessor that only writes through the renderer.
   Check registration method identity and OnPush rendering after blur.
   Check [direct registration on NgControl](tests/ng-mocks-change/manual-callbacks.spec.ts) without a provider.
   Add and remove host listeners through TestBed. Select a radio whose bound option is false.
@@ -354,7 +362,9 @@
   For [copied setters](tests/mock-render-factory/copied-setters-zoneless.spec.ts), distinguish a supplied setter
   from the scheduler that wraps it. Replace the prototype accessor after the child gains its own pair.
   Render both the prototype and its child. Check updates before and after the child gains its own setter.
-  Repeat with the child rendered first.
+  Render the child first. Check a sealed parent and an intermediate prototype.
+  Distinguish an inherited function payload from a callback and check the receiver.
+  Copy only the getter before the first child write. Update the source after its fixture is destroyed.
   Compare an inherited writable field with an explicit copy under another name. Check the first child write,
   the setter receiver, stub identity and a frozen child.
   Check for [binding cycles](tests/mock-render-factory/param-getters.spec.ts) through an inherited property and a shadowed one.
@@ -454,6 +464,9 @@
   Copy only the imports. Retarget a kept wrapper in place with and without a surviving mock.
   Inject a kept module by its original token after mocking a single provider. Count constructions.
   Check [module-scoped services](tests/issue-15000/module-scope.spec.ts) and later TestBed overrides.
+  Remove a [provider group](tests/issue-15000/provider-groups.spec.ts) or a wrapped import before mocking one of its tokens.
+  Check which group remains if an exclusion makes two groups equal.
+  Remove the only mocked provider or wrapper between configurations. Keep an unrelated token with a factory.
   Count provider getter reads through TestBed configuration. Discovery and the builder must share the same result.
   Request an isolated mock before and after the shared imports to check provider scope.
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
@@ -537,7 +550,8 @@
   Check outlet providers on Angular 14 and the latest target. Some injectors forward `SkipSelf` to the outlet.
   Return a fresh object on every outlet lookup. Count reads inside a nested component as well.
   For [host tag names](tests/ng-mocks-find-instance-token/host-tag-name.spec.ts), nest equal tags.
-  Include containers and text nodes.
+  Include containers and text nodes. Resolve a forwarded target on siblings and in repeated views.
+  Read an unrelated local provider with the same primitive value between lookups.
   Resolve the child's own directive again after the inherited lookup.
   Use the same object on the anchor and in the outlet. Repeat with the anchor's own injector.
   Check which factories run during singular and plural lookups.

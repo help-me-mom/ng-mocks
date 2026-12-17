@@ -1,8 +1,9 @@
-import { Component, DebugNode, ElementRef, forwardRef, TemplateRef, ViewContainerRef } from '@angular/core';
+import { Component, DebugNode, ElementRef, TemplateRef, ViewContainerRef } from '@angular/core';
 
 import { flatten, isReference } from '../common/core.helpers';
 import getViewEngineProvider, { getElementDefinition } from '../common/func.get-view-engine-provider';
 import { isNgDef } from '../common/func.is-ng-def';
+import { getResolvedAlias, isForwardReference } from '../common/ng-mocks-provider-aliases';
 import { resolveProviderOverrides, resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
@@ -10,9 +11,6 @@ import funcParseProviderTokensDirectives, {
   getDirectiveTokens,
   getIvyDirectives,
 } from './func.parse-provider-tokens-directives';
-
-const isForwardReference = (key: unknown) =>
-  typeof key === 'function' && Object.getOwnPropertyDescriptor(key, '__forward_ref__')?.value === forwardRef;
 
 // Providers and user-supplied references can expose getters for the same fields.
 const readValue = (target: object, key: string): unknown => helperExtractPropertyDescriptor(target, key)?.value;
@@ -218,8 +216,8 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean | {
     if (!alias) {
       return true;
     }
-    token = alias.value;
-    if (alias.get || isForwardReference(token)) {
+    token = alias.get || isForwardReference(alias.value) ? getResolvedAlias(ivy.view, ivy.node, provider) : alias.value;
+    if (token === undefined) {
       return hasInstance(providers === view) || { target: undefined };
     }
     // A public alias cannot see private providers, even on the same host.

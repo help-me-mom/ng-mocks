@@ -1,3 +1,4 @@
+import { DebugElement } from '@angular/core';
 import { getTestBed, MetadataOverride, TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
 import funcExtractTokens from '../mock-builder/func.extract-tokens';
@@ -13,6 +14,7 @@ import { getSourceOfMock } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
 import { isMockNgDef } from './func.is-mock-ng-def';
 import { resetDeclarationFactories } from './ng-mocks-declaration-factories';
+import { installViewEngineAccessors } from './ng-mocks-form-declarations';
 import { installFormListeners } from './ng-mocks-form-listeners';
 import { rememberMockDeclarations, resetInjectedDeclarations } from './ng-mocks-injected-declarations';
 import { applyPlatformOverrides, defineTouches } from './ng-mocks-platform-overrides';
@@ -204,6 +206,7 @@ const install = () => {
   if (!(TestBed as any).ngMocksOverridesInstalled) {
     const hooks = mockHelperFasterInstall();
     installViewContainer();
+    installViewEngineAccessors(DebugElement.prototype);
     installFormListeners();
     initTestBed();
 
