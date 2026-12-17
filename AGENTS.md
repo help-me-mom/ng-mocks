@@ -334,6 +334,8 @@
   Copy one getter under a different name. Use it as both a method and a value on the receiving wrapper.
   For a scheduled input, check the stored payload and explicit stubs after a copy changes the key.
   Schedule two copies of one wrapper. Check that a copied setter still updates a fixture with sealed parameters.
+  For [copied setters](tests/mock-render-factory/copied-setters-zoneless.spec.ts), distinguish a supplied setter
+  from the scheduler that wraps it. Replace the prototype accessor after the child gains its own pair.
   Keep the [view context](tests/issue-3811/test.spec.ts) on its fixture. Include inherited wrappers and
   public fields that shadow generated members.
   Preserve the [string-only component mirrors](tests/issue-14999/angular.spec.ts) when no parameters are supplied.
@@ -424,6 +426,8 @@
   Repeat with a bare nested import. Reuse its mock when an explicit choice matches a global default.
   Supersede one of two wrappers. Check the surviving wrapper and any kept sibling after copying the imports.
   Interleave wrappers from two requests. Apply each request once in the order of its first active wrapper.
+  Supersede a nested wrapper. Check the order of parent providers and modules kept outside the ordered imports.
+  Replace a kept sibling while retaining the declarations. Its choices must not affect the replacement.
   Request an isolated mock before and after the shared imports to check provider scope.
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
@@ -518,6 +522,8 @@
   [private provider](tests/ng-mocks-find-instance-token/view-providers.spec.ts) with the same token.
   Check forwarded tokens beside an overridden getter. View Engine can override the resolved token.
   Ivy matches the original provider key before it resolves the forward reference.
+  Override a different directive on the same host. Check that its provider order stays local to that directive.
+  Forward the entire multi provider. Keep the parent factory lazy without rereading the provider's getters.
   Resolve an unrelated child token with the same object as the parent before looking up a forwarded alias.
   Run `sh test.sh a9` for [private provider visibility](tests/ng-mocks-render/private-view-provider.spec.ts).
   Check both content queries and [local aliases](tests/ng-mocks-find-instance-token/view-providers.spec.ts).

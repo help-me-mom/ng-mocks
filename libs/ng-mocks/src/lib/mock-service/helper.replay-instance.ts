@@ -41,6 +41,6 @@ export default (seed: any, target: any): void => {
       continue;
     }
 
-    copyStub(target, key, descriptor, true);
+    copyStub(seed, target, key, descriptor, true);
   }
 };

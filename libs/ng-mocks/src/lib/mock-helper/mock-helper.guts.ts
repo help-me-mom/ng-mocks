@@ -30,6 +30,8 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 import mockProvider from '../mock-service/mock-provider';
 import collectDeclarations from '../resolve/collect-declarations';
 
+type ProviderGroup = { owner?: object; providers: Provider[] };
+
 type Data = {
   declarations: any[];
   destructured: Set<unknown>;
@@ -37,9 +39,10 @@ type Data = {
   imports: any[];
   keep: Set<any>;
   mock: any[];
-  moduleProviders: any[];
+  moduleProviders: ProviderGroup[];
+  nestedProviders: ProviderGroup[];
   optional: Map<any, any>;
-  ownedImports: object[];
+  ownedImports: Map<object, object | undefined>;
   ownedProviders: Provider[][];
   provided: Set<unknown>;
   providers: any[];
@@ -76,15 +79,14 @@ const trackProviderList = ({ ownedProviders }: Data, providers: Provider[]): voi
 // A later import must see the providers of earlier modules. Leave trailing
 // providers in TestBed when no wrapper needs to run after them.
 const flushModuleProviders = (data: Data): void => {
-  const { imports, moduleProviders } = data;
-  if (moduleProviders.length > 0) {
+  for (const { owner, providers } of data.moduleProviders) {
     class ProvidersModule {}
-    const providers = moduleProviders.splice(0);
     trackProviderList(data, providers);
     NgModule({ providers })(ProvidersModule);
-    data.ownedImports.push(ProvidersModule);
-    imports.push(ProvidersModule);
+    data.ownedImports.set(ProvidersModule, owner);
+    data.imports.push(ProvidersModule);
   }
+  data.moduleProviders.length = 0;
 };
 
 const addImport = (data: Data, def: unknown): void => {
@@ -127,7 +129,7 @@ const collectImportedProviders = (imports: unknown[], fallback: Set<unknown>) =>
 };
 
 // Extra keep targets are outside the ordered module list. Explicit mocks override their providers.
-const createMetaHandler = ({ imports, declarations, provided }: Data, def: any, fallback: Set<unknown>): void => {
+const createMetaHandler = ({ imports, declarations, provided }: Data, def: any, fallback: Set<Provider>): void => {
   if (isNgDef(def, 'm')) {
     imports.push(def);
   } else if (isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p')) {
@@ -140,9 +142,9 @@ const createMetaHandler = ({ imports, declarations, provided }: Data, def: any, 
   }
 };
 
-const createMeta = (data: Data): TestModuleMetadata => {
+const createMeta = (data: Data) => {
   const { keep, skip, optional, exclude, imports, declarations, providers } = data;
-  const fallback = new Set<unknown>();
+  const fallback = new Set<Provider>();
   for (const proto of keep) {
     if (skip.has(proto) || exclude.has(proto) || optional.has(proto)) {
       continue;
@@ -156,7 +158,11 @@ const createMeta = (data: Data): TestModuleMetadata => {
       break;
     }
   }
-  const selected = [...data.moduleProviders, ...providers];
+  const selected: Provider[] = [];
+  for (const group of data.moduleProviders) {
+    selected.push(...group.providers);
+  }
+  selected.push(...providers);
   trackProviderList(data, selected);
   if (fallback.size > 0 || data.ownedProviders.length > 0) {
     const registered = collectImportedProviders(imports, fallback);
@@ -241,7 +247,7 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
     }
     // A caller can copy the imports array. Only tag wrappers created for this request.
     if (resolved !== wrapper) {
-      data.ownedImports.push(resolved);
+      data.ownedImports.set(resolved, undefined);
       rememberGutsImport(resolved, data.optional, resolved.ngModule, tokens);
     }
     addImport(data, resolved);
@@ -249,14 +255,17 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
   }
 
   // Angular registers a nested wrapper's providers after its imports and before the parent's own providers.
-  if (ngModule !== WrapperModule) {
+  const imported = ngModule === WrapperModule ? undefined : { ngModule: resolved.ngModule };
+  if (imported) {
     // Keep choices on a request-owned entry even when callers copy both metadata arrays.
-    const imported = { ngModule: resolved.ngModule };
-    data.ownedImports.push(imported);
+    data.ownedImports.set(imported, undefined);
     rememberGutsImport(imported, data.optional, resolved.ngModule, tokens);
     addImport(data, imported);
   }
-  data.providers.push(...(resolved.providers ?? []));
+  const recipes = resolved.providers;
+  if (recipes?.length) {
+    data.nestedProviders.push({ owner: imported, providers: [...recipes] });
+  }
 };
 
 const handleDeclaration = (data: Data, def: any, callback: any, asImport: boolean): void => {
@@ -283,7 +292,7 @@ const handleDestructuring = (data: Data, def: any, callback: any): void => {
   data.destructured.add(def);
   const meta = coreReflectModuleResolve(def);
   // Angular registers module providers before wrapper providers and TestBed providers last.
-  const scope: Data = { ...data, providers: [] };
+  const scope: Data = { ...data, providers: [], nestedProviders: [] };
   for (const toMock of flatten([meta.declarations, meta.imports])) {
     callback(scope, resolveForwardRef(toMock, data.resolver.forwardRefs));
   }
@@ -297,7 +306,16 @@ const handleDestructuring = (data: Data, def: any, callback: any): void => {
   for (const toMock of flatten(meta.providers || [])) {
     resolveProvider(scope, data.resolveProvider(toMock));
   }
-  data.moduleProviders.push(...scope.providers);
+  // Keep the original flush order. Only the nested wrapper's own providers can be superseded.
+  data.moduleProviders.push(...scope.nestedProviders);
+  if (scope.providers.length > 0) {
+    const previous = data.moduleProviders[data.moduleProviders.length - 1];
+    if (previous && !previous.owner) {
+      previous.providers.push(...scope.providers);
+    } else {
+      data.moduleProviders.push({ providers: scope.providers });
+    }
+  }
 };
 
 const resolveProvider = (data: Data, def: any): void => {
@@ -414,8 +432,9 @@ const generateData = (protoKeep: any, protoMock: any, protoExclude: any): Data =
     keep,
     mock,
     moduleProviders: [],
+    nestedProviders: [],
     optional,
-    ownedImports: [],
+    ownedImports: new Map(),
     ownedProviders: [],
     provided: new Set(),
     providers: [],
@@ -464,7 +483,7 @@ export default (keep: any, mock: any = null, exclude: any = null): TestModuleMet
     for (const def of data.optional.keys()) {
       resolutions.delete(def);
     }
-    rememberGutsImports(data.imports, resolutions, data.ownedImports);
+    rememberGutsImports(metadata, resolutions, data.ownedImports);
     return metadata;
   } finally {
     for (const key of keys) {

@@ -8,6 +8,7 @@ import { hasChangedValues, TrackedValues } from '../mock-service/helper.replace-
 import { hasChangedList, ProviderSource } from './clone-providers';
 
 interface Choices extends Map<AnyDeclaration<unknown>, string | undefined> {
+  owner?: object;
   request?: Choices;
   dependencies?: Map<unknown[], unknown[]>;
   wrappers?: Map<unknown, ModuleEntry>;
@@ -30,9 +31,13 @@ export const getGutsChoices = (target: unknown): Choices | undefined =>
   ngMocksUniverse.config.get('ngMocksGutsChoices')?.get(target);
 
 // Keep choices for real siblings on the array. Superseding a tagged import drops its own choices.
-export const rememberGutsImports = (imports: object[], resolutions: Choices, owned: object[]): void => {
+export const rememberGutsImports = (
+  metadata: { imports: object[]; declarations: object[]; providers: object[] },
+  resolutions: Choices,
+  owned: ReadonlyMap<object, object | undefined>,
+): void => {
   const remaining = new Map(resolutions);
-  for (const entry of imports) {
+  for (const entry of metadata.imports) {
     const choices = getGutsChoices(entry);
     if (choices) {
       for (const def of choices.keys()) {
@@ -41,10 +46,20 @@ export const rememberGutsImports = (imports: object[], resolutions: Choices, own
     }
   }
   if (remaining.size > 0) {
-    remember('ngMocksGutsChoices', imports, remaining);
+    // Keep sibling choices on the request's arrays. Bare declarations can be shared across requests.
+    remember('ngMocksGutsChoices', metadata.imports, remaining);
+    remember('ngMocksGutsChoices', metadata.declarations, remaining);
+    remember('ngMocksGutsChoices', metadata.providers, remaining);
   }
   // Keep the request identity and sibling choices when callers copy or interleave imports.
-  for (const entry of owned) {
+  for (const [entry, owner] of owned) {
+    if (owner) {
+      const providers: Choices = new Map();
+      providers.owner = owner;
+      providers.request = remaining;
+      remember('ngMocksGutsChoices', entry, providers);
+      continue;
+    }
     const choices = getGutsChoices(entry);
     if (choices) {
       choices.request = remaining;
