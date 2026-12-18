@@ -982,33 +982,33 @@ describe('MockModule:cached resolutions', () => {
         { provide: MULTI, useValue: 'kept', multi: true },
       ],
     })
-    class RepeatedChildModule {}
-    @NgModule({ imports: [RepeatedChildModule] })
-    class RepeatedParentModule {}
+    class GroupRemovalChildModule {}
+    @NgModule({ imports: [GroupRemovalChildModule] })
+    class GroupRemovalParentModule {}
 
     TestBed.configureTestingModule({
-      imports: [RepeatedParentModule],
-    }).overrideModule(RepeatedChildModule, {
+      imports: [GroupRemovalParentModule],
+    }).overrideModule(GroupRemovalChildModule, {
       remove: { providers: [copy] },
     });
     const expected = ngMocks.get(MULTI);
     TestBed.resetTestingModule();
 
-    ngMocks.globalKeep(RepeatedChildModule);
+    ngMocks.globalKeep(GroupRemovalChildModule);
     ngMocks.globalExclude(CONFIG);
     try {
-      const first = MockModule(RepeatedParentModule);
-      TestBed.overrideModule(RepeatedChildModule, {
+      const first = MockModule(GroupRemovalParentModule);
+      TestBed.overrideModule(GroupRemovalChildModule, {
         remove: { providers: [copy] },
       });
-      const second = MockModule(RepeatedParentModule);
+      const second = MockModule(GroupRemovalParentModule);
       TestBed.configureTestingModule({ imports: [first, second] });
       expect(second).toBe(first);
       expect(ngMocks.get(MULTI)).toEqual(expected);
       expect(() => ngMocks.get(CONFIG)).toThrow();
     } finally {
       ngMocks.globalWipe(CONFIG);
-      ngMocks.globalWipe(RepeatedChildModule);
+      ngMocks.globalWipe(GroupRemovalChildModule);
     }
   });
 

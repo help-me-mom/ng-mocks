@@ -56,20 +56,20 @@ describe('ng-mocks-global-keep:wrapper providers', () => {
       },
     };
     @NgModule({ imports: [wrapper, wrapper] })
-    class ParentModule {}
+    class RepeatedWrapperParentModule {}
 
     // Count only the reads during discovery. TestBed can read the imports again.
     modules = 0;
     providers = 0;
     tokens = 0;
     try {
-      ngMocks.globalKeep(ParentModule, true);
+      ngMocks.globalKeep(RepeatedWrapperParentModule, true);
 
       expect(modules).toBe(1);
       expect(providers).toBe(1);
       expect(tokens).toBe(1);
     } finally {
-      ngMocks.globalWipe(ParentModule);
+      ngMocks.globalWipe(RepeatedWrapperParentModule);
       ngMocks.globalWipe(TargetModule);
       ngMocks.globalWipe(VALUE);
     }
