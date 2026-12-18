@@ -100,6 +100,36 @@ describe('ng-mocks-find-instance-token:container-alias', () => {
     });
   });
 
+  it('keeps the factory behind an unrelated container alias lazy', () => {
+    @Directive({
+      selector: '[otherAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: 'other',
+          useFactory: () => {
+            calls += 1;
+            return new Service();
+          },
+        },
+        { provide: token, useExisting: 'other' },
+      ],
+    })
+    class OtherAlias {}
+    TestBed.configureTestingModule({
+      declarations: [OtherAlias],
+      providers: [Service],
+    });
+    const fixture = MockRender(
+      '<ng-container otherAlias><span childAlias></span></ng-container>',
+    );
+    const child = ngMocks.find(fixture, 'span');
+    expect(ngMocks.get(child, token)).toBe(
+      child.injector.get(Service),
+    );
+    expect(calls).toBe(0);
+  });
+
   it('gets the container alias without creating the DOM ancestor provider', () => {
     const fixture = MockRender(
       '<div lazyAncestor><ng-container containerAlias><span childAlias></span></ng-container></div>',

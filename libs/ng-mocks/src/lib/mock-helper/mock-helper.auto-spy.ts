@@ -2,6 +2,7 @@ import funcGetGlobal from '../common/func.get-global';
 import { getGlobalState } from '../common/ng-mocks-universe';
 import { isJasmineSpy } from '../mock-service/helper.mock';
 import { registerMockFunction } from '../mock-service/helper.mock-service';
+import { customSpyFactories } from '../mock-service/helper.spy-changed';
 import { CustomMockFunction } from '../mock-service/types';
 
 type SpyType = 'jasmine' | 'jest' | 'vitest' | 'default' | CustomMockFunction;
@@ -47,7 +48,11 @@ const resolveFactory = (type: SpyType): CustomMockFunction | undefined => {
     return vitestFactory;
   }
 
-  return type === 'default' ? undefined : type;
+  if (type !== 'default') {
+    customSpyFactories.add(type);
+    return type;
+  }
+  return undefined;
 };
 
 export default (type: SpyType | 'reset') => {

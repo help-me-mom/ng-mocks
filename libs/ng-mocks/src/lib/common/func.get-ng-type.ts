@@ -4,6 +4,11 @@ import { AnyDeclaration } from './core.types';
 import { isNgInjectionToken } from './func.is-ng-injection-token';
 import { NgModuleWithProviders } from './func.is-ng-module-def-with-providers';
 
+// Do not inspect constructor parameters or cache metadata on a plain service.
+export const hasDeclarationMetadata = (source: unknown): boolean =>
+  typeof source === 'function' &&
+  ('ɵcmp' in source || 'ɵdir' in source || 'ɵpipe' in source || '__annotations__' in source || 'decorators' in source);
+
 /**
  * Returns how the class has been decorated.
  * It doesn't work well, because multi decorations and extensions of decorated classes can bring strange behavior.

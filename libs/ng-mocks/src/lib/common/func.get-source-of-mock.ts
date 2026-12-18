@@ -2,13 +2,23 @@ import { MockedComponent } from '../mock-component/types';
 import { MockedDirective } from '../mock-directive/types';
 import { MockedModule } from '../mock-module/types';
 import { MockedPipe } from '../mock-pipe/types';
+import { getConstructorPrototype } from '../mock-service/check.is-object-prototype';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { AnyType, Type } from './core.types';
 
 // decorateMock installs a data property. A static accessor belongs to the application.
-export const readMockOf = (declaration: unknown) =>
+export const readRegisteredSource = (declaration: unknown) =>
   typeof declaration === 'function' ? helperExtractPropertyDescriptor(declaration, 'mockOf')?.value : undefined;
+
+// A real TestBed import can have its own static mockOf method. Only generated
+// declarations carry the configuration that MockBuilder needs to reuse them.
+export const readMockOf = (declaration: unknown) => {
+  const source = readRegisteredSource(declaration);
+  return source && helperExtractPropertyDescriptor(getConstructorPrototype(declaration), '__ngMocksConfig')?.value
+    ? source
+    : undefined;
+};
 
 /**
  * Returns the original class of a mock module class.

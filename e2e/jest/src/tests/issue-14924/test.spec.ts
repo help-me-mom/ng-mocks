@@ -285,6 +285,102 @@ describe('issue-14924:jest', () => {
     expect(seed.echo()).toBe('provided');
   });
 
+  it('consumes the MockService spy factory queue once across both children', () => {
+    ngMocks.autoSpy(() =>
+      jest
+        .fn<Child['echo']>()
+        .mockReturnValue('fallback')
+        .mockReturnValueOnce('first'),
+    );
+    try {
+      const echo = MockService(Child).echo;
+      TestBed.configureTestingModule({
+        providers: [MockProvider(Child, { echo })],
+      });
+      const seed = TestBed.inject(Child);
+      // Both callbacks must read the same queue on the injected spy.
+      MockInstance(Child, instance => ({ value: instance.echo() }));
+
+      const fixture = TestBed.createComponent(Parent);
+      fixture.detectChanges();
+      const nodes = ngMocks.findAll(fixture, Child);
+      const first = ngMocks.get(nodes[0], Child);
+      const second = ngMocks.get(nodes[1], Child);
+      expect(first.value).toBe('first');
+      expect(second.value).toBe('fallback');
+      expect(first.echo).toBe(echo);
+      expect(second.echo).toBe(echo);
+      expect(echo).toHaveBeenCalledTimes(2);
+      expect(seed.echo()).toBe('fallback');
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('isolates a late implementation when the factory returns the same Jest spy', () => {
+    const shared = jest
+      .fn<Child['echo']>()
+      .mockReturnValue('provided');
+    ngMocks.autoSpy(() => shared);
+    try {
+      const echo = MockService(Child).echo;
+      TestBed.configureTestingModule({
+        providers: [MockProvider(Child, { echo })],
+      });
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+
+    const seed = TestBed.inject(Child);
+    MockInstance(Child, instance => {
+      jest
+        .mocked(instance.echo)
+        .mockImplementation(() => instance.plain);
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const nodes = ngMocks.findAll(fixture, Child);
+    const first = ngMocks.get(nodes[0], Child);
+    const second = ngMocks.get(nodes[1], Child);
+    expect(first.echo()).toBe('A');
+    expect(second.echo()).toBe('B');
+    expect(first.echo).not.toBe(second.echo);
+    expect(seed.echo).toBe(shared);
+    expect(seed.echo()).toBe('provided');
+  });
+
+  it('reads the provider when the MockService factory returns the same spy', () => {
+    const shared = jest
+      .fn<Child['echo']>()
+      .mockReturnValue('provided');
+    ngMocks.autoSpy(() => shared);
+    try {
+      const echo = MockService(Child).echo;
+      TestBed.configureTestingModule({
+        providers: [MockProvider(Child, { echo })],
+      });
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+
+    const seed = TestBed.inject(Child);
+    // A fallback on the shared spy must not call the same spy again.
+    MockInstance(Child, instance => ({ value: instance.echo() }));
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const nodes = ngMocks.findAll(fixture, Child);
+    const first = ngMocks.get(nodes[0], Child);
+    const second = ngMocks.get(nodes[1], Child);
+    expect(first.value).toBe('provided');
+    expect(second.value).toBe('provided');
+    expect(first.echo).toBe(shared);
+    expect(second.echo).toBe(shared);
+    expect(shared).toHaveBeenCalledTimes(2);
+    expect(seed.echo()).toBe('provided');
+  });
+
   it('consumes a return queued on a retained provider match in a late callback', () => {
     const echo = ngMocks.stub<jest.Mock<Child['echo']>>(
       { echo: () => '' },
@@ -346,6 +442,28 @@ describe('issue-14924:jest', () => {
     expect(seed.echo()).toBe('initial');
   });
 
+  it('reads the updated spy name in a late MockInstance callback', () => {
+    const seed = TestBed.inject(Child);
+    jest.mocked(seed.echo).mockName('custom');
+    // Capture the name before each child gets the injected spy back.
+    MockInstance(Child, instance => ({
+      value: jest.mocked(instance.echo).getMockName(),
+    }));
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const nodes = ngMocks.findAll(fixture, Child);
+    const first = ngMocks.get(nodes[0], Child);
+    const second = ngMocks.get(nodes[1], Child);
+
+    expect(first.value).toBe('custom');
+    expect(second.value).toBe('custom');
+    expect(first.echo).toBe(seed.echo);
+    expect(second.echo).toBe(seed.echo);
+    expect(jest.mocked(seed.echo).getMockName()).toBe('custom');
+    expect(seed.echo).not.toHaveBeenCalled();
+  });
+
   it('reads the updated provider return value in a late MockInstance callback', () => {
     const echo = jest.fn<Child['echo']>().mockReturnValue('provided');
     TestBed.configureTestingModule({
@@ -394,6 +512,25 @@ describe('issue-14924:jest', () => {
     expect(first.echo()).toBe('provided');
     expect(second.echo()).toBe('provided');
     expect(seed.echo).not.toHaveBeenCalled();
+  });
+
+  it('records calls to an unconfigured generated spy in a late callback', () => {
+    const seed = TestBed.inject(Child);
+    // Both children call the injected spy without changing its implementation.
+    MockInstance(Child, instance => {
+      instance.echo('read');
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const nodes = ngMocks.findAll(fixture, Child);
+    const first = ngMocks.get(nodes[0], Child);
+    const second = ngMocks.get(nodes[1], Child);
+
+    expect(first.echo).toBe(seed.echo);
+    expect(second.echo).toBe(seed.echo);
+    expect(seed.echo).toHaveBeenCalledTimes(2);
+    expect(seed.echo).toHaveBeenCalledWith('read');
   });
 
   it('preserves a generated spy copied to another method by MockInstance', () => {
@@ -797,6 +934,79 @@ describe('issue-14924:jest', () => {
       expect(seed.echo).toBe(echo);
       expect(seed.echo()).toBe('provided');
       expect(echo).toHaveBeenCalledTimes(1);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('retains the match supplied by the spy factory when a child adds another match', () => {
+    ngMocks.autoSpy(() => {
+      const spy = jest
+        .fn<Child['echo']>()
+        .mockReturnValue('provided');
+      spy.whenCalledWith('saved').mockReturnValue('special');
+      return spy;
+    });
+    try {
+      const echo = MockService(Child).echo;
+      TestBed.configureTestingModule({
+        providers: [MockProvider(Child, { echo })],
+      });
+      const seed = TestBed.inject(Child);
+      MockInstance(Child, instance => {
+        jest
+          .mocked(instance.echo)
+          .whenCalledWith('read')
+          .mockImplementation(() => instance.plain);
+      });
+
+      const fixture = TestBed.createComponent(Parent);
+      fixture.detectChanges();
+      const nodes = ngMocks.findAll(fixture, Child);
+      const first = ngMocks.get(nodes[0], Child);
+      const second = ngMocks.get(nodes[1], Child);
+      expect(first.echo('read')).toBe('A');
+      expect(second.echo('read')).toBe('B');
+      expect(first.echo('saved')).toBe('special');
+      expect(second.echo('saved')).toBe('special');
+      expect(seed.echo('read')).toBe('provided');
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('keeps the Jest extension from the MockService spy factory on each child', () => {
+    ngMocks.autoSpy(() => {
+      const spy = jest
+        .fn<Child['echo']>()
+        .mockReturnValue('provided');
+      return Object.assign(spy, {
+        answer: (read: () => string) => spy.mockImplementation(read),
+      });
+    });
+    try {
+      const echo = MockService(Child).echo;
+      TestBed.configureTestingModule({
+        providers: [MockProvider(Child, { echo })],
+      });
+      const seed = TestBed.inject(Child);
+      MockInstance(Child, instance => {
+        type Echo = { answer(read: () => string): void };
+        ngMocks
+          .stub<Echo>(instance, 'echo')
+          .answer(() => instance.plain);
+      });
+
+      const fixture = TestBed.createComponent(Parent);
+      fixture.detectChanges();
+      const nodes = ngMocks.findAll(fixture, Child);
+      const first = ngMocks.get(nodes[0], Child);
+      const second = ngMocks.get(nodes[1], Child);
+      expect(first.echo()).toBe('A');
+      expect(second.echo()).toBe('B');
+      expect(seed.echo).toBe(echo);
+      expect(echo).not.toHaveBeenCalled();
+      expect(seed.echo()).toBe('provided');
     } finally {
       ngMocks.autoSpy('reset');
     }

@@ -4,6 +4,7 @@ import {
   EventEmitter,
   forwardRef,
   Input,
+  NgModule,
   Output,
   reflectComponentType,
 } from '@angular/core';
@@ -28,6 +29,80 @@ class SecondDirective {
 }
 
 describe('MockComponent:cached host directives', () => {
+  it('reuses unchanged host aliases while refreshing a kept import', () => {
+    @NgModule({})
+    class StableAliasModule {}
+    @Component({
+      selector: 'cache-stable-alias',
+      standalone: true,
+      template: '',
+      imports: [StableAliasModule],
+      hostDirectives: [
+        { directive: FirstDirective, inputs: ['value: exposed'] },
+      ],
+    })
+    class StableAliasComponent {}
+
+    ngMocks.globalKeep(StableAliasModule);
+    try {
+      const first = MockComponent(StableAliasComponent);
+      TestBed.overrideModule(StableAliasModule, {
+        add: { providers: [{ provide: 'flag', useValue: true }] },
+      });
+      const second = MockComponent(StableAliasComponent);
+      expect(second).toBe(first);
+      TestBed.configureTestingModule({ imports: [first, second] });
+      const fixture = MockRender(
+        '<cache-stable-alias exposed="bound"></cache-stable-alias>',
+      );
+      const element = ngMocks.find(fixture, 'cache-stable-alias');
+      expect(ngMocks.get(element, FirstDirective).value).toBe(
+        'bound',
+      );
+    } finally {
+      ngMocks.globalWipe(StableAliasModule);
+    }
+  });
+
+  it('updates a host alias while refreshing a kept import', () => {
+    @NgModule({})
+    class HostAliasModule {}
+    const wrapper = {
+      directive: FirstDirective,
+      inputs: ['value: exposed'],
+    };
+    @Component({
+      selector: 'cache-import-alias',
+      standalone: true,
+      template: '',
+      imports: [HostAliasModule],
+      hostDirectives: [wrapper],
+    })
+    class ImportAliasComponent {}
+
+    ngMocks.globalKeep(HostAliasModule);
+    try {
+      const first = MockComponent(ImportAliasComponent);
+      TestBed.overrideModule(HostAliasModule, {
+        add: { providers: [{ provide: 'flag', useValue: true }] },
+      });
+      wrapper.inputs = ['value: renamed'];
+      const second = MockComponent(ImportAliasComponent);
+      expect(second).not.toBe(first);
+      TestBed.configureTestingModule({ imports: [second] });
+      const fixture = MockRender(
+        '<cache-import-alias renamed="bound"></cache-import-alias>',
+      );
+      const element = ngMocks.find(fixture, 'cache-import-alias');
+      expect(ngMocks.get(element, FirstDirective).value).toBe(
+        'bound',
+      );
+      expect(ngMocks.input(element, 'renamed')).toBe('bound');
+    } finally {
+      ngMocks.globalWipe(HostAliasModule);
+    }
+  });
+
   it('updates the exposed bindings when a host wrapper replaces its aliases', () => {
     @Directive({ standalone: true })
     class ExposedDirective {

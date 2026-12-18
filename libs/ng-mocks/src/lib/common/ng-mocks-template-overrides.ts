@@ -1,7 +1,6 @@
 import { Component, Directive, ExistingProvider, NgModule, Pipe } from '@angular/core';
 import { getTestBed, MetadataOverride, TestBed, TestBedStatic } from '@angular/core/testing';
 
-import { invalidateModuleSelections } from '../mock/check-guts-cache';
 import { generatePipeTemplate } from '../mock-render/func.generate-template';
 import funcInheritDefinition from '../mock-render/func.inherit-definition';
 import helperCreateClone from '../mock-service/helper.create-clone';
@@ -14,16 +13,10 @@ import { funcExtractDeps } from './func.extract-deps';
 import { readMockOf } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
-import { resolveModuleEntry } from './func.resolve-module-entry';
-import { rememberModuleInjector } from './ng-mocks-declaration-factories';
+import { resolveModuleEntry, withMockResolver } from './func.resolve-module-entry';
 import { observeFormDeclaration, resetFormDeclarations } from './ng-mocks-form-declarations';
-import {
-  getModuleLists,
-  getModuleReplays,
-  resolveModuleOverrides,
-  selectedOverride,
-  updateModuleLists,
-} from './ng-mocks-module-overrides';
+import { generatedLists, invalidateModule, resolveModuleOverrides } from './ng-mocks-module-overrides';
+import { appliedModuleOverrides, applyModuleOverride, replayModuleOverrides } from './ng-mocks-module-registration';
 import { observeAliases, resetAliases } from './ng-mocks-provider-aliases';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
@@ -334,6 +327,13 @@ export const getOverriddenModules = () => {
   return modules;
 };
 
+export const replayPendingModules = (instance: OverrideTestBed) => {
+  for (const source of getOverriddenModules()) {
+    const apply = instance.ngMocksTemplateOverrides!.overrideModule!.bind(instance);
+    replayModuleOverrides(source, overrides.get(source)!, templateDeclarations, apply);
+  }
+};
+
 export const getRetainedModule = (type: Type<unknown>, metadata: NgModule) => {
   const queue = overrides.get(type);
   if (!queue) {
@@ -354,6 +354,7 @@ export const getRetainedModule = (type: Type<unknown>, metadata: NgModule) => {
   return {
     original: { ...active, providers: replaceProviders ? [] : original.providers },
     addedProviders: replaceProviders ? active.providers : added.providers,
+    queue,
     active,
     restore: previous && Object.keys(added).length > 0,
     restoreImports: previous && !!added.imports,
@@ -396,43 +397,22 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
         instance,
         method,
         helperCreateClone(delegate, undefined, undefined, (source: Type<unknown>, override: Override) => {
-          if (method === 'overrideModule') {
-            rememberModuleInjector(source);
-          }
-          const testBed: typeof TestBed & {
-            ngMocksMockDeclarations?: Map<Type<unknown>, Type<unknown>>;
-            ngMocksOverrides?: Map<Type<unknown>, { override: Override; lists?: ReturnType<typeof getModuleLists> }>;
-          } = TestBed;
-          const current = method === 'overrideModule' && testBed.ngMocksOverrides?.get(source);
-          const mocks = testBed.ngMocksMockDeclarations;
-          const active = current && current.lists && mocks ? selectedOverride(override, mocks) : override;
-          const result =
+          const history = overrides.get(source) ?? [];
+          const { result, internal } =
             method === 'overrideModule'
-              ? original.overrideModule!.call(instance, source, active)
-              : delegate.call(instance, source, override);
-          if (current && current.override === override) {
-            const { lists, replays } = getModuleReplays(source, override.set!, overrides.get(source) ?? []);
-            current.lists = lists;
-            for (const replay of replays) {
-              original.overrideModule!.call(instance, source, replay);
-            }
+              ? withMockResolver(() =>
+                  applyModuleOverride(
+                    source,
+                    override,
+                    history,
+                    templateDeclarations,
+                    original.overrideModule!.bind(instance),
+                  ),
+                )
+              : { result: delegate.call(instance, source, override), internal: false };
+          if (internal) {
             return result;
           }
-          if (method === 'overrideModule') {
-            // A mixed scope can keep a parent through a generated subclass.
-            // Forward a later override without changing a fully mocked module.
-            const selected = mocks?.get(source);
-            if (selected && readMockOf(selected) === source && selected.prototype instanceof source) {
-              rememberModuleInjector(selected);
-              original.overrideModule!.call(instance, selected, selectedOverride(override, mocks!));
-            }
-            const set = current && current.lists && updateModuleLists(current.lists, override, active);
-            if (set) {
-              original.overrideModule!.call(instance, source, { set });
-            }
-            invalidateModule(source);
-          }
-          const history = overrides.get(source) ?? [];
           const entry: OverrideRecord = [method, override];
           history.push(entry);
           overrides.set(source, history);
@@ -470,15 +450,6 @@ export const rememberTemplateOverrides = (alias: Middleware): void => {
   }
 };
 
-// A replacement can keep a shared provider through any of its nested imports.
-const invalidateModule = (source: Type<unknown>) => {
-  invalidateModuleSelections(source);
-  const cached = ngMocksUniverse.global.get('builder:config');
-  if (cached?.nativeModules.has(source)) {
-    ngMocksUniverse.global.delete('builder:config');
-  }
-};
-
 export const resetTemplateOverrides = (): void => {
   resetAliases();
   resetFormDeclarations();
@@ -491,6 +462,8 @@ export const resetTemplateOverrides = (): void => {
     }
   }
   overrides.clear();
+  generatedLists.clear();
+  appliedModuleOverrides.clear();
   middleware.clear();
   templateDeclarations.clear();
   pipeWrappers.clear();

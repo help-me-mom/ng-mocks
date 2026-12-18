@@ -42,6 +42,26 @@ describe('issue-14924:jasmine', () => {
     });
   });
 
+  it('shows the supplied Jasmine name to a late callback', () => {
+    const echo = spyOn(new Child(), 'echo');
+    echo.and.identity = 'supplied';
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo })],
+    });
+    const seed = TestBed.inject(Child);
+    MockInstance(Child, instance => {
+      const local = ngMocks.stub<jasmine.Spy<Child['echo']>>(
+        instance,
+        'echo',
+      );
+      expect(local.and.identity).toBe('supplied');
+    });
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    expect(seed.echo).toBe(echo);
+    expect(echo).not.toHaveBeenCalled();
+  });
+
   it('replays an argument match added to the injected spy', () => {
     MockInstance(Child, instance => {
       ngMocks

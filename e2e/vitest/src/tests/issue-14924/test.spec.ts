@@ -72,6 +72,77 @@ describe('issue-14924:vitest', () => {
     expect(seed.echo()).toBe('provided');
   });
 
+  it('keeps the provider fallback after the injected spy consumes its queued return', () => {
+    MockInstance(Child);
+    const echo = vi
+      .fn<Child['echo']>()
+      .mockReturnValue('provided')
+      .mockReturnValueOnce('once');
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo })],
+    });
+    const seed = TestBed.inject(Child);
+    // Consume the provider's return before the child queues its own.
+    expect(seed.echo()).toBe('once');
+    MockInstance(Child, instance => {
+      vi.mocked(instance.echo).mockReturnValueOnce('child');
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const local = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(local.echo()).toBe('child');
+    expect(local.echo()).toBe('provided');
+    expect(echo).toHaveBeenCalledTimes(1);
+    expect(seed.echo()).toBe('provided');
+  });
+
+  it('uses the fallback revealed by a provider call inside the late callback', () => {
+    MockInstance(Child);
+    const echo = vi
+      .fn<Child['echo']>()
+      .mockReturnValue('provided')
+      .mockReturnValueOnce('once');
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo })],
+    });
+    const seed = TestBed.inject(Child);
+    MockInstance(Child, instance => {
+      expect(instance.echo()).toBe('once');
+      vi.mocked(instance.echo).mockReturnValueOnce('child');
+    });
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const local = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(local.echo()).toBe('child');
+    expect(local.echo()).toBe('provided');
+    expect(echo).toHaveBeenCalledTimes(1);
+    expect(seed.echo()).toBe('provided');
+  });
+
+  it('uses the fallback after a one-time provider error in a late callback', () => {
+    MockInstance(Child);
+    const echo = vi
+      .fn<Child['echo']>()
+      .mockReturnValue('provided')
+      .mockThrowOnce(new Error('once'));
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo })],
+    });
+    const seed = TestBed.inject(Child);
+    MockInstance(Child, instance => {
+      expect(() => instance.echo()).toThrow(new Error('once'));
+      vi.mocked(instance.echo).mockReturnValueOnce('child');
+    });
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const local = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(local.echo()).toBe('child');
+    expect(local.echo()).toBe('provided');
+    expect(echo).toHaveBeenCalledTimes(1);
+    expect(seed.echo()).toBe('provided');
+  });
+
   it('preserves a new fallback behind a queued return value', () => {
     const seed = TestBed.inject(Child);
     // Vitest can report the next queued implementation until the first call.

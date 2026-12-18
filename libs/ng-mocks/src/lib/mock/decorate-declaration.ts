@@ -1,6 +1,6 @@
 import { Component, Directive, NgModule, ViewChild } from '@angular/core';
 
-import { AnyType, DirectiveIo } from '../common/core.types';
+import { AnyType, DirectiveIo, Type } from '../common/core.types';
 import decorateInputs from '../common/decorate.inputs';
 import decorateMock from '../common/decorate.mock';
 import decorateOutputs from '../common/decorate.outputs';
@@ -9,6 +9,7 @@ import funcDirectiveIoBuild from '../common/func.directive-io-build';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import { withMockResolver } from '../common/func.resolve-module-entry';
 import { ngMocksMockConfig } from '../common/mock';
+import { getModuleResolutionStore } from '../common/ng-mocks-module-resolutions';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import mockNgDef from '../mock-module/mock-ng-def';
 import helperMockService from '../mock-service/helper.mock-service';
@@ -71,7 +72,7 @@ const getMockOutputs = (
 
 export default <T extends Component & Directive>(
   source: AnyType<any>,
-  mock: AnyType<any>,
+  mock: Type<unknown>,
   meta: Component &
     Directive &
     NgModule & {
@@ -100,7 +101,9 @@ export default <T extends Component & Directive>(
     }
 
     if (meta.imports) {
-      const [, { imports }] = mockNgDef({ imports: meta.imports, skipExports: true });
+      const [, { imports }, resolutions] = mockNgDef({ imports: meta.imports, skipExports: true });
+      // A late override of a standalone import must follow the same child selections.
+      getModuleResolutionStore().generated.set(mock, resolutions);
       if (imports?.length) {
         options.imports = imports as never;
       }

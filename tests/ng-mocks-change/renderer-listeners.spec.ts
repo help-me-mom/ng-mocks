@@ -1,11 +1,16 @@
 import { CommonModule } from '@angular/common';
 import {
+  Component,
   Directive,
   ElementRef,
+  Inject,
   InjectionToken,
   Injector,
+  Input,
+  OnChanges,
   OnDestroy,
   OnInit,
+  Optional,
   Renderer2,
   Self,
 } from '@angular/core';
@@ -307,6 +312,554 @@ describe('ng-mocks-change:renderer listeners', () => {
     });
   });
 
+  it('uses the listeners registered by a custom NgControl', () => {
+    @Directive({
+      selector: 'input[registerCallbacks]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: NgControl,
+          useExisting: RegisterCallbacksDirective,
+        },
+      ],
+    })
+    class RegisterCallbacksDirective {
+      public readonly control = new FormControl('initial');
+      public readonly valueAccessor: ControlValueAccessor;
+
+      public constructor(
+        @Self()
+        @Inject(NG_VALUE_ACCESSOR)
+        accessors: ControlValueAccessor[],
+      ) {
+        this.valueAccessor = accessors[0];
+        this.valueAccessor.writeValue(this.control.value);
+        this.valueAccessor.registerOnChange((value: string) =>
+          this.control.setValue(value),
+        );
+        this.valueAccessor.registerOnTouched(() =>
+          this.control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [RegisterCallbacksDirective],
+    });
+    MockRender('<input rendererControl registerCallbacks />');
+    const element = ngMocks.find(CvaDirective);
+    const accessor = ngMocks.get(element, CvaDirective);
+    const control = ngMocks.get(element, RegisterCallbacksDirective);
+    expect<object>(ngMocks.get(element, NgControl)).toBe(control);
+    expect(control.valueAccessor).toBe(accessor);
+    expect(element.nativeElement.value).toBe('initial');
+
+    // Only the listeners installed during callback registration can update this control.
+    ngMocks.change(element, ' updated ');
+    expect(control.control.value).toBe('updated');
+    expect(control.control.touched).toBe(true);
+    expect(accessor.blurs).toBe(1);
+    expect(element.nativeElement.value).toBe(' updated ');
+
+    control.control.markAsUntouched();
+    ngMocks.touch(element);
+    expect(control.control.touched).toBe(true);
+    expect(accessor.blurs).toBe(2);
+  });
+
+  it('distinguishes change and touch listeners registered by a custom control', () => {
+    @Directive({
+      selector: 'input[registerCommit]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: NgControl, useExisting: RegisterCommitDirective },
+      ],
+    })
+    class RegisterCommitDirective {
+      public readonly control = new FormControl('initial');
+      public readonly valueAccessor: ControlValueAccessor;
+
+      public constructor(
+        @Self()
+        @Inject(NG_VALUE_ACCESSOR)
+        accessors: ControlValueAccessor[],
+      ) {
+        this.valueAccessor = accessors[0];
+        this.valueAccessor.writeValue(this.control.value);
+        this.valueAccessor.registerOnChange((value: string) =>
+          this.control.setValue(value),
+        );
+        this.valueAccessor.registerOnTouched(() =>
+          this.control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [CommitDirective, RegisterCommitDirective],
+    });
+    MockRender('<input commitControl registerCommit />');
+    const element = ngMocks.find(CommitDirective);
+    const control = ngMocks.get(element, RegisterCommitDirective);
+    expect(control.valueAccessor).toBe(
+      ngMocks.get(element, CommitDirective),
+    );
+    element.nativeElement.value = ' pending ';
+    ngMocks.touch(element);
+    expect(control.control.touched).toBe(true);
+    expect(control.control.value).toBe('initial');
+
+    control.control.markAsUntouched();
+    ngMocks.change(element, ' updated ');
+    expect(control.control.value).toBe(' updated ');
+    expect(control.control.untouched).toBe(true);
+  });
+
+  it('distinguishes change and touch listeners registered by a custom control factory', () => {
+    const control = new FormControl('initial');
+    @Directive({
+      selector: 'input[factoryCommit]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: NgControl,
+          deps: [NG_VALUE_ACCESSOR],
+          useFactory: (accessors: ControlValueAccessor[]) => {
+            const valueAccessor = accessors[0];
+            valueAccessor.writeValue(control.value);
+            valueAccessor.registerOnChange((value: string) =>
+              control.setValue(value),
+            );
+            valueAccessor.registerOnTouched(() =>
+              control.markAsTouched(),
+            );
+            return { control, valueAccessor };
+          },
+        },
+      ],
+    })
+    class FactoryCommitDirective {}
+
+    TestBed.configureTestingModule({
+      declarations: [CommitDirective, FactoryCommitDirective],
+    });
+    MockRender('<input commitControl factoryCommit />');
+    const element = ngMocks.find(CommitDirective);
+    const registration = ngMocks.get(element, NgControl);
+    expect(registration.control).toBe(control);
+    expect(registration.valueAccessor).toBe(
+      ngMocks.get(element, CommitDirective),
+    );
+
+    // The accessor uses blur to commit an edit and change to report a touch.
+    element.nativeElement.value = ' pending ';
+    ngMocks.touch(element);
+    expect(control.touched).toBe(true);
+    expect(control.value).toBe('initial');
+
+    control.markAsUntouched();
+    ngMocks.change(element, ' updated ');
+    expect(control.value).toBe(' updated ');
+    expect(control.untouched).toBe(true);
+  });
+
+  it('follows callback registration in a custom control initialization hook', () => {
+    @Directive({
+      selector: 'input[registerOnInit]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: NgControl, useExisting: RegisterOnInitDirective },
+      ],
+    })
+    class RegisterOnInitDirective implements OnInit {
+      public readonly control = new FormControl('initial');
+      public readonly valueAccessor: ControlValueAccessor;
+
+      public constructor(
+        @Self()
+        @Inject(NG_VALUE_ACCESSOR)
+        accessors: ControlValueAccessor[],
+      ) {
+        this.valueAccessor = accessors[0];
+      }
+
+      public ngOnInit(): void {
+        this.valueAccessor.writeValue(this.control.value);
+        this.valueAccessor.registerOnChange((value: string) =>
+          this.control.setValue(value),
+        );
+        this.valueAccessor.registerOnTouched(() =>
+          this.control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [RegisterOnInitDirective],
+    });
+    MockRender('<input rendererControl registerOnInit />');
+    const element = ngMocks.find(CvaDirective);
+    const control = ngMocks.get(element, RegisterOnInitDirective);
+    const accessor = ngMocks.get(element, CvaDirective);
+    expect(control.valueAccessor).toBe(accessor);
+    ngMocks.change(element, ' updated ');
+    expect(control.control.value).toBe('updated');
+    expect(control.control.touched).toBe(true);
+    expect(accessor.blurs).toBe(1);
+  });
+
+  it('separates the callbacks of an accessor injected directly into a custom control', () => {
+    @Directive({
+      selector: 'input[directCommit]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: NgControl, useExisting: DirectCommitDirective },
+      ],
+    })
+    class DirectCommitDirective {
+      public readonly control = new FormControl('initial');
+
+      public constructor(
+        @Self() public readonly valueAccessor: CommitDirective,
+      ) {
+        valueAccessor.registerOnChange(value =>
+          this.control.setValue(value),
+        );
+        valueAccessor.registerOnTouched(() =>
+          this.control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [CommitDirective, DirectCommitDirective],
+    });
+    MockRender('<input commitControl directCommit />');
+    const element = ngMocks.find(CommitDirective);
+    const control = ngMocks.get(element, DirectCommitDirective);
+    expect(control.valueAccessor).toBe(
+      ngMocks.get(element, CommitDirective),
+    );
+    element.nativeElement.value = ' pending ';
+    ngMocks.touch(element);
+    expect(control.control.touched).toBe(true);
+    expect(control.control.value).toBe('initial');
+
+    control.control.markAsUntouched();
+    ngMocks.change(element, ' updated ');
+    expect(control.control.value).toBe(' updated ');
+    expect(control.control.untouched).toBe(true);
+  });
+
+  it('follows a local accessor service injected into a custom control', () => {
+    @Directive({
+      selector: 'input[serviceControl]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        CvaDirective,
+        { provide: NgControl, useExisting: ServiceControlDirective },
+      ],
+    })
+    class ServiceControlDirective {
+      public readonly control = new FormControl('initial');
+
+      public constructor(
+        @Self() public readonly valueAccessor: CvaDirective,
+      ) {
+        valueAccessor.registerOnChange(value =>
+          this.control.setValue(value),
+        );
+        valueAccessor.registerOnTouched(() =>
+          this.control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [ServiceControlDirective],
+    });
+    MockRender('<input serviceControl />');
+    const element = ngMocks.find(ServiceControlDirective);
+    const control = ngMocks.get(element, ServiceControlDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      control.valueAccessor,
+    );
+    ngMocks.change(element, ' updated ');
+    expect(control.control.value).toBe('updated');
+    expect(control.control.touched).toBe(true);
+    expect(control.valueAccessor.blurs).toBe(1);
+  });
+
+  it('keeps the accessor methods on the prototype when a custom control seals its service', () => {
+    @Directive({
+      selector: 'input[sealService]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        CvaDirective,
+        { provide: NgControl, useExisting: SealServiceDirective },
+      ],
+    })
+    class SealServiceDirective {
+      public readonly control = new FormControl('initial');
+
+      public constructor(
+        @Self() public readonly valueAccessor: CvaDirective,
+      ) {
+        Object.seal(valueAccessor);
+        valueAccessor.registerOnChange(value =>
+          this.control.setValue(value),
+        );
+        valueAccessor.registerOnTouched(() =>
+          this.control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [SealServiceDirective],
+    });
+    MockRender('<input sealService />');
+    const element = ngMocks.find(SealServiceDirective);
+    const { control, valueAccessor } = ngMocks.get(
+      element,
+      SealServiceDirective,
+    );
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      valueAccessor,
+    );
+    expect(
+      Object.getOwnPropertyDescriptor(
+        valueAccessor,
+        'registerOnChange',
+      ),
+    ).toBeUndefined();
+    expect(
+      Object.getOwnPropertyDescriptor(
+        valueAccessor,
+        'registerOnTouched',
+      ),
+    ).toBeUndefined();
+    ngMocks.change(element, ' updated ');
+    expect(control.value).toBe('updated');
+    expect(control.touched).toBe(true);
+  });
+
+  it('keeps callback tracking when a custom control injects another factory after the accessor', () => {
+    const options = new InjectionToken<string>('options');
+    @Directive({
+      selector: 'input[controlOptions]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: NgControl, useExisting: ControlOptionsDirective },
+        { provide: options, useFactory: () => 'initial' },
+      ],
+    })
+    class ControlOptionsDirective {
+      public readonly control: FormControl;
+      public readonly valueAccessor: ControlValueAccessor;
+
+      public constructor(
+        @Self()
+        @Inject(NG_VALUE_ACCESSOR)
+        accessors: ControlValueAccessor[],
+        @Self() @Inject(options) initial: string,
+      ) {
+        this.control = new FormControl(initial);
+        this.valueAccessor = accessors[0];
+        this.valueAccessor.registerOnChange((value: string) =>
+          this.control.setValue(value),
+        );
+        this.valueAccessor.registerOnTouched(() =>
+          this.control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [ControlOptionsDirective],
+    });
+    MockRender('<input rendererControl controlOptions />');
+    const element = ngMocks.find(ControlOptionsDirective);
+    const { control } = ngMocks.get(element, ControlOptionsDirective);
+    expect(control.value).toBe('initial');
+    ngMocks.change(element, ' updated ');
+    expect(control.value).toBe('updated');
+    expect(control.touched).toBe(true);
+  });
+
+  it('preserves a custom control replacing and deleting its service registration fields', () => {
+    class FieldAccessor extends CallbackDirective {
+      public constructor() {
+        super();
+        this.registerOnChange = this.registerOnChange.bind(this);
+        this.registerOnTouched = this.registerOnTouched.bind(this);
+      }
+    }
+
+    @Directive({
+      selector: 'input[replaceFields]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        FieldAccessor,
+        { provide: NgControl, useExisting: ReplaceFieldsDirective },
+      ],
+    })
+    class ReplaceFieldsDirective {
+      public readonly control = new FormControl('initial');
+
+      public constructor(
+        @Self() public readonly valueAccessor: FieldAccessor,
+      ) {
+        const register = valueAccessor.registerOnChange;
+        valueAccessor.registerOnChange = callback =>
+          register((value: string) => callback(value.trim()));
+        // Use the prototype method again for touch.
+        delete (valueAccessor as Partial<FieldAccessor>)
+          .registerOnTouched;
+        valueAccessor.registerOnChange((value: string) =>
+          this.control.setValue(value),
+        );
+        valueAccessor.registerOnTouched(() =>
+          this.control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [ReplaceFieldsDirective],
+    });
+    MockRender('<input replaceFields />');
+    const element = ngMocks.find(ReplaceFieldsDirective);
+    const { control, valueAccessor } = ngMocks.get(
+      element,
+      ReplaceFieldsDirective,
+    );
+    expect(valueAccessor.registerOnTouched).toBe(
+      CallbackDirective.prototype.registerOnTouched,
+    );
+    ngMocks.change(element, ' updated ');
+    expect(control.value).toBe('updated');
+    ngMocks.touch(element);
+    expect(control.touched).toBe(true);
+  });
+
+  it('tracks callbacks when NgControl is an alias of a factory', () => {
+    const control = new FormControl('initial');
+    const registration = new InjectionToken<object>('registration');
+    @Directive({
+      selector: 'input[factoryAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: NgControl, useExisting: registration },
+        {
+          provide: registration,
+          deps: [NG_VALUE_ACCESSOR],
+          useFactory: (accessors: ControlValueAccessor[]) => {
+            const valueAccessor = accessors[0];
+            valueAccessor.registerOnChange((value: string) =>
+              control.setValue(value),
+            );
+            valueAccessor.registerOnTouched(() =>
+              control.markAsTouched(),
+            );
+            return { control, valueAccessor };
+          },
+        },
+      ],
+    })
+    class FactoryAliasDirective {}
+
+    TestBed.configureTestingModule({
+      declarations: [FactoryAliasDirective],
+    });
+    MockRender('<input rendererControl factoryAlias />');
+    const element = ngMocks.find(FactoryAliasDirective);
+    expect<object>(ngMocks.get(element, NgControl)).toBe(
+      ngMocks.get(element, registration),
+    );
+    ngMocks.change(element, ' updated ');
+    expect(control.value).toBe('updated');
+    expect(control.touched).toBe(true);
+  });
+
+  it('reconnects the renderer listeners when a custom control input changes', () => {
+    @Directive({
+      selector: 'input[registerChanges]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: NgControl, useExisting: RegisterChangesDirective },
+      ],
+    })
+    class RegisterChangesDirective implements OnChanges {
+      @Input() public control = new FormControl('');
+      public readonly valueAccessor: ControlValueAccessor;
+
+      public constructor(
+        @Self()
+        @Inject(NG_VALUE_ACCESSOR)
+        accessors: ControlValueAccessor[],
+      ) {
+        this.valueAccessor = accessors[0];
+      }
+
+      public ngOnChanges(): void {
+        // Capture the current control so a stale listener would still update it.
+        const control = this.control;
+        this.valueAccessor.writeValue(control.value);
+        this.valueAccessor.registerOnChange((value: string) =>
+          control.setValue(value),
+        );
+        this.valueAccessor.registerOnTouched(() =>
+          control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [RegisterChangesDirective],
+    });
+    const original = new FormControl('initial');
+    const fixture = MockRender(
+      '<input rendererControl registerChanges [control]="control" />',
+      { control: original },
+    );
+    const element = ngMocks.find(CvaDirective);
+    const accessor = ngMocks.get(element, CvaDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    expect(accessor.registerOnChange).toBe(
+      CvaDirective.prototype.registerOnChange,
+    );
+    expect(accessor.registerOnTouched).toBe(
+      CvaDirective.prototype.registerOnTouched,
+    );
+    ngMocks.change(element, ' first ');
+    expect(original.value).toBe('first');
+    expect(original.touched).toBe(true);
+    expect(accessor.blurs).toBe(1);
+
+    original.markAsUntouched();
+    const replacement = new FormControl('replacement');
+    fixture.componentInstance.control = replacement;
+    fixture.detectChanges();
+    expect(element.nativeElement.value).toBe('replacement');
+    expect(accessor.registerOnChange).toBe(
+      CvaDirective.prototype.registerOnChange,
+    );
+    expect(accessor.registerOnTouched).toBe(
+      CvaDirective.prototype.registerOnTouched,
+    );
+    ngMocks.touch(element);
+    expect(replacement.touched).toBe(true);
+    expect(replacement.value).toBe('replacement');
+    ngMocks.change(element, ' next ');
+    expect(replacement.value).toBe('next');
+    expect(accessor.blurs).toBe(3);
+    expect(original.value).toBe('first');
+    expect(original.untouched).toBe(true);
+  });
+
   it('passes the native edit through the selected input and blur listeners', () => {
     const control = new FormControl('initial', { updateOn: 'blur' });
     const fixture = MockRender(template, { control });
@@ -345,6 +898,312 @@ describe('ng-mocks-change:renderer listeners', () => {
 
     expect(accessor.registerOnChange).toBe(change);
     expect(accessor.registerOnTouched).toBe(touch);
+  });
+
+  it('uses the original registration methods when a factory seals its accessor', () => {
+    // Angular writes debug metadata to directives. Only seal the service.
+    @Directive({
+      selector: 'input[sealedControl]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        CallbackDirective,
+        {
+          provide: NG_VALUE_ACCESSOR,
+          multi: true,
+          deps: [CallbackDirective],
+          useFactory: (accessor: CallbackDirective) =>
+            Object.seal(accessor),
+        },
+      ],
+    })
+    class SealedControlDirective {}
+    TestBed.configureTestingModule({
+      declarations: [SealedControlDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input sealedControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(SealedControlDirective);
+    const accessor = ngMocks.get(element, CallbackDirective);
+    expect(Object.isSealed(accessor)).toBe(true);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    expect(accessor.registerOnChange).toBe(
+      CallbackDirective.prototype.registerOnChange,
+    );
+    expect(accessor.registerOnTouched).toBe(
+      CallbackDirective.prototype.registerOnTouched,
+    );
+    // Sealing the accessor must leave both methods on the prototype.
+    expect(
+      Object.getOwnPropertyDescriptor(accessor, 'registerOnChange'),
+    ).toBeUndefined();
+    expect(
+      Object.getOwnPropertyDescriptor(accessor, 'registerOnTouched'),
+    ).toBeUndefined();
+    ngMocks.change(element, 'updated');
+    expect(control.value).toBe('updated');
+    ngMocks.touch(element);
+    expect(control.touched).toBe(true);
+  });
+
+  it('restores a previously injected service before the accessor factory seals it', () => {
+    @Directive({
+      selector: 'input[earlyAccessor]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        { provide: NgControl, useExisting: EarlyAccessorDirective },
+        CallbackDirective,
+        {
+          provide: NG_VALUE_ACCESSOR,
+          multi: true,
+          deps: [CallbackDirective],
+          useFactory: (accessor: CallbackDirective) =>
+            Object.seal(accessor),
+        },
+      ],
+    })
+    class EarlyAccessorDirective {
+      public readonly control = new FormControl('initial');
+      public readonly valueAccessor: ControlValueAccessor;
+      public constructor(
+        @Self() public readonly service: CallbackDirective,
+        @Self()
+        @Inject(NG_VALUE_ACCESSOR)
+        public readonly accessors: ControlValueAccessor[],
+      ) {
+        this.valueAccessor = accessors[0];
+        this.valueAccessor.registerOnChange((value: string) =>
+          this.control.setValue(value),
+        );
+        this.valueAccessor.registerOnTouched(() =>
+          this.control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [EarlyAccessorDirective],
+    });
+    MockRender('<input earlyAccessor />');
+    const element = ngMocks.find(EarlyAccessorDirective);
+    const directive = ngMocks.get(element, EarlyAccessorDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      directive.service,
+    );
+    expect(directive.accessors[0]).toBe(directive.service);
+    expect(Object.isSealed(directive.service)).toBe(true);
+    expect(
+      Object.getOwnPropertyDescriptor(
+        directive.service,
+        'registerOnChange',
+      ),
+    ).toBeUndefined();
+    expect(
+      Object.getOwnPropertyDescriptor(
+        directive.service,
+        'registerOnTouched',
+      ),
+    ).toBeUndefined();
+    ngMocks.change(element, 'updated');
+    expect(directive.control.value).toBe('updated');
+  });
+
+  it('keeps the original methods when a local alias factory seals the accessor', () => {
+    const sealed = new InjectionToken<CallbackDirective>('sealed');
+    @Directive({
+      selector: 'input[sealedAlias]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        CallbackDirective,
+        {
+          provide: sealed,
+          deps: [CallbackDirective],
+          useFactory: (value: CallbackDirective) =>
+            Object.seal(value),
+        },
+        {
+          provide: NG_VALUE_ACCESSOR,
+          multi: true,
+          useExisting: sealed,
+        },
+        { provide: NgControl, useExisting: SealedAliasDirective },
+      ],
+    })
+    class SealedAliasDirective {
+      public readonly control = new FormControl('initial');
+      public constructor(
+        @Self() public readonly service: CallbackDirective,
+        @Self()
+        @Inject(sealed)
+        public readonly valueAccessor: CallbackDirective,
+        @Self()
+        @Inject(NG_VALUE_ACCESSOR)
+        public readonly accessors: ControlValueAccessor[],
+      ) {
+        valueAccessor.registerOnChange(value =>
+          this.control.setValue(value),
+        );
+        valueAccessor.registerOnTouched(() =>
+          this.control.markAsTouched(),
+        );
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [SealedAliasDirective],
+    });
+    MockRender('<input sealedAlias />');
+    const element = ngMocks.find(SealedAliasDirective);
+    const directive = ngMocks.get(element, SealedAliasDirective);
+    expect(directive.accessors[0]).toBe(directive.service);
+    expect(directive.valueAccessor).toBe(directive.service);
+    expect(Object.isSealed(directive.service)).toBe(true);
+    expect(
+      Object.getOwnPropertyDescriptor(
+        directive.service,
+        'registerOnChange',
+      ),
+    ).toBeUndefined();
+    expect(
+      Object.getOwnPropertyDescriptor(
+        directive.service,
+        'registerOnTouched',
+      ),
+    ).toBeUndefined();
+    ngMocks.change(element, 'updated');
+    expect(directive.control.value).toBe('updated');
+  });
+
+  it('uses callbacks stored outside an accessor frozen by its factory', () => {
+    let change: (value: string) => void = () => undefined;
+    let touch: () => void = () => undefined;
+    class FrozenAccessor implements ControlValueAccessor {
+      public registerOnChange(
+        callback: (value: string) => void,
+      ): void {
+        change = callback;
+      }
+
+      public registerOnTouched(callback: () => void): void {
+        touch = callback;
+      }
+
+      public writeValue(): void {}
+
+      public onChange(value: string): void {
+        change(value);
+      }
+
+      public onTouched(): void {
+        touch();
+      }
+    }
+
+    @Directive({
+      selector: 'input[frozenControl]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        FrozenAccessor,
+        {
+          provide: NG_VALUE_ACCESSOR,
+          multi: true,
+          deps: [FrozenAccessor],
+          useFactory: (accessor: FrozenAccessor) =>
+            Object.freeze(accessor),
+        },
+      ],
+    })
+    class FrozenDirective {}
+
+    TestBed.configureTestingModule({
+      declarations: [FrozenDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input frozenControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(FrozenDirective);
+    const accessor = ngMocks.get(element, FrozenAccessor);
+    expect(Object.isFrozen(accessor)).toBe(true);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    expect(accessor.registerOnChange).toBe(
+      FrozenAccessor.prototype.registerOnChange,
+    );
+    expect(accessor.registerOnTouched).toBe(
+      FrozenAccessor.prototype.registerOnTouched,
+    );
+    expect(
+      Object.getOwnPropertyDescriptor(accessor, 'registerOnChange'),
+    ).toBeUndefined();
+    expect(
+      Object.getOwnPropertyDescriptor(accessor, 'registerOnTouched'),
+    ).toBeUndefined();
+    ngMocks.change(element, 'updated');
+    expect(control.value).toBe('updated');
+    ngMocks.touch(element);
+    expect(control.touched).toBe(true);
+  });
+
+  it('keeps the original registration fields when a factory freezes its service', () => {
+    let change: (value: string) => void = () => undefined;
+    let touch: () => void = () => undefined;
+    const registerChange = (callback: (value: string) => void) => {
+      change = callback;
+    };
+    const registerTouch = (callback: () => void) => {
+      touch = callback;
+    };
+    class FrozenFields implements ControlValueAccessor {
+      public registerOnChange = registerChange;
+      public registerOnTouched = registerTouch;
+      public writeValue(): void {}
+      public onChange(value: string): void {
+        change(value);
+      }
+      public onTouched(): void {
+        touch();
+      }
+    }
+
+    @Directive({
+      selector: 'input[frozenFields]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        FrozenFields,
+        {
+          provide: NG_VALUE_ACCESSOR,
+          multi: true,
+          deps: [FrozenFields],
+          useFactory: (accessor: FrozenFields) =>
+            Object.freeze(accessor),
+        },
+      ],
+    })
+    class FrozenFieldsDirective {}
+
+    TestBed.configureTestingModule({
+      declarations: [FrozenFieldsDirective],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input frozenFields [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(FrozenFieldsDirective);
+    const accessor = ngMocks.get(element, FrozenFields);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    expect(accessor.registerOnChange).toBe(registerChange);
+    expect(accessor.registerOnTouched).toBe(registerTouch);
+    ngMocks.change(element, 'updated');
+    expect(control.value).toBe('updated');
+    ngMocks.touch(element);
+    expect(control.touched).toBe(true);
   });
 
   it('disconnects listeners without adding methods to a sealed accessor', () => {
@@ -420,6 +1279,44 @@ describe('ng-mocks-change:renderer listeners', () => {
     expect(replacement.touched).toBe(true);
     expect(original.value).toBe('original');
     expect(original.untouched).toBe(true);
+  });
+
+  it('keeps registerOnChange wrapped by a sibling directive after replacing the control', () => {
+    @Directive({
+      selector: 'input[trimChange]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+    })
+    class TrimDirective {
+      public constructor(@Self() accessor: CallbackDirective) {
+        const register = accessor.registerOnChange.bind(accessor);
+        accessor.registerOnChange = callback =>
+          register((value: string) => callback(value.trim()));
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [CallbackDirective, TrimDirective],
+    });
+    const original = new FormControl('original');
+    const fixture = MockRender(
+      '<input callbackControl trimChange [formControl]="control" />',
+      { control: original },
+    );
+    const element = ngMocks.find(CallbackDirective);
+    const accessor = ngMocks.get(element, CallbackDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    ngMocks.change(element, ' first ');
+    expect(original.value).toBe('first');
+
+    // Angular must register the replacement through the same trimming wrapper.
+    const replacement = new FormControl('replacement');
+    fixture.componentInstance.control = replacement;
+    fixture.detectChanges();
+    ngMocks.change(element, ' next ');
+    expect(replacement.value).toBe('next');
+    expect(original.value).toBe('first');
   });
 
   it('restores both registration methods after replacing the formControl input', () => {
@@ -655,6 +1552,413 @@ describe('ng-mocks-change:renderer listeners', () => {
     expect(sibling.events).toEqual([]);
   });
 
+  it('dispatches the factory events when the returned accessor does not expose cleanup', () => {
+    let cleanup: () => void = () => undefined;
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective],
+    }).overrideDirective(WriterDirective, {
+      set: {
+        providers: [
+          {
+            provide: NG_VALUE_ACCESSOR,
+            multi: true,
+            deps: [WriterDirective, ElementRef, Renderer2],
+            useFactory: (
+              accessor: WriterDirective,
+              element: ElementRef,
+              renderer: Renderer2,
+            ) => {
+              const input = element.nativeElement;
+              const removeInput = renderer.listen(
+                input,
+                'input',
+                () => accessor.onChange(input.value.trim()),
+              );
+              const removeBlur = renderer.listen(input, 'blur', () =>
+                accessor.onTouched(),
+              );
+              cleanup = () => {
+                removeInput();
+                removeBlur();
+              };
+              return accessor;
+            },
+          },
+        ],
+      },
+    });
+    const control = new FormControl('initial', { updateOn: 'blur' });
+    MockRender('<input writerControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(WriterDirective);
+    // Both disposers are hidden inside cleanup. Dispatch input and blur to commit the trimmed edit.
+    ngMocks.change(element, ' updated ');
+    cleanup();
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.touched).toBe(true);
+  });
+
+  it('uses the factory listeners retained by the accessor it returns', () => {
+    let removeInput: () => void = () => undefined;
+    let removeBlur: () => void = () => undefined;
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective],
+    }).overrideDirective(WriterDirective, {
+      set: {
+        providers: [
+          {
+            provide: NG_VALUE_ACCESSOR,
+            multi: true,
+            deps: [WriterDirective, ElementRef, Renderer2],
+            useFactory: (
+              accessor: WriterDirective,
+              element: ElementRef,
+              renderer: Renderer2,
+            ) => {
+              const input = element.nativeElement;
+              removeInput = renderer.listen(input, 'input', () =>
+                accessor.onChange(input.value.trim()),
+              );
+              removeBlur = renderer.listen(input, 'blur', () =>
+                accessor.onTouched(),
+              );
+              return Object.assign(accessor, {
+                removeInput,
+                removeBlur,
+              });
+            },
+          },
+        ],
+      },
+    });
+    const control = new FormControl('initial', { updateOn: 'blur' });
+    MockRender('<input writerControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(WriterDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      ngMocks.get(element, WriterDirective),
+    );
+
+    // Both handlers belong to the writer. Blur commits its trimmed value.
+    ngMocks.change(element, ' updated ');
+    removeInput();
+    removeBlur();
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.touched).toBe(true);
+  });
+
+  it('uses factory listeners when the accessor groups their cleanup callbacks in an object', () => {
+    const cleanup: { input: () => void; blur: () => void } = {
+      input: () => undefined,
+      blur: () => undefined,
+    };
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective],
+    }).overrideDirective(WriterDirective, {
+      set: {
+        providers: [
+          {
+            provide: NG_VALUE_ACCESSOR,
+            multi: true,
+            deps: [WriterDirective, ElementRef, Renderer2],
+            useFactory: (
+              accessor: WriterDirective,
+              element: ElementRef,
+              renderer: Renderer2,
+            ) => {
+              const input = element.nativeElement;
+              cleanup.input = renderer.listen(input, 'input', () =>
+                accessor.onChange(input.value.trim()),
+              );
+              cleanup.blur = renderer.listen(input, 'blur', () =>
+                accessor.onTouched(),
+              );
+              return Object.assign(accessor, { cleanup });
+            },
+          },
+        ],
+      },
+    });
+    const control = new FormControl('initial', { updateOn: 'blur' });
+    MockRender('<input writerControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(WriterDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      ngMocks.get(element, WriterDirective),
+    );
+    expect(element.nativeElement.value).toBe('initial');
+
+    // The input listener trims the model value. Blur commits the edit.
+    ngMocks.change(element, ' updated ');
+    cleanup.input();
+    cleanup.blur();
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.touched).toBe(true);
+    expect(element.nativeElement.value).toBe(' updated ');
+  });
+
+  it('uses factory listeners stored in a record without a prototype and a Set', () => {
+    const cleanup: { input: () => void } = Object.create(null);
+    let removeBlur: () => void = () => undefined;
+    let blurs = 0;
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective],
+    }).overrideDirective(WriterDirective, {
+      set: {
+        providers: [
+          {
+            provide: NG_VALUE_ACCESSOR,
+            multi: true,
+            deps: [WriterDirective, ElementRef, Renderer2],
+            useFactory: (
+              accessor: WriterDirective,
+              element: ElementRef,
+              renderer: Renderer2,
+            ) => {
+              const input = element.nativeElement;
+              cleanup.input = renderer.listen(input, 'input', () =>
+                accessor.onChange(input.value.trim()),
+              );
+              removeBlur = renderer.listen(input, 'blur', () => {
+                blurs += 1;
+                accessor.onTouched();
+              });
+              return Object.assign(accessor, {
+                cleanup,
+                // Discovery must leave unrelated cleanup callbacks idle.
+                removers: new Set([
+                  removeBlur,
+                  () => {
+                    throw new Error('unexpected cleanup');
+                  },
+                ]),
+              });
+            },
+          },
+        ],
+      },
+    });
+    const control = new FormControl('initial');
+    MockRender('<input writerControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(WriterDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      ngMocks.get(element, WriterDirective),
+    );
+
+    // Check the blur listener before the edit can dispatch its own blur.
+    ngMocks.touch(element);
+    expect(blurs).toBe(1);
+    expect(control.touched).toBe(true);
+    expect(control.pristine).toBe(true);
+    expect(control.value).toBe('initial');
+
+    // Only the input listener trims the model value.
+    ngMocks.change(element, ' updated ');
+    cleanup.input();
+    removeBlur();
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(blurs).toBe(2);
+    expect(element.nativeElement.value).toBe(' updated ');
+  });
+
+  it('finds the factory listener in a Map beside an unrelated Set proxy', () => {
+    const cleanup = new Map<string, () => void>();
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective],
+    }).overrideDirective(WriterDirective, {
+      set: {
+        providers: [
+          {
+            provide: NG_VALUE_ACCESSOR,
+            multi: true,
+            deps: [WriterDirective, ElementRef, Renderer2],
+            useFactory: (
+              accessor: WriterDirective,
+              element: ElementRef,
+              renderer: Renderer2,
+            ) => {
+              const input = element.nativeElement;
+              cleanup.set(
+                'input',
+                renderer.listen(input, 'input', () =>
+                  accessor.onChange(input.value.trim()),
+                ),
+              );
+              return Object.assign(accessor, {
+                // The native Set iterator cannot use the proxy as its receiver.
+                selected: new Proxy(new Set<string>(), {}),
+                cleanup,
+              });
+            },
+          },
+        ],
+      },
+    });
+    const control = new FormControl('initial');
+    MockRender('<input writerControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(WriterDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      ngMocks.get(element, WriterDirective),
+    );
+
+    // Only the live input listener trims the edit.
+    ngMocks.change(element, ' updated ');
+    expect(control.value).toBe('updated');
+    expect(element.nativeElement.value).toBe(' updated ');
+
+    cleanup.get('input')!();
+    ngMocks.change(element, ' direct ');
+    expect(control.value).toBe(' direct ');
+  });
+
+  it('uses the factory input listener unless the caller selects the change callback', () => {
+    let inputs = 0;
+    let removeInput: () => void = () => undefined;
+    TestBed.configureTestingModule({
+      declarations: [WriterDirective],
+    }).overrideDirective(WriterDirective, {
+      set: {
+        providers: [
+          {
+            provide: NG_VALUE_ACCESSOR,
+            multi: true,
+            deps: [WriterDirective, ElementRef, Renderer2],
+            useFactory: (
+              accessor: WriterDirective,
+              element: ElementRef,
+              renderer: Renderer2,
+            ) => {
+              removeInput = renderer.listen(
+                element.nativeElement,
+                'input',
+                () => {
+                  inputs += 1;
+                },
+              );
+              return accessor;
+            },
+          },
+        ],
+      },
+    });
+    const control = new FormControl('initial');
+    MockRender('<input writerControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(WriterDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      ngMocks.get(element, WriterDirective),
+    );
+    expect(element.nativeElement.value).toBe('initial');
+
+    // The factory observes DOM events. Only the explicit callback writes the model.
+    ngMocks.change(element, 'native');
+    expect(control.value).toBe('initial');
+    expect(element.nativeElement.value).toBe('native');
+    expect(inputs).toBe(1);
+    inputs = 0;
+
+    // Only the writer's registered callback updates the control.
+    ngMocks.change(element, 'updated', 'onChange');
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.untouched).toBe(true);
+    expect(inputs).toBe(0);
+
+    ngMocks.trigger(element, 'input');
+    removeInput();
+    expect(inputs).toBe(1);
+  });
+
+  it('dispatches events before using explicit callbacks on an accessor supplied by the module', () => {
+    const accessor = new CallbackDirective();
+    const events: string[] = [];
+    let removeInput: () => void = () => undefined;
+    let removeBlur: () => void = () => undefined;
+    @Directive({
+      selector: 'input[moduleWriter]',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      providers: [
+        {
+          provide: NG_VALUE_ACCESSOR,
+          multi: true,
+          deps: [CallbackDirective, ElementRef, Renderer2],
+          useFactory: (
+            writer: CallbackDirective,
+            element: ElementRef,
+            renderer: Renderer2,
+          ) => {
+            removeInput = renderer.listen(
+              element.nativeElement,
+              'input',
+              () => {
+                events.push('input');
+              },
+            );
+            removeBlur = renderer.listen(
+              element.nativeElement,
+              'blur',
+              () => {
+                events.push('blur');
+              },
+            );
+            return writer;
+          },
+        },
+      ],
+    })
+    class ModuleWriterDirective {}
+
+    TestBed.configureTestingModule({
+      declarations: [ModuleWriterDirective],
+      providers: [{ provide: CallbackDirective, useValue: accessor }],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input moduleWriter [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(ModuleWriterDirective);
+    expect(element.providerTokens.indexOf(CallbackDirective)).toBe(
+      -1,
+    );
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+
+    // The factory observes DOM events. Only the explicit callback writes the model.
+    ngMocks.change(element, 'native');
+    expect(control.value).toBe('initial');
+    expect(element.nativeElement.value).toBe('native');
+    expect(events).toEqual(['input', 'blur']);
+    events.length = 0;
+
+    // The factory listens on the input. The module accessor uses direct callbacks.
+    ngMocks.change(element, 'updated', 'onChange');
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.untouched).toBe(true);
+    ngMocks.touch(element, 'onTouched');
+    expect(control.touched).toBe(true);
+    expect(events).toEqual([]);
+
+    ngMocks.trigger(element, 'input');
+    ngMocks.trigger(element, 'blur');
+    removeInput();
+    removeBlur();
+    expect(events).toEqual(['input', 'blur']);
+  });
+
   it('does not count a listener installed while resolving a constructor dependency', () => {
     TestBed.configureTestingModule({
       declarations: [InjectingDirective],
@@ -751,6 +2055,125 @@ describe('ng-mocks-change:renderer listeners', () => {
       ngMocks.trigger(element, 'input');
       expect(sibling.events).toEqual(['input']);
     }
+  });
+
+  it('keeps the change callback when ngOnInit resolves a private listener', () => {
+    @Component({
+      selector: 'input[privateControl]',
+      template: '',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      viewProviders: [SiblingDirective],
+    })
+    class PrivateControlComponent
+      implements ControlValueAccessor, OnInit
+    {
+      public sibling?: SiblingDirective;
+      public onChange: (value: string) => void = () => undefined;
+      public onTouched: () => void = () => undefined;
+
+      public constructor(
+        private readonly element: ElementRef,
+        private readonly injector: Injector,
+        @Optional() @Self() control: NgControl,
+      ) {
+        if (control) {
+          control.valueAccessor = this;
+        }
+      }
+
+      public ngOnInit(): void {
+        this.sibling = this.injector.get(SiblingDirective);
+      }
+
+      public registerOnChange = (
+        callback: (value: string) => void,
+      ) => {
+        this.onChange = callback;
+      };
+
+      public registerOnTouched = (callback: () => void) => {
+        this.onTouched = callback;
+      };
+
+      public writeValue = (value: string) => {
+        this.element.nativeElement.value = value;
+      };
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateControlComponent],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input privateControl [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(PrivateControlComponent);
+    const accessor = ngMocks.get(element, PrivateControlComponent);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+
+    // The private provider owns the renderer listener created during initialization.
+    ngMocks.change(element, 'updated');
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(accessor.sibling!.events).toEqual([]);
+
+    ngMocks.trigger(element, 'input');
+    expect(accessor.sibling!.events).toEqual(['input']);
+  });
+
+  it('keeps the input listener on the other member of a private multi provider', () => {
+    const parts = new InjectionToken<
+      [SiblingDirective, WriterDirective]
+    >('parts');
+    @Component({
+      selector: 'input[privateParts]',
+      template: '',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      viewProviders: [
+        { provide: parts, useClass: SiblingDirective, multi: true },
+        { provide: parts, useClass: WriterDirective, multi: true },
+      ],
+    })
+    class PrivatePartsComponent {
+      public constructor(
+        @Inject(parts)
+        public readonly instances: [
+          SiblingDirective,
+          WriterDirective,
+        ],
+        @Optional() @Self() control: NgControl,
+      ) {
+        if (control) {
+          control.valueAccessor = instances[1];
+        }
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [PrivatePartsComponent],
+    });
+    const control = new FormControl('initial');
+    MockRender('<input privateParts [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(PrivatePartsComponent);
+    const [sibling, accessor] = ngMocks.get(
+      element,
+      PrivatePartsComponent,
+    ).instances;
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+
+    ngMocks.change(element, 'updated');
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(sibling.events).toEqual([]);
+
+    ngMocks.trigger(element, 'input');
+    expect(sibling.events).toEqual(['input']);
   });
 
   it('keeps the change callback when ngOnInit resolves a multi provider', () => {

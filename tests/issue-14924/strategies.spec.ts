@@ -5,6 +5,7 @@ import {
   MockComponent,
   MockInstance,
   MockProvider,
+  MockService,
   ngMocks,
 } from 'ng-mocks';
 
@@ -60,6 +61,206 @@ describe('issue-14924:retained spy strategies', () => {
     expect(child.echo).toBe(seed.echo);
     expect(child.read).toBe(seed.echo);
     expect(seed.read).toBeUndefined();
+  });
+
+  it('keeps both names of an edited generated spy after a late callback changes its copy', () => {
+    type Echo = { config: { result: string } };
+    ngMocks.autoSpy(() => {
+      const config = { result: 'initial' };
+      return Object.assign(() => config.result, { config });
+    });
+    const seed = ngMocks.get(Child);
+    ngMocks.stub<Echo>(seed, 'echo').config.result = 'explicit';
+    MockInstance(Child, instance => {
+      // The local change must not survive under the second name.
+      ngMocks.stub<Echo>(instance, 'echo').config.result = 'local';
+      return { read: instance.echo };
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.echo).toBe(seed.echo);
+    expect(child.read).toBe(seed.echo);
+    expect(child.read()).toBe('explicit');
+    expect(seed.echo()).toBe('explicit');
+  });
+
+  it('keeps a late change to a local getter spy when only the injected setter changed', () => {
+    type Getter = (() => string) & { config: { result: string } };
+    ngMocks.autoSpy(() => {
+      const config = { result: 'initial' };
+      return Object.assign(() => config.result, { config });
+    });
+    MockInstance(Child, instance => {
+      const get = ngMocks.stub<Getter>({ read: () => '' }, 'read');
+      ngMocks.stubMember(instance, 'value', get, 'get');
+    });
+    const seed = ngMocks.get(Child);
+    const writes: string[] = [];
+    const set = (value: string) => writes.push(value);
+    ngMocks.stubMember(seed, 'value', set, 'set');
+    MockInstance(Child, instance => {
+      // Replaying the setter must leave the child's getter configurable.
+      ngMocks.stub<Getter>(instance, 'value', 'get').config.result =
+        'local';
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    child.value = 'written';
+    expect(writes).toEqual(['written']);
+    expect(ngMocks.stub(child, 'value', 'set')).toBe(set);
+    expect(child.value).toBe('local');
+    expect(seed.value).toBe('initial');
+  });
+
+  it('keeps a local getter after reusing a child with a generated accessor pair', () => {
+    ngMocks.autoSpy('default');
+    ngMocks.get(Child);
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const supplied = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      declarations: [Parent, MockComponent(Child)],
+      providers: [{ provide: Child, useValue: supplied }],
+    });
+    expect(ngMocks.get(Child)).toBe(supplied);
+    MockInstance(Child, 'value', () => 'local', 'get');
+
+    const next = TestBed.createComponent(Parent);
+    next.detectChanges();
+    const child = ngMocks.get(ngMocks.find(next, Child), Child);
+    expect(child.value).toBe('local');
+    expect(supplied.value).toBeUndefined();
+  });
+
+  it('keeps only the edited setter when a reused child gets a new callback', () => {
+    ngMocks.autoSpy('default');
+    const seed = ngMocks.get(Child);
+    const writes: string[] = [];
+    const set = (value: string) => writes.push(value);
+    ngMocks.stubMember(seed, 'value', set, 'set');
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const supplied = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(ngMocks.stub(supplied, 'value', 'set')).toBe(set);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      declarations: [Parent, MockComponent(Child)],
+      providers: [{ provide: Child, useValue: supplied }],
+    });
+    expect(ngMocks.get(Child)).toBe(supplied);
+    // The copied getter is generated. Only the injected setter was replaced.
+    MockInstance(Child, instance => {
+      ngMocks.stubMember(instance, 'value', () => 'local', 'get');
+      ngMocks.stubMember(
+        instance,
+        'value',
+        () => writes.push('local'),
+        'set',
+      );
+    });
+
+    const next = TestBed.createComponent(Parent);
+    next.detectChanges();
+    const child = ngMocks.get(ngMocks.find(next, Child), Child);
+    child.value = 'written';
+    expect(writes).toEqual(['written']);
+    expect(child.value).toBe('local');
+    expect(supplied.value).toBeUndefined();
+  });
+
+  it('reads a plain value provider in a late callback', () => {
+    ngMocks.autoSpy('default');
+    const seed = { echo: () => 'provided' };
+    TestBed.configureTestingModule({
+      providers: [{ provide: Child, useValue: seed }],
+    });
+    expect(ngMocks.get(Child).echo).toBe(seed.echo);
+    // Capture the result before the child receives its final methods.
+    MockInstance(Child, instance => ({ field: instance.echo() }));
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('provided');
+    expect(child.echo).toBe(seed.echo);
+    expect('field' in seed).toBe(false);
+  });
+
+  it('reads a MockService value provider in a late callback', () => {
+    ngMocks.autoSpy('default');
+    const seed = MockService(Child, { echo: () => 'configured' });
+    TestBed.configureTestingModule({
+      providers: [{ provide: Child, useValue: seed }],
+    });
+    expect(ngMocks.get(Child)).toBe(seed);
+    MockInstance(Child, instance => ({ field: instance.echo() }));
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('configured');
+    expect(child.echo).toBe(seed.echo);
+    expect(seed.field).toBeUndefined();
+  });
+
+  it('updates a method copied from a plain provider after reusing the child', () => {
+    ngMocks.autoSpy('default');
+    const seed = { echo: () => 'provided' };
+    TestBed.configureTestingModule({
+      providers: [{ provide: Child, useValue: seed }],
+    });
+    expect(ngMocks.get(Child).echo).toBe(seed.echo);
+    MockInstance(Child, instance => ({ read: instance.echo }));
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const supplied = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(supplied.read).toBe(seed.echo);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      declarations: [Parent, MockComponent(Child)],
+      providers: [{ provide: Child, useValue: supplied }],
+    });
+    expect(ngMocks.get(Child)).toBe(supplied);
+    MockInstance(Child);
+    MockInstance(Child, 'read', () => 'fresh');
+
+    const next = TestBed.createComponent(Parent);
+    next.detectChanges();
+    const child = ngMocks.get(ngMocks.find(next, Child), Child);
+    expect(child.read()).toBe('fresh');
+    expect(child.echo).toBe(seed.echo);
+  });
+
+  it('replaces a copied method after reusing the rendered child as a provider', () => {
+    ngMocks.autoSpy('default');
+    const seed = ngMocks.get(Child);
+    MockInstance(Child, instance => ({ read: instance.echo }));
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const supplied = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(supplied.read).toBe(seed.echo);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      declarations: [Parent, MockComponent(Child)],
+      providers: [{ provide: Child, useValue: supplied }],
+    });
+    expect(ngMocks.get(Child)).toBe(supplied);
+    MockInstance(Child);
+    MockInstance(Child, 'read', () => 'fresh');
+
+    const next = TestBed.createComponent(Parent);
+    next.detectChanges();
+    const child = ngMocks.get(ngMocks.find(next, Child), Child);
+    expect(child.read()).toBe('fresh');
+    expect(child.echo).toBe(seed.echo);
+    expect(supplied.read).toBe(seed.echo);
   });
 
   it('observes a registry reset that replaces the spy implementation without calling mockReset', () => {
@@ -255,6 +456,78 @@ describe('issue-14924:retained spy strategies', () => {
     expect(seed.echo()).toBe('initial');
   });
 
+  it('keeps an empty MockService method when a late callback runs with a new spy factory', () => {
+    ngMocks.autoSpy('default');
+    const echo = MockService(Child).echo;
+    ngMocks.autoSpy('reset');
+    ngMocks.autoSpy(() => () => 'custom');
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo })],
+    });
+    const seed = ngMocks.get(Child);
+    // The new factory must not change the method supplied to the provider.
+    MockInstance(Child, instance => ({
+      field: instance.echo() || 'empty',
+    }));
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('empty');
+    expect(child.echo).toBe(echo);
+    expect(seed.echo()).toBeUndefined();
+  });
+
+  it('does not repeat a factory that restored the previous spy factory', () => {
+    let calls = 0;
+    ngMocks.autoSpy(() => () => 'base');
+    ngMocks.autoSpy(() => {
+      calls += 1;
+      if (calls === 1) {
+        ngMocks.autoSpy('reset');
+      }
+      return () => 'once';
+    });
+    const echo = MockService(Child).echo;
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo })],
+    });
+    expect(ngMocks.get(Child).echo).toBe(echo);
+    MockInstance(Child, instance => ({ field: instance.echo() }));
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('once');
+    expect(calls).toBe(1);
+    expect(MockService(Child).echo()).toBe('base');
+  });
+
+  it('keeps the MockService spy label when a late callback reads the provider', () => {
+    ngMocks.autoSpy(name => () => name);
+    const echo = MockService(Child, 'supplied').echo;
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo })],
+    });
+    MockInstance(Child, 'field', 'initial');
+    const seed = ngMocks.get(Child);
+    expect(seed.echo()).toBe('supplied.echo');
+    // Both names must share the same local copy of the unchanged spy.
+    seed.read = seed.echo;
+    MockInstance(Child, instance => {
+      expect(instance.read).toBe(instance.echo);
+      return { field: instance.read() };
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('supplied.echo');
+    expect(child.echo).toBe(echo);
+    expect(child.read).toBe(echo);
+    expect(seed.field).toBe('initial');
+  });
+
   it('lets a callback read a function configured directly on a custom provider spy', () => {
     type Echo = Child['echo'] & { read: () => string };
     ngMocks.autoSpy(() => {
@@ -287,6 +560,35 @@ describe('issue-14924:retained spy strategies', () => {
       return Object.assign(() => config.read(), { config });
     });
     const echo = ngMocks.stub<Echo>({ echo: () => '' }, 'echo');
+    echo.config.read = () => 'provided';
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo })],
+    });
+    const seed = ngMocks.get(Child);
+    MockInstance(Child, instance => {
+      instance.field = instance.echo();
+      ngMocks.stub<Echo>(instance, 'echo').config.read = () =>
+        'local';
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('provided');
+    expect(child.echo()).toBe('local');
+    expect(seed.echo()).toBe('provided');
+  });
+
+  it('lets a late callback read and replace an optional provider setting', () => {
+    type Echo = Child['echo'] & { config: { read?: () => string } };
+    ngMocks.autoSpy(() => {
+      const config: { read?: () => string } = {};
+      return Object.assign(() => config.read && config.read(), {
+        config,
+      });
+    });
+    const echo = ngMocks.stub<Echo>({ echo: () => '' }, 'echo');
+    // The factory leaves this setting absent on each new spy.
     echo.config.read = () => 'provided';
     TestBed.configureTestingModule({
       providers: [MockProvider(Child, { echo })],
@@ -371,6 +673,157 @@ describe('issue-14924:retained spy strategies', () => {
     expect(seed.echo()).toBe('configured');
   });
 
+  it('reads a provider spy edit between an existing and a late callback', () => {
+    type Echo = { config: { result: string } };
+    ngMocks.autoSpy(() => {
+      const config = { result: 'provided' };
+      return Object.assign(() => config.result, { config });
+    });
+    const echo = MockService(Child).echo;
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo })],
+    });
+    MockInstance(Child, instance => {
+      ngMocks.stub<Echo>(instance, 'echo').config.result = 'initial';
+    });
+    const seed = ngMocks.get(Child);
+    expect(seed.echo()).toBe('initial');
+    ngMocks.stub<Echo>(seed, 'echo').config.result = 'configured';
+    // The first callback runs on the child before the injected edit takes effect.
+    MockInstance(Child, instance => {
+      instance.field = instance.echo();
+      instance.read = instance.echo;
+      ngMocks.stub<Echo>(instance, 'echo').config.result = 'local';
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('configured');
+    expect(child.echo).toBe(echo);
+    expect(child.read).toBe(echo);
+    expect(seed.echo()).toBe('configured');
+  });
+
+  it('isolates edits to a spy outside the provider partial during a callback', () => {
+    type Echo = (() => string) & { config: { result: string } };
+    ngMocks.autoSpy(() => {
+      const config = { result: 'provided' };
+      return Object.assign(() => config.result, { config });
+    });
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { field: 'unrelated' })],
+    });
+    MockInstance(Child, instance => {
+      ngMocks.stub<Echo>(instance, 'echo').config.result = 'initial';
+    });
+    const seed = ngMocks.get(Child);
+    expect(seed.echo()).toBe('initial');
+    ngMocks.stub<Echo>(seed, 'echo').config.result = 'explicit';
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.echo).toBe(seed.echo);
+    expect(child.echo()).toBe('explicit');
+    expect(seed.echo()).toBe('explicit');
+  });
+
+  it('lets a late callback read and customize a spy outside the provider partial', () => {
+    type Echo = (() => string) & { config: { result: string } };
+    ngMocks.autoSpy(() => {
+      const config = { result: 'provided' };
+      return Object.assign(() => config.result, { config });
+    });
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { field: 'unrelated' })],
+    });
+    const seed = ngMocks.get(Child);
+    ngMocks.stub<Echo>(seed, 'echo').config.result = 'explicit';
+    MockInstance(Child, instance => {
+      const value = instance.echo();
+      ngMocks.stub<Echo>(instance, 'echo').config.result = 'local';
+      return { read: () => value };
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.read()).toBe('explicit');
+    expect(child.echo).toBe(seed.echo);
+    expect(child.echo()).toBe('explicit');
+    expect(seed.echo()).toBe('explicit');
+  });
+
+  it('reads an edited getter on a generated class provider after the field initializer', () => {
+    ngMocks.autoSpy('default');
+    MockInstance(Child, instance => {
+      instance.field = 'initial';
+    });
+    const seed = ngMocks.get(Child);
+    expect(seed.field).toBe('initial');
+    // The existing callback must run before the getter replaces the writable field.
+    ngMocks.stubMember(seed, 'field', () => 'edited', 'get');
+    MockInstance(Child, instance => {
+      const value = instance.field;
+      return { read: () => value };
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.read()).toBe('edited');
+    expect(child.field).toBe('edited');
+    expect(seed.read).toBeUndefined();
+  });
+
+  it('initializes a field before replaying an injected getter without a setter', () => {
+    ngMocks.autoSpy('default');
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo: () => 'provided' })],
+    });
+    MockInstance(Child, instance => {
+      instance.field = 'initial';
+    });
+    const seed = ngMocks.get(Child);
+    expect(seed.field).toBe('initial');
+    const get = () => 'explicit';
+    ngMocks.stubMember(seed, 'field', get, 'get');
+
+    // The initializer must still write to a plain field on the child.
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(ngMocks.stub(child, 'field', 'get')).toBe(get);
+    expect(child.field).toBe('explicit');
+    expect(seed.field).toBe('explicit');
+  });
+
+  it('keeps an earlier field initializer when a late callback reads an edited method', () => {
+    ngMocks.autoSpy('default');
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo: () => 'provided' })],
+    });
+    MockInstance(Child, instance => {
+      instance.field = 'initial';
+    });
+    const seed = ngMocks.get(Child);
+    ngMocks.stubMember(seed, 'field', () => 'explicit', 'get');
+    ngMocks.stub(seed, { echo: () => 'edited' });
+    // Adding a callback keeps the earlier field assignment active.
+    MockInstance(Child, instance => {
+      const value = instance.echo();
+      return { read: () => value };
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('explicit');
+    expect(child.read()).toBe('edited');
+    expect(seed.read).toBeUndefined();
+  });
+
   it('preserves a replacement spy when the child callback configures the provider method', () => {
     type Echo = (() => string) & { config: { result: string } };
     ngMocks.autoSpy(() => {
@@ -402,6 +855,249 @@ describe('issue-14924:retained spy strategies', () => {
     expect(echo()).toBe('initial');
   });
 
+  it('keeps an initialized method local under both names in a late callback', () => {
+    ngMocks.autoSpy('default');
+    MockInstance(Child, () => ({
+      echo: ngMocks.stub<() => string>({ echo: () => '' }, 'echo'),
+    }));
+    const seed = ngMocks.get(Child);
+    seed.read = seed.echo;
+    MockInstance(Child, instance => {
+      expect(instance.echo).not.toBe(seed.echo);
+      expect(instance.read).toBe(instance.echo);
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.echo).not.toBe(seed.echo);
+    expect(child.read).toBe(seed.echo);
+  });
+
+  it('leaves a nonconfigurable provider member on its original instance', () => {
+    ngMocks.autoSpy('default');
+    const seed = ngMocks.get(Child);
+    // Older Zone.js changes configurable on mutable descriptors.
+    const descriptor = { value: 'locked', configurable: false };
+    Object.freeze(descriptor);
+    Object.defineProperty(seed, 'field', descriptor);
+    expect(
+      Object.getOwnPropertyDescriptor(seed, 'field')!.configurable,
+    ).toBe(false);
+    MockInstance(Child, instance => {
+      expect(instance.field).toBeUndefined();
+      return { field: 'local' };
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('local');
+    expect(seed.field).toBe('locked');
+  });
+
+  it('keeps an initialized getter local under both names in a late callback', () => {
+    ngMocks.autoSpy('default');
+    MockInstance(Child, instance => {
+      const get = ngMocks.stub<() => string>(
+        { echo: () => '' },
+        'echo',
+      );
+      ngMocks.stubMember(instance, 'value', get, 'get');
+    });
+    const seed = ngMocks.get(Child);
+    seed.read = ngMocks.stub<() => string>(seed, 'value', 'get');
+    MockInstance(Child, instance => {
+      expect(instance.read).toBe(
+        ngMocks.stub(instance, 'value', 'get'),
+      );
+      expect(instance.read).not.toBe(seed.read);
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(ngMocks.stub(child, 'value', 'get')).not.toBe(seed.read);
+    expect(child.read).toBe(seed.read);
+  });
+
+  it('resolves an alias to the initialized value of a generated accessor', () => {
+    ngMocks.autoSpy('default');
+    MockInstance(Child, instance => {
+      ngMocks.stub(instance, 'read', 'get');
+      ngMocks.stub(instance, 'read', 'set');
+      instance.read = ngMocks.stub<() => string>(
+        { echo: () => '' },
+        'echo',
+      );
+    });
+    const seed = ngMocks.get(Child);
+    seed.echo = seed.read;
+    MockInstance(Child, instance => {
+      expect(instance.echo).toBe(instance.read);
+      expect(instance.read).not.toBe(seed.read);
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.echo).toBe(seed.echo);
+    expect(child.read).not.toBe(seed.read);
+  });
+
+  it('keeps a generated method copied by a callback registered before injection', () => {
+    ngMocks.autoSpy('default');
+    MockInstance(Child, instance => ({ read: instance.echo }));
+    const seed = ngMocks.get(Child);
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.echo).toBe(seed.echo);
+    expect(child.read).toBe(seed.echo);
+    expect(seed.read).toBe(seed.echo);
+  });
+
+  it('keeps a generated method copied by an earlier callback when a late callback edits a field', () => {
+    ngMocks.autoSpy('default');
+    MockInstance(Child, instance => ({ read: instance.echo }));
+    const seed = ngMocks.get(Child);
+    MockInstance(Child, 'field', 'late');
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('late');
+    expect(child.echo).toBe(seed.echo);
+    expect(child.read).toBe(seed.echo);
+  });
+
+  it('keeps an earlier method assigned only to the rendered child', () => {
+    ngMocks.autoSpy('default');
+    let rendering = false;
+    MockInstance(Child, instance => {
+      if (rendering) {
+        instance.echo = () => instance.field;
+      }
+    });
+    const seed = ngMocks.get(Child);
+    rendering = true;
+    MockInstance(Child, 'field', 'late');
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.echo()).toBe('late');
+    expect(seed.echo()).toBeUndefined();
+  });
+
+  it('reads the injected spy after the factory changes without an alias', () => {
+    ngMocks.autoSpy(() => () => 'injected');
+    const seed = ngMocks.get(Child);
+    ngMocks.autoSpy(() => () => 'next');
+    try {
+      MockInstance(Child, instance => ({ field: instance.echo() }));
+      const fixture = TestBed.createComponent(Parent);
+      fixture.detectChanges();
+      const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+      expect(child.field).toBe('injected');
+      expect(child.echo).toBe(seed.echo);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('reads the injected spy through an alias after the factory changes', () => {
+    ngMocks.autoSpy(() => () => 'injected');
+    const seed = ngMocks.get(Child);
+    seed.read = seed.echo;
+    ngMocks.autoSpy(() => () => 'next');
+    try {
+      MockInstance(Child, instance => ({ field: instance.read() }));
+      const fixture = TestBed.createComponent(Parent);
+      fixture.detectChanges();
+      const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+      expect(child.field).toBe('injected');
+      expect(child.read).toBe(seed.echo);
+      expect(child.echo).toBe(seed.echo);
+    } finally {
+      ngMocks.autoSpy('reset');
+    }
+  });
+
+  it('keeps a copied generated spy under both names during a late callback', () => {
+    ngMocks.autoSpy('default');
+    const seed = ngMocks.get(Child);
+    // Only the second name changes on the injected mock.
+    seed.read = seed.echo;
+    MockInstance(Child, instance => ({
+      field: instance.read === instance.echo ? 'shared' : 'different',
+    }));
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('shared');
+    expect(child.read).toBe(seed.echo);
+    expect(child.echo).toBe(seed.echo);
+  });
+
+  it('keeps a late change to each generated method when only its alias was edited', () => {
+    ngMocks.autoSpy(() => {
+      const config = { read: () => 'initial' };
+      return Object.assign(() => config.read(), { config });
+    });
+    TestBed.overrideTemplate(
+      Parent,
+      '<child-14924></child-14924><child-14924></child-14924>',
+    );
+    const seed = ngMocks.get(Child);
+    // Only read is an explicit replacement. Each child can still configure echo.
+    seed.read = seed.echo;
+    MockInstance(Child, instance => {
+      type Echo = Child['echo'] & { config: { read: () => string } };
+      expect(instance.read).toBe(instance.echo);
+      ngMocks.stub<Echo>(instance, 'echo').config.read = () =>
+        instance.field;
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const nodes = ngMocks.findAll(fixture, Child);
+    const first = ngMocks.get(nodes[0], Child);
+    const second = ngMocks.get(nodes[1], Child);
+    first.field = 'A';
+    second.field = 'B';
+    expect(first.echo()).toBe('A');
+    expect(second.echo()).toBe('B');
+    expect(first.echo).not.toBe(second.echo);
+    expect(first.read).toBe(seed.echo);
+    expect(second.read).toBe(seed.echo);
+    expect(seed.echo()).toBe('initial');
+  });
+
+  it('keeps a copied provider spy under both names during a late callback', () => {
+    ngMocks.autoSpy('default');
+    const echo = ngMocks.stub<() => string>(
+      { echo: () => '' },
+      'echo',
+    );
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo })],
+    });
+    const seed = ngMocks.get(Child);
+    seed.read = seed.echo;
+    MockInstance(Child, instance => ({
+      field: instance.read === instance.echo ? 'shared' : 'different',
+    }));
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('shared');
+    expect(child.read).toBe(echo);
+    expect(child.echo).toBe(echo);
+  });
+
   it('keeps the original spy when a later callback copies it into a field', () => {
     ngMocks.autoSpy(() => () => 'provided');
     const echo = ngMocks.stub<() => string>(
@@ -420,6 +1116,165 @@ describe('issue-14924:retained spy strategies', () => {
     expect(child.read).toBe(echo);
     expect(child.echo).toBe(echo);
     expect(seed.echo).toBe(echo);
+  });
+
+  it('drops a cleared getter when only the setter was edited', () => {
+    ngMocks.autoSpy('default');
+    MockInstance(Child, 'field', () => 'old', 'get');
+    const seed = ngMocks.get(Child);
+    const writes: string[] = [];
+    ngMocks.stubMember(
+      seed,
+      'field',
+      (value: string) => writes.push(value),
+      'set',
+    );
+    MockInstance(Child);
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    child.field = 'new';
+    expect(writes).toEqual(['new']);
+    expect(child.field).toBeUndefined();
+    expect(seed.field).toBe('old');
+  });
+
+  it('drops a cleared setter when only the getter was edited', () => {
+    ngMocks.autoSpy('default');
+    const writes: string[] = [];
+    MockInstance(
+      Child,
+      'field',
+      (value: string) => writes.push(value),
+      'set',
+    );
+    const seed = ngMocks.get(Child);
+    ngMocks.stubMember(seed, 'field', () => 'edited', 'get');
+    MockInstance(Child);
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.field).toBe('edited');
+    const descriptor = Object.getOwnPropertyDescriptor(
+      child,
+      'field',
+    );
+    expect(descriptor && descriptor.set).toBeUndefined();
+    expect(writes).toEqual([]);
+  });
+
+  it('replaces a generated setter when a reused child has an added getter', () => {
+    ngMocks.autoSpy('default');
+    const seed = ngMocks.get(Child);
+    ngMocks.stubMember(seed, 'field', () => 'provided', 'get');
+    MockInstance(Child, instance => {
+      ngMocks.stub(instance, 'field', 'set');
+    });
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const supplied = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(supplied.field).toBe('provided');
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      declarations: [Parent, MockComponent(Child)],
+      providers: [{ provide: Child, useValue: supplied }],
+    });
+    expect(ngMocks.get(Child)).toBe(supplied);
+    MockInstance(Child);
+    const writes: string[] = [];
+    MockInstance(
+      Child,
+      'field',
+      (value: string) => writes.push(value),
+      'set',
+    );
+
+    const next = TestBed.createComponent(Parent);
+    next.detectChanges();
+    const child = ngMocks.get(ngMocks.find(next, Child), Child);
+    child.field = 'new';
+    expect(writes).toEqual(['new']);
+    expect(child.field).toBe('provided');
+  });
+
+  it('clears a setter on reuse while preserving an added getter', () => {
+    ngMocks.autoSpy('default');
+    const seed = ngMocks.get(Child);
+    ngMocks.stubMember(seed, 'field', () => 'provided', 'get');
+    const writes: string[] = [];
+    MockInstance(
+      Child,
+      'field',
+      (value: string) => writes.push(value),
+      'set',
+    );
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const supplied = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    supplied.field = 'initial';
+    expect(writes).toEqual(['initial']);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      declarations: [Parent, MockComponent(Child)],
+      providers: [{ provide: Child, useValue: supplied }],
+    });
+    expect(ngMocks.get(Child)).toBe(supplied);
+    MockInstance(Child);
+
+    const next = TestBed.createComponent(Parent);
+    next.detectChanges();
+    const child = ngMocks.get(ngMocks.find(next, Child), Child);
+    expect(child.field).toBe('provided');
+    const descriptor = Object.getOwnPropertyDescriptor(
+      child,
+      'field',
+    );
+    expect(descriptor && descriptor.set).toBeUndefined();
+  });
+
+  it('keeps a local getter when a setter replaces a provider value', () => {
+    ngMocks.autoSpy('default');
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { field: 'provided' })],
+    });
+    const seed = ngMocks.get(Child);
+    expect(seed.field).toBe('provided');
+    const writes: string[] = [];
+    const set = (value: string) => writes.push(value);
+    ngMocks.stubMember(seed, 'field', set, 'set');
+    MockInstance(Child, instance => {
+      ngMocks.stubMember(instance, 'field', () => 'local', 'get');
+    });
+
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    child.field = 'updated';
+    expect(writes).toEqual(['updated']);
+    expect(ngMocks.stub(child, 'field', 'set')).toBe(set);
+    expect(child.field).toBe('local');
+    expect(seed.field).toBeUndefined();
+
+    // The setter was explicit. A later render supplies its own getter.
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      declarations: [Parent, MockComponent(Child)],
+      providers: [{ provide: Child, useValue: child }],
+    });
+    expect(ngMocks.get(Child)).toBe(child);
+    MockInstance(Child);
+    MockInstance(Child, 'field', () => 'fresh', 'get');
+
+    const next = TestBed.createComponent(Parent);
+    next.detectChanges();
+    const reused = ngMocks.get(ngMocks.find(next, Child), Child);
+    expect(reused.field).toBe('fresh');
+    expect(ngMocks.stub(reused, 'field', 'set')).toBe(set);
+    expect(child.field).toBe('local');
   });
 
   it('keeps a provider setter spy when MockInstance sets a local getter', () => {
@@ -600,6 +1455,31 @@ describe('issue-14924:retained spy strategies', () => {
     expect(child.echo).toBe(updated);
     expect(child.read).toBe(echo);
     expect(child.read()).toBeUndefined();
+  });
+
+  it('customizes the remaining provider spy after replacing its alias', () => {
+    type Echo = (() => string) & { config: { result: string } };
+    ngMocks.autoSpy(() => {
+      const config = { result: 'provided' };
+      return Object.assign(() => config.result, { config });
+    });
+    const echo = ngMocks.stub<Echo>({ echo: () => '' }, 'echo');
+    TestBed.configureTestingModule({
+      providers: [MockProvider(Child, { echo, read: echo })],
+    });
+    const seed = ngMocks.get(Child);
+    const updated = () => 'updated';
+    seed.echo = updated;
+    MockInstance(Child, instance => {
+      ngMocks.stub<Echo>(instance, 'read').config.result = 'local';
+    });
+    const fixture = TestBed.createComponent(Parent);
+    fixture.detectChanges();
+    const child = ngMocks.get(ngMocks.find(fixture, Child), Child);
+    expect(child.echo).toBe(updated);
+    expect(child.read()).toBe('local');
+    expect(seed.read).toBe(echo);
+    expect(seed.read()).toBe('provided');
   });
 
   it('preserves both names of a provider spy inside a late callback', () => {

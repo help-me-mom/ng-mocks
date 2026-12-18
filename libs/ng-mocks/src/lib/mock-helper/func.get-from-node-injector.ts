@@ -14,6 +14,7 @@ import coreInjector from '../common/core.injector';
 import { AnyDeclaration } from '../common/core.types';
 import { getElementDefinition } from '../common/func.get-view-engine-provider';
 import { isNgDef } from '../common/func.is-ng-def';
+import { withPendingAliases } from '../common/ng-mocks-provider-aliases';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { getDeclaredParent } from './crawl/el-def-get-parent';
@@ -233,13 +234,16 @@ const matchesParent = (
       return Object.is(instance, scope.outlet ? coreInjector(proto, scope.outlet, anchor) : anchor);
     }
 
-    // The container can own the requested token or just the target of an alias.
-    const ownsToken = hasToken && resolveLocalInstance(parent, proto, instance) === true;
-    const hasTarget = local && (local.target === undefined || tokens.indexOf(local.target) !== -1);
-    if (ownsToken || (hasTarget && resolveLocalInstance(parent, local.target, instance) === true)) {
-      // Only a custom outlet can shadow the local value. Keep the anchor lazy.
-      return matchesInjector(scope.outlet, proto, instance);
-    }
+    return withPendingAliases(getIvyDirectives(parent)?.view, () => {
+      // The container can own the requested token or just the target of an alias.
+      const ownsToken = hasToken && resolveLocalInstance(parent, proto, instance) === true;
+      const hasTarget = local && (local.target === undefined || tokens.indexOf(local.target) !== -1);
+      if (ownsToken || (hasTarget && resolveLocalInstance(parent, local.target, instance) === true)) {
+        // Only a custom outlet can shadow the local value. Keep the anchor lazy.
+        return matchesInjector(scope.outlet, proto, instance);
+      }
+      return matchesInjector(getParentWithInjector(node, parent, proto), proto, instance);
+    });
   }
 
   const injector = getParentWithInjector(node, parent || node.parent, proto);

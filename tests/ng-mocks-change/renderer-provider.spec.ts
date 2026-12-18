@@ -1,9 +1,13 @@
 import { CommonModule } from '@angular/common';
 import {
+  Component,
   Directive,
   ElementRef,
+  Inject,
   Injectable,
+  InjectionToken,
   OnDestroy,
+  Optional,
   Renderer2,
   Self,
 } from '@angular/core';
@@ -185,6 +189,94 @@ describe('ng-mocks-change:renderer-provider', () => {
       accessor,
     );
     expect(element.nativeElement.value).toBe('initial');
+
+    ngMocks.change(element, ' updated ');
+
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.touched).toBe(true);
+    expect(accessor.blurs).toBe(1);
+    expect(element.nativeElement.value).toBe(' updated ');
+  });
+
+  it('commits an edit through a private accessor assigned directly to NgControl', () => {
+    @Component({
+      selector: 'input[viewTrim]',
+      template: '',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      viewProviders: [TrimAccessor],
+    })
+    class ViewTrimComponent {
+      public constructor(
+        @Optional() @Self() control: NgControl,
+        public readonly accessor: TrimAccessor,
+      ) {
+        if (control) {
+          control.valueAccessor = accessor;
+        }
+      }
+    }
+
+    // Keep the default accessor on the input. Only the component sees the private service.
+    TestBed.configureTestingModule({
+      declarations: [ViewTrimComponent],
+    });
+    const control = new FormControl('initial', { updateOn: 'blur' });
+    MockRender('<input viewTrim [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(ViewTrimComponent);
+    const accessor = ngMocks.get(element, ViewTrimComponent).accessor;
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    expect(element.nativeElement.value).toBe('initial');
+
+    ngMocks.change(element, ' updated ');
+
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.touched).toBe(true);
+    expect(accessor.blurs).toBe(1);
+    expect(element.nativeElement.value).toBe(' updated ');
+  });
+
+  it('keeps the selected accessor listeners in a private multi provider', () => {
+    const parts = new InjectionToken<[object, TrimAccessor]>('parts');
+    @Component({
+      selector: 'input[privateTrimParts]',
+      template: '',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      viewProviders: [
+        { provide: parts, useValue: {}, multi: true },
+        { provide: parts, useClass: TrimAccessor, multi: true },
+      ],
+    })
+    class PrivateTrimComponent {
+      public constructor(
+        @Inject(parts)
+        public readonly instances: [object, TrimAccessor],
+        @Optional() @Self() control: NgControl,
+      ) {
+        if (control) {
+          control.valueAccessor = instances[1];
+        }
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [PrivateTrimComponent],
+    });
+    const control = new FormControl('initial', { updateOn: 'blur' });
+    MockRender('<input privateTrimParts [formControl]="control" />', {
+      control,
+    });
+    const element = ngMocks.find(PrivateTrimComponent);
+    const accessor = ngMocks.get(element, PrivateTrimComponent)
+      .instances[1];
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
 
     ngMocks.change(element, ' updated ');
 

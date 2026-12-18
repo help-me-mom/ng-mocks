@@ -38,6 +38,68 @@ describe('issue-15000:provider groups', () => {
     expect(reads).toBe(0);
   });
 
+  it('leaves a mocked factory behind a token getter unread during class removal', () => {
+    let reads = 0;
+    const token = new InjectionToken<object>('factory');
+    class RemovedService {}
+    @NgModule({
+      providers: [
+        {
+          get provide() {
+            return token;
+          },
+          get useFactory() {
+            reads += 1;
+            return () => ({ value: 'real' });
+          },
+        },
+        RemovedService,
+      ],
+    })
+    class GetterClassModule {}
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(GetterClassModule, token),
+    ).overrideModule(GetterClassModule, {
+      remove: { providers: [RemovedService] },
+    });
+
+    expect(() => ngMocks.get(RemovedService)).toThrow();
+    expect(ngMocks.get(token)).toEqual({});
+    expect(reads).toBe(0);
+  });
+
+  it('leaves a factory behind a token getter unread when removing another recipe', () => {
+    let reads = 0;
+    const token = new InjectionToken<object>('factory');
+    const removed = { provide: CONFIG, useValue: 'removed' };
+    @NgModule({
+      providers: [
+        {
+          get provide() {
+            return token;
+          },
+          get useFactory() {
+            reads += 1;
+            return () => ({ value: 'real' });
+          },
+        },
+        removed,
+      ],
+    })
+    class GetterRecipeModule {}
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(GetterRecipeModule, token),
+    ).overrideModule(GetterRecipeModule, {
+      remove: { providers: [{ ...removed }] },
+    });
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(token)).toEqual({});
+    expect(reads).toBe(0);
+  });
+
   it('leaves a mocked factory unread when TestBed removes a copied value provider', () => {
     let reads = 0;
     const token = new InjectionToken<object>('factory');
@@ -104,6 +166,45 @@ describe('issue-15000:provider groups', () => {
     expect(reads).toBe(0);
   });
 
+  it('leaves a mocked factory behind a provider list getter unread during wrapper removal', () => {
+    let reads = 0;
+    const token = new InjectionToken<object>('factory');
+    @NgModule({})
+    class WrappedModule {}
+    const providers = [
+      {
+        provide: token,
+        get useFactory() {
+          reads += 1;
+          return () => ({ value: 'real' });
+        },
+      },
+    ];
+    const retained = {
+      ngModule: WrappedModule,
+      get providers() {
+        return providers;
+      },
+    };
+    const removed = {
+      ngModule: WrappedModule,
+      providers: [{ provide: CONFIG, useValue: 'removed' }],
+    };
+    @NgModule({ imports: [retained, removed] })
+    class GetterWrapperParentModule {}
+
+    // The getter exposes the provider token without reading the real factory.
+    TestBed.configureTestingModule(
+      ngMocks.guts(GetterWrapperParentModule, token),
+    ).overrideModule(GetterWrapperParentModule, {
+      remove: { imports: [{ ...removed }] },
+    });
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(token)).toEqual({});
+    expect(reads).toBe(0);
+  });
+
   it('leaves a nested mock factory unread when TestBed removes a class', () => {
     let reads = 0;
     const token = new InjectionToken<object>('nested');
@@ -153,6 +254,63 @@ describe('issue-15000:provider groups', () => {
       ngMocks.guts(GetterTokenModule, other),
     ).overrideModule(GetterTokenModule, {
       remove: { providers: [{ ...removed }] },
+    });
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(other)).toBe('');
+  });
+
+  it('removes a group containing the same getter-backed wrapper twice', () => {
+    const other = new InjectionToken<string>('other');
+    @NgModule({})
+    class RepeatedGetterModule {}
+    const providers = [{ provide: CONFIG, useValue: 'removed' }];
+    const wrapper = {
+      get ngModule() {
+        return RepeatedGetterModule;
+      },
+      get providers() {
+        return providers;
+      },
+    };
+    @NgModule({
+      imports: [[wrapper, wrapper]],
+      providers: [{ provide: other, useValue: 'base' }],
+    })
+    class RepeatedGetterParentModule {}
+
+    // Both positions in the copy refer to the same entry, as in the original group.
+    const copy = { ...wrapper };
+    TestBed.configureTestingModule(
+      ngMocks.guts(RepeatedGetterParentModule, other),
+    ).overrideModule(RepeatedGetterParentModule, {
+      remove: { imports: [[copy, copy]] },
+    });
+
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+    expect(ngMocks.get(other)).toBe('');
+  });
+
+  it('removes a nested wrapper with a provider list getter', () => {
+    const other = new InjectionToken<string>('other');
+    @NgModule({})
+    class NestedGetterModule {}
+    const wrapped = {
+      ngModule: NestedGetterModule,
+      get providers() {
+        return [{ provide: CONFIG, useValue: 'removed' }];
+      },
+    };
+    @NgModule({
+      imports: [[wrapped]],
+      providers: [{ provide: other, useValue: 'base' }],
+    })
+    class ParentModule {}
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(ParentModule, other),
+    ).overrideModule(ParentModule, {
+      remove: { imports: [[{ ...wrapped }]] },
     });
 
     expect(() => ngMocks.get(CONFIG)).toThrow();

@@ -6,8 +6,9 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 
 import coreDefineProperty from './core.define-property';
 import coreForm from './core.form';
-import { isReference } from './core.helpers';
+import { isReference, ownKeys } from './core.helpers';
 import { MockControlValueAccessorProxy } from './mock-control-value-accessor-proxy';
+import { getPendingFactories, getProviderStart } from './ng-mocks-runtime-inject-declaration';
 import { getGlobalState } from './ng-mocks-universe';
 
 export const formEvents = {
@@ -20,8 +21,12 @@ interface Listener {
   name: string;
 }
 
+type Removers = Map<unknown, (owners: object[]) => void>;
+type Restorers = Array<() => void>;
+
 const listeners = getGlobalState('forms:listeners', () => new WeakMap<object, Set<Listener>>());
 const rendererEvents = getGlobalState('forms:rendererEvents', () => new WeakSet<object>());
+const creation = getGlobalState('forms:creation', () => new Array<Restorers>());
 
 // View Engine appends the debug entry before it calls EventManager. It leaves
 // the same entry in the list after disposal. Use the live registration instead.
@@ -54,24 +59,54 @@ const observeListeners = <T>(
   run: () => T,
   accept?: (name: string) => boolean,
   rearm?: () => void,
+  removers?: Removers,
 ): T => {
   const add = EventManager.prototype.addEventListener;
   const observe: typeof add = function (this: EventManager, ...args) {
-    const remove = add.apply(this, args);
     rememberRendererEvent(getDebugNode(args[0]), args[1]);
     // A dependency resolved during initialization owns its own renderer listeners.
     // A blur listener can commit an edit without reporting a touch.
     if ((accept && !accept(args[1])) || EventManager.prototype.addEventListener !== observe) {
-      return remove;
+      return add.apply(this, args);
     }
     const entry = { element: args[0], name: args[1] };
     entries.add(entry);
-    return () => {
-      remove();
-      if (entries.delete(entry)) {
-        rearm?.();
+    let assigned: Set<Listener>[] | undefined;
+    const forget = () => {
+      entries.delete(entry);
+      for (const active of assigned ?? []) {
+        active.delete(entry);
       }
     };
+    if (args[3]?.once) {
+      // The browser removes one-time listeners before invoking their callback.
+      const handle = args[2];
+      args[2] = function (this: unknown, ...params: unknown[]) {
+        forget();
+        return handle.apply(this, params);
+      };
+    }
+    const remove = add.apply(this, args);
+    let reconnect = rearm;
+    const dispose = () => {
+      remove();
+      forget();
+      // Replacing a control disposes its listener even after a one-time event.
+      reconnect?.();
+      reconnect = undefined;
+    };
+    removers?.set(dispose, owners => {
+      if (!entries.delete(entry)) {
+        return;
+      }
+      assigned = [];
+      for (const owner of owners) {
+        const active = getListeners(owner);
+        active.add(entry);
+        assigned.push(active);
+      }
+    });
+    return dispose;
   };
   EventManager.prototype.addEventListener = observe;
   try {
@@ -137,52 +172,203 @@ const getListeners = (accessor: object) => {
   return entries;
 };
 
-export const observeAccessor = (accessor: ControlValueAccessor | null | undefined, rearm = true) => {
-  if (accessor && !(accessor instanceof MockControlValueAccessorProxy) && Object.isExtensible(accessor)) {
+export const observeAccessor = (accessor: unknown, rearm = true) => {
+  if (isReference(accessor) && !(accessor instanceof MockControlValueAccessorProxy) && Object.isExtensible(accessor)) {
     const entries = getListeners(accessor);
     observeRegistration(accessor, 'registerOnChange', entries, rearm);
     observeRegistration(accessor, 'registerOnTouched', entries, rearm);
   }
 };
 
-export const observeCreation = (create: () => object, pending?: Array<{ resolving: boolean }>) => {
-  const entries = new Set<Listener>();
-  // A constructor dependency can listen on the same element while the factory resolves it.
-  const accessor = observeListeners(
-    entries,
-    create,
-    pending &&
-      (() => {
-        for (const entry of pending) {
-          if (entry.resolving) {
-            return false;
-          }
-        }
-        return true;
-      }),
-  );
-  if (entries.size > 0 && isReference(accessor)) {
-    listeners.set(accessor, entries);
+// A custom control can seal or freeze its accessor during construction. Leave
+// instance fields intact and use the receiver to distinguish shared methods.
+const temporary = new WeakSet<object>();
+const observeMethod = (accessor: object, key: keyof typeof formEvents, restore: Restorers) => {
+  let owner = Object.getPrototypeOf(accessor);
+  while (owner && !Object.prototype.hasOwnProperty.call(owner, key)) {
+    owner = Object.getPrototypeOf(owner);
   }
-  return accessor;
+  const descriptor = owner && Object.getOwnPropertyDescriptor(owner, key);
+  const register = descriptor?.value;
+  if (!descriptor?.writable || typeof register !== 'function' || temporary.has(register)) {
+    return;
+  }
+  let active = true;
+  const wrapper = function (this: object, ...args: unknown[]) {
+    if (!active || !isReference(this)) {
+      return register.apply(this, args);
+    }
+    return observeListeners(
+      getListeners(this),
+      () => register.apply(this, args),
+      name => formEvents[key].indexOf(name) !== -1,
+    );
+  };
+  temporary.add(wrapper);
+  Object.defineProperty(owner, key, { value: wrapper });
+  restore.push(() => {
+    active = false;
+    Object.defineProperty(owner, key, { value: register });
+  });
+};
+
+const observeMethods = (accessor: unknown, restore: Restorers) => {
+  if (isReference(accessor) && !(accessor instanceof MockControlValueAccessorProxy)) {
+    observeMethod(accessor, 'registerOnChange', restore);
+    observeMethod(accessor, 'registerOnTouched', restore);
+  }
+};
+
+// A custom control can inject either a directive or the NG_VALUE_ACCESSOR list.
+// Track only the known dependencies. Leave unrelated services and arrays alone.
+const accessors = new WeakMap<object, unknown[]>();
+const observeDependency = (value: object, restore: Restorers) => {
+  for (const accessor of accessors.get(value) ?? []) {
+    observeMethods(accessor, restore);
+  }
+};
+
+export const rememberAccessors = (value: object) => {
+  accessors.set(value, Array.isArray(value) ? value : [value]);
+  // Ivy can resolve the dependency while the control factory is running.
+  const current = creation[creation.length - 1];
+  if (current) {
+    observeDependency(value, current);
+  }
+};
+
+// View Engine resolves the dependencies before calling the factory.
+export const withViewAccessors = <T>(args: unknown[], create: () => T) => {
+  const restore: Restorers = [];
+  try {
+    for (const value of args) {
+      if (isReference(value)) {
+        observeDependency(value, restore);
+      }
+    }
+    return create();
+  } finally {
+    for (const reset of restore) {
+      reset();
+    }
+  }
+};
+
+export const observeCreation = (create: () => object, location?: Parameters<typeof getPendingFactories>) => {
+  const entries = new Set<Listener>();
+  const removers: Removers = new Map();
+  const pending = location && getPendingFactories(...location);
+  const restore: Restorers = [];
+  creation.push(restore);
+  try {
+    if (location) {
+      const [view, node] = location;
+      for (let index = getProviderStart(node); index < node.directiveEnd; index += 1) {
+        observeDependency(view[index], restore);
+      }
+    }
+    // A constructor dependency can listen on the same element while the factory resolves it.
+    const accessor = observeListeners(
+      entries,
+      create,
+      pending &&
+        (() => {
+          for (const entry of pending) {
+            if (entry.resolving) {
+              return false;
+            }
+          }
+          return true;
+        }),
+      undefined,
+      removers,
+    );
+    if (entries.size > 0 && isReference(accessor)) {
+      if (listeners.has(accessor)) {
+        // Add to the existing registrations. The factory can hide its cleanup in a closure.
+        assignRemaining([accessor], removers);
+      } else {
+        listeners.set(accessor, entries);
+      }
+    }
+    return accessor;
+  } finally {
+    creation.pop();
+    for (const reset of restore) {
+      reset();
+    }
+  }
+};
+
+const assignRemaining = (owners: object[], removers: Removers) => {
+  for (const assign of removers.values()) {
+    assign(owners);
+  }
+};
+
+const cleanupValues = (value: Map<unknown, unknown> | Set<unknown>) => {
+  try {
+    return value instanceof Set ? Set.prototype.values.call(value) : Map.prototype.values.call(value);
+  } catch {
+    // A proxy around an unrelated collection cannot receive native collection methods.
+    return [];
+  }
+};
+
+// Inspect one level of cleanup arrays or records without following injected services or reading getters.
+const assignRemovers = (owner: object, target: object, removers: Removers) => {
+  for (const key of ownKeys(target)) {
+    const value = Object.getOwnPropertyDescriptor(target, key)?.value;
+    if (target === owner && value !== owner && value && typeof value === 'object') {
+      const prototype = Object.getPrototypeOf(value);
+      if (Array.isArray(value) || !prototype || prototype === Object.prototype) {
+        assignRemovers(owner, value, removers);
+      } else if (value instanceof Set || value instanceof Map) {
+        for (const remove of cleanupValues(value)) {
+          removers.get(remove)?.([owner]);
+        }
+      }
+    } else {
+      removers.get(value)?.([owner]);
+    }
+  }
 };
 
 // View Engine resolves useExisting dependencies before calling one factory for the whole list.
 export const observeViewFactory = (create: (...args: unknown[]) => object, args: unknown[]) => {
   const entries = new Set<Listener>();
-  const result = observeListeners(entries, () => create(...args));
+  const removers: Removers = new Map();
+  const result = observeListeners(entries, () => create(...args), undefined, undefined, removers);
   if (entries.size > 0) {
+    const owners: object[] = [];
     for (const accessor of Array.isArray(result) ? result : [result]) {
-      if (isReference(accessor) && args.indexOf(accessor) === -1) {
-        listeners.set(accessor, entries);
+      if (isReference(accessor)) {
+        owners.push(accessor);
       }
     }
+    if (owners.length > 1) {
+      for (const accessor of owners) {
+        assignRemovers(accessor, accessor, removers);
+      }
+    }
+    // A factory can obtain an existing accessor indirectly through the injector.
+    assignRemaining(owners, removers);
   }
   return result;
 };
 
-export const observeInitialization = (accessor: object, init: () => void) =>
-  observeListeners(getListeners(accessor), init);
+export const observeInitialization = (owner: object, init: () => void) => {
+  const restore: Restorers = [];
+  const accessor = Object.getOwnPropertyDescriptor(owner, 'valueAccessor')?.value;
+  try {
+    observeMethods(accessor, restore);
+    return observeListeners(getListeners(owner), init);
+  } finally {
+    for (const reset of restore) {
+      reset();
+    }
+  }
+};
 
 const observed = new WeakSet<NgControl>();
 

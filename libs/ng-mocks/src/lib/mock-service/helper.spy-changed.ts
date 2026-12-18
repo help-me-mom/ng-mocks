@@ -1,3 +1,4 @@
+import coreDefineProperty from '../common/core.define-property';
 import { isReference } from '../common/core.helpers';
 import { getGlobalState } from '../common/ng-mocks-universe';
 
@@ -8,11 +9,13 @@ import { isStub } from './helper.mock';
 type UseOriginal = (nativeMatch: boolean) => boolean;
 interface Plan {
   revision: number;
+  customFactory?: boolean;
   matches?: Set<Plan>;
   strategies?: Set<object>;
   selections?: Map<object, { key: string; args: unknown[] }>;
 }
 const plans = getGlobalState('mock:plans', () => new WeakMap<object, Plan>());
+export const customSpyFactories = getGlobalState('mock:customSpyFactories', () => new WeakSet<object>());
 
 const observePlan = (spy: object, methods: string[]): Plan => {
   const previous = plans.get(spy);
@@ -92,7 +95,7 @@ const snapshotImplementation = (source: object, owner = source) => {
   // matches, delegate unmatched calls to the owner of the original strategies.
   const native =
     typeof source === 'function' &&
-    !readField(source, '__ngMocks') &&
+    (plans.get(source)?.customFactory || !readField(source, '__ngMocks')) &&
     ('withArgs' in source || 'whenCalledWith' in source);
   const localDefault = (target: object, current: unknown, useOriginal?: UseOriginal) => {
     if (typeof owner !== 'function' || !(native || useOriginal)) {
@@ -101,7 +104,14 @@ const snapshotImplementation = (source: object, owner = source) => {
     return function (this: unknown, ...args: unknown[]) {
       const match = native && !!plans.get(target)?.selections;
       if (useOriginal ? useOriginal(match) : match) {
-        return owner.apply(this, args);
+        try {
+          return owner.apply(this, args);
+        } finally {
+          // A call consumes the queued implementation exposed by Vitest even when it throws.
+          if (typeof implementation === 'function') {
+            current = implementation.call(source);
+          }
+        }
       }
       return typeof current === 'function' ? current.apply(this, args) : undefined;
     };
@@ -109,7 +119,18 @@ const snapshotImplementation = (source: object, owner = source) => {
   const implementation = readField(source, 'getMockImplementation');
   if (readField(source, '_isMockFunction') === true && typeof implementation === 'function') {
     const current = implementation.call(source);
+    const readName = readField(source, 'getMockName');
+    const name = typeof readName === 'function' ? readName.call(source) : undefined;
     return (target: object, useOriginal?: UseOriginal) => {
+      // A custom factory can queue a return on every new copy. Only the provider owns that queue.
+      const reset = readField(target, 'mockReset');
+      if (typeof reset === 'function') {
+        reset.call(target);
+      }
+      const rename = readField(target, 'mockName');
+      if (typeof name === 'string' && typeof rename === 'function') {
+        rename.call(target, name);
+      }
       const configure = readField(target, 'mockImplementation');
       const fallback = localDefault(target, current, useOriginal);
       if (fallback && typeof configure === 'function') {
@@ -121,11 +142,18 @@ const snapshotImplementation = (source: object, owner = source) => {
   if (strategy && typeof strategy === 'object') {
     const plan = readField(strategy, 'plan');
     if (typeof plan === 'function') {
+      const identity = readField(strategy, 'identity');
       const originalFn = readField(strategy, 'originalFn');
       const unconfigured = !native && plan === readField(strategy, '_defaultPlan');
       return (target: object, useOriginal?: UseOriginal) => {
         const local = readField(target, 'and');
-        if (local && typeof local === 'object' && (!unconfigured || useOriginal)) {
+        if (!local || typeof local !== 'object') {
+          return;
+        }
+        if (typeof identity === 'string') {
+          setSetting(local, 'identity', identity, false);
+        }
+        if (!unconfigured || useOriginal) {
           const value = localDefault(target, plan, useOriginal);
           Object.defineProperty(local, 'plan', { value });
           // Jasmine's callThrough selects the original function on this strategy.
@@ -156,12 +184,15 @@ const snapshotImplementation = (source: object, owner = source) => {
   };
 };
 
-const setSetting = (target: object, key: string, value: unknown, copyFunction: boolean) => {
-  if (
-    (!isReference(value) || (copyFunction && typeof value === 'function')) &&
-    Object.getOwnPropertyDescriptor(target, key)?.writable
-  ) {
+const setSetting = (target: object, key: string, value: unknown, custom: boolean) => {
+  if (isReference(value) && (!custom || typeof value !== 'function')) {
+    return;
+  }
+  if (Object.getOwnPropertyDescriptor(target, key)?.writable) {
     Object.defineProperty(target, key, { value });
+  } else if (custom && !(key in target) && Object.isExtensible(target)) {
+    // A custom factory can leave an optional setting absent until the first assignment.
+    coreDefineProperty(target, key, value, true);
   }
 };
 
@@ -234,9 +265,11 @@ const mockMethods = [
 const jasmineMethods = ['withArgs'];
 
 // A caller can retain a match handle before supplying a spy to MockProvider.
-export const observeStubPlan = (value: unknown) => {
+export const observeStubPlan = (value: unknown, factory?: object) => {
   if (isStub(value)) {
-    observePlan(value, readField(value, '_isMockFunction') === true ? mockMethods : jasmineMethods);
+    const plan = observePlan(value, readField(value, '_isMockFunction') === true ? mockMethods : jasmineMethods);
+    // A user factory can install argument matches before the spy reaches ng-mocks.
+    plan.customFactory ||= !!factory && customSpyFactories.has(factory);
   }
 };
 

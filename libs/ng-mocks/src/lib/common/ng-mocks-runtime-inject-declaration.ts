@@ -9,12 +9,22 @@ interface NodeFactory {
   multi?: Array<() => object>;
 }
 
-type View = Record<number, NodeFactory> & { 1: { blueprint: NodeFactory[]; data: unknown[] } };
+type View = Record<number, NodeFactory> & {
+  1: { blueprint: NodeFactory[]; data: unknown[] };
+  14: View;
+  15: View;
+};
 interface Node {
   providerIndexes: number;
   directiveStart: number;
   directiveEnd: number;
 }
+
+// Angular initializes the pre-order hook flags before it calls any factory.
+const getViewLayout = (view: View) =>
+  typeof view[18] === 'number'
+    ? /* istanbul ignore next: Angular 14 and 15 compatibility suites */ { parent: view[15], embedded: 21 }
+    : { parent: view[14], embedded: 20 };
 
 // Early Ivy stores the first provider in 16 bits. Later layouts use 20.
 export const getProviderStart = (node: Node) => {
@@ -75,16 +85,14 @@ export default (factory: () => any, resolve: (token: unknown, get: () => any) =>
   };
 
   // Angular consults a supplied embedded-view injector before the environment injector.
-  // In both LView layouts the embedded injector follows the numeric view ID.
-  const layout =
-    typeof view[20] === 'number'
-      ? /* istanbul ignore next: Angular 14 and 15 compatibility suites */ { declaration: 15, embedded: 21 }
-      : { declaration: 14, embedded: 20 };
   wrap(view, 9);
-  for (let cursor = view; cursor; cursor = cursor[layout.declaration]) {
-    if (cursor[layout.embedded]) {
-      wrap(cursor, layout.embedded);
+  let cursor = view;
+  while (cursor) {
+    const { embedded, parent } = getViewLayout(cursor);
+    if (cursor[embedded]) {
+      wrap(cursor, embedded);
     }
+    cursor = parent;
   }
   try {
     return factory();

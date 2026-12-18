@@ -81,7 +81,7 @@ const matchProviders = (tokens: unknown[], recipes: unknown[]) => {
       references.add(getter ? descriptor : key);
       dynamicCount += 1;
     }
-    entries.push({ key, provider: registration?.nonAlias ? registration : provider, slot });
+    entries.push({ key, provider: registration?.selected ?? provider, slot });
   }
 
   const slots = [...available];
