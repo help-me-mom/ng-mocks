@@ -14,18 +14,28 @@ const readGetter = (entry: object, field: string, getters: GetterValues) => {
   return fields.get(field);
 };
 
+type Comparison = 'references' | 'values';
+
 // Compare whole entries as TestBed does, including copies of a wrapper or group.
-const createEntryKey = (getters: GetterValues) => {
+const createEntryKey = (getters: GetterValues, comparison: Comparison) => {
   const references = new Map<unknown, number>();
   return (entry: unknown) => {
     // A token with a factory references itself. TestBed numbers repeated objects within each entry.
     const objects = new Map<object, number>();
-    return JSON.stringify(entry, (_, value) => {
+    const parents: object[] = [];
+    return JSON.stringify(entry, function (this: object, _, value) {
       if (value && typeof value === 'object') {
-        if (objects.has(value)) {
+        // When comparing by value only a cycle needs a back reference.
+        if (comparison === 'values') {
+          while (parents.length > 0 && parents[parents.length - 1] !== this) {
+            parents.pop();
+          }
+        }
+        if (objects.has(value) && (comparison === 'references' || parents.indexOf(value) !== -1)) {
           return `ɵobj#${objects.get(value)}`;
         }
         objects.set(value, objects.size);
+        parents.push(value);
         // Preserve key order and read the rest of the recipe only for a matching group.
         const fields = getters.get(value);
         if (fields) {
@@ -33,6 +43,8 @@ const createEntryKey = (getters: GetterValues) => {
           for (const field of Object.keys(value)) {
             coreDefineProperty(copy, field, fields.has(field) ? fields.get(field) : value[field], true);
           }
+          // JSON visits the copy as the parent. Its children can still reference the original.
+          parents.push(copy);
           return copy;
         }
       }
@@ -73,12 +85,12 @@ const removalTokens = (entry: unknown, tokens: unknown[], getters: GetterValues)
   }
 };
 
-export const matchRemoval = (entries?: readonly unknown[]) => {
+export const matchRemoval = (entries?: readonly unknown[], comparison: Comparison = 'references') => {
   if (!entries?.length) {
     return undefined;
   }
   const getters: GetterValues = new Map();
-  const key = createEntryKey(getters);
+  const key = createEntryKey(getters, comparison);
   const token = (entry: unknown) => {
     getters.clear();
     const group: unknown[] = [];

@@ -4,8 +4,7 @@ import coreDefineProperty from '../common/core.define-property';
 import { DirectiveIo } from '../common/core.types';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 
-import { getBindingSource } from './func.binding';
-import captureInitialBinding from './func.capture-initial-binding';
+import captureInitialBinding, { rememberInitialBinding } from './func.capture-initial-binding';
 
 export type InitialAliases = Map<string, string[][]>;
 
@@ -86,9 +85,8 @@ export const installInitialAliases = (wrapper: object, internal: Set<string | sy
     pending.set(name, []);
   }
   const initial = new Map<string, unknown>();
-  const written = new Set<string>();
-  const resets = new Map<string, (() => void) | undefined>();
-  const supplied = (name: string) => written.has(name) || !!getBindingSource(wrapper, name);
+  const defaults = new Map<string, () => boolean>();
+  const supplied = (name: string) => !defaults.get(name)?.();
   const countWrites = (groups: string[][]) => {
     let count = 0;
     for (const names of groups) {
@@ -129,7 +127,7 @@ export const installInitialAliases = (wrapper: object, internal: Set<string | sy
       pending.delete(name);
       if (!explicit) {
         const action = needsDefault && !initial.has(name) ? 'write' : 'skip';
-        resets.set(name, captureInitialBinding(view, value, action));
+        rememberInitialBinding(wrapper, name, captureInitialBinding(view, value, action));
         if (action === 'skip') {
           return value;
         }
@@ -143,10 +141,5 @@ export const installInitialAliases = (wrapper: object, internal: Set<string | sy
     return value;
   });
 
-  const write = (name: string) => {
-    written.add(name);
-    resets.get(name)?.();
-    resets.delete(name);
-  };
-  return { pending, write };
+  return { defaults, pending };
 };

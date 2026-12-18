@@ -8,6 +8,7 @@ import {
 import { TestBed } from '@angular/core/testing';
 
 import {
+  isMockedNgDefOf,
   MockBuilder,
   MockModule,
   MockPipe,
@@ -183,6 +184,33 @@ describe('issue-15000:real dependencies', () => {
     });
 
     expect(ngMocks.get(CONFIG)).toBe('');
+  });
+
+  it('keeps only dependencies that survive a queued repeated provider removal', () => {
+    const shared = { provide: CONFIG, useValue: 'base' };
+    const copies = [{ ...shared }, { ...shared }];
+    @NgModule({ providers: [[shared, shared]] })
+    class QueuedGroupModule {}
+
+    TestBed.overrideModule(QueuedGroupModule, {
+      remove: { providers: [copies] },
+    });
+    TestBed.configureTestingModule({
+      imports: [SiblingModule, QueuedGroupModule],
+    });
+    const retained = ngMocks.get(CONFIG);
+    TestBed.resetTestingModule();
+
+    TestBed.overrideModule(QueuedGroupModule, {
+      remove: { providers: [copies] },
+    });
+    TestBed.configureTestingModule({
+      imports: [QueuedGroupModule, MockModule(SiblingModule)],
+    });
+
+    expect(ngMocks.get(CONFIG)).toBe(
+      retained === 'base' ? 'sibling' : '',
+    );
   });
 
   it('ignores a removal when the real module has no imports', () => {
@@ -761,6 +789,355 @@ describe('issue-15000:real dependencies', () => {
     TestBed.configureTestingModule(metadata);
     expect(() => ngMocks.get(added)).toThrow();
     expect(ngMocks.get(CONFIG)).toBe('');
+  });
+
+  it('keeps the last provider set on the generated parent before configuration', () => {
+    @NgModule({
+      imports: [OtherModule],
+      providers: [{ provide: CONFIG, useValue: 'original' }],
+    })
+    class QueuedParentModule {}
+
+    const metadata = MockBuilder()
+      .keep(QueuedParentModule)
+      .mock(OtherModule)
+      .build();
+    let selected: typeof QueuedParentModule | undefined;
+    for (const entry of metadata.imports!) {
+      if (entry.prototype instanceof QueuedParentModule) {
+        selected = entry;
+        break;
+      }
+    }
+    if (!selected) {
+      throw new Error('Expected a generated parent module');
+    }
+
+    // TestBed learns which subclass represents the parent only during configuration.
+    TestBed.overrideModule(QueuedParentModule, {
+      set: { providers: [{ provide: CONFIG, useValue: 'first' }] },
+    }).overrideModule(selected, {
+      set: { providers: [{ provide: CONFIG, useValue: 'last' }] },
+    });
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(CONFIG)).toBe('last');
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule(metadata);
+    expect(ngMocks.get(CONFIG)).toBe('original');
+  });
+
+  it('removes a remapped import directly before configuring the generated parent', () => {
+    @NgModule({ imports: [OtherModule] })
+    class QueuedImportModule {}
+
+    const metadata = MockBuilder()
+      .keep(QueuedImportModule)
+      .mock(OtherModule)
+      .build();
+    let selected: typeof QueuedImportModule | undefined;
+    let child: typeof OtherModule | undefined;
+    for (const entry of metadata.imports!) {
+      if (entry.prototype instanceof QueuedImportModule) {
+        selected = entry;
+      } else if (isMockedNgDefOf(entry, OtherModule, 'm')) {
+        child = entry;
+      }
+    }
+    if (!selected || !child) {
+      throw new Error('Expected the generated parent and child');
+    }
+    const extra = { provide: CONFIG, useValue: 'added' };
+    TestBed.overrideModule(QueuedImportModule, {
+      add: {
+        imports: [{ ngModule: OtherModule, providers: [extra] }],
+      },
+    }).overrideModule(selected, {
+      remove: { imports: [{ ngModule: child, providers: [extra] }] },
+    });
+    TestBed.configureTestingModule(metadata);
+    expect(() => ngMocks.get(CONFIG)).toThrow();
+  });
+
+  it('preserves queued multi provider order when the original parent comes first', () => {
+    const multi = new InjectionToken<string[]>('multi');
+    @NgModule({ imports: [OtherModule] })
+    class OriginalFirstModule {}
+
+    const metadata = MockBuilder()
+      .keep(OriginalFirstModule)
+      .mock(OtherModule)
+      .build();
+    let selected: typeof OriginalFirstModule | undefined;
+    for (const entry of metadata.imports!) {
+      if (entry.prototype instanceof OriginalFirstModule) {
+        selected = entry;
+        break;
+      }
+    }
+    if (!selected) {
+      throw new Error('Expected a generated parent module');
+    }
+
+    TestBed.overrideModule(OriginalFirstModule, {
+      add: {
+        providers: [
+          { provide: multi, useValue: 'original', multi: true },
+        ],
+      },
+    }).overrideModule(selected, {
+      add: {
+        providers: [
+          { provide: multi, useValue: 'generated', multi: true },
+        ],
+      },
+    });
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(multi)).toEqual(['original', 'generated']);
+  });
+
+  it('preserves queued multi provider order when the generated parent comes first', () => {
+    const multi = new InjectionToken<string[]>('multi');
+    @NgModule({ imports: [OtherModule] })
+    class GeneratedFirstModule {}
+
+    const metadata = MockBuilder()
+      .keep(GeneratedFirstModule)
+      .mock(OtherModule)
+      .build();
+    let selected: typeof GeneratedFirstModule | undefined;
+    for (const entry of metadata.imports!) {
+      if (entry.prototype instanceof GeneratedFirstModule) {
+        selected = entry;
+        break;
+      }
+    }
+    if (!selected) {
+      throw new Error('Expected a generated parent module');
+    }
+
+    TestBed.overrideModule(selected, {
+      add: {
+        providers: [
+          { provide: multi, useValue: 'generated', multi: true },
+        ],
+      },
+    }).overrideModule(GeneratedFirstModule, {
+      add: {
+        providers: [
+          { provide: multi, useValue: 'original', multi: true },
+        ],
+      },
+    });
+    TestBed.configureTestingModule(metadata);
+
+    expect(ngMocks.get(multi)).toEqual(['generated', 'original']);
+  });
+
+  it('keeps a filtered group across removals on the original and generated parents', () => {
+    const multi = new InjectionToken<string[]>('multi');
+    const first = { provide: multi, useValue: 'first', multi: true };
+    const second = { ...first, useValue: 'second' };
+    const extra = { provide: CONFIG, useValue: 'ignored' };
+    @NgModule({
+      imports: [OtherModule],
+      providers: [
+        [first],
+        [first, extra],
+        [second],
+        { ...first, useValue: 'kept' },
+      ],
+    })
+    class FilteredGroupModule {}
+
+    const metadata = MockBuilder()
+      .keep(FilteredGroupModule)
+      .mock(OtherModule)
+      .exclude(CONFIG)
+      .build();
+    let selected: typeof FilteredGroupModule | undefined;
+    for (const entry of metadata.imports!) {
+      if (entry.prototype instanceof FilteredGroupModule) {
+        selected = entry;
+        break;
+      }
+    }
+    if (!selected) {
+      throw new Error('Expected a generated parent module');
+    }
+
+    TestBed.configureTestingModule(metadata)
+      .overrideModule(FilteredGroupModule, {
+        remove: { providers: [[first]] },
+      })
+      .overrideModule(selected, {
+        remove: { providers: [[second]] },
+      });
+    expect(ngMocks.get(multi)).toEqual(['first', 'kept']);
+  });
+
+  it('matches TestBed when removing a repeated export from a generated parent', () => {
+    @NgModule({ imports: [OtherModule] })
+    class ExportModule {}
+
+    const inner = [SiblingModule];
+    const group = [inner, inner];
+    const copy = [[SiblingModule], [SiblingModule]];
+    TestBed.configureTestingModule({
+      imports: [BaseModule, ExportModule],
+    })
+      .overrideModule(ExportModule, { set: { exports: [group] } })
+      .overrideModule(ExportModule, { remove: { exports: [copy] } });
+    const expected = ngMocks.get(CONFIG);
+    TestBed.resetTestingModule();
+
+    const metadata = MockBuilder()
+      .keep(BaseModule)
+      .keep(ExportModule)
+      .mock(OtherModule)
+      .build();
+    let selected: typeof ExportModule | undefined;
+    for (const entry of metadata.imports!) {
+      if (entry.prototype instanceof ExportModule) {
+        selected = entry;
+        break;
+      }
+    }
+    if (!selected) {
+      throw new Error('Expected a generated parent module');
+    }
+
+    TestBed.configureTestingModule(metadata)
+      .overrideModule(selected, { set: { exports: [group] } })
+      .overrideModule(selected, { remove: { exports: [copy] } });
+    expect(ngMocks.get(CONFIG)).toBe(expected);
+  });
+
+  it('keeps a copied group separate from an earlier removal on the original parent', () => {
+    const multi = new InjectionToken<string[]>('multi');
+    const shared = {
+      provide: multi,
+      useValue: 'shared',
+      multi: true,
+    };
+    const copies = [{ ...shared }, { ...shared }];
+    const kept = { ...shared, useValue: 'kept' };
+    const extra = { provide: CONFIG, useValue: 'ignored' };
+    @NgModule({
+      imports: [OtherModule],
+      providers: [[shared, shared], [...copies, extra], kept],
+    })
+    class MixedRemovalModule {}
+
+    // TestBed compares the direct removal with the group after the exclusion.
+    TestBed.configureTestingModule({ imports: [OtherModule] })
+      .overrideModule(OtherModule, {
+        set: { providers: [copies, kept] },
+      })
+      .overrideModule(OtherModule, {
+        remove: { providers: [[shared, shared]] },
+      });
+    const expected = ngMocks.get(multi);
+    TestBed.resetTestingModule();
+
+    const metadata = MockBuilder()
+      .keep(MixedRemovalModule)
+      .mock(OtherModule)
+      .exclude(CONFIG)
+      .build();
+    let selected: typeof MixedRemovalModule | undefined;
+    for (const entry of metadata.imports!) {
+      if (entry.prototype instanceof MixedRemovalModule) {
+        selected = entry;
+        break;
+      }
+    }
+    if (!selected) {
+      throw new Error('Expected a generated parent module');
+    }
+
+    TestBed.configureTestingModule(metadata)
+      .overrideModule(MixedRemovalModule, {
+        remove: { providers: [copies] },
+      })
+      .overrideModule(selected, {
+        remove: { providers: [[shared, shared]] },
+      });
+    expect(ngMocks.get(multi)).toEqual(expected);
+  });
+
+  describe('direct removals after an original provider group removal', () => {
+    const multi = new InjectionToken<string[]>('multi');
+    const first = { provide: multi, useValue: 'first', multi: true };
+    const second = { ...first, useValue: 'second' };
+    const extra = { provide: CONFIG, useValue: 'ignored' };
+    const group = [first, extra];
+    @NgModule({
+      imports: [OtherModule],
+      providers: [
+        group,
+        [second, extra],
+        { ...first, useValue: 'kept' },
+      ],
+    })
+    class RemovedGroupModule {}
+
+    let selected: typeof RemovedGroupModule;
+    beforeEach(() => {
+      const metadata = MockBuilder()
+        .keep(RemovedGroupModule)
+        .mock(OtherModule)
+        .exclude(CONFIG)
+        .build();
+      TestBed.configureTestingModule(metadata).overrideModule(
+        RemovedGroupModule,
+        { remove: { providers: [group] } },
+      );
+      for (const entry of metadata.imports!) {
+        if (entry.prototype instanceof RemovedGroupModule) {
+          selected = entry;
+          return;
+        }
+      }
+      throw new Error('Expected a generated parent module');
+    });
+
+    it('removes the resolved group', () => {
+      TestBed.overrideModule(selected, {
+        remove: { providers: [[second]] },
+      });
+      expect(ngMocks.get(multi)).toEqual(['kept']);
+    });
+
+    it('keeps the resolved group when the removal still includes the excluded token', () => {
+      TestBed.overrideModule(selected, {
+        remove: { providers: [[second, extra]] },
+      });
+      expect(ngMocks.get(multi)).toEqual(['second', 'kept']);
+    });
+
+    it('matches TestBed when removing copies of repeated providers set directly', () => {
+      const providers = [
+        [second, second],
+        { ...first, useValue: 'kept' },
+      ];
+      const copies = [{ ...second }, { ...second }];
+      TestBed.overrideModule(selected, {
+        set: { providers },
+      }).overrideModule(selected, {
+        remove: { providers: [copies] },
+      });
+      const actual = ngMocks.get(multi);
+      TestBed.resetTestingModule();
+
+      TestBed.configureTestingModule({ imports: [OtherModule] })
+        .overrideModule(OtherModule, { set: { providers } })
+        .overrideModule(OtherModule, {
+          remove: { providers: [copies] },
+        });
+      expect(actual).toEqual(ngMocks.get(multi));
+    });
   });
 
   it('keeps a direct provider addition when removing another provider through the original module', () => {

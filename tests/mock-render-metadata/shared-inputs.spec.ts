@@ -204,6 +204,25 @@ describe('mock-render-metadata:shared-inputs', () => {
     ).toBe(10);
   });
 
+  it('applies a getter equal to the initial value to both signals', () => {
+    const fixture = MockRender(Owner);
+    const host = ngMocks.findInstance(fixture, Host);
+    expect(host.changes).toEqual([7]);
+
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'shared',
+      () => '6',
+      'get',
+    );
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.shared()).toBe('6');
+    expect(host.source()).toBe(12);
+    expect(host.changes).toEqual([7, 12]);
+    expect(transforms).toBe(1);
+  });
+
   it('applies a stub equal to the initial value to both signals', () => {
     const fixture = MockRender(Owner);
     const host = ngMocks.findInstance(fixture, Host);

@@ -3,14 +3,12 @@ import collectDeclarations from '../resolve/collect-declarations';
 import coreConfig from './core.config';
 import { flatten } from './core.helpers';
 import { AnyDeclaration } from './core.types';
-import funcExtractForwardRef from './func.extract-forward-ref';
-import funcGetType from './func.get-type';
-import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
+import { getModuleProviders, resolveModuleEntry, withMockResolver } from './func.resolve-module-entry';
 
-const iterator = <T = any>(
-  source: AnyDeclaration<T>,
-  callback: (source: AnyDeclaration<T>) => void,
-  scanned = new Set<any>(),
+const iterator = (
+  source: AnyDeclaration<unknown>,
+  callback: (source: AnyDeclaration<unknown>) => void,
+  scanned: Set<unknown>,
 ): void => {
   if (typeof source !== 'function') {
     return;
@@ -20,17 +18,20 @@ const iterator = <T = any>(
     // A Service is categorized as Injectable, but its metadata is stored under Service.
     const decoratorMeta = decorator === 'Injectable' ? (meta.Injectable ?? meta.Service) : meta[decorator];
     for (const key of coreConfig.dependencies) {
-      if (!decoratorMeta[key]) {
+      const dependencies = decoratorMeta[key];
+      if (!dependencies) {
         continue;
       }
-      const entries = flatten(decoratorMeta[key]);
+      const entries = flatten(dependencies);
       for (const entry of entries) {
-        const def = funcExtractForwardRef(entry);
+        const registration = resolveModuleEntry(entry);
         // Each wrapper contributes providers even if we already visited the module.
-        if (isNgModuleDefWithProviders(def) && def.providers) {
-          flatten(def.providers, entries);
+        const providers = getModuleProviders(registration);
+        if (providers && !scanned.has(providers)) {
+          scanned.add(providers);
+          flatten(providers, entries);
         }
-        const declaration = funcGetType(def);
+        const declaration = registration.token;
         if ((!declaration && declaration !== '') || scanned.has(declaration)) {
           continue;
         }
@@ -42,4 +43,5 @@ const iterator = <T = any>(
   }
 };
 
-export default iterator;
+export default (source: AnyDeclaration<unknown>, callback: (entry: AnyDeclaration<unknown>) => void) =>
+  withMockResolver(() => iterator(source, callback, new Set()));

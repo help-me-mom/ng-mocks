@@ -10,7 +10,7 @@ export const wrapperValueKeys = getGlobalState(
 
 type Binding = { get: (name?: string | symbol) => unknown; set: (value: unknown) => void };
 type BindingSource = { source: Record<keyof any, unknown>; key: string | symbol; get: Binding['get'] };
-type BindingTarget = BindingSource | { read: () => unknown; key: string | symbol; owner?: object };
+type BindingTarget = BindingSource | { read?: () => unknown; key: string | symbol; owner?: object; prototype?: object };
 
 // Fixtures from different package entries can share a wrapper, its parameters or both.
 const bindings = getGlobalState(
@@ -139,7 +139,7 @@ const resolveBinding = (owner: object, name: string | symbol, target?: BindingTa
     target = nested.target;
   }
   // The first assignment to inherited data stores an output or stub on the child.
-  if (target?.owner && accessor !== 'get' && isInheritedBinding(instance, key, target.owner)) {
+  if (target?.owner && accessor !== 'get' && target.read && isInheritedBinding(instance, key, target.owner)) {
     return { instance, key, path: seen, inherited: true };
   }
   // A generated reader keeps its storage key when its accessors are copied under another name.
@@ -180,15 +180,33 @@ export const getWriteBinding = (instance: object, key: keyof any) => {
   return target && resolveBinding(instance, name, target, 'set');
 };
 
-export const createsBindingCycle = (owner: object, name: string | symbol, descriptor: PropertyDescriptor): boolean => {
-  // A copy retains each accessor independently, even if its counterpart was replaced.
-  const getter = getBindingTarget(descriptor, 'get');
-  const setter = getBindingTarget(descriptor, 'set');
-  return (
-    (!!getter && !resolveBinding(owner, name, getter, 'get')) ||
-    (!!setter && !resolveBinding(owner, name, setter, 'set'))
-  );
+// A class member can read through several prototypes until an assignment shadows it.
+const reachesOwner = (
+  owner: object,
+  name: string | symbol,
+  descriptor: PropertyDescriptor,
+  accessor: keyof Binding,
+) => {
+  let target = getAccessorBinding(descriptor, accessor)?.target;
+  const seen = new Set<BindingTarget>();
+  while (target) {
+    const source = 'source' in target ? target.source : target.prototype;
+    if (!source) {
+      break;
+    }
+    if ((target.key === name && getAccessorOwner(source, name, owner) === owner) || seen.has(target)) {
+      return true;
+    }
+    seen.add(target);
+    target = getAccessorBinding(helperExtractPropertyDescriptor(source, target.key), accessor)?.target;
+  }
+  return false;
 };
+
+// A copy retains each accessor independently, even if its counterpart was replaced.
+export const createsBindingCycle = (owner: object, name: string | symbol, descriptor: PropertyDescriptor) =>
+  (!!descriptor.get && reachesOwner(owner, name, descriptor, 'get')) ||
+  (!!descriptor.set && reachesOwner(owner, name, descriptor, 'set'));
 
 export const getStubBinding = (owner: object, name: string | symbol, descriptor?: PropertyDescriptor) => {
   const binding = getBinding(descriptor);

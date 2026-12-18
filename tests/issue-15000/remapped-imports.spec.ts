@@ -1,4 +1,4 @@
-import { InjectionToken, NgModule } from '@angular/core';
+import { forwardRef, InjectionToken, NgModule } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockModule, ngMocks } from 'ng-mocks';
@@ -25,6 +25,71 @@ class OtherBaseModule {}
 
 // @see https://github.com/help-me-mom/ng-mocks/issues/15000
 describe('issue-15000:remapped imports', () => {
+  it('matches TestBed when removing copies from a remapped import before another configuration', () => {
+    const shared = {
+      provide: MULTI,
+      useValue: 'shared',
+      multi: true,
+    };
+    const wrapped = {
+      ngModule: OtherModule,
+      providers: [shared, shared],
+    };
+    const copy = {
+      ngModule: OtherModule,
+      providers: [{ ...shared }, { ...shared }],
+    };
+    TestBed.configureTestingModule({
+      imports: [BaseModule, OtherModule],
+    })
+      .overrideModule(BaseModule, { set: { imports: [wrapped] } })
+      .overrideModule(BaseModule, { remove: { imports: [copy] } });
+    TestBed.configureTestingModule({ imports: [OtherBaseModule] });
+    const expected = ngMocks.get(MULTI);
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      imports: [BaseModule, MockModule(OtherModule)],
+    })
+      .overrideModule(BaseModule, { set: { imports: [wrapped] } })
+      .overrideModule(BaseModule, { remove: { imports: [copy] } });
+    TestBed.configureTestingModule({ imports: [OtherBaseModule] });
+    expect(ngMocks.get(MULTI)).toEqual(expected);
+  });
+
+  it('keeps the native removal when only the next configuration supplies the mock', () => {
+    const shared = {
+      provide: MULTI,
+      useValue: 'shared',
+      multi: true,
+    };
+    const wrapped = {
+      ngModule: OtherModule,
+      providers: [shared, shared],
+    };
+    const copy = {
+      ngModule: OtherModule,
+      providers: [{ ...shared }, { ...shared }],
+    };
+    TestBed.configureTestingModule({
+      imports: [BaseModule, OtherBaseModule],
+    })
+      .overrideModule(BaseModule, { set: { imports: [wrapped] } })
+      .overrideModule(BaseModule, { remove: { imports: [copy] } });
+    const expected = ngMocks.get(MULTI);
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      imports: [BaseModule, OtherBaseModule],
+    })
+      .overrideModule(BaseModule, { set: { imports: [wrapped] } })
+      .overrideModule(BaseModule, { remove: { imports: [copy] } });
+    TestBed.configureTestingModule({
+      imports: [MockModule(OtherModule)],
+    });
+    expect(ngMocks.get(MULTI)).toEqual(expected);
+  });
+
   it('uses the edited imports when a later override adds a module', () => {
     TestBed.configureTestingModule({ imports: [BaseModule] });
     TestBed.configureTestingModule({
@@ -86,6 +151,161 @@ describe('issue-15000:remapped imports', () => {
     expect(ngMocks.get(MULTI)).toEqual(['other']);
     expect(ngMocks.get(mock)).toBeDefined();
     expect(() => ngMocks.get(OtherModule)).toThrow();
+  });
+
+  it('uses the current target of a remapped forward reference', () => {
+    TestBed.configureTestingModule({ imports: [BaseModule] });
+    const mock = MockModule(OtherModule);
+    TestBed.configureTestingModule({ imports: [mock] });
+
+    // Both references start with the same mock. Only the first target changes.
+    let target = OtherModule;
+    const reference = forwardRef(() => target);
+    TestBed.overrideModule(BaseModule, {
+      set: { imports: [reference, forwardRef(() => OtherModule)] },
+    });
+    target = ReplacementModule;
+    TestBed.overrideModule(BaseModule, {
+      add: { imports: [OtherBaseModule] },
+    });
+
+    expect(ngMocks.get(API_URL)).toBe('/new');
+    expect(ngMocks.get(MULTI)).toEqual(['other']);
+    expect(ngMocks.get(mock)).toBeDefined();
+    expect(() => ngMocks.get(OtherModule)).toThrow();
+  });
+
+  it('follows a remapped forward reference when TestBed is configured again', () => {
+    let target = OtherModule;
+    const reference = forwardRef(() => target);
+    // UrlModule supplies the fallback if Angular already resolved the import.
+    TestBed.configureTestingModule({
+      imports: [UrlModule, BaseModule],
+    });
+    TestBed.configureTestingModule({ imports: [OtherModule] });
+    TestBed.overrideModule(BaseModule, {
+      set: { imports: [reference] },
+    });
+    target = ReplacementModule;
+    TestBed.configureTestingModule({ imports: [OtherBaseModule] });
+    const expected = ngMocks.get(API_URL);
+    TestBed.resetTestingModule();
+
+    target = OtherModule;
+    TestBed.configureTestingModule({
+      imports: [UrlModule, BaseModule],
+    });
+    const mock = MockModule(OtherModule);
+    TestBed.configureTestingModule({ imports: [mock] });
+    TestBed.overrideModule(BaseModule, {
+      set: { imports: [reference] },
+    });
+    target = ReplacementModule;
+    TestBed.configureTestingModule({ imports: [OtherBaseModule] });
+
+    expect(ngMocks.get(API_URL)).toBe(expected);
+    expect(ngMocks.get(mock)).toBeDefined();
+    expect(() => ngMocks.get(OtherModule)).toThrow();
+  });
+
+  it('selects the mock of the new forward reference target', () => {
+    TestBed.configureTestingModule({ imports: [BaseModule] });
+    const replacement = MockModule(ReplacementModule);
+    TestBed.configureTestingModule({
+      imports: [MockModule(OtherModule), replacement],
+    });
+    TestBed.overrideModule(replacement, {
+      add: {
+        providers: [
+          { provide: MULTI, useValue: 'mock', multi: true },
+        ],
+      },
+    });
+
+    let target = OtherModule;
+    TestBed.overrideModule(BaseModule, {
+      set: { imports: [forwardRef(() => target)] },
+    });
+    target = ReplacementModule;
+    TestBed.overrideModule(BaseModule, {
+      add: { imports: [OtherBaseModule] },
+    });
+
+    // The nested import must register the replacement before the later direct import.
+    expect(ngMocks.get(MULTI)).toEqual(['mock', 'other']);
+    expect(() => ngMocks.get(ReplacementModule)).toThrow();
+  });
+
+  it('matches native TestBed reads when removing a remapped forward reference', () => {
+    let reads = 0;
+    // Angular can call anonymous references when it names them for removal.
+    const readModule = () => {
+      reads += 1;
+      return OtherModule;
+    };
+    const reference = forwardRef(readModule);
+    TestBed.configureTestingModule({ imports: [BaseModule] });
+    TestBed.overrideModule(BaseModule, {
+      set: { imports: [reference] },
+    });
+    reads = 0;
+    TestBed.overrideModule(BaseModule, {
+      remove: { imports: [reference] },
+    });
+    expect(() => ngMocks.get(OtherModule)).toThrow();
+    const expected = reads;
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({ imports: [BaseModule] });
+    const mock = MockModule(OtherModule);
+    TestBed.configureTestingModule({ imports: [mock] });
+    TestBed.overrideModule(BaseModule, {
+      set: { imports: [reference] },
+    });
+    reads = 0;
+    TestBed.overrideModule(BaseModule, {
+      remove: { imports: [reference] },
+    });
+
+    expect(ngMocks.get(mock)).toBeDefined();
+    expect(() => ngMocks.get(OtherModule)).toThrow();
+    expect(reads).toBe(expected);
+  });
+
+  it('matches native TestBed reads when removing a group of remapped imports', () => {
+    let reads = 0;
+    const readModule = () => {
+      reads += 1;
+      return OtherModule;
+    };
+    const group = [forwardRef(readModule)];
+    TestBed.configureTestingModule({ imports: [BaseModule] });
+    TestBed.overrideModule(BaseModule, {
+      set: { imports: [group] },
+    });
+    reads = 0;
+    TestBed.overrideModule(BaseModule, {
+      remove: { imports: [group] },
+    });
+    expect(() => ngMocks.get(OtherModule)).toThrow();
+    const expected = reads;
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({ imports: [BaseModule] });
+    const mock = MockModule(OtherModule);
+    TestBed.configureTestingModule({ imports: [mock] });
+    TestBed.overrideModule(BaseModule, {
+      set: { imports: [group] },
+    });
+    // TestBed removes the whole group before it needs the nested module.
+    reads = 0;
+    TestBed.overrideModule(BaseModule, {
+      remove: { imports: [group] },
+    });
+
+    expect(ngMocks.get(mock)).toBeDefined();
+    expect(() => ngMocks.get(OtherModule)).toThrow();
+    expect(reads).toBe(expected);
   });
 
   it('uses the current module of a remapped wrapper without providers', () => {

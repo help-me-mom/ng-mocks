@@ -71,7 +71,7 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
 
     return;
   }
-  const useListener = hasFormListener(el, formEvents.registerOnTouched, valueAccessor, methodName);
+  const useListener = hasFormListener(el, formEvents.registerOnTouched, valueAccessor, methodName, keys);
   let nativeControl = false;
   if (!valueAccessor) {
     const modelControl = funcGetModelControl(el);

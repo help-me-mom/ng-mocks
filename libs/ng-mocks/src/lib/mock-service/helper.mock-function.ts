@@ -2,7 +2,8 @@ import coreDefineProperty from '../common/core.define-property';
 import { getGlobalState } from '../common/ng-mocks-universe';
 
 import { createMockAccessor } from './helper.mock-accessor';
-import { observeStubPlan, rememberSpyMethods } from './helper.spy-changed';
+import { observeStubPlan } from './helper.spy-changed';
+import { rememberSpyMethods } from './helper.spy-settings';
 import { getSpyCache } from './spy-cache';
 import { CustomMockFunction, MockedFunction } from './types';
 

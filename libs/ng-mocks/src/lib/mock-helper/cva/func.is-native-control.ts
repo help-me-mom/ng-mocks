@@ -2,7 +2,12 @@ import { DebugElement } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import { isNgDef } from '../../common/func.is-ng-def';
-import { hasRendererListener, isRendererEvent } from '../../common/ng-mocks-form-listeners';
+import {
+  formEvents,
+  hasRendererListener,
+  isLockedRegistration,
+  isRendererEvent,
+} from '../../common/ng-mocks-form-listeners';
 import { resolveQueuedValue } from '../../common/ng-mocks-template-overrides';
 import { getInstanceConstructor } from '../../mock-service/helper.extract-property-descriptor';
 import collectDeclarations from '../../resolve/collect-declarations';
@@ -10,7 +15,7 @@ import { getBoundInputs } from '../crawl/detect-selectors-from-node';
 import isDisabled from '../events/func.is-disabled';
 import { getIvyDirectives } from '../func.parse-provider-tokens-directives';
 
-import funcGetVca, { getMockAccessor } from './func.get-vca';
+import funcGetVca, { getMockAccessor, getNgControl } from './func.get-vca';
 import funcHasNativeFormField, { isNativeFormElement } from './func.has-native-form-field';
 
 const formInputs = ['ngModel', 'formControl', 'formControlName', 'formField'];
@@ -28,13 +33,42 @@ const getAccessorType = (accessor: object, ivy: ReturnType<typeof getIvyDirectiv
   return getInstanceConstructor(accessor);
 };
 
+const exposesCallback = (accessor: object, callbacks: string[]) => {
+  for (const name of callbacks) {
+    if (name in accessor) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const hasAccessorListener = (el: DebugElement, accessor: object, events: string[], callbacks: string[]) => {
+  if (hasRendererListener(accessor, el.nativeElement, events)) {
+    return true;
+  }
+  // A custom control can call a registration or write field during setup.
+  // Its renderer listener stays on the control because the field cannot safely be wrapped.
+  const key = events === formEvents.registerOnChange ? 'registerOnChange' : 'registerOnTouched';
+  // A deferred setup may not have been observable. Prefer a known callback in that case.
+  if (isLockedRegistration(accessor, key)) {
+    return hasRendererListener(accessor, el.nativeElement, events, true) ?? !exposesCallback(accessor, callbacks);
+  }
+  for (const method of [key, 'writeValue', 'setDisabledState']) {
+    if (typeof Object.getOwnPropertyDescriptor(accessor, method)?.value === 'function') {
+      return hasRendererListener(getNgControl(el), el.nativeElement, events);
+    }
+  }
+  return false;
+};
+
 export const hasFormListener = (
   el: DebugElement,
   events: string[],
   accessor?: object,
   methodName?: string,
+  callbacks: string[] = [],
 ): boolean => {
-  if (accessor && !methodName && hasRendererListener(accessor, el.nativeElement, events)) {
+  if (accessor && !methodName && hasAccessorListener(el, accessor, events, callbacks)) {
     return true;
   }
   const found = el.listeners.some(listener => events.indexOf(listener.name) !== -1 && !isRendererEvent(listener));

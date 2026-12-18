@@ -302,6 +302,37 @@ describe('mock-render-factory:zoneless', () => {
     expect(params.action).toBe(handler);
   });
 
+  it('recognizes a former payload assigned to a class method as a callback', async () => {
+    class Params {
+      public action(): void {}
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [ActionComponent],
+    });
+    const calls: string[] = [];
+    const handler = (value: string) => calls.push(value);
+    const params: { action?: Action } = new Params();
+    const render = MockRenderFactory(ActionComponent, ['action']);
+    const fixture = render(params);
+    const target = fixture.point.componentInstance;
+    params.action = undefined;
+
+    target.changed.emit(handler);
+    await fixture.whenStable();
+    expect(target.current).toBe(handler);
+    target.changed.emit('replacement');
+    await fixture.whenStable();
+    expect(calls).toEqual([]);
+    expect(target.current).toBe('replacement');
+
+    params.action = handler;
+    await fixture.whenStable();
+    target.changed.emit('next');
+    expect(calls).toEqual(['next']);
+    expect(params.action).toBe(handler);
+  });
+
   it('stores an emitted function on the child when it shadows a scheduled input', async () => {
     TestBed.configureTestingModule({
       declarations: [ActionComponent],

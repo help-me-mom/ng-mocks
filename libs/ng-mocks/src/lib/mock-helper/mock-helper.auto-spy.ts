@@ -49,7 +49,7 @@ const resolveFactory = (type: SpyType): CustomMockFunction | undefined => {
   }
 
   if (type !== 'default') {
-    customSpyFactories.add(type);
+    customSpyFactories.set(type, true);
     return type;
   }
   return undefined;

@@ -8,7 +8,7 @@ import funcDirectiveIoBuild from '../common/func.directive-io-build';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcReflectComponentType from '../common/func.reflect-component-type';
 import {
-  getInputOverrides,
+  getBindingOverrides,
   hasBindingOverrides,
   hasInheritedBindingOverrides,
   resolveQueuedBindings,
@@ -395,7 +395,7 @@ const hasClassInput = (bindings: ClassBindings | undefined, input: DirectiveIo):
   for (let owner = bindings; owner; owner = owner.parent) {
     if (
       findDirectiveIoIndex(owner.inputs, input) !== -1 ||
-      findDirectiveIoIndex(getInputOverrides(owner.type), input) !== -1
+      findDirectiveIoIndex(getBindingOverrides(owner.type, 'inputs'), input) !== -1
     ) {
       return true;
     }
@@ -703,7 +703,8 @@ const parse = (def: any): any => {
   // A base override affects only children that Angular compiles with it.
   // The child's own definition tells us which inherited aliases still apply.
   const inheritedOverride = hasInheritedBindingOverrides(def);
-  if (!inheritedOverride && Object.prototype.hasOwnProperty.call(def, '__ngMocksParsed')) {
+  const overridden = hasBindingOverrides(def);
+  if (!overridden && !inheritedOverride && Object.prototype.hasOwnProperty.call(def, '__ngMocksParsed')) {
     return def.__ngMocksDeclarations;
   }
 
@@ -793,7 +794,7 @@ const parse = (def: any): any => {
   };
 
   // Angular can already have recompiled the definition with temporary aliases.
-  if (hasBindingOverrides(def) || inheritedOverride) {
+  if (overridden || inheritedOverride) {
     return ngMocksDeclarations;
   }
 
@@ -905,35 +906,37 @@ export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<un
     }
     const original: DirectiveIo[] = declaration.classBindings[key];
     const current: DirectiveIo[] = override[key] ?? [];
-    if (current !== original) {
+    const overrides = getBindingOverrides(type, key);
+    if (current !== original || overrides.length > 0) {
       const properties: DirectiveIo[] = declaration.propertyBindings[key];
       const decorated = properties.map(prop => funcDirectiveIoParse(prop).name);
       const active = activeBindings(current, current);
       const inherited = declaration.inheritedBindings.compiled[key];
-      // The compiled definition may contain either the old or the new aliases.
-      result[key] = orderBindings(
-        [
-          ...active.filter(binding => decorated.indexOf(funcDirectiveIoParse(binding).name) === -1),
-          ...metadata[key].filter((binding: DirectiveIo) => {
-            if (findDirectiveIoIndex(properties, binding) !== -1) {
-              return true;
-            }
-            if (findDirectiveIoIndex(active, binding) !== -1) {
-              return false;
-            }
-            // A recompiled base can supply the exact field removed from the child's list.
-            const { name, alias } = funcDirectiveIoParse(binding);
-            return (
-              findDirectiveIoIndex(original, binding) === -1 ||
-              findDirectiveIoIndex(declaration.inheritedBindings[key], binding) !== -1 ||
-              getCompiledField(inherited, alias || name) === name
-            );
-          }),
-        ],
-        inherited ?? declaration.compiledBindings[key],
-        current,
-        properties,
-      );
+      const base: DirectiveIo[] = declaration.inheritedBindings[key];
+      // The last compilation can still expose a previous set or add.
+      const listed = [...original, ...overrides];
+      const bindings = active.filter(binding => decorated.indexOf(funcDirectiveIoParse(binding).name) === -1);
+      for (const binding of metadata[key]) {
+        if (findDirectiveIoIndex(properties, binding) !== -1) {
+          bindings.push(binding);
+          continue;
+        }
+        if (findDirectiveIoIndex(active, binding) !== -1) {
+          continue;
+        }
+        const index = findDirectiveIoIndex(base, binding);
+        const { name, alias } = funcDirectiveIoParse(binding);
+        if (findDirectiveIoIndex(listed, binding) === -1) {
+          bindings.push(binding);
+        } else if (index !== -1) {
+          // A pending override still exposes the child's previous transform.
+          bindings.push(inherited === declaration.compiledBindings[key] ? binding : base[index]);
+        } else if (getCompiledField(inherited, alias || name) === name) {
+          // A recompiled base can supply a field missing from the original metadata.
+          bindings.push(binding);
+        }
+      }
+      result[key] = orderBindings(bindings, inherited ?? declaration.compiledBindings[key], current, properties);
     }
   }
 
