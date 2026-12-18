@@ -100,6 +100,17 @@ describe('mock-render-metadata:pipe overrides', () => {
 describe('mock-render-metadata:generated pipe overrides', () => {
   afterEach(ngMocks.reset);
 
+  it('renders the generated pipe class directly without component bindings', () => {
+    const mock = MockPipe(TargetPipe, value => `mock:${value}`);
+    TestBed.configureTestingModule({ declarations: [mock] });
+
+    const fixture = MockRender(mock, { $implicit: 'input' });
+    expect(ngMocks.formatText(fixture)).toBe('mock:input');
+    expect(
+      isMockOf(fixture.point.componentInstance, TargetPipe, 'p'),
+    ).toBe(true);
+  });
+
   it('uses the same name for a generated pipe and its wrapper', () => {
     TestBed.overridePipe(TargetPipe, { set: { name: 'renamed' } });
     const mock = MockPipe(TargetPipe, value => `mock:${value}`);

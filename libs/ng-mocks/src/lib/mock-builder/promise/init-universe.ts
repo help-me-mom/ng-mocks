@@ -158,6 +158,9 @@ export default (data: BuilderData) => {
       dependencies.add(dependency);
     }
     for (const def of defs) {
+      if (visited.has(def)) {
+        continue;
+      }
       funcExtractDeps(def, dependencies, true, visited, shouldTraverse, {
         // TestBed overrides target the original module. A generated mock has its own lists.
         keepDeclaration:

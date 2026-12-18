@@ -1,7 +1,7 @@
 import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
-import funcDirectiveIoParse from '../../common/func.directive-io-parse';
+import funcDirectiveIoParse, { findBinding } from '../../common/func.directive-io-parse';
 import { MockedDebugNode } from '../../mock-render/types';
-import { getIvyBindings } from '../func.parse-provider-tokens-directives';
+import { getIvyBindings, getIvyBindingTargets } from '../func.parse-provider-tokens-directives';
 
 import { getIvyAttributeNames } from './detect-selectors-from-node';
 import funcGetPublicProviderKeys from './func.get-public-provider-keys';
@@ -46,43 +46,19 @@ const detectInIvy = (node: MockedDebugNode, attr: string, value: any): boolean =
     return false;
   }
 
-  const {
-    start: directiveStart,
-    direct: nodeInputs,
-    host: hostInputs,
-    declaration: getDeclaration,
-    instance: getInstance,
-  } = getIvyBindings(node, 'inputs', attr)!;
-  const inputEntries = [...nodeInputs, ...hostInputs];
-  for (let inputIndex = 0; inputIndex < inputEntries.length; inputIndex += 1) {
-    const attrIndex = inputEntries[inputIndex];
-    // Input flags are numeric too, but fall below the node's directive indices.
-    if (typeof attrIndex !== 'number' || attrIndex < directiveStart) {
-      continue;
-    }
-
-    // Older node tuples store private names; separate host tuples store public aliases.
-    const mappedName = inputEntries[inputIndex + 1];
-    const isPrivateName = inputIndex < nodeInputs.length && typeof mappedName === 'string';
-    let inputName = typeof mappedName === 'string' ? mappedName : attr;
-    const instance = getInstance(attrIndex);
-    let isSignal = false;
+  const entries = getIvyBindings(node, 'inputs', attr)!;
+  for (const { index, name, privateName } of getIvyBindingTargets(entries, attr)) {
+    const instance = entries.instance(index);
+    let parsed;
     try {
-      const declaration = getDeclaration(attrIndex) ?? instance?.constructor;
+      const declaration = entries.declaration(index) ?? instance?.constructor;
       // Resolve the binding before reading. The public alias can name an unrelated getter.
-      for (const input of coreReflectDirectiveResolve(declaration).inputs!) {
-        const parsed = funcDirectiveIoParse(input);
-        if (inputName === (isPrivateName ? parsed.name : parsed.alias || parsed.name)) {
-          inputName = parsed.name;
-          isSignal = !!parsed.isSignal;
-          break;
-        }
-      }
+      parsed = findBinding(coreReflectDirectiveResolve(declaration).inputs, name, privateName);
     } catch {
       // Keep direct property lookup when declaration metadata is unavailable.
     }
 
-    if (matchesInput(instance, inputName, value, isSignal)) {
+    if (matchesInput(instance, parsed?.name ?? name, value, !!parsed?.isSignal)) {
       return true;
     }
   }

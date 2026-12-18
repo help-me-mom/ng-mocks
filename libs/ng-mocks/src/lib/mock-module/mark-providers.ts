@@ -1,7 +1,7 @@
 import { flatten } from '../common/core.helpers';
 import { AnyDeclaration } from '../common/core.types';
 import funcGetType from '../common/func.get-type';
-import { resolveModuleEntry } from '../common/func.resolve-module-entry';
+import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import { getProviderSource, providerKeys, recipeKeys } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import markExported from '../mock/mark-exported';
@@ -48,11 +48,22 @@ const getProviderRecipe = (provider: object, token: unknown): object => {
 };
 
 // A later single provider replaces the constructor and dependencies of the previous recipe.
-export const markProviderRecipe = (provider: unknown, token: unknown, recipes: ProviderRecipes): void => {
+export const markProviderRecipe = (
+  provider: unknown,
+  token: unknown,
+  recipes: ProviderRecipes,
+  selection?: ModuleEntry,
+): void => {
   if (provider && typeof provider === 'object' && 'provide' in provider) {
-    const previous = 'multi' in provider && provider.multi ? recipes.get(token) : undefined;
+    const multi = selection?.multi ?? ('multi' in provider && provider.multi);
+    const previous = multi ? recipes.get(token) : undefined;
     const entries = previous ?? [];
-    entries.push(getProviderRecipe(provider, token));
+    const recipe = getProviderRecipe(provider, token);
+    // An implicit constructor has a separate recipe for dependency discovery.
+    if (selection && ('useClass' in recipe || 'useFactory' in recipe || 'deps' in recipe)) {
+      selection.registration = recipe;
+    }
+    entries.push(recipe);
     recipes.set(token, entries);
   } else {
     recipes.delete(token);

@@ -14,6 +14,7 @@ import { AnyType, DirectiveIo } from './core.types';
 import applyFormProxies from './func.apply-form-proxies';
 import funcDirectiveIoParse from './func.directive-io-parse';
 import funcIsMock from './func.is-mock';
+import { isComponentPending } from './func.reflect-component-type';
 import { applyInjectedPartial, getInjectedPartial, resolveMockDeclaration } from './ng-mocks-injected-declarations';
 import { getDefaultMocks } from './ng-mocks-universe';
 
@@ -172,7 +173,11 @@ export class Mock {
       applyProps(this, properties);
     }
 
-    // and faking prototype
+    // Angular's injector profiler reads instance.constructor. Leave the unresolved
+    // template on the source class while retaining instanceof for the mock.
+    if (isComponentPending(mockOf) && !Object.prototype.hasOwnProperty.call(this, 'constructor')) {
+      coreDefineProperty(this, 'constructor', this.constructor);
+    }
     Object.setPrototypeOf(this, mockOf.prototype);
 
     // Include generated pipe methods in the baseline before user callbacks run.

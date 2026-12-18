@@ -23,10 +23,14 @@ export default function funcDirectiveIoParse(param: DirectiveIo): DirectiveIoPar
   return normalize(param);
 }
 
-export const findBinding = (definitions: DirectiveIo[] = [], publicName: string): DirectiveIoParsed | undefined => {
+export const findBinding = (
+  definitions: DirectiveIo[] = [],
+  name: string,
+  privateName = false,
+): DirectiveIoParsed | undefined => {
   for (const definition of definitions) {
     const binding = funcDirectiveIoParse(definition);
-    if ((binding.alias || binding.name) === publicName) {
+    if ((privateName ? binding.name : binding.alias || binding.name) === name) {
       return binding;
     }
   }

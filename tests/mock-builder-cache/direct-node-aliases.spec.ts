@@ -142,6 +142,64 @@ describe('direct mocks:cached module providers', () => {
     }
   });
 
+  it('refreshes a discarded empty alias when a forward reference selects the same token', () => {
+    const multi = new InjectionToken<string[]>('multi');
+    const recipe = { provide: multi, multi: true, useExisting: '' };
+    @NgModule({ providers: [recipe] })
+    class ForwardedEmptyAliasModule {}
+
+    ngMocks.globalKeep('');
+    try {
+      const original = MockModule(ForwardedEmptyAliasModule);
+      Object.assign(recipe, { useExisting: forwardRef(() => '') });
+      const current = MockModule(ForwardedEmptyAliasModule);
+      expect(current).not.toBe(original);
+      TestBed.configureTestingModule({
+        imports: [current],
+        providers: [{ provide: '', useValue: 'kept' }],
+      });
+      expect(ngMocks.get(multi)).toEqual(['kept']);
+    } finally {
+      ngMocks.globalWipe('');
+    }
+  });
+
+  it('restores a multi alias when an empty token becomes a kept token', () => {
+    const kept = new InjectionToken<string>('kept');
+    const multi = new InjectionToken<string[]>('multi');
+    let target: string | InjectionToken<string> = '';
+    let reads = 0;
+    @NgModule({
+      providers: [
+        { provide: kept, useValue: 'kept' },
+        {
+          provide: multi,
+          multi: true,
+          get useExisting() {
+            reads += 1;
+            return target;
+          },
+        },
+      ],
+    })
+    class EmptyAliasModule {}
+
+    ngMocks.globalKeep(kept);
+    try {
+      const original = MockModule(EmptyAliasModule);
+      expect(MockModule(EmptyAliasModule)).toBe(original);
+      target = kept;
+      reads = 0;
+      const current = MockModule(EmptyAliasModule);
+      expect(reads).toBe(1);
+      expect(current).not.toBe(original);
+      TestBed.configureTestingModule({ imports: [current] });
+      expect(ngMocks.get(multi)).toEqual(['kept']);
+    } finally {
+      ngMocks.globalWipe(kept);
+    }
+  });
+
   it('refreshes a parent when a cached import changes its provider class', () => {
     class FirstService {
       public read(): string {

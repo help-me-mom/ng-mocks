@@ -80,8 +80,8 @@ const getHost = (instance: FallbackInstance): any => {
 
 const canUseFallback = (instance: FallbackInstance): boolean => {
   const source = instance.__ngMocksCtor?.mockOf;
-  // Restrict fallback to mocked components only.
-  if (!source?.ɵcmp) {
+  // Reading the source getter can compile a still-pending external template.
+  if (!source || !('ɵcmp' in source)) {
     return false;
   }
 

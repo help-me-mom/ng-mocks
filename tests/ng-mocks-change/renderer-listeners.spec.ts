@@ -28,7 +28,12 @@ import {
   Validator,
 } from '@angular/forms';
 
-import { MockRender, ngMocks } from 'ng-mocks';
+import {
+  MockDirective,
+  MockInstance,
+  MockRender,
+  ngMocks,
+} from 'ng-mocks';
 
 @Directive({
   providers: [
@@ -2772,6 +2777,68 @@ describe('ng-mocks-change:renderer listeners', () => {
 
     ngMocks.trigger(element, 'input');
     expect(accessor.sibling.events).toEqual(['input']);
+  });
+
+  describe('mocked constructor dependency', () => {
+    MockInstance.scope();
+
+    it('leaves the listener of the injected mock on the sibling', () => {
+      const sibling = MockDirective(SiblingDirective);
+      // Angular creates the component first, so the injected directive is still pending.
+      @Component({
+        selector: 'input[customControl]',
+        template: '',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      })
+      class AccessorComponent extends WriterDirective {
+        public constructor(
+          element: ElementRef,
+          renderer: Renderer2,
+          @Optional() @Self() control: NgControl,
+          @Inject(sibling)
+          public readonly dependency: SiblingDirective,
+        ) {
+          super(element, renderer);
+          if (control) {
+            control.valueAccessor = this;
+          }
+        }
+      }
+
+      const events: string[] = [];
+      let remove: () => void = () => undefined;
+      // The mock installs its listener before the accessor constructor returns.
+      MockInstance(SiblingDirective, (_instance, injector) => {
+        const input = injector!.get(ElementRef).nativeElement;
+        remove = injector!
+          .get(Renderer2)
+          .listen(input, 'input', () => {
+            events.push('input');
+          });
+      });
+      TestBed.configureTestingModule({
+        declarations: [AccessorComponent, sibling],
+      });
+      const control = new FormControl('initial');
+      MockRender(
+        '<input customControl siblingListener [formControl]="control" />',
+        { control },
+      );
+      const element = ngMocks.find(AccessorComponent);
+      const accessor = ngMocks.get(element, AccessorComponent);
+      expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+        accessor,
+      );
+      expect(accessor.dependency).toBe(ngMocks.get(element, sibling));
+
+      ngMocks.change(element, 'updated');
+      expect(control.value).toBe('updated');
+      expect(control.dirty).toBe(true);
+      expect(events).toEqual([]);
+      ngMocks.trigger(element, 'input');
+      expect(events).toEqual(['input']);
+      remove();
+    });
   });
 
   it('keeps the change callback when ngOnInit resolves a local listener', () => {

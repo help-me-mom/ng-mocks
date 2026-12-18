@@ -16,7 +16,7 @@ import { hasDeclarationMetadata } from './func.get-ng-type';
 import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
-import { getComponentAnnotation } from './func.is-standalone';
+import { getComponentAnnotation } from './func.reflect-component-type';
 import ngMocksUniverse from './ng-mocks-universe';
 
 const generateTouches = (moduleDef: Partial<Record<dependencyKeys, any>>, touches: Set<any>): void => {

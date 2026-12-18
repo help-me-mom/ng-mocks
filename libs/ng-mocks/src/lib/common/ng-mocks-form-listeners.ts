@@ -48,6 +48,7 @@ type AccessorMethod = keyof typeof formEvents | 'writeValue' | 'setDisabledState
 
 // Several controls can use the same prototype while NgForm queues their setup.
 const temporary = new WeakMap<object, (restore: Restorers) => void>();
+const abandoned = getGlobalState('forms:abandoned', () => new WeakMap<object, () => void>());
 const observeMethod = (target: object, key: AccessorMethod, restore: Restorers) => {
   let owner = getAccessorOwner(target, key);
   const descriptor = owner && Object.getOwnPropertyDescriptor(owner, key);
@@ -73,13 +74,13 @@ const observeMethod = (target: object, key: AccessorMethod, restore: Restorers) 
   // A sibling can replace its method after the first setup has already finished.
   const pending = new Set<Restorers>();
   const observe = function (this: object, ...args: unknown[]) {
-    if (pending.size === 0 || !isReference(this)) {
+    if (pending.size === 0 || !isReference(this) || abandoned.has(this)) {
       return register.apply(this, args);
     }
     const result = observeListeners(
       key === 'registerOnValidatorChange' ? new Set() : getListeners(this),
       () => register.apply(this, args),
-      events && (name => events.indexOf(name) !== -1),
+      events,
     );
     // Angular can clean up and reconnect a control in the same update.
     // Follow the method left by cleanup until the new callbacks are registered.
@@ -164,10 +165,22 @@ export const observeAccessor = (accessor: unknown, setup: () => void, deferred =
       setup();
     }
   } finally {
-    if (deferred) {
-      // Queue cleanup behind the microtask in which NgForm adds the control.
-      const afterSetup = Promise.resolve();
-      void afterSetup.then(() => release(restore));
+    if (deferred && isReference(accessor)) {
+      // TestBed can reset before the microtask in which NgForm adds the control.
+      const cancel = () => {
+        // A new form can wrap the same prototype before the old microtask runs.
+        abandoned.set(accessor, cancel);
+        release(restore);
+      };
+      writes.add(cancel);
+      void Promise.resolve().then(() => {
+        writes.delete(cancel);
+        // A rename can queue more than one setup on this accessor.
+        if (abandoned.get(accessor) === cancel) {
+          abandoned.delete(accessor);
+        }
+        release(restore);
+      });
     } else {
       release(restore);
     }

@@ -142,6 +142,34 @@ describe('mock-render-metadata:inherited host overrides', () => {
     expect(ngMocks.output(el, 'sent', undefined)).toBe(host.changed);
   });
 
+  it('renders the inherited input through an intermediate directive with no hosts', () => {
+    TestBed.configureTestingModule({ imports: [DeepHostOwner] });
+    TestBed.overrideDirective(EmptyBase, {
+      set: {
+        hostDirectives: [
+          {
+            directive: HostDirective,
+            inputs: ['value: shared'],
+            outputs: ['changed: sent'],
+          },
+        ],
+      },
+    });
+    TestBed.overrideDirective(DeepHostOwner, {
+      set: { providers: [] },
+    });
+    // MockRender builds the wrapper before TestBed recompiles the owner.
+    const events: string[] = [];
+    const fixture = MockRender(DeepHostOwner, {
+      shared: 'bound',
+      sent: (value: string) => events.push(value),
+    });
+    const host = ngMocks.get(fixture.point, HostDirective);
+    expect(host.value).toBe('bound');
+    host.changed.emit('first');
+    expect(events).toEqual(['first']);
+  });
+
   it('inherits a host across an intermediate directive without overrides', () => {
     TestBed.configureTestingModule({ imports: [DeepHostOwner] });
     TestBed.overrideDirective(EmptyBase, {

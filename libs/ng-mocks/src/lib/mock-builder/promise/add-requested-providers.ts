@@ -28,8 +28,8 @@ export default (
       trackValue(entry);
       trackValue(entry.providers);
       for (const provider of flatten(entry.providers)) {
-        const { value, token } = resolveModuleEntry(provider);
-        markProviderRecipe(value, token, recipes);
+        const selection = resolveModuleEntry(provider);
+        markProviderRecipe(selection.value, selection.token, recipes, selection);
       }
     }
   }
@@ -68,5 +68,5 @@ export default (
     ngMocksUniverse.touches.add(def);
   }
 
-  return { moduleProviders, nativeModules };
+  return { moduleProviders, nativeModules, recipes };
 };

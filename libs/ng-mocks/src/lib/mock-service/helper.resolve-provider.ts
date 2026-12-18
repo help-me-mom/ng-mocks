@@ -98,7 +98,8 @@ const replaceWithMocks = (provider: any, provide: any, mockDef: any, shared: Map
     const useValue = helperMockService.replaceWithMocks(original, shared);
     if (!Object.is(useValue, original)) {
       // Copy only the value recipe. Other enumerable properties can be getters.
-      const recipe = mockDef.multi ? { provide, useValue, multi: true } : { provide, useValue };
+      const multi = mockDef === provider ? isMultiProvider(resolveModuleEntry(provider)) : mockDef.multi;
+      const recipe = multi ? { provide, useValue, multi: true } : { provide, useValue };
       trackRemappedValue(recipe, valueFields);
       return recipe;
     }
@@ -203,5 +204,7 @@ export default (
       ? createFromResolution(entry, resolutions, change, shared)
       : createMockProvider(provider, provide, change, shared);
 
-  return multi && mockDef && typeof mockDef === 'object' && !mockDef.multi ? { ...mockDef, multi } : mockDef;
+  return multi && mockDef !== provider && mockDef && typeof mockDef === 'object' && !mockDef.multi
+    ? { ...mockDef, multi }
+    : mockDef;
 };

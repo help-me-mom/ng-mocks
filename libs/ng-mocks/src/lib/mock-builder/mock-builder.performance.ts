@@ -6,6 +6,8 @@ import coreReflectProvidedIn from '../common/core.reflect.provided-in';
 import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { resolveForwardRef } from '../common/func.extract-forward-ref';
 import { getNgType } from '../common/func.get-ng-type';
+import funcGetType from '../common/func.get-type';
+import { ModuleEntry } from '../common/func.resolve-module-entry';
 import { originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
@@ -30,16 +32,13 @@ type BeforeCompile = Set<(testBed: TestBedStatic) => void>;
 // Retain the selected tokens in the snapshot. A later request gets its own resolution map.
 const cloneConfig = ({ forwardRefs, ...data }: ResolvedBuilderData, beforeCC: BeforeCompile) => {
   const clone = cloneBuilderData(data);
-  for (let index = 0; index < clone.moduleImports.length; index += 1) {
-    const { ngModule, providers } = clone.moduleImports[index];
-    clone.moduleImports[index] = { ngModule, providers: providers && snapshotProvider(providers, forwardRefs) };
-  }
   for (const [key, provider] of clone.providerDef) {
     clone.providerDef.set(key, snapshotProvider(provider, forwardRefs));
   }
   return {
     ...clone,
     beforeCC: new Set(beforeCC),
+    wrapperSelections: new Map<object, ModuleEntry>(),
     defaults: new Map(ngMocksUniverse.getDefaults()),
     defaultConfigs: new Map(ngMocksUniverse.getConfigMock()),
   };
@@ -137,6 +136,28 @@ const matchesConstructorRefs = (cached: Map<unknown, unknown>, current: Map<unkn
   return true;
 };
 
+// A later wrapper can replace an earlier recipe. Compare all tokens before reading any dependencies.
+const matchesImportTokens = ({ moduleImports, forwardRefs }: ResolvedBuilderData, cached: CachedConfig) => {
+  if (moduleImports.length !== cached.moduleImports.length) {
+    return false;
+  }
+  for (let index = 0; index < moduleImports.length; index += 1) {
+    const { ngModule, providers } = moduleImports[index];
+    const previous = cached.moduleImports[index];
+    if (ngModule !== previous.ngModule || providers?.length !== previous.providers?.length) {
+      return false;
+    }
+    if (providers && previous.providers) {
+      for (let i = 0; i < providers.length; i += 1) {
+        if (funcGetType(providers[i], forwardRefs) !== funcGetType(previous.providers[i], forwardRefs)) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+};
+
 const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cached: CachedConfig): boolean => {
   if (cached.spies && !cached.spies.matches(helperMockService.mockFunction.customMockFunction)) {
     return false;
@@ -177,28 +198,31 @@ const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cache
   if (hasChangedValues(cached.remappedValues)) {
     return false;
   }
-  const matches = createProviderMatches(cached.moduleProviders, data.forwardRefs);
+  // A changed global keep can discard a factory before the next build needs its dependencies.
+  if (
+    !areEqualMaps(
+      getGlobalDefaults(data, cached.buildConfig, cached.providerDependencies),
+      cached.defaults,
+      (a, b) => a[0] === b[0] && a[1] === b[1],
+    )
+  ) {
+    return false;
+  }
+  const matches = createProviderMatches(cached.moduleProviders, data.forwardRefs, cached.wrapperSelections);
   const compareProviders = (previous: unknown, current: unknown) => areEqualProviders(previous, current, matches);
   if (
     !areEqualMaps(data.defValue, cached.defValue) ||
-    !areEqualMaps(data.providerDef, cached.providerDef, compareProviders) ||
-    data.moduleImports.length !== cached.moduleImports.length
+    !matchesImportTokens(data, cached) ||
+    !areEqualMaps(data.providerDef, cached.providerDef, compareProviders)
   ) {
     return false;
   }
   for (let index = 0; index < data.moduleImports.length; index += 1) {
-    const { ngModule, providers } = data.moduleImports[index];
-    const entry = cached.moduleImports[index];
-    if (entry.ngModule !== ngModule || !compareProviders(entry.providers, providers)) {
+    if (!compareProviders(cached.moduleImports[index].providers, data.moduleImports[index].providers)) {
       return false;
     }
   }
   return (
-    areEqualMaps(
-      getGlobalDefaults(data, cached.buildConfig, cached.providerDependencies),
-      cached.defaults,
-      (a, b) => a[0] === b[0] && a[1] === b[1],
-    ) &&
     areEqualMaps(getDefaultConfigs(cached.buildConfig), cached.defaultConfigs, areEqualConfigParams) &&
     areEqualMaps(data.configDef, cached.configDef, areEqualConfigParams) &&
     matchesConstructorRefs(cached.constructorRefs, data.forwardRefs)
@@ -230,12 +254,20 @@ const build = (
   }
 
   const clone = cloneConfig(data, beforeCC);
-  const { resolved, ...built } = buildModule(data, discovery);
-  // Mixed TestBed calls can register two wrappers in the same injector.
-  // Preserve multi recipe identity across those calls as well as within a build.
-  if (discovery) {
-    for (const { providers } of clone.moduleImports) {
-      for (const provider of flatten(providers)) {
+  const { resolved, wrapperProviders, moduleEntries, ...built } = buildModule(data, discovery);
+  // Wait for the builder to select the wrapper recipes before reading their fields.
+  const wrappers = { wrapperProviders, moduleEntries, wrapperSelections: clone.wrapperSelections };
+  for (let index = 0; index < clone.moduleImports.length; index += 1) {
+    const { ngModule, providers } = clone.moduleImports[index];
+    if (!providers) {
+      continue;
+    }
+    const snapshot = snapshotProvider(providers, data.forwardRefs, wrappers);
+    clone.moduleImports[index] = { ngModule, providers: snapshot };
+    // Mixed TestBed calls can register two wrappers in the same injector.
+    // Preserve multi recipe identity across those calls as well as within a build.
+    if (discovery) {
+      for (const provider of flatten(snapshot)) {
         if (provider && typeof provider === 'object' && 'multi' in provider) {
           built.moduleProviders.add(originalProvider(provider));
         }

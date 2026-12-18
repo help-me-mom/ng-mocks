@@ -1,6 +1,7 @@
 import {
   Directive,
   EventEmitter,
+  forwardRef,
   Input,
   Output,
   VERSION,
@@ -87,6 +88,57 @@ describe('ng-mocks-input:private host bindings', () => {
     expect(fixture.point.componentInstance.target).toBe('bound');
   });
 
+  it('returns the bound mock when the real directive is a private host', () => {
+    @Directive({ selector: '[target]', standalone: true })
+    class TargetDirective {
+      @Input() public target = 'private';
+    }
+
+    @Directive({
+      selector: '[target]',
+      standalone: true,
+      hostDirectives: [TargetDirective],
+    })
+    class SiblingDirective {}
+
+    const mock = MockDirective(TargetDirective);
+    TestBed.configureTestingModule({ imports: [SiblingDirective] });
+    TestBed.configureTestingModule({ imports: [mock] });
+    const fixture = MockRender(TargetDirective, { target: 'bound' });
+
+    expect(ngMocks.input(fixture.point, 'target')).toBe('bound');
+    expect(fixture.point.componentInstance).toBe(
+      ngMocks.get(fixture.point, mock),
+    );
+    expect(fixture.point.componentInstance.target).toBe('bound');
+  });
+
+  it('finds the mock behind a generated selector beside a private real host', () => {
+    @Directive({ selector: '[activation]', standalone: true })
+    class TargetDirective {
+      @Input() public target = 'private';
+    }
+
+    @Directive({
+      selector: '[target]',
+      standalone: true,
+      hostDirectives: [TargetDirective],
+    })
+    class SiblingDirective {}
+
+    const mock = MockDirective(TargetDirective);
+    TestBed.configureTestingModule({
+      imports: [SiblingDirective, mock],
+    });
+    const fixture = MockRender(TargetDirective, { target: 'bound' });
+
+    expect(ngMocks.input(fixture.point, 'target')).toBe('bound');
+    expect(fixture.point.componentInstance).toBe(
+      ngMocks.get(fixture.point, mock),
+    );
+    expect(fixture.point.componentInstance.target).toBe('bound');
+  });
+
   it('reads the public input when a host has a private input with the same name', () => {
     const fixture = MockRender(
       '<div privateOwner [original]="value"></div>',
@@ -116,6 +168,39 @@ describe('ng-mocks-input:private host bindings', () => {
     output.emit('sent');
     expect(events).toEqual(['sent']);
   });
+
+  it('prefers the owner output when a host exposes the same alias', () => {
+    @Directive({ standalone: true })
+    class SharedHost {
+      @Output() public update = new EventEmitter<string>();
+    }
+
+    TestBed.overrideDirective(PrivateOwnerDirective, {
+      set: {
+        hostDirectives: [
+          {
+            directive: SharedHost,
+            outputs: ['update: originalChange'],
+          },
+        ],
+      },
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div privateOwner (originalChange)="record($event)"></div>',
+      { record: (event: string) => events.push(event) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const output = ngMocks.output<string>(el, 'originalChange');
+
+    // Both emitters are subscribed, but lookup returns the owner's emitter first.
+    expect(output).toBe(
+      ngMocks.get(el, PrivateOwnerDirective).changed,
+    );
+    output.emit('owner');
+    ngMocks.get(el, SharedHost).update.emit('host');
+    expect(events).toEqual(['owner', 'host']);
+  });
 });
 
 describe('ng-mocks-input:host-override', () => {
@@ -133,6 +218,47 @@ describe('ng-mocks-input:host-override', () => {
         ],
       },
     });
+  });
+
+  it('reads the attached host after the forward reference changes', () => {
+    let target: typeof HostDirective | typeof PrivateOwnerDirective =
+      HostDirective;
+    let reads = 0;
+    TestBed.overrideDirective(OwnerDirective, {
+      set: {
+        hostDirectives: [
+          {
+            directive: forwardRef(() => {
+              reads += 1;
+              return target;
+            }),
+            inputs: ['original: renamed'],
+            outputs: ['originalChange: renamedChange'],
+          },
+        ],
+      },
+    });
+    const events: string[] = [];
+    const fixture = MockRender(
+      '<div owner renamed="bound" (renamedChange)="record($event)"></div>',
+      { record: (event: string) => events.push(event) },
+    );
+    const el = ngMocks.find(fixture, 'div');
+    const host = ngMocks.get(el, HostDirective);
+    expect(host.value).toBe('bound');
+
+    // Angular has already bound the input and subscribed to the output.
+    const resolved = reads;
+    target = PrivateOwnerDirective;
+    expect(ngMocks.input<string>(el, 'renamed', undefined)).toBe(
+      'bound',
+    );
+    expect(ngMocks.output(el, 'renamedChange', undefined)).toBe(
+      host.changed,
+    );
+    expect(reads).toBe(resolved);
+    host.changed.emit('sent');
+    expect(events).toEqual(['sent']);
   });
 
   it('uses the exposed host instance when its owner provides the same token', () => {

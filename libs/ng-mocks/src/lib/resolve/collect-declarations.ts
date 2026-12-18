@@ -1,12 +1,13 @@
 /* eslint-disable max-lines */
 
 import { Directive, ɵReflectionCapabilities as ReflectionCapabilities } from '@angular/core';
+import * as angularCore from '@angular/core';
 
 import coreDefineProperty from '../common/core.define-property';
 import { AnyDeclaration, AnyType, DirectiveIo, Type } from '../common/core.types';
 import funcDirectiveIoBuild from '../common/func.directive-io-build';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
-import funcReflectComponentType from '../common/func.reflect-component-type';
+import funcReflectComponentType, { isComponentPending } from '../common/func.reflect-component-type';
 import {
   getBindingOverrides,
   hasBindingOverrides,
@@ -351,6 +352,9 @@ const parsePropMetadata = (
   }
 };
 
+const { ɵɵHostDirectivesFeature: hostFeature } = { ...angularCore };
+const supportsHostInheritance = () => hostFeature && hostFeature([]).ngInherit;
+
 const inheritsHostDirectives = (
   definition: { hostDirectives?: unknown[] } | undefined,
   local: Directive['hostDirectives'],
@@ -378,7 +382,10 @@ const parseHostDirectives = (
     return;
   }
   const override = ngDef && resolveTemplateOverride(ngDef.type, !!declaration.Component, true);
-  if (inheritsHostDirectives(ngDef, override ? override.hostDirectives : hosts)) {
+  const inherits = ngDef
+    ? inheritsHostDirectives(ngDef, override ? override.hostDirectives : hosts)
+    : supportsHostInheritance();
+  if (inherits) {
     declaration.hostParent = {
       type: Object.getPrototypeOf(def),
       // TestBed can compile a plain class with the annotation from its base.
@@ -415,8 +422,9 @@ const parseNgDef = (
   },
   declaration: Declaration,
   inheritedHosts: Directive['hostDirectives'],
+  pending: boolean,
 ): Record<string, unknown> | undefined => {
-  const ngDef = def.ɵcmp ?? def.ɵdir;
+  const ngDef = pending ? undefined : (def.ɵcmp ?? def.ɵdir);
   parseHostDirectives(def, ngDef, declaration, inheritedHosts);
 
   if (declaration.standalone === undefined && ngDef?.standalone !== undefined) {
@@ -426,7 +434,7 @@ const parseNgDef = (
     declaration.standalone = def.ɵpipe.standalone;
   }
 
-  declaration.compiledBindings = { inputs: ngDef?.inputs, outputs: ngDef?.outputs };
+  declaration.compiledBindings = { inputs: ngDef?.inputs, outputs: ngDef?.outputs, pending };
   if (!ngDef) {
     return;
   }
@@ -734,7 +742,14 @@ const parse = (def: any): any => {
       outputs: declaration.outputs.slice(),
     };
   }
-  const compiled = inheritedOverride ? (def.ɵcmp ?? def.ɵdir) : undefined;
+  // Both the Ivy getter and reflectComponentType compile a JIT component.
+  // Keep the decorator metadata available until Angular loads its resources.
+  // Without a compiled definition, class-level bindings exist only on the annotation.
+  const pendingParent =
+    parentDeclarations.compiledBindings?.pending && resolveDirectiveMetadata(parentDeclarations, parent);
+  const base = pendingParent || parentDeclarations;
+  const pending = !!pendingParent || (!!declaration.Component && isComponentPending(def, declaration.Component));
+  const compiled = inheritedOverride && !pending ? (def.ɵcmp ?? def.ɵdir) : undefined;
   declaration.inheritedBindings = {
     // A recompiled child records the effective base overrides. A pending
     // override still exposes the old child bindings, so use the parent instead.
@@ -742,13 +757,15 @@ const parse = (def: any): any => {
       compiled && resolveTemplateOverride(def, !!declaration.Component, true)
         ? compiled
         : (parentDeclarations.compiledBindings ?? {}),
-    inputs: inheritedBindings(parentDeclarations.inputs ?? [], compiled?.inputs),
-    outputs: inheritedBindings(parentDeclarations.outputs ?? [], compiled?.outputs),
+    inputs: inheritedBindings(base.inputs ?? [], compiled?.inputs),
+    outputs: inheritedBindings(base.outputs ?? [], compiled?.outputs),
   };
   appendOutputs(declaration.outputs, declaration.inheritedBindings.outputs);
   const ownInputs = [...declaration.inputs, ...(metadata?.inputs ?? [])];
-  const compiledInputs = parseNgDef(def, declaration, parentDeclarations.hostDirectives);
-  parseReflectComponentType(def, declaration);
+  const compiledInputs = parseNgDef(def, declaration, parentDeclarations.hostDirectives, pending);
+  if (!pending) {
+    parseReflectComponentType(def, declaration);
+  }
   // Collect child metadata before inheritance, preserving the original binding
   // order so multiple aliases on one property keep their decorator precedence.
   const inputs = declaration.inputs;
@@ -794,7 +811,7 @@ const parse = (def: any): any => {
   };
 
   // Angular can already have recompiled the definition with temporary aliases.
-  if (overridden || inheritedOverride) {
+  if (pending || overridden || inheritedOverride) {
     return ngMocksDeclarations;
   }
 
@@ -816,11 +833,19 @@ type HostOwner = AnyType<unknown> & {
 };
 
 export const resolveHostParents = (type: HostOwner, declaration: Declaration = parse(type)) => {
-  // TestBed can add the first host to a base after reflection. Only the
-  // recompiled owner can confirm that Angular inherited the new host.
+  const firstParent = Object.getPrototypeOf(type);
+  if (firstParent === Function.prototype) {
+    return [];
+  }
+  // TestBed can add the first host to a base after reflection. While the owner
+  // awaits compilation, Angular's host feature tells us if it inherits hosts.
   if (!declaration.hostParent) {
-    const override = resolveTemplateOverride(type, !!declaration.Component, true);
-    if (!override || !inheritsHostDirectives(type.ɵcmp ?? type.ɵdir, override.hostDirectives)) {
+    const component = !!declaration.Component;
+    const compiled = resolveTemplateOverride(type, component, true);
+    const inherits = compiled
+      ? inheritsHostDirectives(type.ɵcmp ?? type.ɵdir, compiled.hostDirectives)
+      : resolveTemplateOverride(type, component) && supportsHostInheritance();
+    if (!inherits) {
       return [];
     }
   }
@@ -828,11 +853,7 @@ export const resolveHostParents = (type: HostOwner, declaration: Declaration = p
   // directive can still have a compiled definition from before the override.
   const parents = [];
   let child = declaration;
-  for (
-    let parent = Object.getPrototypeOf(type);
-    parent && parent !== Function.prototype;
-    parent = Object.getPrototypeOf(parent)
-  ) {
+  for (let parent = firstParent; parent && parent !== Function.prototype; parent = Object.getPrototypeOf(parent)) {
     const base: Declaration = parse(parent);
     const current = resolveTemplateOverride(parent, !!base.Component);
     const metadata: Directive | null = current === undefined ? base.Component || base.Directive : current;
@@ -876,7 +897,10 @@ const resolveBindings = (declaration: Declaration, metadata: DirectiveIo[], key:
   const listed = declaration.classBindings[key];
   const compiled = declaration.compiledBindings[key];
   const active = activeBindings(metadata, listed, declaration[key]);
-  return compiled ? orderBindings(active, compiled) : orderBindings(active, undefined, listed, declaration[key]);
+  // An unresolved Ivy definition already uses field order, even before Angular fills the binding map.
+  return compiled
+    ? orderBindings(active, compiled)
+    : orderBindings(active, declaration.compiledBindings.pending ? {} : undefined, listed, declaration[key]);
 };
 
 export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<unknown>) => {

@@ -8,6 +8,12 @@ import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 })
 class TargetDirective {}
 
+@Directive({
+  selector: 'ng-template[row],ng-template[cell]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class TemplateDirective {}
+
 describe('ng-mocks-find-template-ref:static selectors', () => {
   // Angular 9–11 also run View Engine. It drops static attributes
   // from template anchors when no directive input receives them.
@@ -35,5 +41,40 @@ describe('ng-mocks-find-template-ref:static selectors', () => {
       ngMocks.findTemplateRef(fixture, ['cell']).elementRef
         .nativeElement,
     ).toBe(body.nativeNode);
+  });
+});
+
+describe('ng-mocks-find-template-ref:template selectors', () => {
+  if (
+    !(
+      TemplateDirective as typeof TemplateDirective & {
+        ɵdir?: unknown;
+      }
+    ).ɵdir
+  ) {
+    it('needs Ivy directive metadata', () => {
+      expect('ɵdir' in TemplateDirective).toBe(false);
+    });
+
+    return;
+  }
+
+  beforeEach(() => MockBuilder(TemplateDirective));
+
+  it('matches the template tag on a shorthand anchor', () => {
+    // Both anchors belong to ng-template even though Ivy records the inner tag.
+    const fixture = MockRender('<div *row></div><span *cell></span>');
+    const refs = ngMocks.findTemplateRefs(fixture, TemplateDirective);
+    expect(refs.length).toBe(2);
+    expect(ngMocks.findTemplateRefs(fixture, ['row'])).toEqual([
+      refs[0],
+    ]);
+    expect(ngMocks.findTemplateRefs(fixture, ['cell'])).toEqual([
+      refs[1],
+    ]);
+    expect(
+      ngMocks.findTemplateRef(fixture, ['cell']).elementRef
+        .nativeElement,
+    ).toBe(refs[1].elementRef.nativeElement);
   });
 });

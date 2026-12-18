@@ -5,6 +5,7 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { resolveForwardRef } from './func.extract-forward-ref';
+import type { ModuleEntry } from './func.resolve-module-entry';
 import { getGlobalState } from './ng-mocks-universe';
 
 export const recipeKeys = ['useValue', 'useClass', 'useFactory', 'useExisting'];
@@ -49,13 +50,20 @@ export const originalProvider = (provider: object): Record<string, unknown> => {
   return source ? originalProvider(source) : (provider as Record<string, unknown>);
 };
 
-export const snapshotRecipe = (provider: { provide: unknown }) => {
+export const snapshotRecipe = (provider: { provide: unknown }, entry?: ModuleEntry) => {
   const snapshot: Record<string, unknown> = { provide: provider.provide };
   const source = originalProvider(provider);
   for (const key of providerKeys) {
-    // The factory receiver tracks extra descriptors without evaluating inactive aliases.
-    if (key in source && !(key === 'useExisting' && snapshot.useFactory)) {
-      snapshot[key] = source[key];
+    // The cache compares dependencies separately. The factory receiver tracks inactive aliases.
+    if (key !== 'deps' && key in source && !(key === 'useExisting' && snapshot.useFactory)) {
+      // Reuse the selection that kept this recipe. A second getter read can select a different service.
+      if (key === 'multi' && entry && 'rawMulti' in entry) {
+        // An omitted MockProvider flag is undefined, even though its policy is single.
+        snapshot[key] = entry.rawMulti;
+      } else {
+        snapshot[key] =
+          entry && (key === 'useClass' || key === 'useExisting') && key in entry ? entry[key] : source[key];
+      }
     }
   }
   sources.set(snapshot, provider);

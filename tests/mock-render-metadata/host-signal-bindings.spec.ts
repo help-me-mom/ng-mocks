@@ -6,7 +6,13 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
+import {
+  MockComponent,
+  MockDirective,
+  MockRender,
+  MockRenderFactory,
+  ngMocks,
+} from 'ng-mocks';
 
 let transforms = 0;
 
@@ -69,6 +75,27 @@ class OwnerComponent {
   });
 }
 
+@Directive({ selector: '[target]', standalone: true })
+class TargetDirective {
+  public readonly target = input('private');
+}
+
+@Directive({
+  selector: '[target]',
+  standalone: true,
+  hostDirectives: [TargetDirective],
+})
+class SiblingDirective {}
+
+@Component({
+  selector: 'late-signal',
+  standalone: true,
+  template: '',
+})
+class LateComponent {
+  public readonly value = input('initial');
+}
+
 describe('mock-render-metadata:host-signal-bindings', () => {
   // The root TypeScript runner does not compile signal inputs.
   const definition = (
@@ -86,6 +113,221 @@ describe('mock-render-metadata:host-signal-bindings', () => {
 
   beforeEach(() => {
     transforms = 0;
+  });
+
+  it('ignores a private real directive when the bound signal is mocked after factory creation', () => {
+    const render = MockRenderFactory(TargetDirective, undefined, {
+      configureTestBed: false,
+    });
+    // Keep the private real host separate from the public mock registration.
+    TestBed.configureTestingModule({ imports: [SiblingDirective] });
+    TestBed.configureTestingModule({
+      imports: [MockDirective(TargetDirective)],
+    });
+    const fixture = render();
+
+    expect(ngMocks.input(fixture.point, 'target')).toBeUndefined();
+    expect(fixture.point.componentInstance.target()).toBeUndefined();
+  });
+
+  it('keeps the direct mock initializer when a sibling exposes the same signal', () => {
+    const render = MockRenderFactory(TargetDirective, undefined, {
+      configureTestBed: false,
+    });
+    TestBed.configureTestingModule({
+      imports: [SiblingDirective],
+    }).overrideDirective(SiblingDirective, {
+      set: {
+        hostDirectives: [
+          { directive: TargetDirective, inputs: ['target'] },
+        ],
+      },
+    });
+    TestBed.configureTestingModule({
+      imports: [MockDirective(TargetDirective)],
+    });
+    const fixture = render();
+
+    expect(fixture.point.componentInstance.target()).toBeUndefined();
+    fixture.componentRef.setInput('target', 'next');
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.target()).toBe('next');
+  });
+
+  it('ignores a private mock when the real signal is bound after reset', () => {
+    const mock = MockDirective(TargetDirective);
+    TestBed.configureTestingModule({ imports: [mock] });
+    const render = MockRenderFactory(TargetDirective, undefined, {
+      configureTestBed: false,
+    });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TargetDirective, SiblingDirective],
+    }).overrideDirective(SiblingDirective, {
+      set: { hostDirectives: [mock] },
+    });
+    const fixture = render();
+
+    expect(ngMocks.input(fixture.point, 'target')).toBe('private');
+    expect(fixture.point.componentInstance.target()).toBe('private');
+  });
+
+  it('reads the real signal when an override makes the original mock private', () => {
+    const mock = MockDirective(HostDirective);
+    TestBed.configureTestingModule({
+      imports: [TargetComponent],
+    }).overrideComponent(TargetComponent, {
+      set: {
+        hostDirectives: [
+          { directive: mock, inputs: ['original: publicValue'] },
+        ],
+      },
+    });
+    const render = MockRenderFactory(TargetComponent, undefined, {
+      configureTestBed: false,
+    });
+    TestBed.overrideComponent(TargetComponent, {
+      set: {
+        hostDirectives: [
+          mock,
+          {
+            directive: HostDirective,
+            inputs: ['original: publicValue'],
+          },
+        ],
+      },
+    });
+    const fixture = render();
+
+    expect(ngMocks.input(fixture.point, 'publicValue')).toBe(7);
+    expect(transforms).toBe(0);
+  });
+
+  it('reads the mock signal when an override makes the original host private', () => {
+    TestBed.configureTestingModule({ imports: [TargetComponent] });
+    const render = MockRenderFactory(TargetComponent, undefined, {
+      configureTestBed: false,
+    });
+    TestBed.overrideComponent(TargetComponent, {
+      set: {
+        hostDirectives: [
+          HostDirective,
+          {
+            directive: MockDirective(HostDirective),
+            inputs: ['original: publicValue'],
+          },
+        ],
+      },
+    });
+    const fixture = render();
+
+    expect(
+      ngMocks.input(fixture.point, 'publicValue'),
+    ).toBeUndefined();
+    expect(transforms).toBe(0);
+  });
+
+  it('keeps distinct initializers when a mock and its real host expose the same signal', () => {
+    const mock = MockDirective(HostDirective);
+    TestBed.configureTestingModule({
+      imports: [TargetComponent],
+    }).overrideComponent(TargetComponent, {
+      set: {
+        hostDirectives: [
+          { directive: mock, inputs: ['original: publicValue'] },
+          {
+            directive: HostDirective,
+            inputs: ['original: publicValue'],
+          },
+        ],
+      },
+    });
+    const fixture = MockRender(TargetComponent);
+    expect(
+      ngMocks.input(fixture.point, 'publicValue'),
+    ).toBeUndefined();
+    expect(transforms).toBe(0);
+
+    fixture.componentRef.setInput('publicValue', '4');
+    fixture.detectChanges();
+    expect(ngMocks.input(fixture.point, 'publicValue')).toBe('4');
+    expect(transforms).toBe(1);
+  });
+
+  it('reads the mock signal when an override removes its source provider', () => {
+    const mock = MockComponent(LateComponent);
+    TestBed.configureTestingModule({
+      imports: [mock],
+    }).overrideComponent(mock, {
+      set: { providers: [] },
+    });
+    const fixture = MockRender(mock);
+    expect(fixture.point.componentInstance.value()).toBeUndefined();
+  });
+
+  it('keeps the installed injector for a mocked signal without explicit bindings', () => {
+    class Dependency {}
+    const render = MockRenderFactory(LateComponent);
+    render.configureTestBed();
+    TestBed.configureTestingModule({
+      imports: [MockComponent(LateComponent)],
+      providers: [
+        { provide: Dependency, useFactory: () => new Dependency() },
+      ],
+    });
+    const before = ngMocks.get(Dependency);
+    const fixture = render();
+    expect(fixture.debugElement.injector.get(Dependency)).toBe(
+      before,
+    );
+    fixture.componentRef.setInput('value', 'bound');
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.value()).toBe('bound');
+  });
+
+  it('keeps the installed wrapper for a mocked host without explicit bindings', () => {
+    const render = MockRenderFactory(TargetComponent);
+    render.configureTestBed();
+    const wrapper = render.declaration;
+    TestBed.configureTestingModule({
+      imports: [MockComponent(TargetComponent)],
+    });
+    const fixture = render();
+    expect(render.declaration).toBe(wrapper);
+    fixture.componentRef.setInput('publicValue', 'bound');
+    fixture.detectChanges();
+    expect(ngMocks.input(fixture.point, 'publicValue')).toBe('bound');
+    expect(transforms).toBe(0);
+  });
+
+  it('retains the installed wrapper when an explicit signal binding receives a mock', () => {
+    const render = MockRenderFactory(LateComponent, ['value']);
+    render.configureTestBed();
+    const wrapper = render.declaration;
+    TestBed.configureTestingModule({
+      imports: [MockComponent(LateComponent)],
+    });
+    const fixture = render({ value: 'bound' });
+
+    expect(render.declaration).toBe(wrapper);
+    expect(fixture.point.componentInstance.value()).toBe('bound');
+  });
+
+  it('retains the installed wrapper for an explicit input on a mocked host', () => {
+    const render = MockRenderFactory(TargetComponent, [
+      'publicValue',
+    ]);
+    render.configureTestBed();
+    const wrapper = render.declaration;
+    TestBed.configureTestingModule({
+      imports: [MockComponent(TargetComponent)],
+    });
+    const fixture = render({ publicValue: '5' });
+
+    expect(render.declaration).toBe(wrapper);
+    // The mocked signal receives the binding without running its original transform.
+    expect(ngMocks.input(fixture.point, 'publicValue')).toBe('5');
+    expect(transforms).toBe(0);
   });
 
   describe('shared with owner', () => {

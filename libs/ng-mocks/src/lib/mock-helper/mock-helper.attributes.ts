@@ -1,6 +1,5 @@
 import { DirectiveIoParsed } from '../common/core.types';
 import { findBinding } from '../common/func.directive-io-parse';
-import funcGetType from '../common/func.get-type';
 import funcIsMock from '../common/func.is-mock';
 import { MockedDebugElement } from '../mock-render/types';
 
@@ -9,6 +8,7 @@ import funcGetLastFixture from './func.get-last-fixture';
 import funcParseProviderTokensDirectives, {
   getDirectiveTokens,
   getIvyBindings,
+  getIvyBindingTargets,
 } from './func.parse-provider-tokens-directives';
 import mockHelperGet from './mock-helper.get';
 
@@ -21,59 +21,50 @@ const parseArgs = (args: any[]): [MockedDebugElement | null | undefined, string,
 ];
 
 const resolveAttributes = (
-  token: unknown,
+  el: MockedDebugElement | null | undefined,
   attr: 'inputs' | 'outputs',
   selector: string,
-  direct = true,
-): Array<{ token: unknown; parsed: DirectiveIoParsed }> => {
-  const meta = funcParseProviderTokensDirectives(token);
-  const parsed = direct && findBinding(meta?.[attr], selector);
-  const bindings = parsed ? [{ token, parsed }] : [];
-
-  for (const host of meta?.hostDirectives || []) {
-    if (typeof host === 'object') {
-      const exposed = findBinding(host[attr], selector);
-      if (exposed) {
-        // A real host and its mock can expose different aliases on the same node.
-        bindings.push(...resolveAttributes(funcGetType(host), attr, exposed.name));
-      }
+  entries: ReturnType<typeof getIvyBindings>,
+) => {
+  const directives = getDirectiveTokens(el);
+  const targets = entries ? getIvyBindingTargets(entries, selector) : [];
+  if (!entries) {
+    for (let index = 0; index < directives.length; index += 1) {
+      targets.push({ index, name: selector, privateName: false });
+    }
+  }
+  const direct: Array<{ index: number; token: unknown; parsed: DirectiveIoParsed }> = [];
+  const hosts: typeof direct = [];
+  for (const { index, name, privateName } of targets) {
+    // Angular has already resolved host forward references and selected the attached directive.
+    const token = directives[index - (entries?.start ?? 0)];
+    const parsed = findBinding(funcParseProviderTokensDirectives(token)?.[attr], name, privateName);
+    if (parsed) {
+      // Older tuples mix renamed host bindings with the owner's own bindings.
+      const bindings = privateName && (parsed.alias || parsed.name) !== selector ? hosts : direct;
+      bindings.push({ index, token, parsed });
     }
   }
 
-  return bindings;
+  return [...direct, ...hosts];
 };
 
 const detectAttribute = (el: MockedDebugElement | null | undefined, attr: 'inputs' | 'outputs', sel: string) => {
-  const directives = getDirectiveTokens(el);
   const entries = getIvyBindings(el, attr, sel);
-  // A host directive can precede its owner and have a private binding with the same name.
-  for (let index = 0; index < directives.length; index += 1) {
-    const token = directives[index];
-    const direct = !entries || entries.direct.indexOf(entries.start + index) !== -1;
-    for (const binding of resolveAttributes(token, attr, sel, direct)) {
-      // A provider for the same token can hide the instance that received the binding.
-      let bound;
-      if (entries) {
-        const target = entries.start + directives.indexOf(binding.token);
-        if (entries.host.indexOf(target) === -1 && entries.direct.indexOf(target) === -1) {
-          continue;
-        }
-        bound = entries.instance(target);
-      }
-      const instance = bound ?? mockHelperGet(el, binding.token);
-      const { parsed } = binding;
-      // Mock models keep their emitters separate from the original signal property.
-      const output =
-        attr === 'outputs' && funcIsMock(instance)
-          ? findBinding(instance.__ngMocksConfig.outputs, parsed.alias || parsed.name)
-          : undefined;
-      try {
-        const value = instance[output?.name ?? parsed.name];
+  for (const { index, token, parsed } of resolveAttributes(el, attr, sel, entries)) {
+    // A provider for the same token can hide the instance that received the binding.
+    const instance = entries?.instance(index) ?? mockHelperGet(el, token);
+    // Mock models keep their emitters separate from the original signal property.
+    const output =
+      attr === 'outputs' && funcIsMock(instance)
+        ? findBinding(instance.__ngMocksConfig.outputs, parsed.alias || parsed.name)
+        : undefined;
+    try {
+      const value = instance[output?.name ?? parsed.name];
 
-        return attr === 'inputs' && parsed.isSignal && typeof value === 'function' ? value() : value;
-      } catch {
-        // Another directive can expose the same alias when a getter or required signal throws.
-      }
+      return attr === 'inputs' && parsed.isSignal && typeof value === 'function' ? value() : value;
+    } catch {
+      // Another directive can expose the same alias when a getter or required signal throws.
     }
   }
 

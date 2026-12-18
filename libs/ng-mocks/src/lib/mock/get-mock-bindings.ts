@@ -2,9 +2,14 @@ import { AnyType, DirectiveIo } from '../common/core.types';
 import funcDirectiveIoBuild from '../common/func.directive-io-build';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
+import collectDeclarations from '../resolve/collect-declarations';
 import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
-type CompiledBindings = { inputs: Record<string, unknown>; outputs: Record<string, unknown> };
+// Pending JIT components have only the aliases collected from their decorators.
+const hasAlias = (source: AnyType<unknown>, key: 'inputs' | 'outputs', publicName: string): boolean => {
+  const { compiledBindings } = collectDeclarations(source);
+  return compiledBindings.pending || !!compiledBindings[key]?.[publicName];
+};
 
 export const reserveProperty = (reserved: Set<string | symbol>, name: string): string => {
   let property = name;
@@ -16,19 +21,18 @@ export const reserveProperty = (reserved: Set<string | symbol>, name: string): s
 };
 
 export default (
-  source: AnyType<unknown> & { ɵcmp?: CompiledBindings; ɵdir?: CompiledBindings },
+  source: AnyType<unknown>,
   mock: AnyType<unknown>,
   bindings: DirectiveIo[],
-  key: keyof CompiledBindings,
+  key: 'inputs' | 'outputs',
   reserved: Set<string | symbol>,
 ): DirectiveIo[] => {
   const fields = new Set<string>();
-  const compiled = source.ɵcmp ?? source.ɵdir;
   return resolvePublicBindings(bindings).map(binding => {
     const parsed = funcDirectiveIoParse(binding);
     const { name, alias } = parsed;
     const publicName = alias || name;
-    if (!fields.has(name) || !compiled || !compiled[key][publicName]) {
+    if (!fields.has(name) || !hasAlias(source, key, publicName)) {
       fields.add(name);
       return binding;
     }

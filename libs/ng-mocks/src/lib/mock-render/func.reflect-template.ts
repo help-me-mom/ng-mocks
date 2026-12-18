@@ -7,10 +7,11 @@ import { AnyType, DirectiveIo, Type } from '../common/core.types';
 import decorateInputs from '../common/decorate.inputs';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcGetName from '../common/func.get-name';
+import { readMockOf } from '../common/func.get-source-of-mock';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isStandalone } from '../common/func.is-standalone';
 import stripSelectorExclusions from '../common/func.strip-selector-exclusions';
-import { rememberTemplateOverrides } from '../common/ng-mocks-template-overrides';
+import { hasBindingOverrides, rememberTemplateOverrides } from '../common/ng-mocks-template-overrides';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 import resolvePublicBindings from '../resolve/resolve-public-bindings';
@@ -71,11 +72,68 @@ const registerTemplateMiddleware = (template: Type<unknown>, meta: Directive): v
   });
 };
 
-export const getTemplateMetadata = (template: AnyType<unknown>): Directive => {
-  if (!isNgDef(template, 'c') && !isNgDef(template, 'd')) {
-    return {};
+// Generated decorators can reverse binding order and use forwarding properties
+// for inherited aliases. The mock records its original fields at creation.
+export const getRenderBindings = (type: Type<unknown>, meta: Directive, key: 'inputs' | 'outputs'): DirectiveIo[] => {
+  const active = meta[key];
+  // A subclass can add bindings that the base mock did not generate.
+  if (!active || !readMockOf(type) || !Object.prototype.hasOwnProperty.call(type.prototype, '__ngMocksConfig')) {
+    return active ?? [];
+  }
+  const original: DirectiveIo[] = type.prototype.__ngMocksConfig[key] ?? active;
+  if (!hasBindingOverrides(type)) {
+    return original;
+  }
+  const remaining = new Map<string, DirectiveIo>();
+  for (const binding of active) {
+    const { name, alias } = funcDirectiveIoParse(binding);
+    remaining.set(alias || name, binding);
+  }
+  const bindings: DirectiveIo[] = [];
+  for (const binding of original) {
+    const { name, alias } = funcDirectiveIoParse(binding);
+    if (remaining.delete(alias || name)) {
+      bindings.push(binding);
+    }
+  }
+  return [...bindings, ...remaining.values()];
+};
+
+export const getPublicNames = (definitions: DirectiveIo[]) => {
+  // A single public binding can target the declaration and one or more hosts.
+  const names: string[] = [];
+  const recipients = new Map<string, number>();
+  for (const definition of definitions) {
+    const { name, alias } = funcDirectiveIoParse(definition);
+    const key = alias || name;
+    const count = recipients.get(key) || 0;
+    if (!count) {
+      names.push(key);
+    }
+    recipients.set(key, count + 1);
   }
 
+  return { names, recipients };
+};
+
+export const getInputBindings = (inputs: DirectiveIo[], bindings?: unknown[] | null) => {
+  const signals = new Map<string, string>();
+  const aliases = new Map<string, string>();
+  for (const definition of inputs) {
+    const { name, alias, isSignal } = funcDirectiveIoParse(definition);
+    if (alias && (!bindings || bindings.indexOf(alias) !== -1)) {
+      // When inherited aliases target one field, the last initial binding wins.
+      aliases.set(name, alias);
+    }
+    if (isSignal) {
+      signals.set(alias || name, name);
+    }
+  }
+
+  return { aliases, signals };
+};
+
+export const getTemplateMetadata = (template: AnyType<unknown>): Directive => {
   const meta = coreReflectDirectiveResolve(template);
   // The wrapper binds all exposures. A generated declaration inherits its own hosts.
   return { ...meta, selector: meta.selector ?? '', hostDirectives: resolveHostDirectives(template) };
@@ -106,8 +164,10 @@ const matchesBindings = (selector: string, bindings: string[]) =>
     return stripSelectorExclusions(remaining) === '';
   });
 
+const isElementSelector = (selector: string) => !!selector && !/[\s,.:[\]]/.test(selector);
+
 export const getTemplateSelector = (template: Type<unknown>, selector: string | undefined, bindings: string[]) => {
-  if (selector === undefined || (selector && !/[\s,.:[\]]/.test(selector))) {
+  if (selector === undefined || isElementSelector(selector)) {
     return { selector };
   }
 

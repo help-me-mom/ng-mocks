@@ -2,7 +2,13 @@ import { ResourceLoader } from '@angular/compiler';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import {
+  MockBuilder,
+  MockComponent,
+  MockRender,
+  MockRenderFactory,
+  ngMocks,
+} from 'ng-mocks';
 
 let constructions = 0;
 
@@ -49,6 +55,126 @@ describe('issue-15004:resources', () => {
 
   beforeEach(() => {
     constructions = 0;
+  });
+
+  it('creates a factory for an inline component while another template is pending', async () => {
+    const templateUrl = 'pending-inline-issue-15004.html';
+    class PendingComponent {}
+    Component({
+      selector: 'pending-inline-issue-15004',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      templateUrl,
+    })(PendingComponent);
+    const requests: string[] = [];
+    TestBed.configureTestingModule({
+      declarations: [PendingComponent, TargetComponent],
+    });
+    TestBed.configureCompiler({
+      providers: [
+        {
+          provide: ResourceLoader,
+          useValue: {
+            get: (url: string): Promise<string> => {
+              requests.push(url);
+              return Promise.resolve('loaded');
+            },
+          },
+        },
+      ],
+    });
+
+    const render = MockRenderFactory(TargetComponent, [], {
+      configureTestBed: false,
+    });
+    // View Engine must compile the wrapper with the external template.
+    render.configureTestBed();
+    expect(requests.length).toBe(0);
+    await TestBed.compileComponents();
+
+    expect(requests.length).toBe(1);
+    expect(requests[0]).toContain(templateUrl);
+    expect(ngMocks.formatText(render())).toBe('target');
+    expect(constructions).toBe(1);
+  });
+
+  it('creates a factory for a mock while an unrelated template is pending', async () => {
+    const templateUrl = 'pending-factory-issue-15004.html';
+    class PendingComponent {}
+    Component({
+      selector: 'pending-factory-issue-15004',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      templateUrl,
+    })(PendingComponent);
+    const requests: string[] = [];
+    TestBed.configureTestingModule({
+      declarations: [
+        PendingComponent,
+        MockComponent(TargetComponent),
+      ],
+    });
+    TestBed.configureCompiler({
+      providers: [
+        {
+          provide: ResourceLoader,
+          useValue: {
+            get: (url: string): Promise<string> => {
+              requests.push(url);
+              return Promise.resolve('loaded');
+            },
+          },
+        },
+      ],
+    });
+
+    const render = MockRenderFactory(TargetComponent, [], {
+      configureTestBed: false,
+    });
+    render.configureTestBed();
+    expect(requests.length).toBe(0);
+    await TestBed.compileComponents();
+
+    expect(requests.length).toBe(1);
+    expect(requests[0]).toContain(templateUrl);
+    expect(render().point.nativeElement.tagName).toBe(
+      'TARGET-ISSUE-15004',
+    );
+    expect(constructions).toBe(0);
+  });
+
+  it('creates a mock before Angular loads the original template', async () => {
+    const templateUrl = 'pending-mock-issue-15004.html';
+    class PendingMockComponent {}
+    Component({
+      selector: 'pending-mock-issue-15004',
+      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+      templateUrl,
+    })(PendingMockComponent);
+    const requests: string[] = [];
+    TestBed.configureCompiler({
+      providers: [
+        {
+          provide: ResourceLoader,
+          useValue: {
+            get: (url: string): Promise<string> => {
+              requests.push(url);
+              return Promise.resolve('original');
+            },
+          },
+        },
+      ],
+    });
+
+    const mock = MockComponent(PendingMockComponent);
+    TestBed.configureTestingModule({ declarations: [mock] });
+    expect(requests.length).toBe(0);
+    await TestBed.compileComponents();
+    const fixture = TestBed.createComponent(mock);
+    fixture.detectChanges();
+
+    expect(
+      fixture.componentInstance instanceof PendingMockComponent,
+    ).toBe(true);
+    expect(ngMocks.formatText(fixture)).toBe('');
   });
 
   it('lets Angular fetch an external template before inspecting the component definition', async () => {

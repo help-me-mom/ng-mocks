@@ -93,6 +93,7 @@ const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) 
   const values = new Map<string, string>();
   const classes = new Set<string>();
   const isElement = node.nativeNode?.nodeType === 1;
+  let templateTag: string | undefined;
   const { _tNode, _lView } = node.injector as {
     _tNode?: { classBindings?: number; styleBindings?: number };
     _lView?: { 1?: { data?: unknown[] } };
@@ -116,6 +117,7 @@ const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) 
         marker = attr;
         // On a shorthand template the preceding names belong to the inner element.
         if (marker === 4 && !isElement) {
+          templateTag = 'ng-template';
           names.clear();
           values.clear();
           classes.clear();
@@ -138,7 +140,7 @@ const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) 
     }
   }
 
-  return { names, values, classes };
+  return { names, values, classes, templateTag };
 };
 
 export const getIvyAttributeNames = (attrs: Array<string | number>, node: MockedDebugNode): Set<string> =>
@@ -174,7 +176,7 @@ const collectAttributes = (node: MockedDebugNode) => {
     return { inputs, names, values, classes, tag: elDef?.element.name };
   }
 
-  const { names, values, classes } = getIvyAttributes(tNode.attrs || [], node);
+  const { names, values, classes, templateTag } = getIvyAttributes(tNode.attrs || [], node);
   for (const attr of names) {
     // Angular input tables can inherit Object.prototype; only declared bindings count.
     const input = tNode.inputs && Object.prototype.hasOwnProperty.call(tNode.inputs, attr) && tNode.inputs[attr];
@@ -187,7 +189,7 @@ const collectAttributes = (node: MockedDebugNode) => {
     }
   }
 
-  return { inputs, names, values, classes, tag: tNode.value ?? tNode.tagName };
+  return { inputs, names, values, classes, tag: templateTag ?? tNode.value ?? tNode.tagName };
 };
 
 export const getBoundInputs = (node: MockedDebugNode): string[] => collectAttributes(node).inputs;

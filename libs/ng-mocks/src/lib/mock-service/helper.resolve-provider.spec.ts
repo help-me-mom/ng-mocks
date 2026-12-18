@@ -53,6 +53,31 @@ describe('helper.resolve-provider', () => {
     expect(calls).toEqual([]);
   });
 
+  it('takes multi from the configured value when remapping an override', () => {
+    class Target {}
+    class Page {}
+    class MockPage {}
+    // A builder normally wraps overrides in factories. Supply the value recipe to the resolver directly.
+    const configured = Object.freeze({
+      provide: Target,
+      useValue: Page,
+      multi: true,
+    });
+    ngMocksUniverse.builtProviders.set(Target, configured);
+    ngMocksUniverse.cacheDeclarations.set(Page, MockPage);
+
+    const actual: ValueProvider = resolveProvider(
+      { provide: Target, useValue: Target },
+      new CoreDefStack<unknown, unknown>(),
+    );
+    expect(actual).toEqual({
+      provide: Target,
+      useValue: MockPage,
+      multi: true,
+    });
+    expect(configured.useValue).toBe(Page);
+  });
+
   it('keeps the selected class when it revisits a generated provider', () => {
     class Target {}
     class MockTarget {}

@@ -46,6 +46,12 @@ const hasAccessorListener = (el: DebugElement, accessor: object, events: string[
   if (hasRendererListener(accessor, el.nativeElement, events)) {
     return true;
   }
+  // Browsers can install an event property without calling addEventListener.
+  for (const name of events) {
+    if (el.nativeElement && typeof el.nativeElement[`on${name}`] === 'function') {
+      return true;
+    }
+  }
   // A custom control can call a registration or write field during setup.
   // Its renderer listener stays on the control because the field cannot safely be wrapped.
   const key = events === formEvents.registerOnChange ? 'registerOnChange' : 'registerOnTouched';
