@@ -25,6 +25,7 @@ class CustomControl {
 }
 
 describe('hasFormListener', () => {
+  type RemoveListener = ReturnType<EventManager['addEventListener']>;
   it('observes a View Engine service injected alongside NgControl', () => {
     // The root compiler uses Ivy. View Engine records constructor dependencies on the element.
     const node = new DebugElement(document.createElement('input'));
@@ -76,6 +77,53 @@ describe('hasFormListener', () => {
     next.remove();
     TestBed.resetTestingModule();
     expect(service.value).toBe(Accessor);
+  });
+
+  it('observes both View Engine services when a private key shadows a public one', () => {
+    const node = new DebugElement(document.createElement('input'));
+    const manager = TestBed.inject(EventManager);
+    class Accessor {
+      public remove = manager.addEventListener(
+        node.nativeElement,
+        'input',
+        () => undefined,
+      );
+    }
+    const regular = { token: Accessor, value: Accessor };
+    const privateService = { token: Accessor, value: Accessor };
+    const inherited = { token: Accessor, value: Accessor };
+    const elDef = {
+      element: { publicProviders: {}, allProviders: {} },
+    };
+    elDef.element.publicProviders = {
+      control: {
+        parent: elDef,
+        flags: 0,
+        provider: { token: NgControl },
+      },
+      service: { parent: elDef, flags: 512, provider: regular },
+    };
+    elDef.element.allProviders = {
+      service: {
+        parent: elDef,
+        flags: 512 | 8192,
+        provider: privateService,
+      },
+      other: { parent: {}, flags: 512, provider: inherited },
+    };
+    const prototype = { addChild: () => undefined };
+    installViewEngineAccessors(prototype);
+    const debugElement = Object.create(prototype);
+    debugElement._debugContext = { elDef };
+    debugElement.nativeElement = node.nativeElement;
+
+    const first = new regular.value();
+    const second = new privateService.value();
+    expect(hasFormListener(node, ['input'], first)).toBe(true);
+    expect(hasFormListener(node, ['input'], second)).toBe(true);
+    expect(inherited.value).toBe(Accessor);
+    first.remove();
+    second.remove();
   });
 
   it('observes local services used by a View Engine accessor alias', () => {
@@ -194,6 +242,369 @@ describe('hasFormListener', () => {
     expect(hasFormListener(node, ['blur'], accessor)).toBe(true);
     accessor.remove();
     expect(hasFormListener(node, ['blur'], accessor)).toBe(false);
+  });
+
+  it('attributes View Engine multi listeners to the services that retained their removers', () => {
+    const node = new DebugElement(document.createElement('input'));
+    const manager = TestBed.inject(EventManager);
+    let reads = 0;
+    const create = () => [
+      new Proxy(
+        {
+          remove: manager.addEventListener(
+            node.nativeElement,
+            'input',
+            () => undefined,
+          ),
+          get value() {
+            reads += 1;
+            return 'initial';
+          },
+          hidden: true,
+        },
+        {
+          getOwnPropertyDescriptor: (target, key) =>
+            key === 'hidden'
+              ? undefined
+              : Object.getOwnPropertyDescriptor(target, key),
+        },
+      ),
+      {
+        remove: manager.addEventListener(
+          node.nativeElement,
+          'blur',
+          () => undefined,
+        ),
+      },
+    ];
+    const provider = { token: NG_VALUE_ACCESSOR, value: create };
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      accessors: { parent: elDef, flags: 1024, provider },
+    };
+    const prototype = { addChild: () => undefined };
+    installViewEngineAccessors(prototype);
+    const debugElement = Object.create(prototype);
+    debugElement._debugContext = { elDef };
+    debugElement.nativeElement = node.nativeElement;
+
+    const [first, second] = provider.value();
+    expect(reads).toBe(0);
+    expect(hasFormListener(node, ['input'], first)).toBe(true);
+    expect(hasFormListener(node, ['blur'], first)).toBe(false);
+    expect(hasFormListener(node, ['input'], second)).toBe(false);
+    expect(hasFormListener(node, ['blur'], second)).toBe(true);
+    first.remove();
+    expect(hasFormListener(node, ['input'], first)).toBe(false);
+    expect(hasFormListener(node, ['blur'], second)).toBe(true);
+    second.remove();
+  });
+
+  it('does not assign a multi provider listener to a sibling without a matching remover', () => {
+    const node = new DebugElement(document.createElement('input'));
+    const manager = TestBed.inject(EventManager);
+    const create = () => {
+      const remove = manager.addEventListener(
+        node.nativeElement,
+        'blur',
+        () => undefined,
+      );
+      remove();
+      // A local multi provider can supply an accessor alongside a primitive value.
+      return [
+        {
+          cleanup: [
+            manager.addEventListener(
+              node.nativeElement,
+              'input',
+              () => undefined,
+            ),
+          ],
+        },
+        { remove },
+        false,
+      ] as const;
+    };
+    const provider = { token: 'parts', value: create };
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      parts: { parent: elDef, flags: 1024, provider },
+      control: {
+        parent: elDef,
+        flags: 0,
+        provider: { token: NgControl },
+      },
+    };
+    const prototype = { addChild: () => undefined };
+    installViewEngineAccessors(prototype);
+    const debugElement = Object.create(prototype);
+    debugElement._debugContext = { elDef };
+    debugElement.nativeElement = node.nativeElement;
+
+    const [first, second, flag] = provider.value();
+    expect(flag).toBe(false);
+    expect(hasFormListener(node, ['input'], first)).toBe(true);
+    expect(hasFormListener(node, ['input'], second)).toBe(false);
+    expect(hasFormListener(node, ['blur'], second)).toBe(false);
+    first.cleanup[0]();
+    expect(hasFormListener(node, ['input'], first)).toBe(false);
+  });
+
+  it('keeps earlier View Engine registrations when a factory hides one of its cleanup callbacks', () => {
+    const node = new DebugElement(document.createElement('input'));
+    const manager = TestBed.inject(EventManager);
+    let removeBlur: RemoveListener = () => undefined;
+    const existing = { cleanup: new Map<string, RemoveListener>() };
+    const create = (accessor: typeof existing) => {
+      accessor.cleanup.set(
+        'input',
+        manager.addEventListener(
+          node.nativeElement,
+          'input',
+          () => undefined,
+        ),
+      );
+      removeBlur = manager.addEventListener(
+        node.nativeElement,
+        'blur',
+        () => undefined,
+      );
+      return [accessor];
+    };
+    const provider = { token: NG_VALUE_ACCESSOR, value: create };
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      accessors: { parent: elDef, flags: 1024, provider },
+    };
+    const prototype = { addChild: () => undefined };
+    installViewEngineAccessors(prototype);
+    const debugElement = Object.create(prototype);
+    debugElement._debugContext = { elDef };
+    debugElement.nativeElement = node.nativeElement;
+
+    const [accessor] = provider.value(existing);
+    expect(accessor).toBe(existing);
+    expect(hasFormListener(node, ['input'], existing)).toBe(true);
+    expect(hasFormListener(node, ['blur'], existing)).toBe(true);
+    removeBlur();
+    expect(hasFormListener(node, ['blur'], existing)).toBe(false);
+    expect(hasFormListener(node, ['input'], existing)).toBe(true);
+    existing.cleanup.get('input')!();
+    expect(hasFormListener(node, ['input'], existing)).toBe(false);
+  });
+
+  it('keeps earlier listeners on an accessor returned indirectly by a View Engine factory', () => {
+    // The injector can return a service that is absent from the factory arguments.
+    const node = new DebugElement(document.createElement('input'));
+    const manager = TestBed.inject(EventManager);
+    class Accessor {
+      public removeInput = manager.addEventListener(
+        node.nativeElement,
+        'input',
+        () => undefined,
+      );
+    }
+    const service = { token: Accessor, value: Accessor };
+    let removeBlur: RemoveListener = () => undefined;
+    const create = (injector: Injector) => {
+      removeBlur = manager.addEventListener(
+        node.nativeElement,
+        'blur',
+        () => undefined,
+      );
+      return [injector.get(Accessor)];
+    };
+    const provider = { token: NG_VALUE_ACCESSOR, value: create };
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      control: {
+        parent: elDef,
+        flags: 0,
+        provider: { token: NgControl },
+      },
+      service: { parent: elDef, flags: 512, provider: service },
+      accessors: { parent: elDef, flags: 1024, provider },
+    };
+    const prototype = { addChild: () => undefined };
+    installViewEngineAccessors(prototype);
+    const debugElement = Object.create(prototype);
+    debugElement._debugContext = { elDef };
+    debugElement.nativeElement = node.nativeElement;
+    const existing = new service.value();
+    const injector = Injector.create({
+      providers: [{ provide: Accessor, useValue: existing }],
+    });
+    const [accessor] = provider.value(injector);
+
+    expect(accessor).toBe(existing);
+    expect(hasFormListener(node, ['input'], accessor)).toBe(true);
+    expect(hasFormListener(node, ['blur'], accessor)).toBe(true);
+    removeBlur();
+    expect(hasFormListener(node, ['input'], accessor)).toBe(true);
+    existing.removeInput();
+    expect(hasFormListener(node, ['input', 'blur'], accessor)).toBe(
+      false,
+    );
+  });
+
+  it('separates View Engine factory listeners by their cleanup collections', () => {
+    const node = new DebugElement(document.createElement('input'));
+    const manager = TestBed.inject(EventManager);
+    const cleanup: { change: RemoveListener } = Object.create(null);
+    const create = () => {
+      const input = manager.addEventListener(
+        node.nativeElement,
+        'input',
+        () => undefined,
+      );
+      const blur = manager.addEventListener(
+        node.nativeElement,
+        'blur',
+        () => undefined,
+      );
+      cleanup.change = manager.addEventListener(
+        node.nativeElement,
+        'change',
+        () => undefined,
+      );
+      return [
+        {
+          manager,
+          selected: new Proxy(new Set<string>(), {}),
+          cleanup: new Map([['input', input]]),
+        },
+        { cleanup, removers: new Set([blur, () => undefined]) },
+      ] as const;
+    };
+    const provider = { token: NG_VALUE_ACCESSOR, value: create };
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      accessors: { parent: elDef, flags: 1024, provider },
+    };
+    const prototype = { addChild: () => undefined };
+    installViewEngineAccessors(prototype);
+    const debugElement = Object.create(prototype);
+    debugElement._debugContext = { elDef };
+    debugElement.nativeElement = node.nativeElement;
+
+    const [first, second] = provider.value();
+    expect(hasFormListener(node, ['input'], first)).toBe(true);
+    expect(hasFormListener(node, ['change', 'blur'], first)).toBe(
+      false,
+    );
+    expect(hasFormListener(node, ['input'], second)).toBe(false);
+    expect(hasFormListener(node, ['change'], second)).toBe(true);
+    expect(hasFormListener(node, ['blur'], second)).toBe(true);
+    first.cleanup.get('input')!();
+    cleanup.change();
+    for (const remove of second.removers) {
+      remove();
+    }
+    expect(hasFormListener(node, ['input'], first)).toBe(false);
+    expect(hasFormListener(node, ['change', 'blur'], second)).toBe(
+      false,
+    );
+  });
+
+  it('dispatches opaque factory events for an existing accessor beside a new multi value', () => {
+    const node = new DebugElement(document.createElement('input'));
+    const manager = TestBed.inject(EventManager);
+    let removeInput: RemoveListener = () => undefined;
+    const create = (accessor: object) => {
+      removeInput = manager.addEventListener(
+        node.nativeElement,
+        'input',
+        () => undefined,
+      );
+      return [{}, accessor];
+    };
+    const provider = { token: 'parts', value: create };
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      parts: { parent: elDef, flags: 1024, provider },
+      control: {
+        parent: elDef,
+        flags: 0,
+        provider: { token: NgControl },
+      },
+    };
+    const prototype = { addChild: () => undefined };
+    installViewEngineAccessors(prototype);
+    const debugElement = Object.create(prototype);
+    debugElement._debugContext = { elDef };
+    debugElement.nativeElement = node.nativeElement;
+
+    const [value, existing] = provider.value({});
+    expect(hasFormListener(node, ['input'], existing)).toBe(true);
+    removeInput();
+    expect(hasFormListener(node, ['input'], existing)).toBe(false);
+    expect(hasFormListener(node, ['input'], value)).toBe(false);
+  });
+
+  it('distinguishes a View Engine control factory from its accessor dependencies', () => {
+    // View Engine passes the resolved list to the factory. The root runner uses Ivy.
+    const node = new DebugElement(document.createElement('input'));
+    const manager = TestBed.inject(EventManager);
+    class Accessor {
+      public writeValue(): void {}
+      public registerOnChange() {
+        return manager.addEventListener(
+          node.nativeElement,
+          'input',
+          () => undefined,
+        );
+      }
+      public registerOnTouched() {
+        return manager.addEventListener(
+          node.nativeElement,
+          'blur',
+          () => undefined,
+        );
+      }
+    }
+    const directive = { token: Accessor, value: Accessor };
+    const accessors = {
+      token: NG_VALUE_ACCESSOR,
+      value: (accessor: Accessor) => [accessor],
+    };
+    const control = {
+      token: NgControl,
+      value: (enabled: boolean, values: Accessor[]) => ({
+        valueAccessor: values[0],
+        remove: enabled && values[0].registerOnChange(),
+      }),
+    };
+    const elDef = { element: { publicProviders: {} } };
+    elDef.element.publicProviders = {
+      directive: {
+        parent: elDef,
+        flags: 16_384,
+        provider: directive,
+      },
+      accessors: { parent: elDef, flags: 1024, provider: accessors },
+      control: { parent: elDef, flags: 1024, provider: control },
+    };
+    const prototype = { addChild: () => undefined };
+    installViewEngineAccessors(prototype);
+    const debugElement = Object.create(prototype);
+    debugElement._debugContext = { elDef };
+    debugElement.nativeElement = node.nativeElement;
+
+    const accessor = new directive.value();
+    const registered = control.value(true, accessors.value(accessor));
+    expect(registered.valueAccessor).toBe(accessor);
+    expect(accessor.registerOnChange).toBe(
+      Accessor.prototype.registerOnChange,
+    );
+    expect(accessor.registerOnTouched).toBe(
+      Accessor.prototype.registerOnTouched,
+    );
+    expect(hasFormListener(node, ['input'], accessor)).toBe(true);
+    expect(hasFormListener(node, ['blur'], accessor)).toBe(false);
+    if (registered.remove) {
+      registered.remove();
+    }
+    expect(hasFormListener(node, ['input'], accessor)).toBe(false);
   });
 
   it('observes field accessors on a View Engine control host', () => {

@@ -1,9 +1,31 @@
 import coreDefineProperty from '../common/core.define-property';
+import { getGlobalState } from '../common/ng-mocks-universe';
 
 import { createMockAccessor } from './helper.mock-accessor';
 import { observeStubPlan, rememberSpyMethods } from './helper.spy-changed';
 import { getSpyCache } from './spy-cache';
 import { CustomMockFunction, MockedFunction } from './types';
+
+// A custom factory can extend a runner spy and close over the full method name.
+const factories = getGlobalState('mock:spyFactories', () => new WeakMap<object, CustomMockFunction>());
+export const getGeneratedSpyFactory = (original: object) => factories.get(original);
+
+const createSpy = (name: string, factory?: CustomMockFunction): MockedFunction => {
+  const active = mockFunction.customMockFunction;
+  const func = factory ? Function.prototype.call.call(factory, mockFunction, name) : (value: unknown) => void value;
+  coreDefineProperty(func, '__ngMocks', true);
+  // A one-shot factory can restore the old factory. Calling it again changes unrelated mocks.
+  factories.set(func, active === mockFunction.customMockFunction ? () => createSpy(name, factory) : () => func);
+  // A caller can configure matches directly on a MockService method.
+  if ('withArgs' in func || 'whenCalledWith' in func) {
+    observeStubPlan(func, factory);
+  } else if (factory && !('_isMockFunction' in func)) {
+    rememberSpyMethods(func);
+  }
+  getSpyCache()?.register(func, factory);
+
+  return func;
+};
 
 const mockFunction: {
   (mockName: string, original?: boolean): MockedFunction;
@@ -11,18 +33,7 @@ const mockFunction: {
 } = (mockName: string, original = false): MockedFunction => {
   // Ordinary methods need independent spies, but no getter/setter replay state.
   if (!original) {
-    const factory = mockFunction.customMockFunction;
-    const func = factory ? Function.prototype.call.call(factory, mockFunction, mockName) : (value: any) => void value;
-    coreDefineProperty(func, '__ngMocks', true);
-    // A caller can configure matches directly on a MockService method.
-    if ('withArgs' in func || 'whenCalledWith' in func) {
-      observeStubPlan(func);
-    } else if (factory && !('_isMockFunction' in func)) {
-      rememberSpyMethods(func);
-    }
-    getSpyCache()?.register(func, factory);
-
-    return func;
+    return createSpy(mockName, mockFunction.customMockFunction);
   }
 
   const func = createMockAccessor();

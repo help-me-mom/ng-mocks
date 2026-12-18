@@ -57,11 +57,37 @@ const restorers = new Map<object, () => void>();
 export const getResolvedAliases = (view: object | undefined, node: object, privateProvider: boolean) =>
   view && (privateProvider ? privateScope : regular).get(view)?.get(node);
 
+interface PendingAliases {
+  view: object | undefined;
+  targets: Map<object, { value: unknown }>;
+}
+const lookup = getGlobalState<{ current?: PendingAliases }>('providers:lookup', () => ({}));
+
+// The injector can resolve a chain of aliases while comparing the child with its container.
+// Share each proxy read with that injection only. A later lookup can see a different target.
+export const withPendingAliases = (view: object | undefined, compare: () => boolean): boolean => {
+  const previous = lookup.current;
+  lookup.current = { view, targets: new Map() };
+  try {
+    return compare();
+  } finally {
+    lookup.current = previous;
+  }
+};
+
 // Ivy checks useValue by presence, then useFactory and useExisting by value.
 export const getProviderAlias = (provider: object, resolved?: Resolution): PropertyDescriptor | undefined => {
   // Angular checks the reference before resolving it. The resulting token can be an empty string.
   if (resolved) {
     return 'useExisting' in resolved ? { value: resolved.useExisting } : undefined;
+  }
+  // Consult only the pending alias being followed. Reading a getter or
+  // resolving a forward reference remains Angular's responsibility.
+  const original = getOriginalProvider(provider)?.provider;
+  if (lookup.current && original && helperExtractPropertyDescriptor(original, 'useExisting')?.value) {
+    const alias = { value: original.useExisting };
+    lookup.current.targets.set(provider, alias);
+    return alias;
   }
   if ('useValue' in provider || helperExtractPropertyDescriptor(provider, 'useFactory')?.value) {
     return undefined;
@@ -70,13 +96,13 @@ export const getProviderAlias = (provider: object, resolved?: Resolution): Prope
   return alias?.get || alias?.value ? alias : undefined;
 };
 
-type AliasProvider = ExistingProvider & Partial<StaticClassProvider & FactoryProvider>;
+type AliasProvider = Partial<ExistingProvider & StaticClassProvider & FactoryProvider>;
 
-// Inspect the original descriptors when a structural parent has not created its alias yet.
+// A structural parent can register an alias before it creates the instance.
 interface Registration {
   provider: AliasProvider;
   token?: unknown;
-  nonAlias?: boolean;
+  selected?: { useExisting?: unknown };
 }
 const originals = getGlobalState('providers:originals', () => new WeakMap<object, Registration>());
 export const getOriginalProvider = (provider: unknown) => originals.get(provider as object);
@@ -121,22 +147,24 @@ const observeProvider = (provider: AliasProvider, aliases: typeof regular): Alia
       const factory = provider.useFactory;
       // Registration selects a factory before Angular requests its instance.
       if (factory) {
-        registration.nonAlias ??= true;
+        registration.selected ??= {};
       }
       return (
         factory &&
         ((...args: unknown[]) => {
           recordTarget(aliases, registration.token, { useFactory: factory });
-          return factory.apply(provider, args);
+          return Function.prototype.apply.call(factory, provider, args);
         })
       );
     },
     get useExisting() {
-      // Keep Angular's reads of the recipe separate from resolution in the node factory.
-      const alias = provider.useExisting;
-      // An unset alias falls through to a class. Ivy also reads useClass for
-      // destroy hooks even when it selected the alias.
-      registration.nonAlias ??= !alias;
+      // Repeated views share the registered recipe but resolve the target independently.
+      const current = lookup.current;
+      const pending = current?.targets.get(observedProvider);
+      const alias = pending && current!.view === angularCore.ɵɵgetCurrentView() ? pending.value : provider.useExisting;
+      // Ivy reads the target again at injection. Even a matching data descriptor
+      // can become stale when a proxy supplies the live value.
+      registration.selected ??= alias ? observedProvider : {};
       return (
         alias &&
         forwardRef(() => {
@@ -150,42 +178,40 @@ const observeProvider = (provider: AliasProvider, aliases: typeof regular): Alia
   // Ivy distinguishes a missing useValue from an explicit undefined.
   if ('useValue' in provider) {
     Object.defineProperty(observedProvider, 'useValue', { enumerable: true, get: () => provider.useValue });
+    // Keep a value recipe's own enumerable keys when Angular inspects it.
+    for (const key of ['multi', 'useClass', 'deps', 'useFactory', 'useExisting']) {
+      if (!(key in provider)) {
+        Object.defineProperty(observedProvider, key, { enumerable: false });
+      }
+    }
   }
   originals.set(observedProvider, registration);
   return observedProvider;
 };
 
-// A dynamic key can replace an earlier alias without instantiating the new provider.
-const needsObservation = (provider: object) => {
-  const key = helperExtractPropertyDescriptor(provider, 'provide');
-  return key?.get || isForwardReference(key?.value) || getProviderAlias(provider);
-};
-
 const observeProviders = (providers: unknown[], scope: typeof regular): unknown[] => {
-  let result = providers;
+  const result: unknown[] = [];
   for (let index = 0; index < providers.length; index += 1) {
     const descriptor = Object.getOwnPropertyDescriptor(providers, index);
-    const provider = descriptor && descriptor.value;
+    const getter = descriptor?.get;
+    // A proxy can return a different recipe from the one in its descriptor.
+    const provider = getter ? undefined : providers[index];
     let updated = provider;
-    if ((descriptor && descriptor.get) || isForwardReference(provider)) {
+    if (getter || isForwardReference(provider)) {
       // Ivy resolves the recipe before the injector creates its alias. Keep that
       // recipe for structural parents without reading the original list again.
       updated = forwardRef(() => {
-        const recipe = resolveForwardRef(providers[index]);
+        const recipe = resolveForwardRef(getter ? providers[index] : provider);
         result[index] = observeProviders([recipe], scope)[0];
         return result[index];
       });
     } else if (Array.isArray(provider)) {
       updated = observeProviders(provider, scope);
-    } else if (provider && typeof provider === 'object' && needsObservation(provider)) {
+    } else if (provider && typeof provider === 'object') {
+      // An ordinary value recipe can replace an alias through a proxied key.
       updated = observeProvider(provider, scope);
     }
-    if (updated !== provider && result === providers) {
-      result = providers.slice(0, index);
-    }
-    if (result !== providers) {
-      result[index] = updated;
-    }
+    result.push(updated);
   }
   return result;
 };
@@ -205,16 +231,14 @@ const getCombinedResolver = (definition: IvyScope) => {
     return undefined;
   }
   const providers = observeProviders(meta.viewProviders, privateScope);
-  if (providers === meta.viewProviders) {
-    return undefined;
-  }
   const combined: Partial<IvyScope> = {};
   const { ɵɵProvidersFeature } = angularCore as unknown as {
     ɵɵProvidersFeature(regular: unknown[], view: unknown[]): (def: Partial<IvyScope>) => void;
   };
   ɵɵProvidersFeature(meta.providers ?? [], providers)(combined);
   registerProviders(definition.type, providers, true);
-  return combined.providersResolver;
+  // With separate hooks and no public metadata, preserve the original public resolver.
+  return combined.viewProvidersResolver && !meta.providers ? undefined : combined.providersResolver;
 };
 
 const observeDefinition = (definition: IvyScope) => {

@@ -1,8 +1,11 @@
 import CoreDefStack from '../common/core.def-stack';
 import { flatten } from '../common/core.helpers';
-import { AnyDeclaration } from '../common/core.types';
+import { AnyDeclaration, Type } from '../common/core.types';
+import { getSourceOfMock, readMockOf } from '../common/func.get-source-of-mock';
+import { isNgDef } from '../common/func.is-ng-def';
 import { getHostAliases, ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import { getModuleResolutions } from '../common/ng-mocks-module-resolutions';
+import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import { hasChangedValues, TrackedValues } from '../mock-service/helper.replace-with-mocks';
 
 import { hasChangedList, ProviderSource } from './clone-providers';
@@ -15,10 +18,10 @@ interface Choices extends Map<AnyDeclaration<unknown>, string | undefined> {
   wrappers?: Map<unknown, ModuleEntry>;
   providers?: Map<ProviderSource, ModuleEntry[]>;
   remappedValues?: TrackedValues;
-  keptModules?: Set<unknown>;
+  keptModules?: Map<Type<unknown>, Type<unknown>>;
 }
 
-type Selection = { choices: Choices; scoped: boolean; skipMock: boolean };
+type Selection = { choices: Choices; scoped: boolean; skipMock: boolean; refresh?: boolean };
 
 const remember = (key: string, target: object, value: Choices | Selection): void => {
   const { config } = ngMocksUniverse;
@@ -85,24 +88,57 @@ export const rememberGutsImports = (
 const getSelection = (target: unknown): Selection | undefined =>
   ngMocksUniverse.config.get('ngMocksGutsCache')?.get(target);
 
-// Each cached parent records the actual transitive choices, including TestBed-added imports.
-export const invalidateModuleSelections = (source: AnyDeclaration<unknown>) => {
-  const { cacheDeclarations } = ngMocksUniverse;
-  for (const [type, selected] of cacheDeclarations) {
-    if (getSelection(selected)?.choices.keptModules?.has(source)) {
-      cacheDeclarations.delete(type);
+export const wasKept = (source: unknown) => getSelection(ngMocksUniverse.cacheDeclarations.get(source))?.skipMock;
+
+// Even a provider-only change can require a new child class. Wait for the next
+// request to apply its choices to the active entries.
+export const invalidateModuleSelections = (source: Type<unknown>) => {
+  for (const selected of ngMocksUniverse.cacheDeclarations.values()) {
+    const cached = getSelection(selected);
+    if (cached?.choices.keptModules?.has(source)) {
+      cached.refresh = true;
     }
   }
 };
 
 // A child can inherit the keep setting without an explicit resolution.
 export const rememberKeptModule = (
-  module: unknown,
+  module: Type<unknown>,
+  selected: Type<unknown>,
   choices: Choices | undefined = ngMocksUniverse.config.get('ngMocksGutsDependencies'),
 ) => {
   if (choices) {
-    (choices.keptModules ??= new Set()).add(module);
+    choices.keptModules ??= new Map();
+    choices.keptModules.set(module, selected);
   }
+};
+
+// Direct MockModule imports carry their own selections without a MockBuilder token.
+export const getKeptModules = (targets: ReadonlySet<Type<unknown>>, source: Type<unknown>) => {
+  for (const target of targets) {
+    const kept = getSelection(target)?.choices.keptModules;
+    if (kept?.has(source)) {
+      // Late imports and re-exports must follow the actual mocked children of this graph.
+      const mocks = new Map(kept);
+      // An added import can refer to a separate direct MockModule in the same TestBed.
+      for (const sibling of targets) {
+        const original = readMockOf(sibling);
+        if (original) {
+          mocks.set(original, sibling);
+        }
+      }
+      const selected = new Map<unknown, { key: unknown; value: unknown }>();
+      getModuleResolutions(ngMocksUniverse.cacheDeclarations, getSourceOfMock(target), target)?.replay(selected);
+      for (const { value } of selected.values()) {
+        const original = readMockOf(value);
+        if (original && isNgDef(value)) {
+          mocks.set(original, value);
+        }
+      }
+      return mocks;
+    }
+  }
+  return undefined;
 };
 
 // A copied array still contains the generated entries. Carry only the explicit
@@ -154,8 +190,8 @@ export const rememberGutsWrapper = (
 };
 
 const includeLists = (parent: Choices, choices: Choices): void => {
-  for (const module of choices.keptModules ?? []) {
-    rememberKeptModule(module, parent);
+  for (const [module, selected] of choices.keptModules ?? []) {
+    rememberKeptModule(module, selected, parent);
   }
   for (const [list, entries] of choices.dependencies ?? []) {
     rememberGutsList(list, entries, parent);
@@ -180,24 +216,85 @@ const includeChoices = (parent: Choices, choices: Choices): void => {
   includeLists(parent, choices);
 };
 
-const hasChangedEntries = (current: unknown[] = [], previous: unknown[] = []): boolean => {
+// Refreshing a kept child can create new provider recipes and wrappers for the
+// same registrations. Compare captured inputs without calling getters.
+type GeneratedEntry = ModuleEntry | { group: object; original: unknown[]; entries: unknown[] };
+export const generatedEntries = getGlobalState('module:generatedEntries', () => new WeakMap<object, GeneratedEntry>());
+const registrationKeys = ['value', 'token', 'module', 'recipe', 'multi', 'useClass', 'hasDeps', 'useExisting'] as const;
+
+const sameRegistration = (before: unknown, after: unknown): boolean => {
+  // The pending override still contains the raw forward reference. Use the resolution
+  // from this build without calling the user factory again.
+  const resolver = ngMocksUniverse.config.get('mockNgDefResolver');
+  if (
+    typeof before === 'function' &&
+    resolver &&
+    resolver.forwardRefs.has(before) &&
+    resolver.forwardRefs.get(before) === after
+  ) {
+    return true;
+  }
+  const left = before && typeof before === 'object' ? generatedEntries.get(before) : undefined;
+  const right = after && typeof after === 'object' ? generatedEntries.get(after) : undefined;
+  if (right && 'group' in right && before === right.group) {
+    return sameRegistrations(right.original, right.entries);
+  }
+  if (!left || !right) {
+    return false;
+  }
+  // TestBed removes whole groups. Keep the original grouping and compare its resolved members.
+  if ('group' in left || 'group' in right) {
+    return (
+      'group' in left &&
+      'group' in right &&
+      left.group === right.group &&
+      sameRegistrations(left.entries, right.entries)
+    );
+  }
+  for (const key of registrationKeys) {
+    if (left[key] !== right[key]) {
+      return false;
+    }
+  }
+  if (left.hostAliases && right.hostAliases) {
+    return (
+      sameRegistrations(left.hostAliases.inputs, right.hostAliases.inputs) &&
+      sameRegistrations(left.hostAliases.outputs, right.hostAliases.outputs)
+    );
+  }
+  // A bare class follows the active import even when the source recipe is unchanged.
+  return (
+    Object.getOwnPropertyDescriptor(before, 'useClass')?.value ===
+      Object.getOwnPropertyDescriptor(after, 'useClass')?.value &&
+    (!left.wrapper || sameRegistrations(left.providers, right.providers))
+  );
+};
+
+const hasChangedEntries = (current: unknown[] = [], previous: unknown[] = [], generated = false): boolean => {
   if (current.length !== previous.length) {
     return true;
   }
   for (let index = 0; index < current.length; index += 1) {
-    if (current[index] !== previous[index]) {
+    if (current[index] !== previous[index] && (!generated || !sameRegistration(current[index], previous[index]))) {
       return true;
     }
   }
   return false;
 };
 
-const hasChangedChoices = (choices: Choices, previous?: Set<AnyDeclaration<unknown>>): boolean => {
+export const sameRegistrations = (before?: unknown[], after?: unknown[]): boolean =>
+  !hasChangedEntries(before, after, true);
+
+const hasChangedPolicy = (choices: Choices, previous?: Set<AnyDeclaration<unknown>>): boolean => {
   for (const [def, choice] of choices) {
     if (previous?.has(def) || choice !== ngMocksUniverse.getResolution(def)) {
       return true;
     }
   }
+  return false;
+};
+
+const hasChangedLists = (choices: Choices): boolean => {
   // Compare raw entries first. A removed wrapper must stay idle and an unchanged
   // bare forward reference must not run again on a cache hit.
   for (const [list, entries] of choices.dependencies ?? []) {
@@ -228,7 +325,7 @@ const hasChangedChoices = (choices: Choices, previous?: Set<AnyDeclaration<unkno
       return true;
     }
   }
-  return !!choices.remappedValues && hasChangedValues(choices.remappedValues);
+  return false;
 };
 
 // A sibling can reuse a previous selection without resolving its dependencies again.
@@ -247,7 +344,7 @@ export const reuseGutsSelection = <T>(source: unknown, result: T): T => {
 
 // Keep generated classes available to getMockedNgDefOf until a request changes
 // the decisions that affected their dependencies.
-export default <T extends object | undefined>(source: unknown, resolve: () => T): T => {
+export default <T extends object | undefined>(source: unknown, resolve: (previous?: T) => T): T => {
   const { config, cacheDeclarations } = ngMocksUniverse;
   // MockBuilder already isolates its declaration cache for the duration of a build.
   if (config.has('ngMocksRequestedProviders')) {
@@ -265,21 +362,36 @@ export default <T extends object | undefined>(source: unknown, resolve: () => T)
   const previous = parent ? undefined : new Set(resolver.keys());
   config.set('ngMocksGutsDependencies', current);
   try {
-    if (
-      cached &&
-      (cached.scoped || cached.skipMock !== isKept(source, selected) || hasChangedChoices(cached.choices, previous))
-    ) {
-      cacheDeclarations.delete(source);
-      current.clear();
-    } else if (cached) {
-      includeLists(current, cached.choices);
+    let reuse: T | undefined;
+    if (cached) {
+      const { choices, scoped, skipMock, refresh } = cached;
+      const changed =
+        scoped ||
+        skipMock !== isKept(source, selected) ||
+        hasChangedPolicy(choices, previous) ||
+        // On refresh, resolve the active lists without visiting providers on removed imports.
+        (!refresh && hasChangedLists(choices)) ||
+        (choices.remappedValues && hasChangedValues(choices.remappedValues));
+      if (refresh || changed) {
+        if (!changed) {
+          reuse = selected;
+        }
+        cacheDeclarations.delete(source);
+        current.clear();
+      } else {
+        includeLists(current, choices);
+      }
     }
     // Providers can depend on an earlier sibling or wait for the module's own imports.
     // Keep these classes available for lookup without reusing them in isolation.
     const pending = resolver.afterImports;
     const before = pending?.length;
-    const result = resolve();
+    const result = resolve(reuse);
     if (result) {
+      // The class still owns the previously installed copies, not the provisional ones.
+      if (result === reuse) {
+        current.remappedValues = cached!.choices.remappedValues;
+      }
       let scoped = pending?.length !== before;
       if (previous) {
         for (const def of current.keys()) {

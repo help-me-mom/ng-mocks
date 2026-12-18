@@ -174,6 +174,67 @@ describe('issue-14933', () => {
     expect(originalValue.label).toBe('original');
   });
 
+  it('reuses a kept module with an environment provider group after a leaf override', () => {
+    const flag = new InjectionToken<string>('flag');
+    @NgModule({})
+    class EnvironmentLeafModule {}
+    @NgModule({
+      imports: [EnvironmentLeafModule],
+      providers: [
+        makeEnvironmentProviders([configProvider, secondProvider]),
+      ],
+    })
+    class KeptEnvironmentModule {}
+    @NgModule({ imports: [KeptEnvironmentModule] })
+    class EnvironmentRootModule {}
+
+    ngMocks.globalKeep(KeptEnvironmentModule);
+    ngMocks.globalExclude(CONFIG);
+    try {
+      const first = MockModule(EnvironmentRootModule);
+      TestBed.overrideModule(EnvironmentLeafModule, {
+        add: { providers: [{ provide: flag, useValue: 'added' }] },
+      });
+      const second = MockModule(EnvironmentRootModule);
+
+      // Excluding CONFIG leaves the same multi provider inside the group.
+      TestBed.configureTestingModule({ imports: [first, second] });
+      expect(ngMocks.get(flag)).toBe('added');
+      expect(() => ngMocks.get(CONFIG)).toThrow();
+      expect(ngMocks.get(MULTI)).toEqual(['second']);
+      expect(second).toBe(first);
+    } finally {
+      ngMocks.globalWipe(CONFIG);
+      ngMocks.globalWipe(KeptEnvironmentModule);
+    }
+  });
+
+  it('registers a queued environment provider once across both parent builds', () => {
+    @NgModule({ providers: [configProvider] })
+    class QueuedEnvironmentModule {}
+    @NgModule({ imports: [QueuedEnvironmentModule] })
+    class EnvironmentParentModule {}
+
+    ngMocks.globalKeep(QueuedEnvironmentModule);
+    ngMocks.globalExclude(CONFIG);
+    try {
+      const first = MockModule(EnvironmentParentModule);
+      TestBed.overrideModule(QueuedEnvironmentModule, {
+        add: {
+          providers: [makeEnvironmentProviders([secondProvider])],
+        },
+      });
+      const second = MockModule(EnvironmentParentModule);
+      TestBed.configureTestingModule({ imports: [first, second] });
+      expect(second).toBe(first);
+      expect(ngMocks.get(MULTI)).toEqual(['second']);
+      expect(() => ngMocks.get(CONFIG)).toThrow();
+    } finally {
+      ngMocks.globalWipe(CONFIG);
+      ngMocks.globalWipe(QueuedEnvironmentModule);
+    }
+  });
+
   it('removes an environment wrapper after mocking a sibling provider', () => {
     const token = new InjectionToken<string>('value');
     const group = makeEnvironmentProviders([secondProvider]);

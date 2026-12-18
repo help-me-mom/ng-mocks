@@ -103,9 +103,8 @@ const applyOverrides = (instance: any, mockOf: any, injector?: Injector): void =
   const callbacks = getDefaultMocks(mockOf);
   const customizations = mockInstanceApply(mockOf);
   const partial = getInjectedPartial(mockOf);
-  let restore: (() => void) | undefined;
   if (partial || callbacks.length > 0 || customizations.length > 0) {
-    snapshotMembers(instance);
+    snapshotMembers(instance, mockOf);
   }
   const { transform } = instance.__ngMocksConfig;
   if (transform) {
@@ -113,10 +112,13 @@ const applyOverrides = (instance: any, mockOf: any, injector?: Injector): void =
       instance.transform = transform;
     });
   }
-  if (partial) {
-    callbacks.push(() => {
-      restore = applyInjectedPartial(instance, partial, customizations.length > 0);
-    });
+  const provider = partial && applyInjectedPartial(instance, partial, customizations.length > 0);
+  if (partial && provider) {
+    callbacks.push(provider.setup);
+    // Existing initializers can still assign a field before a later edit replaces it with a getter.
+    if (partial.retained < customizations.length) {
+      callbacks.push(...customizations.splice(0, partial.retained), provider.replay);
+    }
   }
   callbacks.push(...customizations);
 
@@ -127,7 +129,7 @@ const applyOverrides = (instance: any, mockOf: any, injector?: Injector): void =
     }
     applyPartialMock(instance, overrides);
   }
-  restore?.();
+  provider?.restore();
 };
 
 export interface MockConfig {
@@ -176,9 +178,7 @@ export class Mock {
     // Include generated pipe methods in the baseline before user callbacks run.
     this.__ngMocksConfig.init?.(this);
     applyOverrides(this, mockOf, injector ?? undefined);
-    if (!injector) {
-      rememberConstructed(this);
-    }
+    rememberConstructed(this);
     getSpyCache()?.track(this, injector);
     // Declaration providers are created lazily by Angular during render. Register the fully prepared
     // mock instance here so a previous TestBed.inject seed can replay its overrides onto it.

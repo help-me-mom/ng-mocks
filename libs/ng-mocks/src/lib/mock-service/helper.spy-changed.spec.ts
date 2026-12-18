@@ -108,6 +108,16 @@ describe('snapshotSpyDefault', () => {
     expect(source).not.toHaveBeenCalled();
   });
 
+  it('preserves the local name when the supplied strategy has no identity', () => {
+    const source = { and: { plan: () => 'provided' } };
+    const target = {
+      and: { identity: 'local', plan: () => 'original' },
+    };
+    snapshotSpyDefault(source)(target);
+    expect(target.and.identity).toBe('local');
+    expect(target.and.plan()).toBe('provided');
+  });
+
   it('keeps scalar settings for a custom strategy without a Jasmine plan', () => {
     const source = { and: { label: 'supplied' } };
     const target = { and: { label: 'local' } };
@@ -154,6 +164,28 @@ describe('snapshotSpyDefault', () => {
     source.getMockImplementation = () => () => 'queued';
     restore(target);
     expect(fallback()).toBe('provided');
+  });
+
+  it('keeps the name from the same snapshot as the implementation', () => {
+    const source = {
+      _isMockFunction: true,
+      getMockImplementation: () => undefined,
+      getMockName: () => 'provided',
+    };
+    let name = 'local';
+    const target = {
+      mockReset: () => {
+        name = '';
+      },
+      mockName: (value: string) => {
+        name = value;
+      },
+    };
+
+    const restore = snapshotSpyDefault(source);
+    source.getMockName = () => 'later';
+    restore(target);
+    expect(name).toBe('provided');
   });
 
   it('does not call an unconfigured provider before adding a match', () => {

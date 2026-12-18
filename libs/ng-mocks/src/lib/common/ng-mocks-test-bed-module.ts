@@ -14,9 +14,9 @@ import { isNgInjectionToken } from './func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
 import { isStandalone } from './func.is-standalone';
 import orderImports from './func.order-imports';
-import { getModuleProviders, resolveModuleEntry, withMockResolver } from './func.resolve-module-entry';
+import { getModuleProviders, resolveModuleEntry } from './func.resolve-module-entry';
 import funcResolveProvider, { shareProviderRecipes } from './func.resolve-provider';
-import { getActiveModule } from './ng-mocks-template-overrides';
+import { getActiveModule, getOverriddenModules } from './ng-mocks-template-overrides';
 import ngMocksUniverse from './ng-mocks-universe';
 
 type Selections = Map<AnyDeclaration<any>, { isMock: boolean; start: number }>;
@@ -282,6 +282,20 @@ const keepRealDependencies = (selected: Selections, active: Entry[], requests: M
       collectRealDependencies(entry, dependencies, visited, shouldTraverse);
     }
   }
+  // Discovery skips the original imports of an explicitly mocked module.
+  // A wrapper added by TestBed still supplies its own real providers.
+  for (const owner of getOverriddenModules()) {
+    if (visited.has(owner)) {
+      // getActiveModule recorded the override when discovery visited this owner.
+      const { moduleOverride } = resolveModuleEntry(owner);
+      for (const input of flatten(moduleOverride!.addedImports ?? [])) {
+        const entry = resolveModuleEntry(input);
+        if (selected.get(entry.token)?.isMock) {
+          collectWrapperProviders(entry, dependencies);
+        }
+      }
+    }
+  }
   const keepDependency = (def: AnyDeclaration<unknown>) => {
     const options = { dependency: true, __ngMocksKeepModule: isNgDef(def, 'm') && keepModules };
     builder.keep(def, options);
@@ -390,5 +404,5 @@ export default (moduleDef: TestModuleMetadata): TestModuleMetadata | undefined =
   if (!moduleDef || typeof moduleDef !== 'object' || (moduleDef.providers ?? []).indexOf(mockBuilderProvider) !== -1) {
     return moduleDef;
   }
-  return withMockResolver(() => resolveTestBedModule(moduleDef));
+  return resolveTestBedModule(moduleDef);
 };

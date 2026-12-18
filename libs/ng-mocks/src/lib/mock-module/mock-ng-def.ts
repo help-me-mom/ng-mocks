@@ -6,7 +6,7 @@ import { dependencyKeys, Type } from '../common/core.types';
 import { getHostAliases, ModuleEntry, resolveModuleEntry, withMockResolver } from '../common/func.resolve-module-entry';
 import { isModuleList, ModuleEntries, moduleEntries } from '../common/ng-mocks-module-overrides';
 import ngMocksUniverse, { getDeclarationConfig } from '../common/ng-mocks-universe';
-import { rememberGutsList, rememberGutsWrapper } from '../mock/check-guts-cache';
+import { generatedEntries, rememberGutsList, rememberGutsWrapper } from '../mock/check-guts-cache';
 import { getProviderEntry, rememberProviderList } from '../mock/clone-providers';
 import markExported from '../mock/mark-exported';
 
@@ -17,19 +17,21 @@ const resolveList = (
   data: unknown[],
   callback: (arg: unknown) => unknown,
   entries?: ModuleEntry[],
-  references?: ReadonlyMap<unknown, unknown>,
   replacements?: ModuleEntries,
 ): unknown[] => {
   const result: unknown[] = [];
   for (const input of data) {
     if (Array.isArray(input)) {
-      const group = resolveList(input, callback, entries, references);
+      const group = resolveList(input, callback, entries);
+      generatedEntries.set(group, { group: input, original: input, entries: group });
       replacements?.push([input, group]);
       result.push(group);
       continue;
     }
     if (isEnvironmentProviders(input)) {
-      const wrapper = { ɵproviders: resolveList(input.ɵproviders, callback, entries, references) };
+      const original = input.ɵproviders;
+      const wrapper = { ɵproviders: resolveList(original, callback, entries) };
+      generatedEntries.set(wrapper, { group: input, original, entries: wrapper.ɵproviders });
       // TestBed compares the wrapper's other fields too. Copy them without invoking getters.
       for (const key of Object.keys(input)) {
         if (key !== 'ɵproviders') {
@@ -43,10 +45,12 @@ const resolveList = (
     entries?.push(getProviderEntry(input));
     const item = callback(input);
     if (item) {
-      // TestBed removes an unchanged forward reference by its original function.
-      const resolved = references?.get(input) === item ? input : item;
-      replacements?.push([input, resolved]);
-      result.push(resolved);
+      if (entries && typeof item === 'object' && item !== entries[entries.length - 1].value) {
+        generatedEntries.set(item, entries[entries.length - 1]);
+      }
+      // Match removals against the original forward reference. Angular needs only its resolved value.
+      replacements?.push([input, item]);
+      result.push(item);
     }
   }
   return result;
@@ -71,7 +75,12 @@ const configureProcessMetaKeys = (
         return undefined;
       }
       // The owner retains its exposed names even when the directive itself is kept.
-      return entry.value === def ? directive : { directive, ...getHostAliases(entry) };
+      if (entry.value === def) {
+        return directive;
+      }
+      const host = { directive, ...getHostAliases(entry) };
+      generatedEntries.set(host, { ...entry, token: directive });
+      return host;
     },
   ],
   ['imports', resolve],
@@ -92,8 +101,9 @@ const processMeta = <
   ngModule: T,
   resolve: (def: any) => any,
   resolveProvider: (def: Provider) => any,
-  keepGroups: boolean,
+  owner?: Type<unknown>,
 ): Partial<T> => {
+  const keepGroups = !!owner && ngMocksUniverse.flags.has('skipMock');
   const mockModuleDef: Partial<T> = {};
   const keys = configureProcessMetaKeys(resolve, resolveProvider);
   const resolver: CoreDefStack<unknown, unknown> = ngMocksUniverse.config.get('mockNgDefResolver');
@@ -110,8 +120,8 @@ const processMeta = <
       resolver.afterImports = key === 'declarations' ? afterImports : undefined;
       const list = ngModule[key];
       // TestBed compares whole groups when removing entries from a kept module.
-      const references = keepGroups && isModuleList(key) ? resolver.forwardRefs : undefined;
-      const inputs = list && (references ? list : flatten(list));
+      const grouped = keepGroups && isModuleList(key);
+      const inputs = list && (grouped ? list : flatten(list));
       if (inputs && callback !== resolveProvider) {
         rememberGutsList(list, inputs === list ? flatten(list) : inputs);
       }
@@ -120,8 +130,8 @@ const processMeta = <
           ? (ngModule.wrapperEntries ?? rememberProviderList(list))
           : undefined;
       if (list?.length) {
-        const origins: ModuleEntries | undefined = references ? [] : undefined;
-        const resolved = resolveList(inputs, callback, entries, references, origins);
+        const origins: ModuleEntries | undefined = grouped ? [] : undefined;
+        const resolved = resolveList(inputs, callback, entries, origins);
         if (origins) {
           moduleEntries.set(resolved, origins);
         }
@@ -221,12 +231,7 @@ export default <
     };
     const [mockModuleDef, resolutions] = resolver.capture(() => {
       const { resolve, resolveProvider } = createResolvers(change, resolver, ngModule);
-      const definition = processMeta(
-        ngModuleDef,
-        resolve,
-        resolveProvider,
-        !!ngMocksUniverse.config.get(ngModule)?.__ngMocksKeepModule,
-      );
+      const definition = processMeta(ngModuleDef, resolve, resolveProvider, ngModule);
       if (!ngModuleDef.skipExports) {
         addExports(resolve, change, ngModuleDef, definition, ngModule);
       }

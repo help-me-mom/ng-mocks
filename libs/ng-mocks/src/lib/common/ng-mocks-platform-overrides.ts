@@ -12,6 +12,7 @@ import coreReflectProvidedIn from './core.reflect.provided-in';
 import { NG_MOCKS_TOUCHES } from './core.tokens';
 import { dependencyKeys } from './core.types';
 import funcExtractForwardRef from './func.extract-forward-ref';
+import { hasDeclarationMetadata } from './func.get-ng-type';
 import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
@@ -30,7 +31,7 @@ const generateTouches = (moduleDef: Partial<Record<dependencyKeys, any>>, touche
         continue;
       }
       touches.add(def);
-      if (typeof def !== 'function') {
+      if (typeof def !== 'function' || (!hasDeclarationMetadata(def) && !('ɵmod' in def))) {
         continue;
       }
 

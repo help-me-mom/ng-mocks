@@ -1,6 +1,7 @@
 import { Provider } from '@angular/core';
 
 import CoreDefStack from '../common/core.def-stack';
+import { readMockOf } from '../common/func.get-source-of-mock';
 import { isNgDef } from '../common/func.is-ng-def';
 import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
@@ -30,7 +31,8 @@ const processDef = (entry: ModuleEntry, resolutions: CoreDefStack<any, any>) => 
   if (ngMocksUniverse.hasBuildDeclaration(def)) {
     return ngMocksUniverse.getBuildDeclaration(def);
   }
-  if (ngMocksUniverse.flags.has('skipMock') && ngMocksUniverse.getResolution(def) !== 'mock') {
+  // A kept module can import an existing standalone mock with its own module graph.
+  if (ngMocksUniverse.flags.has('skipMock') && ngMocksUniverse.getResolution(def) !== 'mock' && !readMockOf(def)) {
     return def;
   }
   for (const [flag, func] of processDefMap) {

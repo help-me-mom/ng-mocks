@@ -50,13 +50,16 @@ export default <D, I>(
 
     const callbacks = getDefaultMocks(def);
     const customizations = mockInstanceApply(def);
-    beforeDeclarationOverrides(def, instance);
+    const finish = beforeDeclarationOverrides(def, instance);
     if (overrides) {
       callbacks.push(overrides);
     }
     callbacks.push(...customizations);
 
     const result = applyCallback(def, instance, callbacks, injector, overrides);
+    if (result === instance) {
+      finish?.();
+    }
     // Token callbacks and precise replacements can discard the original mock.
     getSpyCache()?.track(result, injector);
     return result;

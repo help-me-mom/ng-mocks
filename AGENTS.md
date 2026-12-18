@@ -159,6 +159,8 @@
 - For [injected mock declarations](tests/issue-14924), render two siblings after stubbing an unrelated method.
   Check that generated signals and output events stay local. Verify explicit replacements by identity.
   Register a callback before and after injection. Read each sibling's input through the callback.
+  Edit the provider through an alias before injecting the declaration. Reuse it after a TestBed reset.
+  Compare a bare `MockProvider` with a generated class provider. Check spy aliases and custom names after a late callback.
   Configure a spy in place. Replace one accessor on the injected instance and check its counterpart on both siblings.
   Check partial providers between defaults and callbacks. Preserve [field-based pipe transforms](tests/issue-7937/field-transform.spec.ts).
   Check a retained argument strategy after injection. Test queued and argument-specific returns in the
@@ -324,6 +326,9 @@
   control replacement and an unrelated validator on the same input.
   Compare [constructor and initialization listeners](tests/ng-mocks-change/renderer-setup.spec.ts) with callback registration.
   Test [separate accessor providers](tests/ng-mocks-change/renderer-provider.spec.ts) with both `useClass` and `useFactory`.
+  Check a private accessor and an unrelated listener from `viewProviders` on View Engine.
+  When a factory returns an existing accessor and hides its cleanup, preserve DOM dispatch.
+  Test explicit change and touch callbacks separately.
   Check that an edit reaches only the selected control in a repeated view.
   Include class fields, a forwarded token or recipe, a provider getter and a TestBed override.
   Register the accessor directly through a constructor parameter and [inject](tests/ng-mocks-change/renderer-inject.spec.ts).
@@ -487,6 +492,7 @@
   Count provider getter reads on removed branches and their re-exports.
   Compare [shared multi factories](tests/issue-15000/wrapper-multi.spec.ts) in direct and nested wrappers with native TestBed.
   Repeat across separate configurations. Remove a copied wrapper after one of its providers changes.
+  Alternate overrides of a kept module and its generated subclass. Reuse the same build after reset.
   Change a [replacement module](tests/mock-builder-cache/replacement-providers.spec.ts) before and after the
   first build. Reset TestBed and check the active providers again.
   Override an import added by TestBed after [caching its parent](tests/mock-module/cached-resolutions.spec.ts).
@@ -589,6 +595,7 @@
   with equal local values. Distinguish an explicit `undefined` from a missing parent registration.
   Forward the whole recipe. Check the first alias before and after the second resolves.
   Forward the key inside a forwarded recipe. Register it on two hosts with different keys.
+  Check [provider proxies](tests/ng-mocks-find-instance-token/provider-proxy.spec.ts) that hide an alias from reflection.
   Count reads of array getters and calls to unrelated parent factories.
   Check [provider precedence](tests/ng-mocks-find-instance-token/provider-precedence.spec.ts) with an
   unset factory or alias. Count getter reads and verify the factory receiver.
@@ -675,6 +682,9 @@
   Angular 11 Ivy identifies modules by file and class name. For `Double route analyzing for 'file#Name'`,
   rename the duplicate classes and their references to describe each case.
   Follow [the local module examples](tests/mock-module/cached-resolutions.spec.ts). Verify with `sh test.sh a11`.
+- Angular 5 through 7 reject trailing commas in tuple types (TS1009). If Prettier splits a tuple across lines,
+  use a short [type alias](tests/ng-mocks-change/renderer-listeners.spec.ts). Verify the formatted spec with
+  `sh test.sh a5es5`.
 - Similar component, directive, service, or module definitions in separate specs provide isolation. Do not combine
   files or share fixtures solely to remove these definitions.
 - Before adding or removing a case, compare its setup, action, assertions, and relevant state with existing tests.

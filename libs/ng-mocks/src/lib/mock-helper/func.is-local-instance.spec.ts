@@ -14,6 +14,36 @@ import { resetAliases } from '../common/ng-mocks-provider-aliases';
 import { ngMocks } from './mock-helper';
 
 describe('func.is-local-instance:unobserved provider groups', () => {
+  it('uses an unobserved factory before its alias without reading the alias', () => {
+    const local = new InjectionToken<string>('local');
+    let calls = 0;
+    const provider = {
+      provide: local,
+      useFactory: () => 'local',
+      get useExisting() {
+        calls += 1;
+        return 'source';
+      },
+    };
+    @Directive({ selector: '[localFactory]', providers: [provider] })
+    class LocalFactory {}
+    @Component({
+      imports: [LocalFactory],
+      template: '<span localFactory></span>',
+    })
+    class Host {}
+
+    TestBed.configureTestingModule({ imports: [Host] });
+    TestBed.inject(Injector);
+    resetAliases();
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const child = ngMocks.find(fixture, LocalFactory);
+
+    expect(ngMocks.get(child, local)).toBe('local');
+    expect(calls).toBe(0);
+  });
+
   it('matches a repeated forwarded key to the remaining slot without reading it again', () => {
     const local = new InjectionToken<boolean>('local');
     let reads = 0;

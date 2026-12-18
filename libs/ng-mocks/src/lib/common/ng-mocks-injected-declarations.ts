@@ -2,8 +2,10 @@ import { TestBed } from '@angular/core/testing';
 
 import { getProviderSpyFactory } from '../mock-helper/mock-helper.auto-spy';
 import { applyPartialMock, applyStubOverrides } from '../mock-helper/mock-helper.stub';
+import { getGeneratedSpyFactory } from '../mock-service/helper.mock-function';
 import helperMockService from '../mock-service/helper.mock-service';
 import helperReplayInstance, {
+  rememberConstructed,
   replayPartialEdits,
   snapshotMembers,
   snapshotPartial,
@@ -13,9 +15,10 @@ import helperReplayInstance, {
 import { snapshotSpyDefault, spyChanged } from '../mock-service/helper.spy-changed';
 
 import coreDefineProperty from './core.define-property';
-import { getSourceOfMock } from './func.get-source-of-mock';
+import { hasDeclarationMetadata } from './func.get-ng-type';
+import { getSourceOfMock, readRegisteredSource } from './func.get-source-of-mock';
 import funcIsMock from './func.is-mock';
-import { isMockNgDef } from './func.is-mock-ng-def';
+import { isNgDef } from './func.is-ng-def';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
 type NgMocksInjectedDeclaration = {
@@ -34,27 +37,19 @@ const getNgMocksTestBed = (): NgMocksTestBed => TestBed as never;
 const hasTrackableInstance = (value: any): boolean =>
   value !== null && (typeof value === 'function' || typeof value === 'object');
 
-const isMockedDeclaration = (declaration: any): boolean =>
-  !!declaration && (isMockNgDef(declaration, 'c') || isMockNgDef(declaration, 'd') || isMockNgDef(declaration, 'p'));
-
-const getMockDeclaration = (source: any): any => {
-  if (typeof source !== 'function') {
-    return undefined;
-  }
-
-  const declaration = getNgMocksTestBed().ngMocksMockDeclarations?.get(source);
-  return isMockedDeclaration(declaration) ? declaration : undefined;
-};
-
 const getTrackedDeclaration = (token: any): any => {
   if (typeof token !== 'function') {
     return undefined;
   }
 
   const source = getSourceOfMock(token);
-  const declaration = getMockDeclaration(source);
-
-  return declaration ? source : undefined;
+  const declaration = getNgMocksTestBed().ngMocksMockDeclarations?.get(source);
+  // A registered mock can carry just the source field. A kept class can have its own mockOf.
+  return declaration !== source &&
+    readRegisteredSource(declaration) === source &&
+    (isNgDef(source, 'c') || isNgDef(source, 'd') || isNgDef(source, 'p'))
+    ? source
+    : undefined;
 };
 
 const getInjectedDeclarations = (): Map<any, NgMocksInjectedDeclaration> => {
@@ -75,7 +70,6 @@ interface ProviderSpy {
   fallback: ReturnType<typeof snapshotSpyDefault>;
 }
 interface ProviderPartial {
-  customization: unknown;
   partial: object;
   spies: Map<object, ProviderSpy>;
 }
@@ -88,9 +82,13 @@ const captureProviderSpy = (spy: object): ProviderSpy => ({
 
 export const applyProviderPartial = (source: unknown, value: unknown, override: unknown) => {
   const instance = applyPartialMock(value, override);
-  if (getMockDeclaration(source) && override && typeof override === 'object') {
+  if (hasDeclarationMetadata(source) && override && typeof override === 'object') {
     const partial = {};
     applyStubOverrides(partial, override, []);
+    // A default can replace the original mock with a different instance.
+    if (!snapshotPartial(instance, partial)) {
+      return instance;
+    }
     const spies = new Map<object, ProviderSpy>();
     // Vitest can expose the next queued return as its implementation.
     // Capture the provider default before MockInstance queues a return.
@@ -100,41 +98,45 @@ export const applyProviderPartial = (source: unknown, value: unknown, override: 
       }
       return spy;
     });
-    partials.set(instance, { customization: ngMocksUniverse.configInstance.get(source), partial, spies });
-    snapshotPartial(instance, partial);
+    partials.set(instance, { partial, spies });
   }
   return instance;
 };
 
 export const getInjectedPartial = (source: unknown) => {
   const entry = getNgMocksTestBed().ngMocksInjectedDeclarations?.get(source);
-  const record = entry && partials.get(entry.seed);
-  return (
-    entry &&
-    record && { entry, record, sameCustomization: record.customization === ngMocksUniverse.configInstance.get(source) }
-  );
+  if (!entry) {
+    return undefined;
+  }
+  const record = partials.get(entry.seed);
+  // Plain value providers have no construction snapshot. Their own members are explicit.
+  const { members, overloads } = entry.initial ?? { members: new Map(), overloads: [] };
+  // MockInstance appends registrations. A reset or a scope restore can remove earlier entries.
+  const active = ngMocksUniverse.configInstance.get(source)?.overloads || [];
+  let retained = 0;
+  while (retained < overloads.length && overloads[retained] === active[retained]) {
+    retained += 1;
+  }
+  // Without a partial, only a new callback needs to see edits before final replay.
+  if (!record && retained === active.length) {
+    return undefined;
+  }
+  const sameCustomization = retained === active.length && retained === overloads.length;
+  return { seed: entry.seed, members, record, retained, sameCustomization };
 };
 
 export const applyInjectedPartial = (
   instance: object,
-  { entry, record, sameCustomization }: NonNullable<ReturnType<typeof getInjectedPartial>>,
+  { seed, members, record, retained, sameCustomization }: NonNullable<ReturnType<typeof getInjectedPartial>>,
   customize: boolean,
 ) => {
-  const { partial, spies } = record;
-  applyStubOverrides(instance, partial, []);
-  if (customize) {
-    replayPartialEdits(entry.seed, instance, partial, entry.initial);
-  }
-  const replacements = new Map<object, object>();
   const originals = new Map<object, () => object>();
+  const replacements = new Map<object, object>();
   // The same callback can configure a spy on a child and leave the module seed untouched.
-  if (spies.size > 0 || customize) {
+  const isolate = (edits?: ReturnType<typeof replayPartialEdits>) => {
     visitProviderSpies(instance, (original, key) => {
-      // Replacements made after injection need their own local strategy too.
-      const plan =
-        spies.get(original) ??
-        (customize && Object.prototype.hasOwnProperty.call(partial, key) ? captureProviderSpy(original) : undefined);
-      if (!plan || (!customize && !plan.initialized)) {
+      const plan = record?.spies.get(original);
+      if (edits ? !edits.has(original) : !plan || (!customize && !plan.initialized)) {
         return original;
       }
       // A partial can supply the same spy under more than one name.
@@ -143,38 +145,87 @@ export const applyInjectedPartial = (
         return existing;
       }
       const mock = helperMockService.mockFunction;
-      const factory = getProviderSpyFactory(original);
-      const spy = factory && factory !== mock.customMockFunction ? factory(String(key)) : mock(String(key));
-      // Native ESM may expose only the supplied spy, without a factory for new ones.
-      if ('mockName' in original && !('mockName' in spy)) {
+      const factory = getGeneratedSpyFactory(original) ?? getProviderSpyFactory(original);
+      let spy = factory && factory !== mock.customMockFunction ? factory(String(key)) : mock(String(key));
+      if (spy === original) {
+        // A shared or one-shot factory can still supply a standard runner spy.
+        const runner = getProviderSpyFactory(original);
+        if (runner && runner !== factory) {
+          spy = runner(String(key));
+        }
+      }
+      // Some factories always return the supplied spy. A fallback to itself would recurse.
+      if (spy === original || ('mockName' in original && !('mockName' in spy))) {
         return original;
       }
-      const edited = plan.edited();
-      const fallback = edited ? snapshotSpyDefault(original) : plan.fallback;
+      const edited = plan ? plan.edited() : edits!.get(original) === 'edited';
       // Reading an unmodified provider inside the callback consumes its own queue.
-      const readProvider = edited || !plan.initialized;
+      const readProvider = edited || !plan?.initialized;
+      // Vitest can report a different implementation after the provider consumes a queued return.
+      const fallback = readProvider ? snapshotSpyDefault(original) : plan.fallback;
       // Private argument matches remain on the supplied spy. A cleared
       // callback must not reintroduce a match from the injected instance.
       const keepMatches = sameCustomization || readProvider;
       fallback(spy, match => keepMatches && (match || (readProvider && !changed())));
       const changed = spyChanged(spy)!;
-      originals.set(spy, () => (plan.initialized || changed() ? spy : original));
+      // Copies of an explicitly edited spy must also resolve to the injected spy.
+      originals.set(spy, () => (!edited && (plan?.initialized || changed()) ? spy : original));
       replacements.set(original, spy);
       return spy;
     });
-  }
-  snapshotPartial(instance, partial);
-  return () => {
+  };
+  const setup = () => {
+    if (!record) {
+      return;
+    }
+    const { partial, spies } = record;
+    // The rendered instance can itself supply a later useValue provider.
+    partials.set(instance, record);
+    applyStubOverrides(instance, partial, []);
+    if (spies.size > 0) {
+      isolate();
+    }
+    snapshotPartial(instance, partial);
+  };
+  const replay = () => {
+    const edits = replayPartialEdits(seed, instance, members, replacements);
+    if (edits.size > 0) {
+      // Earlier callbacks can change the local copy. Start the next callback
+      // with the injected edit, keeping one copy for all aliases of the spy.
+      if (record && retained) {
+        for (const [spy, plan] of record.spies) {
+          if (plan.edited()) {
+            replacements.delete(spy);
+          }
+        }
+      }
+      isolate(edits);
+    }
+  };
+  const restore = () => {
     if (originals.size > 0) {
       visitProviderSpies(instance, spy => originals.get(spy)?.() ?? spy);
     }
   };
+  return { setup, replay, restore };
 };
 
-export const beforeDeclarationOverrides = (source: unknown, instance: unknown): void => {
-  if (funcIsMock(instance) && getMockDeclaration(source)) {
-    snapshotMembers(instance);
+export const beforeDeclarationOverrides = (source: unknown, instance: unknown) => {
+  if (!funcIsMock(instance) || !hasDeclarationMetadata(source)) {
+    return undefined;
   }
+  snapshotMembers(instance, source);
+  return () => {
+    // An alias can expose this instance before the first direct TestBed lookup.
+    rememberConstructed(instance);
+    const partial = partials.get(instance);
+    if (partial) {
+      for (const [spy, plan] of partial.spies) {
+        plan.initialized = plan.edited();
+        plan.edited = spyChanged(spy)!;
+      }
+    }
+  };
 };
 
 const resolveTrackedDeclaration = (source: any, result: any): any => {
@@ -189,7 +240,7 @@ const resolveTrackedDeclaration = (source: any, result: any): any => {
 
   // Angular created a fresh declaration-local instance. Replay the descriptors from the explicit
   // TestBed.inject seed so spy identities and ad-hoc overrides survive into the rendered instance.
-  helperReplayInstance(entry.seed, result, entry.initial);
+  helperReplayInstance(entry.seed, result, entry.initial?.members);
   entry.resolved = result;
 
   return result;
@@ -226,14 +277,6 @@ export const rememberInjectedDeclaration = (token: any, result: any): any => {
   const injectedDeclarations = getInjectedDeclarations();
   const entry = injectedDeclarations.get(source);
   if (!entry) {
-    const partial = partials.get(result);
-    if (partial) {
-      // A late callback must see explicit edits made since injection.
-      for (const [spy, plan] of partial.spies) {
-        plan.initialized = plan.edited();
-        plan.edited = spyChanged(spy)!;
-      }
-    }
     injectedDeclarations.set(source, {
       initial: funcIsMock(result) ? snapshotSeed(result) : undefined,
       seed: result,

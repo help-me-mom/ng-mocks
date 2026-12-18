@@ -1,4 +1,5 @@
 import {
+  AfterContentInit,
   AfterViewInit,
   Component,
   Directive,
@@ -195,6 +196,62 @@ class ViewInitDirective
   }
 }
 
+@Directive({
+  providers: [
+    {
+      provide: NG_VALUE_ACCESSOR,
+      useExisting: ContentInitDirective,
+      multi: true,
+    },
+  ],
+  selector: 'input[contentInitControl]',
+  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+})
+class ContentInitDirective
+  implements ControlValueAccessor, AfterContentInit, OnDestroy
+{
+  public blurs = 0;
+  private readonly input: HTMLInputElement;
+  private removeInput: () => void = () => undefined;
+  private removeBlur: () => void = () => undefined;
+  private onChange: (value: string) => void = () => undefined;
+  private onTouched: () => void = () => undefined;
+
+  public constructor(
+    element: ElementRef,
+    private readonly renderer: Renderer2,
+  ) {
+    this.input = element.nativeElement;
+  }
+
+  public ngAfterContentInit(): void {
+    this.removeInput = this.renderer.listen(this.input, 'input', () =>
+      this.onChange(this.input.value.trim()),
+    );
+    this.removeBlur = this.renderer.listen(this.input, 'blur', () => {
+      this.blurs += 1;
+      this.onTouched();
+    });
+  }
+
+  public registerOnChange(callback: (value: string) => void): void {
+    this.onChange = callback;
+  }
+
+  public registerOnTouched(callback: () => void): void {
+    this.onTouched = callback;
+  }
+
+  public writeValue(value: string): void {
+    this.input.value = value;
+  }
+
+  public ngOnDestroy(): void {
+    this.removeInput();
+    this.removeBlur();
+  }
+}
+
 describe('ng-mocks-change:renderer setup', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -231,6 +288,56 @@ describe('ng-mocks-change:renderer setup', () => {
     expect(element.nativeElement.value).toBe(' updated ');
     expect(original.value).toBe('original');
     expect(original.untouched).toBe(true);
+  });
+
+  it('keeps the constructor listener when a factory returns the accessor', () => {
+    let removeKeydown: () => void = () => undefined;
+    TestBed.overrideDirective(PersistentDirective, {
+      set: {
+        providers: [
+          {
+            provide: NG_VALUE_ACCESSOR,
+            multi: true,
+            deps: [PersistentDirective, ElementRef, Renderer2],
+            useFactory: (
+              accessor: PersistentDirective,
+              element: ElementRef,
+              renderer: Renderer2,
+            ) => {
+              removeKeydown = renderer.listen(
+                element.nativeElement,
+                'keydown',
+                () => undefined,
+              );
+              return accessor;
+            },
+          },
+        ],
+      },
+    });
+    const control = new FormControl('initial', { updateOn: 'blur' });
+    MockRender(
+      '<input persistentControl [formControl]="control" />',
+      {
+        control,
+      },
+    );
+    const element = ngMocks.find(PersistentDirective);
+    const accessor = ngMocks.get(element, PersistentDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    expect(element.nativeElement.value).toBe('initial');
+
+    // The accessor installed its input listener before the factory ran.
+    ngMocks.change(element, ' updated ');
+    removeKeydown();
+
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.touched).toBe(true);
+    expect(accessor.blurs).toBe(1);
+    expect(element.nativeElement.value).toBe(' updated ');
   });
 
   it('preserves metadata on the initialization method of the selected accessor', () => {
@@ -453,6 +560,32 @@ describe('ng-mocks-change:accessor fields and view initialization', () => {
     expect(control.touched).toBe(true);
     expect(control.pristine).toBe(true);
     expect(control.value).toBe('initial');
+  });
+
+  it('commits an edit through the listeners installed in ngAfterContentInit', () => {
+    TestBed.configureTestingModule({
+      declarations: [ContentInitDirective],
+    });
+    const control = new FormControl('initial', { updateOn: 'blur' });
+    MockRender(
+      '<input contentInitControl [formControl]="control" />',
+      { control },
+    );
+    const element = ngMocks.find(ContentInitDirective);
+    const accessor = ngMocks.get(element, ContentInitDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    expect(element.nativeElement.value).toBe('initial');
+
+    // The input listener trims the model value. Blur commits it.
+    ngMocks.change(element, ' updated ');
+
+    expect(control.value).toBe('updated');
+    expect(control.dirty).toBe(true);
+    expect(control.touched).toBe(true);
+    expect(accessor.blurs).toBe(1);
+    expect(element.nativeElement.value).toBe(' updated ');
   });
 
   it('commits an edit through the listeners installed in ngAfterViewInit', () => {

@@ -13,6 +13,7 @@ import funcApplyTestBedOverride from './func.apply-test-bed-override';
 import { getSourceOfMock } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
 import { isMockNgDef } from './func.is-mock-ng-def';
+import { withMockResolver } from './func.resolve-module-entry';
 import { resetDeclarationFactories } from './ng-mocks-declaration-factories';
 import { installViewEngineAccessors } from './ng-mocks-form-declarations';
 import { installFormListeners } from './ng-mocks-form-listeners';
@@ -23,6 +24,7 @@ import {
   installTemplateOverrides,
   refreshPipeWrappers,
   rememberTemplateDeclaration,
+  replayPendingModules,
   resetTemplateOverrides,
 } from './ng-mocks-template-overrides';
 import { installTestBedInjection } from './ng-mocks-test-bed-injection';
@@ -107,7 +109,7 @@ const collectMockDeclarations = (moduleDef: TestModuleMetadata, mocks?: Map<any,
     for (const declaration of flatten(moduleDef[key] || [])) {
       const def = funcGetType(declaration);
       rememberTemplateDeclaration(def);
-      if (isMockNgDef(def, 'c') || isMockNgDef(def, 'd') || isMockNgDef(def, 'p')) {
+      if (isMockNgDef(def)) {
         const source = getSourceOfMock(def);
         if (result?.get(source) === def) {
           continue;
@@ -123,17 +125,12 @@ const collectMockDeclarations = (moduleDef: TestModuleMetadata, mocks?: Map<any,
   return result?.size ? result : undefined;
 };
 
-const configureTestingModule =
-  (
-    original: TestBedStatic['configureTestingModule'],
-    instance: TestBedStatic,
-  ): TestBedStatic['configureTestingModule'] =>
-  (moduleDef: TestModuleMetadata) => {
-    initTestBed();
-
+// Discovery and replay can visit the same wrapper. Resolve its providers once per configuration.
+const prepareTestModule = (moduleDef: TestModuleMetadata) =>
+  withMockResolver(() => {
     const finalModuleDef = resolveTestBedModule(moduleDef);
     if (!finalModuleDef) {
-      return original.call(instance, moduleDef);
+      return;
     }
 
     const testBed = getTestBed();
@@ -147,9 +144,9 @@ const configureTestingModule =
       mockHelperFlushTestBed();
     }
 
-    // Track mocked source declarations so TestBed.inject / get only replays overrides for mocked
-    // components, directives, and pipes in the current TestBed.
+    // Keep direct module selections across configurations as well as the injectable declarations.
     rememberMockDeclarations(collectMockDeclarations(finalModuleDef, mocks));
+    replayPendingModules(testBed);
 
     // istanbul ignore else
     if (overrides) {
@@ -161,8 +158,23 @@ const configureTestingModule =
       applyPlatformOverrides(testBed, touches);
     }
 
+    return finalModuleDef;
+  });
+
+const configureTestingModule =
+  (
+    original: TestBedStatic['configureTestingModule'],
+    instance: TestBedStatic,
+  ): TestBedStatic['configureTestingModule'] =>
+  (moduleDef: TestModuleMetadata) => {
+    initTestBed();
+    const finalModuleDef = prepareTestModule(moduleDef);
+    if (!finalModuleDef) {
+      return original.call(instance, moduleDef);
+    }
+
     const result = original.call(instance, finalModuleDef);
-    refreshPipeWrappers(testBed);
+    refreshPipeWrappers(getTestBed());
     rememberTestModuleOptions(finalModuleDef);
 
     return result;
