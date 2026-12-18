@@ -170,7 +170,7 @@ describe('issue-15000:provider groups', () => {
     let reads = 0;
     const token = new InjectionToken<object>('factory');
     @NgModule({})
-    class WrappedModule {}
+    class GetterWrappedModule {}
     const providers = [
       {
         provide: token,
@@ -181,13 +181,13 @@ describe('issue-15000:provider groups', () => {
       },
     ];
     const retained = {
-      ngModule: WrappedModule,
+      ngModule: GetterWrappedModule,
       get providers() {
         return providers;
       },
     };
     const removed = {
-      ngModule: WrappedModule,
+      ngModule: GetterWrappedModule,
       providers: [{ provide: CONFIG, useValue: 'removed' }],
     };
     @NgModule({ imports: [retained, removed] })
