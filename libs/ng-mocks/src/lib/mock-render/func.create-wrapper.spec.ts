@@ -331,6 +331,23 @@ describe('funcCreateWrapper', () => {
     expect(empty.value).toBeUndefined();
   });
 
+  it('accepts a missing signal query before the view is available', () => {
+    class TargetComponent {}
+    const inputs = [{ name: 'value', isSignal: true }];
+    const Wrapper = funcCreateWrapper(
+      TargetComponent,
+      { inputs, selector: 'target-missing-query' },
+      undefined,
+      {},
+    );
+    // A rendered fixture always has its query target. Exercise the generated setter directly.
+    const instance = new Wrapper();
+    instance.__ngMocksSignalTarget = undefined;
+    expect(instance.value).toBeNull();
+    instance.value = 'explicit';
+    expect(instance.value).toBe('explicit');
+  });
+
   it('uses signal defaults until the wrapper input is changed', () => {
     class TargetComponent {}
 
