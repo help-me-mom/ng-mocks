@@ -2124,9 +2124,8 @@ describe('ng-mocks-change:renderer listeners', () => {
   });
 
   it('keeps the input listener on the other member of a private multi provider', () => {
-    const parts = new InjectionToken<
-      [SiblingDirective, WriterDirective]
-    >('parts');
+    type PrivateParts = [SiblingDirective, WriterDirective];
+    const parts = new InjectionToken<PrivateParts>('parts');
     @Component({
       selector: 'input[privateParts]',
       template: '',
@@ -2138,11 +2137,7 @@ describe('ng-mocks-change:renderer listeners', () => {
     })
     class PrivatePartsComponent {
       public constructor(
-        @Inject(parts)
-        public readonly instances: [
-          SiblingDirective,
-          WriterDirective,
-        ],
+        @Inject(parts) public readonly instances: PrivateParts,
         @Optional() @Self() control: NgControl,
       ) {
         if (control) {

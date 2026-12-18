@@ -682,6 +682,9 @@
   Angular 11 Ivy identifies modules by file and class name. For `Double route analyzing for 'file#Name'`,
   rename the duplicate classes and their references to describe each case.
   Follow [the local module examples](tests/mock-module/cached-resolutions.spec.ts). Verify with `sh test.sh a11`.
+- Angular 5 through 7 reject trailing commas in tuple types (TS1009). If Prettier splits a tuple across lines,
+  use a short [type alias](tests/ng-mocks-change/renderer-listeners.spec.ts). Verify the formatted spec with
+  `sh test.sh a5es5`.
 - Similar component, directive, service, or module definitions in separate specs provide isolation. Do not combine
   files or share fixtures solely to remove these definitions.
 - Before adding or removing a case, compare its setup, action, assertions, and relevant state with existing tests.
