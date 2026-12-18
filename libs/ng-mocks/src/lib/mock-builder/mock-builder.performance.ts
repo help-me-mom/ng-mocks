@@ -259,16 +259,15 @@ const build = (
   const wrappers = { wrapperProviders, moduleEntries, wrapperSelections: clone.wrapperSelections };
   for (let index = 0; index < clone.moduleImports.length; index += 1) {
     const { ngModule, providers } = clone.moduleImports[index];
-    clone.moduleImports[index] = {
-      ngModule,
-      providers: providers && snapshotProvider(providers, data.forwardRefs, wrappers),
-    };
-  }
-  // Mixed TestBed calls can register two wrappers in the same injector.
-  // Preserve multi recipe identity across those calls as well as within a build.
-  if (discovery) {
-    for (const { providers } of clone.moduleImports) {
-      for (const provider of flatten(providers)) {
+    if (!providers) {
+      continue;
+    }
+    const snapshot = snapshotProvider(providers, data.forwardRefs, wrappers);
+    clone.moduleImports[index] = { ngModule, providers: snapshot };
+    // Mixed TestBed calls can register two wrappers in the same injector.
+    // Preserve multi recipe identity across those calls as well as within a build.
+    if (discovery) {
+      for (const provider of flatten(snapshot)) {
         if (provider && typeof provider === 'object' && 'multi' in provider) {
           built.moduleProviders.add(originalProvider(provider));
         }

@@ -14,7 +14,7 @@ export default (): ValueProvider => {
   ]) {
     for (const [key, value] of declarations) {
       if (mocks.has(key)) {
-        if (declarations !== ngMocksUniverse.builtDeclarations) {
+        if (declarations !== ngMocksUniverse.builtDeclarations || mocks.get(key) === value) {
           continue;
         }
 

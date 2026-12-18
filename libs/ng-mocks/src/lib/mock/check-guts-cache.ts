@@ -179,7 +179,8 @@ export const rememberGutsList = (
 ): void => {
   if (choices) {
     choices.dependencies ??= new Map();
-    choices.dependencies.set(list, entries);
+    // A grouped list only needs a flat snapshot when a cache entry will retain it.
+    choices.dependencies.set(list, entries === list ? flatten(list) : entries);
   }
 };
 

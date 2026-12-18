@@ -833,6 +833,10 @@ type HostOwner = AnyType<unknown> & {
 };
 
 export const resolveHostParents = (type: HostOwner, declaration: Declaration = parse(type)) => {
+  const firstParent = Object.getPrototypeOf(type);
+  if (firstParent === Function.prototype) {
+    return [];
+  }
   // TestBed can add the first host to a base after reflection. While the owner
   // awaits compilation, Angular's host feature tells us if it inherits hosts.
   if (!declaration.hostParent) {
@@ -849,11 +853,7 @@ export const resolveHostParents = (type: HostOwner, declaration: Declaration = p
   // directive can still have a compiled definition from before the override.
   const parents = [];
   let child = declaration;
-  for (
-    let parent = Object.getPrototypeOf(type);
-    parent && parent !== Function.prototype;
-    parent = Object.getPrototypeOf(parent)
-  ) {
+  for (let parent = firstParent; parent && parent !== Function.prototype; parent = Object.getPrototypeOf(parent)) {
     const base: Declaration = parse(parent);
     const current = resolveTemplateOverride(parent, !!base.Component);
     const metadata: Directive | null = current === undefined ? base.Component || base.Directive : current;

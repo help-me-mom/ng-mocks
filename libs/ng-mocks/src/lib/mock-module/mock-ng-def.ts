@@ -123,7 +123,7 @@ const processMeta = <
       const grouped = keepGroups && isModuleList(key);
       const inputs = list && (grouped ? list : flatten(list));
       if (inputs && callback !== resolveProvider) {
-        rememberGutsList(list, inputs === list ? flatten(list) : inputs);
+        rememberGutsList(list, inputs);
       }
       const entries =
         key === 'providers' || key === 'viewProviders'

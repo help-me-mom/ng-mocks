@@ -98,13 +98,13 @@ export const funcExtractDeps = (
 
       // Capture each list before filtering. Re-exports and declarations also affect the generated module.
       trackDependencyList(dependencies);
+      // Discovery and decoration must reuse the same result from a wrapper getter.
+      const shared =
+        field === 'imports' ||
+        field === 'exports' ||
+        field === 'hostDirectives' ||
+        (type === 'NgModule' && field === 'providers');
       for (const entry of flatten(dependencies)) {
-        // Discovery and decoration must reuse the same result from a wrapper getter.
-        const shared =
-          field === 'imports' ||
-          field === 'exports' ||
-          field === 'hostDirectives' ||
-          (type === 'NgModule' && field === 'providers');
         const resolved = resolveModuleEntry(entry, shared);
         const itemType = resolved.token;
         // A declaration used as a token affects cache reuse without importing its replacement.
@@ -121,21 +121,21 @@ export const funcExtractDeps = (
         if (local) {
           ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
         }
+        // Only imports bring in a module's dependencies. A repeated wrapper still contributes providers.
+        if (!recursive || provider || (recursive === 'module' && !resolved.wrapper && visited.has(itemType))) {
+          continue;
+        }
         const standaloneImport = type === 'Component' && field === 'imports';
-        if (!recursive || (shouldTraverse && !shouldTraverse(itemType, standaloneImport))) {
+        if (shouldTraverse && !shouldTraverse(itemType, standaloneImport)) {
           continue;
         }
         if (standaloneModules && standaloneImport && isNgDef(itemType, 'm')) {
           standaloneModules.add(itemType);
         }
-        // A provider token can itself be a module. Only an import brings in
-        // that module's dependencies. Leave it unvisited for a later import.
-        if (!provider) {
-          if (recursive === 'module') {
-            collectWrapperProviders(resolved, result, providerTokens);
-          }
-          visit(itemType, keep);
+        if (recursive === 'module') {
+          collectWrapperProviders(resolved, result, providerTokens);
         }
+        visit(itemType, keep);
       }
     }
   };
