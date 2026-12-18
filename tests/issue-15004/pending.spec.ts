@@ -28,22 +28,23 @@ describe('issue-15004:pending', () => {
   });
 
   it('creates a mock across a plain class that inherits an unresolved template', () => {
-    const baseUrl = 'pending-base-issue-15004.html';
-    const childUrl = 'pending-child-issue-15004.html';
+    // Keep the shorthand so older Jest transforms leave the resource for Angular.
+    let templateUrl = 'pending-base-issue-15004.html';
     class BaseComponent {}
     Component({
       selector: 'pending-base',
       ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-      templateUrl: baseUrl,
+      templateUrl,
     })(BaseComponent);
 
     // The intermediate class inherits the base definition without its own annotation.
     class PlainIntermediate extends BaseComponent {}
     class ChildComponent extends PlainIntermediate {}
+    templateUrl = 'pending-child-issue-15004.html';
     Component({
       selector: 'pending-child',
       ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-      templateUrl: childUrl,
+      templateUrl,
     })(ChildComponent);
 
     const mock = MockComponent(ChildComponent);

@@ -212,6 +212,8 @@
   [wrapper order](tests/issue-15000/test.spec.ts) separately.
 - For [external resources](tests/issue-15004/resources.spec.ts), configure an unresolved JIT component before
   compilation. Check that discovery leaves templates and styles for Angular's resource loader.
+  Use [shorthand properties](tests/issue-15004/pending.spec.ts) for `templateUrl` and `styleUrls`.
+  The Angular 11 Jest transformer rewrites explicit assignments before Angular reads them.
 - For module cache changes, run `sh test.sh jest` to check [CommonJS and ESM reuse](e2e/jest/src/esm/issue-15749/test.spec.ts).
   Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
   For [shared setup](e2e/jest/src/esm/package-entries), configure ESM before loading CommonJS.
