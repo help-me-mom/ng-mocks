@@ -7,15 +7,94 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { MockDirective } from '../mock-directive/mock-directive';
 import { ngMocks } from '../mock-helper/mock-helper';
 
 import funcCreateWrapper from './func.create-wrapper';
 import funcInstallPropReader from './func.install-prop-reader';
 import { MockRender } from './mock-render';
+import { MockRenderFactory } from './mock-render-factory';
 
 describe('funcCreateWrapper', () => {
   // Root tests need explicit signal metadata. The spread suite checks the
   // compiler-generated metadata in mock-render-metadata/host-signals.
+  it('uses the direct signal when a matching host exposes the same input after a delayed registration', () => {
+    @Directive({ selector: '[target]', standalone: true })
+    class TargetDirective {
+      @Input({ isSignal: true } as never)
+      public readonly target = input('host');
+    }
+
+    @Directive({
+      selector: '[target]',
+      standalone: true,
+      hostDirectives: [
+        { directive: TargetDirective, inputs: ['target'] },
+      ],
+    })
+    class SiblingDirective {}
+
+    const render = MockRenderFactory(TargetDirective, undefined, {
+      configureTestBed: false,
+    });
+    const mock = MockDirective(TargetDirective);
+    TestBed.configureTestingModule({ imports: [SiblingDirective] });
+    TestBed.configureTestingModule({ imports: [mock] });
+    const fixture = render();
+    expect(fixture.point.componentInstance).toBe(
+      fixture.point.injector.get(mock),
+    );
+    expect(fixture.point.componentInstance.target()).toBeUndefined();
+  });
+
+  it('reads the new mock host when a sibling still exposes the original signal', () => {
+    @Directive({ standalone: true })
+    class HostDirective {
+      @Input({ isSignal: true } as never)
+      public readonly value = input('original');
+    }
+
+    @Directive({
+      selector: '[shared]',
+      standalone: true,
+      hostDirectives: [
+        { directive: HostDirective, inputs: ['value: shared'] },
+      ],
+    })
+    class SiblingDirective {}
+
+    @Component({
+      selector: 'target-switched-host',
+      standalone: true,
+      template: '',
+      hostDirectives: [
+        { directive: HostDirective, inputs: ['value: shared'] },
+      ],
+    })
+    class TargetComponent {}
+
+    const render = MockRenderFactory(TargetComponent, undefined, {
+      configureTestBed: false,
+    });
+    const mock = MockDirective(HostDirective);
+    // Both directives receive the binding. Only the component's host supplies its default.
+    TestBed.configureTestingModule({
+      imports: [TargetComponent, SiblingDirective],
+    }).overrideComponent(TargetComponent, {
+      set: {
+        hostDirectives: [
+          { directive: mock, inputs: ['value: shared'] },
+        ],
+      },
+    });
+    const fixture = render();
+    const host = fixture.point.injector.get(mock);
+    expect(host.value()).toBeUndefined();
+    fixture.componentRef.setInput('shared', 'next');
+    fixture.detectChanges();
+    expect(host.value()).toBe('next');
+  });
+
   it('uses the exposed host signal without masking the component field', () => {
     @Directive({ standalone: true })
     class HostDirective {

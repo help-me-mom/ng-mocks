@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, DebugElement, Directive, InjectionToken } from '@angular/core';
+import { ChangeDetectorRef, DebugElement, InjectionToken } from '@angular/core';
 import { getTestBed, TestBed, TestModuleMetadata } from '@angular/core/testing';
 
 import coreDefineProperty from '../common/core.define-property';
@@ -8,7 +8,7 @@ import funcGetName from '../common/func.get-name';
 import funcImportExists from '../common/func.import-exists';
 import { isNgDef } from '../common/func.is-ng-def';
 import ngMocksStack from '../common/ng-mocks-stack';
-import { getPipeWrappers } from '../common/ng-mocks-template-overrides';
+import { getPipeWrappers, getRenderDeclaration } from '../common/ng-mocks-template-overrides';
 import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';
@@ -204,7 +204,6 @@ const installFactory = (ctor: RenderWrapper, options: IMockRenderFactoryOptions)
 };
 
 const generateFactory = (
-  meta: Directive,
   keys: undefined | null | Array<keyof any>,
   template: any,
   options: IMockRenderFactoryOptions,
@@ -221,6 +220,15 @@ const generateFactory = (
   const scope = {
     providers: providers && flatten(providers),
     viewProviders: viewProviders && flatten(viewProviders),
+  };
+  const renderTarget = isNgDef(template, 'c') || isNgDef(template, 'd');
+  let active = template;
+  const createWrapper = (current?: RenderWrapper) => {
+    // The selector, bindings and generated subtype must all use the same declaration.
+    active = renderTarget ? getRenderDeclaration(template) : template;
+    const meta = renderTarget ? getTemplateMetadata(active) : {};
+
+    return funcCreateWrapper(active, meta, bindings, scope, current);
   };
   const result = (params: any, detectChanges?: boolean) => {
     result.configureTestBed();
@@ -279,8 +287,8 @@ const generateFactory = (
       fixture.detectChanges();
     }
 
-    if (typeof template === 'string' || isNgDef(template, 'c') || isNgDef(template, 'd') || renderPipe) {
-      renderDeclaration(fixture, template, params);
+    if (typeof template === 'string' || renderTarget || renderPipe) {
+      renderDeclaration(fixture, active, params);
     } else {
       renderInjection(fixture, template, params, bindings ?? [], valueKeys);
     }
@@ -289,20 +297,14 @@ const generateFactory = (
 
     return fixture;
   };
-  result.declaration = funcCreateWrapper(template, meta, bindings, scope);
+  result.declaration = createWrapper();
   const renderPipe = result.declaration.tpl && isNgDef(template, 'p');
   result.bindings = keys;
   result.configureTestBed = () => {
     const wrappers = renderPipe ? getPipeWrappers(template, getRenderPipeName) : undefined;
     // TestBed can change the selector, pipe name, public aliases or nested hosts before installation.
-    if (meta.selector !== undefined || (wrappers && !wrappers.has(result.declaration))) {
-      result.declaration = funcCreateWrapper(
-        template,
-        getTemplateMetadata(template),
-        bindings,
-        scope,
-        result.declaration,
-      );
+    if (renderTarget || (wrappers && !wrappers.has(result.declaration))) {
+      result.declaration = createWrapper(result.declaration);
     }
     installFactory(result.declaration, options);
     wrappers?.add(result.declaration);
@@ -394,10 +396,9 @@ export function MockRenderFactory<MComponent, TKeys extends keyof any>(
 ): any {
   funcImportExists(template, 'MockRender');
 
-  const meta: Directive = typeof template === 'string' || isNgDef(template, 't') ? {} : getTemplateMetadata(template);
   // The generated template and every delayed fixture must use the same keys.
   const keys = bindings && bindings.slice();
-  const factory = generateFactory(meta, keys, template, options);
+  const factory = generateFactory(keys, template, options);
   if (ngMocksStack.length > 0 && options.configureTestBed !== false) {
     factory.configureTestBed();
   }

@@ -3,7 +3,6 @@ import { Directive, Injector, Type } from '@angular/core';
 import funcGetType from '../common/func.get-type';
 import { MockedDebugNode } from '../mock-render/types';
 import collectDeclarations, { resolveDirectiveMetadata } from '../resolve/collect-declarations';
-import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import funcGetPublicProviderKeys from './crawl/func.get-public-provider-keys';
 
@@ -81,6 +80,27 @@ export const getIvyBindings = (el: MockedDebugNode | null | undefined, attr: 'in
   };
 };
 
+export const getIvyBindingTargets = (entries: NonNullable<ReturnType<typeof getIvyBindings>>, name: string) => {
+  const targets = [];
+  const slots = [...entries.direct, ...entries.host];
+  for (let position = 0; position < slots.length; position += 1) {
+    const index = slots[position];
+    // Input flags are numeric too, but fall below the node's directive indices.
+    if (typeof index !== 'number' || index < entries.start) {
+      continue;
+    }
+
+    // Older node tuples store private names. Separate host tuples store public aliases.
+    const mapped = slots[position + 1];
+    targets.push({
+      index,
+      name: typeof mapped === 'string' ? mapped : name,
+      privateName: position < entries.direct.length && typeof mapped === 'string',
+    });
+  }
+  return targets;
+};
+
 // A directive class can also be a DI token without being attached to the element.
 export const getDirectiveTokens = (node: MockedDebugNode | null | undefined): unknown[] => {
   if (!node) {
@@ -111,11 +131,7 @@ export default (token: unknown): Directive | undefined => {
     if (typeof provider !== 'function') {
       return undefined;
     }
-    const meta = resolveDirectiveMetadata(collectDeclarations(provider), provider);
-    // TestBed applies host overrides to the actual declaration, including generated mocks.
-    const hostDirectives = resolveHostDirectives(provider);
-
-    return meta && hostDirectives ? { ...meta, hostDirectives } : meta;
+    return resolveDirectiveMetadata(collectDeclarations(provider), provider);
   } catch {
     return undefined;
   }

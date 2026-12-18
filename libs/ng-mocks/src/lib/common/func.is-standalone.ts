@@ -1,23 +1,9 @@
-import { Component, ɵReflectionCapabilities as ReflectionCapabilities, ɵɵdefineDirective } from '@angular/core';
+import { ɵɵdefineDirective } from '@angular/core';
 
 import collectDeclarations from '../resolve/collect-declarations';
 
-import { Type } from './core.types';
 import { getNgType } from './func.get-ng-type';
-
-const reflection = new ReflectionCapabilities();
-
-// Reading a JIT component definition can compile a still-pending external template.
-export const getComponentAnnotation = (declaration: Type<unknown>): Component | undefined => {
-  if (Object.getOwnPropertyDescriptor(declaration, 'ɵcmp')?.get) {
-    for (const annotation of reflection.annotations(declaration).reverse()) {
-      if (annotation instanceof Component) {
-        return annotation;
-      }
-    }
-  }
-  return undefined;
-};
+import { getComponentAnnotation } from './func.reflect-component-type';
 
 /**
  * Checks whether a class has been decorated with the standalone flag.

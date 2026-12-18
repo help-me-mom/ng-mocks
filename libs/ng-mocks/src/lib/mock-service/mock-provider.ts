@@ -71,9 +71,13 @@ const createClassProvider = (entry: ModuleEntry) => {
     : helperUseFactory(entry.token, () => MockService(useClass));
 };
 
-const createMockProvider = (provider: any, provide: any, cacheProviders?: Map<any, any>): Provider | undefined => {
+const createMockProvider = (entry: ModuleEntry, cacheProviders?: Map<any, any>): Provider | undefined => {
+  const { value: provider, token: provide } = entry;
   let mockProvider: Provider | undefined;
   if (typeof provide === 'function') {
+    if (provider !== provide && 'useClass' in provider) {
+      entry.mockSource = 'useClass';
+    }
     mockProvider = createFactoryProvider(provider, provide);
   }
   if (provide === provider && mockProvider && cacheProviders) {
@@ -101,6 +105,7 @@ const handleProvider = (entry: ModuleEntry, useFactory: boolean) => {
   let mockProvider: any;
   // istanbul ignore else
   if ('useValue' in provider) {
+    entry.mockSource = 'useValue';
     mockProvider = createValueProvider(provider, provide);
   } else if ('useExisting' in provider) {
     mockProvider = provider;
@@ -130,5 +135,5 @@ export default (provider: any, useFactory = false): Provider | undefined => {
     return cacheProviders.get(provide);
   }
 
-  return createMockProvider(provider, provide, cacheProviders) || handleProvider(entry, useFactory);
+  return createMockProvider(entry, cacheProviders) || handleProvider(entry, useFactory);
 };

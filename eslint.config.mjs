@@ -152,6 +152,7 @@ const tsJsRules = {
   'unicorn/prefer-object-define-properties': 'off',
   'unicorn/prefer-object-iterable-methods': 'off',
   'unicorn/prefer-options-parameter': 'off',
+  'unicorn/prefer-promise-try': 'off',
   'unicorn/prefer-scoped-selector': 'off',
   'unicorn/prefer-set-has': 'off',
   'unicorn/prefer-simple-condition-first': 'off',

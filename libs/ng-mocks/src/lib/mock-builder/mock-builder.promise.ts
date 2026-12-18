@@ -11,7 +11,8 @@ import { isNgDef } from '../common/func.is-ng-def';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
 import orderImports from '../common/func.order-imports';
-import { providerKeys } from '../common/func.resolve-provider';
+import { resolveModuleEntry } from '../common/func.resolve-module-entry';
+import { originalProvider, providerKeys } from '../common/func.resolve-provider';
 import resolveReplacement from '../common/func.resolve-replacement';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { TrackedValues, trackValue } from '../mock-service/helper.replace-with-mocks';
@@ -181,7 +182,7 @@ export const buildModule = (
         ...params.moduleImports.filter(entry => params.keepDef.has(entry.ngModule)),
       ]);
     }
-    const { moduleProviders, nativeModules } = addRequestedProviders(ngModule, params, defStack);
+    const { moduleProviders, nativeModules, recipes } = addRequestedProviders(ngModule, params, defStack);
     const rootDependencySettings = collectRootDependencySettings(params.configDef);
     const rootDependencies = getRootDependencyPolicies(rootDependencySettings);
     handleRootProviders(ngModule, params, defStack, rootDependencies);
@@ -203,9 +204,20 @@ export const buildModule = (
     }
 
     trackGeneratedProviders(ngModule.providers, supplied);
+    // A wrapper can keep individual recipes even when its module is mocked.
+    const wrapperProviders = new Set<object>();
     for (const entry of ngModule.imports) {
       if (isNgModuleDefWithProviders(entry) && entry.providers) {
         trackGeneratedProviders(entry.providers, supplied);
+        for (const provider of flatten(entry.providers)) {
+          // A later registration can replace a wrapper factory or class without removing it from Angular.
+          const selection = resolveModuleEntry(provider);
+          if (selection.registration && (recipes.get(selection.token) ?? []).indexOf(selection.registration) === -1) {
+            selection.superseded = true;
+            continue;
+          }
+          wrapperProviders.add(originalProvider(provider));
+        }
       }
     }
 
@@ -218,6 +230,8 @@ export const buildModule = (
 
     return {
       ngModule,
+      wrapperProviders,
+      moduleEntries: defStack.moduleEntries,
       missingDependencyPolicy,
       resolved: params.configDef,
       constructorRefs: defStack.constructorRefs,

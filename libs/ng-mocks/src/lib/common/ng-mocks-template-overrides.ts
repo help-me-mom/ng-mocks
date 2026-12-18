@@ -13,6 +13,7 @@ import { funcExtractDeps } from './func.extract-deps';
 import { readMockOf } from './func.get-source-of-mock';
 import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
+import { getComponentAnnotation } from './func.reflect-component-type';
 import { resolveModuleEntry, withMockResolver } from './func.resolve-module-entry';
 import { observeFormDeclaration, resetFormDeclarations } from './ng-mocks-form-declarations';
 import { generatedLists, invalidateModule, queuedModule, resolveModuleOverrides } from './ng-mocks-module-overrides';
@@ -57,27 +58,40 @@ interface PipeWrappers {
 // TestBed installs the override hooks once, even when both package entries create factories.
 const { overrides, middleware, templateDeclarations, pipeWrappers } = getGlobalState('template:overrides', () => ({
   overrides: new Map<Type<unknown>, OverrideRecord[]>(),
-  middleware: new Map<Type<unknown>, Middleware>(),
+  middleware: new Map<AnyType<unknown>, Middleware>(),
   templateDeclarations: new Set<Type<unknown>>(),
   pipeWrappers: new Map<Type<unknown>, PipeWrappers>(),
 }));
 
-export const getTemplateMiddleware = (type: Type<unknown>) => middleware.get(type)?.useExisting;
+export const getTemplateMiddleware = (type: AnyType<unknown>) => middleware.get(type)?.useExisting;
 
 export const rememberTemplateDeclaration = (declaration: Type<unknown>): void => {
   templateDeclarations.add(declaration);
 };
 
-// Only the registered pipe receives its TestBed overrides. Follow public re-exports through the module graph.
-export const getRenderPipe = (source: Type<unknown>): Type<unknown> => {
+// A registered mock has its own TestBed overrides. Follow only public module exports.
+export const getRenderDeclaration = (source: Type<unknown>): Type<unknown> => {
+  if (templateDeclarations.has(source)) {
+    return source;
+  }
   const queue = [...templateDeclarations];
+  let mock: Type<unknown> | undefined;
   const visited = new Set<Type<unknown>>();
   for (let index = 0; index < queue.length; index += 1) {
     const declaration = queue[index];
-    if (readMockOf(declaration) === source) {
-      return declaration;
+    if (declaration === source) {
+      return source;
     }
-    if (isNgDef(declaration, 'm') && !visited.has(declaration)) {
+    if (readMockOf(declaration) === source) {
+      // A generated selector inherits the mock marker. It belongs to its own wrapper.
+      if (getTemplateMiddleware(Object.getPrototypeOf(declaration)) === declaration) {
+        continue;
+      }
+      mock = mock || declaration;
+      continue;
+    }
+    // Looking for module exports must leave unrelated JIT components uncompiled.
+    if (!visited.has(declaration) && !getComponentAnnotation(declaration) && isNgDef(declaration, 'm')) {
       visited.add(declaration);
       const metadata = getActiveModule(declaration, coreReflectModuleResolve(declaration));
       for (const item of flatten(metadata.exports ?? [])) {
@@ -85,7 +99,7 @@ export const getRenderPipe = (source: Type<unknown>): Type<unknown> => {
       }
     }
   }
-  return source;
+  return mock ?? source;
 };
 
 export const getPipeWrappers = (pipe: Type<unknown>, resolveName: PipeWrappers['resolveName']): Set<Type<unknown>> => {

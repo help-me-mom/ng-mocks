@@ -9,6 +9,7 @@ import { getNgType } from '../common/func.get-ng-type';
 import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import {
   getModuleProviders,
+  getProviderAlias,
   getProviderTarget,
   hasProviderDeps,
   isMultiProvider,
@@ -91,7 +92,9 @@ export const hasChangedList = (
       (source && isDeclarationProvider(source, current.value)) ||
       before.recipe !== getRecipeKey(current) ||
       ('multi' in before && before.multi !== isMultiProvider(current)) ||
-      ('useExisting' in before && before.useExisting !== getProviderTarget(current, 'useExisting')) ||
+      ('useExisting' in before &&
+        (!!before.rawAlias !== !!getProviderAlias(current) ||
+          before.useExisting !== getProviderTarget(current, 'useExisting'))) ||
       ('hasDeps' in before && before.hasDeps !== hasProviderDeps(current)) ||
       ('useClass' in before && before.useClass !== getProviderTarget(current, 'useClass'))
     ) {

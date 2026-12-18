@@ -155,6 +155,28 @@ describe('MockBuilder:kept values', () => {
     expect(second.page).toBe(PageComponent);
   });
 
+  it('reads the multi flag once when remapping a kept wrapper value', async () => {
+    let reads = 0;
+    const source = new Options();
+    const recipe = {
+      provide: OPTIONS,
+      useValue: source,
+      get multi() {
+        // A second read would turn the single value into an array.
+        reads += 1;
+        return reads === 2;
+      },
+    };
+    await MockBuilder()
+      .keep({ ngModule: TargetModule, providers: [recipe] })
+      .mock(PageComponent);
+
+    const value = ngMocks.get(OPTIONS);
+    expect(reads).toBe(1);
+    expect(value.page).toBe(getMockedNgDefOf(PageComponent, 'c'));
+    expect(source.page).toBe(PageComponent);
+  });
+
   it('leaves unrelated recipe getters idle while remapping its value', async () => {
     let reads = 0;
     const recipe = {

@@ -3,6 +3,7 @@ const voidElement = /^(area|base|br|col|embed|hr|img|input|link|meta|param|sourc
 
 type TemplateBindings = {
   aliases: ReadonlyMap<string, unknown>;
+  signalTarget?: string;
   selector?: string;
   scope?: number;
   pipeName?: string;
@@ -14,7 +15,7 @@ export const generatePipeTemplate = (name: string): string => `{{ $implicit | ${
 
 export default (
   declaration: unknown,
-  { aliases, selector, scope, pipeName, inputs, outputs }: TemplateBindings,
+  { aliases, selector, scope, pipeName, inputs, outputs, signalTarget }: TemplateBindings,
 ): string => {
   let mockTemplate = '';
 
@@ -24,6 +25,9 @@ export default (
     mockTemplate = generatePipeTemplate(pipeName);
   } else if (selector) {
     mockTemplate += `<${selector}`;
+    if (signalTarget) {
+      mockTemplate += ` #${signalTarget}`;
+    }
     if (scope !== undefined) {
       mockTemplate += ` ng-mocks-scope="${scope}"`;
     }

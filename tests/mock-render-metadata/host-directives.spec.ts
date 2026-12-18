@@ -11,6 +11,7 @@ import { TestBed } from '@angular/core/testing';
 
 import {
   MockBuilder,
+  MockComponent,
   MockRender,
   MockRenderFactory,
   ngMocks,
@@ -74,6 +75,20 @@ class NestedComponent {}
 class ChildHostDirective extends HostDirective {}
 
 describe('mock-render-metadata:host input aliases', () => {
+  it('retains the installed wrapper when a nested host receives a mock', () => {
+    const render = MockRenderFactory(NestedComponent);
+    render.configureTestBed();
+    const wrapper = render.declaration;
+    TestBed.configureTestingModule({
+      imports: [MockComponent(NestedComponent)],
+    });
+    const fixture = render();
+    expect(render.declaration).toBe(wrapper);
+    fixture.componentRef.setInput('exposed', 'next');
+    fixture.detectChanges();
+    expect(ngMocks.input(fixture.point, 'exposed')).toBe('next');
+  });
+
   it('preserves a class binding when a host also receives the inherited alias', () => {
     @Directive({ standalone: true })
     class BasePanel {

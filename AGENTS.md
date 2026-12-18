@@ -167,6 +167,7 @@
   Compare a bare `MockProvider` with a generated class provider. Check spy aliases and custom names after a late callback.
   Configure a spy in place. Replace one accessor on the injected instance and check its counterpart on both siblings.
   For [custom spy settings](tests/issue-14924/custom-settings.spec.ts), edit and delete nested values.
+  Compare [shared and factory-local symbols](tests/issue-14924/setting-keys.spec.ts). Include non-enumerable fields.
   Check the injected spy, the value inside the callback and the rendered child after the callback returns.
   Check partial providers between defaults and callbacks. Preserve [field-based pipe transforms](tests/issue-7937/field-transform.spec.ts).
   Check a retained argument strategy after injection. Test queued and argument-specific returns in the
@@ -194,6 +195,8 @@
   [new builder and a fresh recipe](tests/mock-builder-cache/providers.spec.ts).
   Edit a generated provider in the metadata returned by `build()`. Check a root dependency and a
   [wrapper class provider](tests/issue-15764/test.spec.ts). Verify reuse before the edit and isolation after it.
+  For [wrapper recipes](tests/mock-builder-cache/wrapper-recipes.spec.ts), count getter and dependency reads
+  during the build, cache comparison and injection. Check dropped, mocked and kept recipes.
   Change the token inside [Inject](tests/mock-builder-cache/inject-dependencies.spec.ts) and the target of a
   [forwarded host directive](tests/mock-builder-cache/host-directives.spec.ts) without replacing the wrapper.
   Check constructor calls and the actual host binding.
@@ -256,6 +259,7 @@
   For [host overrides](tests/ng-mocks-input/host-overrides.spec.ts), check mixed real and mock imports.
   Include a dependency that exists only in the active override. Check inherited hosts and reuse with `ngMocks.faster()`.
   Compare [private host bindings](tests/ng-mocks-input/host-directives.spec.ts) with the owner's public bindings.
+  Retarget a host forward reference after rendering. Read the input and output from the attached directive.
   When [a provider shares a directive token](tests/ng-mocks-input/directive-instance.spec.ts), use a template
   reference to identify the binding recipient. Verify that reading bindings leaves the provider lazy.
   For [signal inputs](tests/mock-render-metadata/host-signal-bindings.spec.ts), count factory and transform
@@ -265,6 +269,7 @@
   When a [host also matches directly](tests/ng-mocks-input/direct-host.spec.ts), check which aliases Angular registered.
   For [selector overrides](tests/mock-render-metadata/own-overrides.spec.ts), verify the rendered element, wrapper
   reuse and the [generated declaration after reset](tests/mock-render-metadata/generated-overrides.spec.ts).
+  Override the source and the registered mock separately. Repeat with a re-exported mock.
   Change the selector before installing a [delayed factory](tests/mock-render-metadata/css-selector.spec.ts).
   Reuse the same factory after changing input, output or nested host aliases. Check its
   [original provider lists](tests/mock-render-view-providers/test.spec.ts) after TestBed overrides.
@@ -337,6 +342,8 @@
   Check sealed accessors inside and outside a form. Reconnect a control after a one-time event without a disposer.
   Compare [native listeners](tests/ng-mocks-change/native-listeners.spec.ts) with renderer listeners.
   Check one-time events, removal with the matching capture flag, abort and restoration of the DOM methods.
+  Install a replacement during the first event. Check the second edit and fallback after disposal.
+  Reset TestBed before a queued form registration runs. Verify that the observer stays removed.
   For [signal listener aborts](tests/ng-mocks-change/signal-renderer.spec.ts), use the iframe's DOM
   `AbortController`. Zone.js cannot use a Node.js signal with jsdom's event methods.
   Compare [constructor and initialization listeners](tests/ng-mocks-change/renderer-setup.spec.ts) with callback registration.
@@ -596,6 +603,8 @@
   Check a template at its own anchor on Angular 9. Early Ivy links the anchor to its template.
   Search for [template references](tests/ng-mocks-find-instance-token/template-ref.spec.ts) across ordinary
   nodes and structural anchors. Count each template once.
+  Use two [structural shorthand selectors](tests/ng-mocks-find-template-ref/static-selectors.spec.ts)
+  on the same element type. Check each anchor separately.
   Compare errors from a declaring container with errors outside the scope of a separate outlet.
   Let the outlet delegate to the anchor through nested injectors. Run singular lookups before the plural search.
   Check the first error and count factory calls. Preserve intermediate providers and inherited injector fields.

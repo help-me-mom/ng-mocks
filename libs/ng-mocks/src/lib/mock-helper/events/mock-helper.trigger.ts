@@ -1,4 +1,5 @@
 import { DebugNodeSelector } from '../../common/core.types';
+import { finishNativeDispatch } from '../../common/ng-mocks-form-native';
 import mockHelperFind from '../find/mock-helper.find';
 import isHtmlElement from '../format/is-html-element';
 import funcGetLastFixture from '../func.get-last-fixture';
@@ -30,4 +31,5 @@ export default (
   // Native dispatch updates the target each time the same event is sent.
   const event = mockHelperEvent(eventName, undefined, payload, nativeElement);
   callNative(nativeElement, 'dispatchEvent', event);
+  finishNativeDispatch();
 };

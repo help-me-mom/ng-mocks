@@ -35,11 +35,16 @@ export interface ModuleEntry {
   module?: Type<unknown>;
   providers?: NgModuleWithProviders['providers'];
   recipe?: string;
+  // Generated factories read this field at injection time.
+  mockSource?: 'useClass' | 'useValue';
+  registration?: object;
+  superseded?: boolean;
   rawAlias?: unknown;
   useClass?: unknown;
   useExisting?: unknown;
   hasDeps?: boolean;
   multi?: boolean;
+  rawMulti?: unknown;
 }
 
 // Only a generated host wrapper needs its own copy of the exposed names.
@@ -53,7 +58,12 @@ export const getHostAliases = (entry: ModuleEntry) => {
 export const getProviderAlias = (entry: ModuleEntry) => {
   if (!('rawAlias' in entry)) {
     const { value } = entry;
-    entry.rawAlias = value && typeof value === 'object' && 'useExisting' in value ? value.useExisting : undefined;
+    const hasAlias = value && typeof value === 'object' && 'useExisting' in value;
+    entry.rawAlias = hasAlias ? value.useExisting : undefined;
+    // An empty alias skips target resolution. A later build can replace it with a kept token.
+    if (hasAlias && !entry.rawAlias) {
+      entry.useExisting = entry.rawAlias;
+    }
   }
   return entry.rawAlias;
 };
@@ -70,7 +80,8 @@ export const getProviderTarget = (entry: ModuleEntry, key: 'useExisting' | 'useC
 
 export const isMultiProvider = (entry: ModuleEntry): boolean => {
   if (entry.multi === undefined) {
-    entry.multi = 'multi' in entry.value && !!entry.value.multi;
+    entry.rawMulti = 'multi' in entry.value && entry.value.multi;
+    entry.multi = !!entry.rawMulti;
   }
   return entry.multi;
 };

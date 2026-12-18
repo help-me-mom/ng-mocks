@@ -42,6 +42,41 @@ describe('mock-helper:attributes', () => {
     }).compileComponents(),
   );
 
+  it('prefers the owner when older Ivy tuples mix host and direct bindings', () => {
+    @Directive({ standalone: true })
+    class HostDirective {
+      @Input() public original = 'host';
+      @Output() public changed = new EventEmitter<string>();
+    }
+
+    @Directive({ standalone: true })
+    class OwnerDirective {
+      @Input('shared') public value = 'owner';
+      @Output('sharedChange') public update =
+        new EventEmitter<string>();
+    }
+
+    // Modern Ivy stores host bindings separately. Older versions list the private names together.
+    const node = new DebugElement(document.createElement('div'));
+    const owner = new OwnerDirective();
+    coreDefineProperty(node, 'providerTokens', [
+      HostDirective,
+      OwnerDirective,
+    ]);
+    coreDefineProperty(node, 'injector', {
+      _lView: { 5: new HostDirective(), 6: owner },
+      _tNode: {
+        directiveStart: 5,
+        directiveEnd: 7,
+        inputs: { shared: [5, 'original', 0, 6, 'value', 0] },
+        outputs: { sharedChange: [5, 'changed', 6, 'update'] },
+      },
+    });
+
+    expect(ngMocks.input(node, 'shared')).toBe('owner');
+    expect(ngMocks.output(node, 'sharedChange')).toBe(owner.update);
+  });
+
   it('skips unreadable directive metadata in the View Engine provider map', () => {
     // The root suite runs on Ivy. Simulate a View Engine node with a
     // provider-only token followed by two local directive definitions.
@@ -137,6 +172,37 @@ describe('mock-helper:attributes', () => {
 
     expect(firstValues).toEqual([1]);
     expect(secondValues).toEqual([2]);
+  });
+
+  it('renders the declared bindings of a custom mock without generated binding lists', () => {
+    @Component({
+      selector: 'target-custom-render',
+      standalone: false,
+      template: '',
+    })
+    class SourceComponent {}
+
+    @Component({
+      selector: 'target-custom-render',
+      standalone: false,
+      template: '',
+    })
+    class CustomMock extends Mock {
+      @Input('publicValue') public value = '';
+      @Output('publicChanged') public readonly changed =
+        new EventEmitter<string>();
+    }
+
+    decorateMock(CustomMock, SourceComponent);
+    TestBed.configureTestingModule({ declarations: [CustomMock] });
+    const values: string[] = [];
+    const fixture = MockRender(CustomMock, {
+      publicValue: 'bound',
+      publicChanged: (value: string) => values.push(value),
+    });
+    expect(fixture.point.componentInstance.value).toBe('bound');
+    fixture.point.componentInstance.changed.emit('edit');
+    expect(values).toEqual(['edit']);
   });
 
   it('uses declared output metadata when a custom mock has no output configuration', () => {

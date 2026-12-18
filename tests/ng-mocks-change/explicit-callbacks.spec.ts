@@ -53,6 +53,40 @@ describe('ng-mocks-change:explicit callbacks', () => {
     });
   });
 
+  it('uses a live blur property on a custom control', () => {
+    const control = new FormControl('initial');
+    MockRender(
+      '<custom-callback-control [formControl]="control"></custom-callback-control>',
+      { control },
+    );
+    const element = ngMocks.find(CvaComponent);
+    const accessor = ngMocks.get(element, CvaComponent);
+    Reflect.set(element.nativeElement, 'onblur', () =>
+      accessor.customTouch(),
+    );
+
+    ngMocks.touch(element);
+    expect(control.touched).toBe(true);
+    expect(control.pristine).toBe(true);
+  });
+
+  it('uses a live input property on a custom control', () => {
+    const control = new FormControl('initial');
+    MockRender(
+      '<custom-callback-control [formControl]="control"></custom-callback-control>',
+      { control },
+    );
+    const element = ngMocks.find(CvaComponent);
+    const accessor = ngMocks.get(element, CvaComponent);
+    Reflect.set(element.nativeElement, 'oninput', () =>
+      accessor.customChange(element.nativeElement.value.trim()),
+    );
+
+    ngMocks.change(element, ' next ');
+    expect(control.value).toBe('next');
+    expect(control.dirty).toBe(true);
+  });
+
   it('uses the named change callback even with an input listener', () => {
     const control = new FormControl('initial');
     const events: string[] = [];

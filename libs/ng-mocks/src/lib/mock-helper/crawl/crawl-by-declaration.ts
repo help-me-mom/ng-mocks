@@ -4,21 +4,41 @@ import { getSourceOfMock, readMockOf } from '../../common/func.get-source-of-moc
 import { isNgDef } from '../../common/func.is-ng-def';
 import { getTemplateMiddleware } from '../../common/ng-mocks-template-overrides';
 import { MockedDebugNode } from '../../mock-render/types';
-import { getDirectiveTokens, getIvyDirectives } from '../func.parse-provider-tokens-directives';
+import {
+  getDirectiveTokens,
+  getIvyBindings,
+  getIvyBindingTargets,
+  getIvyDirectives,
+} from '../func.parse-provider-tokens-directives';
+
+// A private directive can share the source token of a public signal host.
+// Keep Angular's slot indices so an exact match still wins when both are exposed.
+const getInputTokens = (point: MockedDebugNode, input: string) => {
+  const entries = getIvyBindings(point, 'inputs', input)!;
+  const tokens: unknown[] = [];
+  for (const { index } of getIvyBindingTargets(entries, input)) {
+    tokens[index - entries.start] = entries.declaration(index);
+  }
+  return tokens;
+};
 
 const getDeclarationIndex = (declaration: AnyType<unknown>) => {
   const source = getSourceOfMock(declaration);
-  const middleware = getTemplateMiddleware(source);
-  return (node: MockedDebugNode) => {
-    const tokens = getDirectiveTokens(node);
+  const middleware = getTemplateMiddleware(declaration);
+  return (node: MockedDebugNode, input?: string) => {
+    const tokens = input === undefined ? getDirectiveTokens(node) : getInputTokens(node, input);
     // A private host mock and its real declaration can share a node.
+    const generated = middleware ? tokens.indexOf(middleware) : -1;
+    if (generated !== -1) {
+      return generated;
+    }
     const direct = tokens.indexOf(declaration);
     if (direct !== -1) {
       return direct;
     }
     for (let index = 0; index < tokens.length; index += 1) {
       const token = tokens[index];
-      if (token === source || token === middleware || readMockOf(token) === source) {
+      if (token === source || readMockOf(token) === source) {
         return index;
       }
     }
@@ -28,9 +48,9 @@ const getDeclarationIndex = (declaration: AnyType<unknown>) => {
 };
 
 // The injector can resolve a provider for the token before the declaration that received the bindings.
-export const getPointDirective = (point: MockedDebugNode, template: AnyType<unknown>) => {
+export const getPointDirective = (point: MockedDebugNode, template: AnyType<unknown>, input?: string) => {
   const directives = getIvyDirectives(point);
-  const index = getDeclarationIndex(template)(point);
+  const index = getDeclarationIndex(template)(point, input);
 
   return directives && index !== -1 ? directives.instance(directives.node.directiveStart + index) : undefined;
 };

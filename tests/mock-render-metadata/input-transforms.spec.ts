@@ -7,6 +7,7 @@ import {
   MockComponent,
   MockDirective,
   MockRender,
+  MockRenderFactory,
   ngMocks,
 } from 'ng-mocks';
 
@@ -87,6 +88,50 @@ class TargetDirective {
 // Input transforms are available from Angular 16.1. Property decorators take
 // precedence over the same input declared in the component metadata array.
 describe('mock-render-metadata:input-transforms', () => {
+  it('preserves the input order when both aliases of a mock are supplied', () => {
+    TestBed.configureTestingModule({
+      imports: [MockComponent(ChildValueComponent)],
+    });
+    const fixture = MockRender(ChildValueComponent, {
+      childValue: '7',
+      baseValue: '8',
+    });
+    expect(fixture.point.componentInstance.value).toBe(8);
+  });
+
+  it('initializes a mocked field from either inherited alias without a second write', () => {
+    TestBed.configureTestingModule({
+      imports: [MockComponent(ChildValueComponent)],
+    });
+    const render = MockRenderFactory(ChildValueComponent);
+    const first = render(undefined, false);
+    first.componentRef.setInput('baseValue', '7');
+    first.detectChanges();
+    expect(first.point.componentInstance.value).toBe(7);
+
+    const second = render(undefined, false);
+    second.componentRef.setInput('childValue', '8');
+    second.detectChanges();
+    expect(second.point.componentInstance.value).toBe(8);
+  });
+
+  it('keeps inherited aliases together when TestBed adds an unrelated mock input', () => {
+    const mock = MockComponent(ChildValueComponent);
+    TestBed.configureTestingModule({
+      imports: [mock],
+    }).overrideComponent(mock, {
+      add: { inputs: ['extra'] },
+    });
+    const fixture = MockRender(ChildValueComponent, undefined, false);
+    fixture.componentRef.setInput('baseValue', '7');
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.value).toBe(7);
+    fixture.componentRef.setInput('childValue', '8');
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.value).toBe(8);
+  });
+
   it('initializes the other recipient when only the inherited alias is supplied', () => {
     // Angular can associate the transform with the field or with its public alias.
     TestBed.configureTestingModule({

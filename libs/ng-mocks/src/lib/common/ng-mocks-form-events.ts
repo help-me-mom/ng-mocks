@@ -1,7 +1,7 @@
 import { DebugNode, getDebugNode } from '@angular/core';
 import { EventManager } from '@angular/platform-browser';
 
-import { observeNative } from './ng-mocks-form-native';
+import { Observation, observeNative } from './ng-mocks-form-native';
 import { getGlobalState } from './ng-mocks-universe';
 
 export const formEvents = {
@@ -52,57 +52,98 @@ export const hasRendererListener = (
   return setup && !entries ? undefined : false;
 };
 
-const recordListener = (entries: Set<Listener>, entry: Listener) => {
-  entries.add(entry);
-  let assigned: Set<Listener>[] | undefined;
+const isFormEvent = (name: string) =>
+  formEvents.registerOnChange.indexOf(name) !== -1 || formEvents.registerOnTouched.indexOf(name) !== -1;
+
+type ListenerSets = Set<Listener> | Set<Listener>[];
+
+const recordListener = (entries: ListenerSets, entry: Listener, accepted: boolean) => {
+  const targets = Array.isArray(entries) ? entries : [entries];
+  if (accepted) {
+    for (const target of targets) {
+      target.add(entry);
+    }
+  }
   const forget = () => {
-    entries.delete(entry);
-    for (const active of assigned ?? []) {
-      active.delete(entry);
+    for (const target of targets) {
+      target.delete(entry);
     }
   };
   const assign = (owners: object[], registry = listeners) => {
-    if (!entries.delete(entry)) {
+    if (Array.isArray(entries) || !entries.delete(entry)) {
       return;
     }
-    assigned = [];
+    targets.length = 0;
     for (const owner of owners) {
       const active = getListeners(owner, registry);
       active.add(entry);
-      assigned.push(active);
+      targets.push(active);
     }
   };
-  return { assign, forget };
+  return { assign, forget, targets, accepted };
 };
+
+type ListenerFilter = string[] | (() => boolean);
+
+const recordFormEvent = (entries: ListenerSets, element: HTMLElement, name: string, filter?: ListenerFilter) => {
+  if (!isFormEvent(name) || (typeof filter === 'function' && !filter())) {
+    return undefined;
+  }
+  // A focus handler installed by registerOnChange can start listening for edits.
+  // Observe its replacements without treating that focus as a touch callback.
+  return recordListener(entries, { element, name }, !Array.isArray(filter) || filter.indexOf(name) !== -1);
+};
+
+const nativeObservation = (registration: ReturnType<typeof recordListener>, filter?: ListenerFilter): Observation => ({
+  forget: registration.forget,
+  accepted: registration.accepted,
+  listen: (element, name) => {
+    const next = recordFormEvent(registration.targets, element, name, filter);
+    return next && nativeObservation(next, filter);
+  },
+});
 
 // Renderer2.listen registrations do not appear in Ivy's DebugElement.listeners.
 // Only record events while the accessor itself is running.
 export const observeListeners = <T>(
-  entries: Set<Listener>,
+  entries: ListenerSets,
   run: () => T,
-  accept?: (name: string) => boolean,
+  filter?: ListenerFilter,
   removers?: Removers,
 ): T => {
   const add = EventManager.prototype.addEventListener;
+  const record = (element: HTMLElement, name: string) => {
+    // A dependency resolved during initialization owns its own renderer listeners.
+    return EventManager.prototype.addEventListener === observe
+      ? recordFormEvent(entries, element, name, filter)
+      : undefined;
+  };
   const register: typeof add = function (this: EventManager, ...args) {
     rememberRendererEvent(getDebugNode(args[0]), args[1]);
-    // A dependency resolved during initialization owns its own renderer listeners.
-    // A blur listener can commit an edit without reporting a touch.
-    if ((accept && !accept(args[1])) || EventManager.prototype.addEventListener !== observe) {
+    const registration = record(args[0], args[1]);
+    if (!registration) {
       return add.apply(this, args);
     }
-    const { forget, assign } = recordListener(entries, { element: args[0], name: args[1] });
+    const { forget, assign, targets } = registration;
     if (args[3]?.once) {
       // The browser removes one-time listeners before invoking their callback.
       const handle = args[2];
+      writes.add(forget);
       args[2] = function (this: unknown, ...params: unknown[]) {
+        // A saved element can still dispatch a pending event after TestBed resets.
+        if (!writes.delete(forget)) {
+          return handle.apply(this, params);
+        }
         forget();
-        return handle.apply(this, params);
+        // A factory may have assigned this listener to one or more accessors.
+        // Keep a synchronous replacement on the same owners.
+        return observeListeners(targets, () => handle.apply(this, params), filter);
       };
     }
     const remove = add.apply(this, args);
     const dispose = () => {
       remove();
+      writes.delete(forget);
       forget();
     };
     removers?.set(dispose, assign);
@@ -124,15 +165,12 @@ export const observeListeners = <T>(
       return observeNative(
         run,
         (element, name) => {
-          if (renderer || EventManager.prototype.addEventListener !== observe || (accept && !accept(name))) {
-            return undefined;
+          const registration = renderer ? undefined : record(element, name);
+          if (registration) {
+            removers?.set(registration.forget, registration.assign);
+            return nativeObservation(registration, filter);
           }
-          if (formEvents.registerOnChange.indexOf(name) === -1 && formEvents.registerOnTouched.indexOf(name) === -1) {
-            return undefined;
-          }
-          const { forget, assign } = recordListener(entries, { element, name });
-          removers?.set(forget, assign);
-          return forget;
+          return undefined;
         },
         writes,
       );

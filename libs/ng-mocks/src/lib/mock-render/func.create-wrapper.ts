@@ -7,10 +7,11 @@ import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolv
 import coreReflectPipeResolve from '../common/core.reflect.pipe-resolve';
 import { DirectiveIo, Type } from '../common/core.types';
 import funcDirectiveIoParse, { findBinding } from '../common/func.directive-io-parse';
+import { getSourceOfMock } from '../common/func.get-source-of-mock';
 import funcGetType from '../common/func.get-type';
 import { isNgDef } from '../common/func.is-ng-def';
-import { getRenderPipe } from '../common/ng-mocks-template-overrides';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import { getRenderDeclaration } from '../common/ng-mocks-template-overrides';
+import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
@@ -27,7 +28,7 @@ import {
 } from './func.initial-aliases';
 import { installInputMirror } from './func.install-prop-reader';
 import generateWrapperOutput, { clearOutputValue } from './func.output-binding';
-import { getTemplateSelector } from './func.reflect-template';
+import { getInputBindings, getPublicNames, getRenderBindings, getTemplateSelector } from './func.reflect-template';
 
 const getInputSignalNode = (value: any): any => {
   for (const symbol of Object.getOwnPropertySymbols(value)) {
@@ -51,6 +52,13 @@ interface HostSignal {
   name: string;
   query: `__ngMocksHost${number}`;
 }
+
+// A cached wrapper can outlive a change between a source and its mock.
+// Refresh the actual owners on each render without changing the generated template.
+const signalTargets = getGlobalState(
+  'render:signalTargets',
+  () => new WeakMap<Type<unknown>, { template: Type<unknown>; hosts: HostSignal[] }>(),
+);
 
 // A signal initializer has already been converted to the input's read type.
 const preserveSignalInitializer = (
@@ -79,18 +87,12 @@ interface WrapperConfig {
   inputs: Map<string, number>;
   options: Component;
   signalInputs: Map<string, string>;
-  template: Type<unknown> | string;
+  signalTarget?: string;
 }
 
-const generateWrapperComponent = ({
-  aliases,
-  bindings,
-  hostSignals,
-  options,
-  inputs,
-  signalInputs,
-  template,
-}: WrapperConfig) => {
+const generateWrapperComponent = (config: WrapperConfig) => {
+  const { aliases, bindings, hostSignals, options, inputs, signalInputs, signalTarget } = config;
+
   class MockRenderComponent {
     protected __ngMocksPoint?: Record<string, unknown>;
     [query: HostSignal['query']]: Record<string, unknown> | undefined;
@@ -98,10 +100,14 @@ const generateWrapperComponent = ({
     // A provider can share the input owner's token. Read the actual bindings on the queried element.
     protected set __ngMocksSignalTarget(element: ElementRef | undefined) {
       const point = element && getDebugNode(element.nativeElement);
-      if (point && typeof template !== 'string') {
-        this.__ngMocksPoint = getPointDirective(point, template);
-        for (const { directive, query } of hostSignals) {
-          this[query] = getPointDirective(point, directive);
+      if (point) {
+        const { template, hosts } = signalTargets.get(MockRenderComponent)!;
+        const [ownerInput] = signalInputs.keys();
+        if (ownerInput !== undefined) {
+          this.__ngMocksPoint = getPointDirective(point, template, ownerInput);
+        }
+        for (const { directive, input, query } of hosts) {
+          this[query] = getPointDirective(point, directive, input);
         }
       }
     }
@@ -214,8 +220,9 @@ const generateWrapperComponent = ({
     }
   }
 
-  if (!bindings && (signalInputs.size > 0 || hostSignals.length > 0)) {
-    ViewChild(template, { static: true, read: ElementRef })(MockRenderComponent.prototype, '__ngMocksSignalTarget');
+  if (signalTarget) {
+    // TestBed can remove the source provider or replace the declaration after the wrapper is installed.
+    ViewChild(signalTarget, { static: true, read: ElementRef })(MockRenderComponent.prototype, '__ngMocksSignalTarget');
   }
 
   // A16: adding unique property.
@@ -264,38 +271,31 @@ export const trimWrapperCache = (caches = getCache()): void => {
   caches.splice(ngMocksUniverse.global.get('mockRenderCacheSize') ?? coreConfig.mockRenderCacheSize);
 };
 
-const getPublicNames = (definitions: DirectiveIo[]) => {
-  // A single public binding can target the declaration and one or more hosts.
-  const names: string[] = [];
-  const recipients = new Map<string, number>();
-  for (const definition of definitions) {
-    const { name, alias } = funcDirectiveIoParse(definition);
-    const key = alias || name;
-    const count = recipients.get(key) || 0;
-    if (!count) {
-      names.push(key);
-    }
-    recipients.set(key, count + 1);
+const appendBindingKey = (
+  cacheKey: unknown[],
+  inputs: DirectiveIo[],
+  wrapperOutputs: string[],
+  hostSignals: HostSignal[],
+  aliases: InitialAliases,
+) => {
+  // Reflection can recreate input records while a TestBed override is active.
+  cacheKey.push(inputs.length, wrapperOutputs.length);
+  for (const input of inputs) {
+    const { name, alias, isSignal, required, transform } = funcDirectiveIoParse(input);
+    cacheKey.push(name, alias, isSignal, required, transform);
   }
-
-  return { names, recipients };
-};
-
-const getInputBindings = (inputs: DirectiveIo[], bindings?: unknown[] | null) => {
-  const signals = new Map<string, string>();
-  const aliases = new Map<string, string>();
-  for (const definition of inputs) {
-    const { name, alias, isSignal } = funcDirectiveIoParse(definition);
-    if (alias && (!bindings || bindings.indexOf(alias) !== -1)) {
-      // When inherited aliases target one field, the last initial binding wins.
-      aliases.set(name, alias);
-    }
-    if (isSignal) {
-      signals.set(alias || name, name);
+  cacheKey.push(...wrapperOutputs, hostSignals.length);
+  // The same exposure can forward to a different signal host or field.
+  for (const { directive, input, name } of hostSignals) {
+    cacheKey.push(getSourceOfMock(directive), input, name);
+  }
+  // An override can keep the public names but change which fields share them.
+  for (const [name, groups] of aliases) {
+    cacheKey.push(name, groups.length);
+    for (const names of groups) {
+      cacheKey.push(names.length, ...names);
     }
   }
-
-  return { aliases, signals };
 };
 
 const addHostInputs = (
@@ -305,7 +305,7 @@ const addHostInputs = (
   inputs: string[],
 ): void => {
   // Resolve each exposure to the field on this host before grouping inherited aliases.
-  const definitions = coreReflectDirectiveResolve(directive).inputs;
+  const definitions = getRenderBindings(directive, coreReflectDirectiveResolve(directive), 'inputs');
   const fields: DirectiveIo[] = [];
   for (const exposed of inputs) {
     const { name, alias } = funcDirectiveIoParse(exposed);
@@ -343,7 +343,8 @@ const matchesWrapper = (entry: RenderWrapper, cacheKey: unknown[]): boolean => {
   return true;
 };
 
-export const getRenderPipeName = (pipe: Type<unknown>): string => coreReflectPipeResolve(getRenderPipe(pipe)).name;
+export const getRenderPipeName = (pipe: Type<unknown>): string =>
+  coreReflectPipeResolve(getRenderDeclaration(pipe)).name;
 
 export default (
   template: any,
@@ -370,12 +371,12 @@ export default (
     ...(providers ?? [null]),
     ...(viewProviders ?? [null]),
   ];
-  const inputs = meta.inputs ? resolvePublicBindings(meta.inputs) : [];
+  const inputs = resolvePublicBindings(getRenderBindings(template, meta, 'inputs'));
   const aliases: InitialAliases = new Map();
   if (!bindings && inputs.length > 1 && ('ɵcmp' in template || 'ɵdir' in template)) {
     addInitialAliases(aliases, inputs);
   }
-  const outputs = meta.outputs ? [...meta.outputs] : [];
+  const outputs = [...getRenderBindings(template, meta, 'outputs')];
   const { aliases: inputAliases, signals: signalInputs } = getInputBindings(inputs, bindings);
   const hostSignals: HostSignal[] = [];
   // Nested hosts can expose bindings even when the intermediate directive has none.
@@ -404,34 +405,6 @@ export default (
   };
   addHosts(meta.hostDirectives);
 
-  // Reflection can recreate input records while a TestBed override is active.
-  cacheKey.push(inputs.length, outputs.length);
-  for (const input of inputs) {
-    const { name, alias, isSignal, required, transform } = funcDirectiveIoParse(input);
-    cacheKey.push(name, alias, isSignal, required, transform);
-  }
-  cacheKey.push(...outputs, ...hosts, hostSignals.length);
-  // The same exposure can forward to a different signal host or field.
-  for (const { directive, input, name } of hostSignals) {
-    cacheKey.push(directive, input, name);
-  }
-  // An override can keep the public names but change which fields share them.
-  for (const [name, groups] of aliases) {
-    cacheKey.push(name, groups.length);
-    for (const names of groups) {
-      cacheKey.push(names.length, ...names);
-    }
-  }
-  // A factory still owns its wrapper when the shared cache is disabled or has evicted it.
-  if (current && matchesWrapper(current, cacheKey)) {
-    return current;
-  }
-  for (const cached of caches) {
-    if (matchesWrapper(cached, cacheKey)) {
-      return cached;
-    }
-  }
-
   const { names: inputBindings, recipients } = getPublicNames(inputs);
   const wrapperInputs = getWrapperBindings(inputBindings, bindings);
   const wrapperOutputs = bindings ? getWrapperBindings(getPublicNames(outputs).names, bindings) : [];
@@ -439,12 +412,37 @@ export default (
     ...wrapperInputs,
     ...wrapperOutputs,
   ]);
+  // Only a generated selector needs the specific class it extends.
+  if (meta.selector && !middleware) {
+    cacheKey[0] = getSourceOfMock(template);
+  }
+
+  appendBindingKey(cacheKey, inputs, wrapperOutputs, hostSignals, aliases);
+  const signalTarget =
+    !bindings && (signalInputs.size > 0 || hostSignals.length > 0) ? '__ngMocksSignalTarget' : undefined;
+  const activate = (wrapper: RenderWrapper) => {
+    if (signalTarget) {
+      signalTargets.set(wrapper, { template, hosts: hostSignals });
+    }
+    return wrapper;
+  };
+  // A factory still owns its wrapper when the shared cache is disabled or has evicted it.
+  if (current && matchesWrapper(current, cacheKey)) {
+    return activate(current);
+  }
+  for (const cached of caches) {
+    if (matchesWrapper(cached, cacheKey)) {
+      return activate(cached);
+    }
+  }
+
   // Multiple factories can install different providers for the same declaration.
   const scope = selector && !bound && providers?.length ? ngMocksUniverse.index() : undefined;
   const mockTemplate = funcGenerateTemplate(template, {
     aliases,
     selector,
     scope,
+    signalTarget,
     inputs: wrapperInputs,
     outputs: wrapperOutputs,
     pipeName,
@@ -471,7 +469,7 @@ export default (
     inputs: recipients,
     options,
     signalInputs,
-    template,
+    signalTarget,
   }) as RenderWrapper;
   coreDefineProperty(ctor, 'cacheKey', cacheKey);
   coreDefineProperty(ctor, 'inputAliases', inputAliases);
@@ -487,5 +485,5 @@ export default (
   caches.unshift(ctor);
   trimWrapperCache(caches);
 
-  return ctor;
+  return activate(ctor);
 };

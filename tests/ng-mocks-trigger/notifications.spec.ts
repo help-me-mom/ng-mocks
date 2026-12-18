@@ -1,6 +1,52 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
 describe('ng-mocks-trigger:notifications', () => {
+  it('does not read the payload type to choose a dispatch target', () => {
+    let reads = 0;
+    ngMocks.trigger(document.createElement('span'), 'input', {
+      get type() {
+        reads += 1;
+        return 'input';
+      },
+    });
+    expect(reads).toBe(0);
+  });
+
+  it('bubbles custom events named after native notifications', () => {
+    const events: string[] = [];
+    MockRender(
+      `<div (toggle)="record($event)" (invalid)="record($event)"
+            (error)="record($event); $event.stopPropagation()">
+        <span></span>
+      </div>`,
+      { record: (event: Event) => events.push(event.type) },
+    );
+
+    ngMocks.trigger('span', 'toggle');
+    ngMocks.trigger('span', 'invalid');
+    ngMocks.trigger('span', 'error');
+    expect(events).toEqual(['toggle', 'invalid']);
+
+    ngMocks.trigger('span', 'toggle', { bubbles: false });
+    ngMocks.trigger('span', 'error', { bubbles: true });
+    expect(events).toEqual(['toggle', 'invalid', 'error']);
+  });
+
+  it('keeps the dispatch flags of a custom event created without a target', () => {
+    const events: Event[] = [];
+    MockRender(
+      '<div (toggle)="record($event)"><details></details></div>',
+      {
+        record: (event: Event) => events.push(event),
+      },
+    );
+
+    const event = ngMocks.event('toggle');
+    ngMocks.trigger('details', event);
+    expect(events).toEqual([event]);
+    expect(event.cancelable).toBe(true);
+  });
+
   it('keeps element scroll notifications local and non-cancelable', () => {
     const events: string[] = [];
     MockRender(

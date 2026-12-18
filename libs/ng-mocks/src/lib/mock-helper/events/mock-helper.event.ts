@@ -4,7 +4,8 @@ import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
 /**
  * @see https://developer.mozilla.org/de/docs/Web/Events
  */
-const preventBubble = new Set(['invalid', 'error', 'load', 'unload', 'toggle']);
+// A bubbling error can reach the test runner's global error handler.
+const preventBubble = new Set(['error', 'load', 'unload']);
 const localEvents = new Set([
   'focus',
   'blur',
@@ -89,9 +90,13 @@ const eventDefaults = (name: string, target?: HTMLElement): CustomEventInit => {
     return { bubbles: false, cancelable: false };
   }
   const dialog = tag === 'DIALOG' && (name === 'close' || name === 'cancel');
+  const notification = target && isNotification(name, target, tag);
+  // Custom events can share a name with notifications from a different element.
+  const toggle = name === 'toggle' && notification;
+  const invalid = name === 'invalid' && target && 'willValidate' in target;
   return {
-    bubbles: !dialog && !preventBubble.has(name),
-    cancelable: !nonCancelable.has(name) && !(target && isNotification(name, target, tag)),
+    bubbles: !dialog && !toggle && !invalid && !preventBubble.has(name),
+    cancelable: !nonCancelable.has(name) && !notification,
     composed: name === 'click',
   };
 };

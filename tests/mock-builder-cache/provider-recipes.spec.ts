@@ -4,6 +4,7 @@ import {
   InjectionToken,
   NgModule,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 
 import {
   isMockOf,
@@ -127,6 +128,72 @@ describe('MockBuilder:provider recipes', () => {
 
   // Only Ivy constructs the token class when the recipe omits useClass.
   if ('ɵfac' in TargetService) {
+    it('skips explicit constructor dependencies of a superseded wrapper', () => {
+      let reads = 0;
+      const wrapped = {
+        ngModule: OriginalModule,
+        providers: [
+          {
+            provide: TargetService,
+            deps: [
+              forwardRef(() => {
+                reads += 1;
+                return RootDependency;
+              }),
+            ],
+          },
+        ],
+      };
+      const winner = supplied;
+      const builder = MockBuilder(wrapped).provide({
+        provide: TargetService,
+        useValue: winner,
+      });
+      const first = builder.build().imports![0];
+      expect(reads).toBe(0);
+      const metadata = builder.build();
+      expect(metadata.imports![0]).toBe(first);
+      expect(reads).toBe(0);
+      TestBed.configureTestingModule(metadata);
+      expect(ngMocks.get(TargetService)).toBe(winner);
+
+      TestBed.resetTestingModule();
+      reads = 0;
+      MockBuilder(wrapped).build();
+      expect(reads).toBe(1);
+    });
+
+    it('skips superseded dependencies of an undecorated constructor provider', () => {
+      class PlainService {
+        public constructor(
+          public readonly dependency: RootDependency,
+        ) {}
+      }
+      let reads = 0;
+      const wrapped = {
+        ngModule: OriginalModule,
+        providers: [
+          {
+            provide: PlainService,
+            deps: [
+              forwardRef(() => {
+                reads += 1;
+                return RootDependency;
+              }),
+            ],
+          },
+        ],
+      };
+      const builder = MockBuilder(wrapped).provide({
+        provide: PlainService,
+        useValue: supplied,
+      });
+      const metadata = builder.build();
+      expect(reads).toBe(0);
+      TestBed.configureTestingModule(metadata);
+      expect(ngMocks.get(PlainService)).toBe(supplied);
+    });
+
     it('mocks inferred dependencies of a constructor provider', async () => {
       await MockBuilder().provide({ provide: TargetService });
 

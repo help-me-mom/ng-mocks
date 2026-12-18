@@ -74,6 +74,25 @@ export const flatten = <T>(values: T | T[] | { ɵproviders: T[] }, result: T[] =
 export const getDependencyFlag = (flag: unknown): string | undefined =>
   flag && typeof flag === 'object' ? helperExtractPropertyDescriptor(flag, 'ngMetadataName')?.value : undefined;
 
+// Discovery and cache checks share each dependency slot for one build. Keep raw tokens for factory receivers.
+export const getDependencyList = (deps: unknown[], references?: Map<unknown, unknown>): unknown[] => {
+  if (!references) {
+    return deps;
+  }
+  const previous = references.get(deps);
+  if (Array.isArray(previous)) {
+    return previous;
+  }
+  const copy: unknown[] = [];
+  references.set(deps, copy);
+  // A nested list can reach the resolver through this copy or through a forward reference.
+  references.set(copy, copy);
+  for (const dep of deps) {
+    copy.push(Array.isArray(dep) ? getDependencyList(dep, references) : dep);
+  }
+  return copy;
+};
+
 const extractDependencyArray = (deps: any[], set: Set<any>, references?: Map<unknown, unknown>): void => {
   for (const flag of deps) {
     const name = getDependencyFlag(flag);
@@ -91,13 +110,13 @@ export const extractDependency = (deps: any[], set?: Set<any>, references?: Map<
     return;
   }
 
-  for (const input of deps) {
+  for (const input of getDependencyList(deps, references)) {
     const dep = resolveForwardRef(input, references);
     if (!Array.isArray(dep)) {
       set.add(dep);
       continue;
     }
-    extractDependencyArray(dep, set, references);
+    extractDependencyArray(getDependencyList(dep, references), set, references);
   }
 };
 
