@@ -313,6 +313,40 @@ describe('MockModule:cached resolutions', () => {
     }
   });
 
+  it('refreshes a forwarded import when TestBed only adds a provider', () => {
+    const CONFIG = new InjectionToken<string>('config');
+    const FLAG = new InjectionToken<string>('flag');
+    @NgModule({})
+    class EarlierImportModule {}
+    @NgModule({ providers: [{ provide: CONFIG, useValue: 'new' }] })
+    class CurrentImportModule {}
+    let target = EarlierImportModule;
+    @NgModule({ imports: [forwardRef(() => target)] })
+    class RetargetedKeptModule {}
+    @NgModule({ imports: [RetargetedKeptModule] })
+    class RetargetedRootModule {}
+
+    ngMocks.globalKeep(RetargetedKeptModule);
+    ngMocks.globalMock(EarlierImportModule);
+    try {
+      MockModule(RetargetedRootModule);
+      // The generated subclass still imports the first mock.
+      target = CurrentImportModule;
+      TestBed.overrideModule(RetargetedKeptModule, {
+        add: { providers: [{ provide: FLAG, useValue: 'added' }] },
+      });
+      TestBed.configureTestingModule({
+        imports: [MockModule(RetargetedRootModule)],
+      });
+
+      expect(ngMocks.get(FLAG)).toBe('added');
+      expect(ngMocks.get(CONFIG)).toBe('new');
+    } finally {
+      ngMocks.globalWipe(EarlierImportModule);
+      ngMocks.globalWipe(RetargetedKeptModule);
+    }
+  });
+
   it('registers the parent once when it also mocks a value provider', () => {
     const MULTI = new InjectionToken<string[]>('multi');
     const CONFIG = new InjectionToken<string>('config');
@@ -929,6 +963,52 @@ describe('MockModule:cached resolutions', () => {
     } finally {
       ngMocks.globalWipe(CONFIG);
       ngMocks.globalWipe(QueuedMultiChildModule);
+    }
+  });
+
+  it('matches a native group removal when importing both parent builds', () => {
+    const CONFIG = new InjectionToken<string>('config');
+    const MULTI = new InjectionToken<string[]>('multi');
+    const shared = {
+      provide: MULTI,
+      useValue: 'shared',
+      multi: true,
+    };
+    const copy = [{ ...shared }, { ...shared }];
+    @NgModule({
+      providers: [
+        [shared, shared],
+        { provide: CONFIG, useValue: 'real' },
+        { provide: MULTI, useValue: 'kept', multi: true },
+      ],
+    })
+    class GroupRemovalChildModule {}
+    @NgModule({ imports: [GroupRemovalChildModule] })
+    class GroupRemovalParentModule {}
+
+    TestBed.configureTestingModule({
+      imports: [GroupRemovalParentModule],
+    }).overrideModule(GroupRemovalChildModule, {
+      remove: { providers: [copy] },
+    });
+    const expected = ngMocks.get(MULTI);
+    TestBed.resetTestingModule();
+
+    ngMocks.globalKeep(GroupRemovalChildModule);
+    ngMocks.globalExclude(CONFIG);
+    try {
+      const first = MockModule(GroupRemovalParentModule);
+      TestBed.overrideModule(GroupRemovalChildModule, {
+        remove: { providers: [copy] },
+      });
+      const second = MockModule(GroupRemovalParentModule);
+      TestBed.configureTestingModule({ imports: [first, second] });
+      expect(second).toBe(first);
+      expect(ngMocks.get(MULTI)).toEqual(expected);
+      expect(() => ngMocks.get(CONFIG)).toThrow();
+    } finally {
+      ngMocks.globalWipe(CONFIG);
+      ngMocks.globalWipe(GroupRemovalChildModule);
     }
   });
 

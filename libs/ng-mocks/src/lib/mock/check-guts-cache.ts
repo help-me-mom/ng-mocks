@@ -113,6 +113,18 @@ export const rememberKeptModule = (
   }
 };
 
+// A direct override can arrive before TestBed registers the generated parent's children.
+export const addModuleResolutions = (target: Type<unknown>, mocks: Map<Type<unknown>, Type<unknown>>) => {
+  const selected = new Map<unknown, { key: unknown; value: unknown }>();
+  getModuleResolutions(ngMocksUniverse.cacheDeclarations, getSourceOfMock(target), target)?.replay(selected);
+  for (const { value } of selected.values()) {
+    const original = readMockOf(value);
+    if (original && isNgDef(value)) {
+      mocks.set(original, value);
+    }
+  }
+};
+
 // Direct MockModule imports carry their own selections without a MockBuilder token.
 export const getKeptModules = (targets: ReadonlySet<Type<unknown>>, source: Type<unknown>) => {
   for (const target of targets) {
@@ -127,14 +139,7 @@ export const getKeptModules = (targets: ReadonlySet<Type<unknown>>, source: Type
           mocks.set(original, sibling);
         }
       }
-      const selected = new Map<unknown, { key: unknown; value: unknown }>();
-      getModuleResolutions(ngMocksUniverse.cacheDeclarations, getSourceOfMock(target), target)?.replay(selected);
-      for (const { value } of selected.values()) {
-        const original = readMockOf(value);
-        if (original && isNgDef(value)) {
-          mocks.set(original, value);
-        }
-      }
+      addModuleResolutions(target, mocks);
       return mocks;
     }
   }

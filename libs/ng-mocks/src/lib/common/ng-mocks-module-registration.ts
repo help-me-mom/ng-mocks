@@ -1,7 +1,7 @@
 import { NgModule } from '@angular/core';
 import { MetadataOverride, TestBed, TestBedStatic } from '@angular/core/testing';
 
-import { getKeptModules } from '../mock/check-guts-cache';
+import { addModuleResolutions, getKeptModules } from '../mock/check-guts-cache';
 
 import { Type } from './core.types';
 import { readMockOf } from './func.get-source-of-mock';
@@ -42,6 +42,21 @@ const getMocks = (source: Type<unknown>, declarations: ReadonlySet<Type<unknown>
 // Each generated class can already include some of the overrides in the current TestBed.
 export const appliedModuleOverrides = getGlobalState('module:applied', () => new Map<Type<unknown>, number>());
 
+// Metadata may have been built before a TestBed override was queued.
+const forwardPending = (
+  source: Type<unknown>,
+  queue: Queue,
+  mocks: Map<Type<unknown>, Type<unknown>>,
+  apply: Apply,
+) => {
+  const selected = mocks.get(source)!;
+  const applied = appliedModuleOverrides.get(selected) ?? 0;
+  for (let index = applied; index < queue.length; index += 1) {
+    forwardModuleOverride(source, queue[index][1], mocks, apply);
+  }
+  appliedModuleOverrides.set(selected, queue.length);
+};
+
 export const replayModuleOverrides = (
   source: Type<unknown>,
   queue: Queue,
@@ -61,31 +76,36 @@ export const replayModuleOverrides = (
   if (!selected) {
     return;
   }
-  const applied = appliedModuleOverrides.get(selected) ?? 0;
   if (selected !== source) {
-    // Metadata may have been built before a TestBed override was queued.
-    for (let index = applied; index < queue.length; index += 1) {
-      forwardModuleOverride(source, queue[index][1], mocks, apply);
-    }
+    forwardPending(source, queue, mocks, apply);
   }
   // A later configuration can add a mock for a previously real import.
-  const set = remapQueuedScope(source, selected, queue, mocks);
-  if (set) {
-    apply(selected, { set });
+  for (const replay of remapQueuedScope(source, selected, queue, mocks)) {
+    apply(selected, replay);
   }
-  appliedModuleOverrides.set(selected, queue.length);
 };
 
 export const applyModuleOverride = (
   source: Type<unknown>,
   override: Override,
-  queue: Queue,
+  queues: ReadonlyMap<Type<unknown>, Queue>,
   declarations: ReadonlySet<Type<unknown>>,
   apply: Apply,
 ) => {
   rememberModuleInjector(source);
+  const queue = queues.get(source) ?? [];
   const current = testBed.ngMocksOverrides?.get(source);
   const mocks = getMocks(source, declarations);
+  // A direct change to a kept subclass must follow earlier changes to its
+  // original module, even before TestBed registers the subclass.
+  const original = readMockOf(source);
+  const pending = original && queues.get(original);
+  if (pending) {
+    // The parent can already import a generated child before TestBed sees the module list.
+    const imports = new Map(mocks);
+    addModuleResolutions(source, imports);
+    forwardPending(original, pending, imports.set(original, source), apply);
+  }
   const registered = mocks && (!mocks.has(source) || declarations.has(source) || mocks.get(source) === source);
   const lists = current ? current.lists : registered && getKeptLists(source, queue);
   const active = lists && mocks ? selectedOverride(override, mocks) : override;
@@ -107,9 +127,10 @@ export const applyModuleOverride = (
   if (selected) {
     appliedModuleOverrides.set(selected, queue.length + 1);
   }
-  const set = lists && updateModuleLists(lists, override, active);
-  if (set) {
-    apply(source, mocks ? selectedOverride({ set }, mocks) : { set });
+  if (lists) {
+    for (const replay of updateModuleLists(lists, override, active)) {
+      apply(source, mocks ? selectedOverride(replay, mocks) : replay);
+    }
   }
   invalidateModule(source);
   return { result, internal: false };

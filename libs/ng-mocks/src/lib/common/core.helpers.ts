@@ -12,6 +12,10 @@ import ngMocksUniverse from './ng-mocks-universe';
 export const isReference = (value: unknown): value is object =>
   !!value && (typeof value === 'object' || typeof value === 'function');
 
+// Inspect data fields without invoking an application getter.
+export const readField = (target: object, key: keyof any): unknown =>
+  Object.getOwnPropertyDescriptor(target, key)?.value;
+
 export const ownKeys = (value: object) => [
   ...Object.getOwnPropertyNames(value),
   ...Object.getOwnPropertySymbols(value),

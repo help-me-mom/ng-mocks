@@ -126,6 +126,9 @@
 - Follow the library runtime restrictions in `eslint.config.mjs`. An API's ES version alone does not establish compatibility.
   If the library needs a blocked API, you can relax its lint rule. Verify the built package on the Angular 5
   Node.js image with `sh test.sh a5es5` and `sh test.sh a5es2015`.
+  Check [the Angular 5 ES5 polyfills](e2e/a5es5/src/polyfills.ts) before adding a runtime dependency.
+  Use `WeakMap` for weak membership. The [package import test](e2e/jest/src/esm/package-entries/legacy.spec.ts)
+  loads the library without `WeakSet`.
 - In the library, use the data and APIs available on the declaration, injector, or fixture.
   Avoid Angular version checks and substitute version flags. Keep test compatibility gates in `test-spread.conf`.
 - When enabling recommended lint rules, keep fixes compatible with all supported Angular, Node.js, and ES targets.
@@ -154,6 +157,7 @@
   Use the cause to select cases. Unrelated combinations need no tests.
 - For [shared inputs](tests/mock-render-metadata/shared-inputs.spec.ts), compare the first explicit write with
   native TestBed. Include an initializer value and explicit `null`. Check each recipient and its transform count.
+  Replace a getter before and after the first check. Include a getter that returns the implicit value.
 - Keep new request state off the builder instance. Check [extension names](tests/issue-5417/test.spec.ts)
   against the public methods and the new state keys.
 - For [injected mock declarations](tests/issue-14924), render two siblings after stubbing an unrelated method.
@@ -162,6 +166,8 @@
   Edit the provider through an alias before injecting the declaration. Reuse it after a TestBed reset.
   Compare a bare `MockProvider` with a generated class provider. Check spy aliases and custom names after a late callback.
   Configure a spy in place. Replace one accessor on the injected instance and check its counterpart on both siblings.
+  For [custom spy settings](tests/issue-14924/custom-settings.spec.ts), edit and delete nested values.
+  Check the injected spy, the value inside the callback and the rendered child after the callback returns.
   Check partial providers between defaults and callbacks. Preserve [field-based pipe transforms](tests/issue-7937/field-transform.spec.ts).
   Check a retained argument strategy after injection. Test queued and argument-specific returns in the
   [Jest](e2e/jest/src/tests/issue-14924), [Jasmine](e2e/jasmine/src/tests/issue-14924) and
@@ -206,6 +212,8 @@
 - For module cache changes, run `sh test.sh jest` to check [CommonJS and ESM reuse](e2e/jest/src/esm/issue-15749/test.spec.ts).
   Check a direct lookup after a parent import. Distinguish an active global keep from an expired local keep.
   For [shared setup](e2e/jest/src/esm/package-entries), configure ESM before loading CommonJS.
+  Check [native callbacks](e2e/jest/src/esm/package-entries/native-callbacks.spec.ts)
+  and [private map keys](e2e/jest/src/esm/package-entries/injected-settings.spec.ts).
   Register and restore a spy or instance override from different entries. Check cached and distinct wrappers.
   Check token and accessor identity across entries. Mutate a cached recipe in one entry and rebuild in the other.
   With [teardown disabled](tests/root-providers/declaration-flush.spec.ts), create a component after a flush.
@@ -324,6 +332,13 @@
   Compare its own and [inherited listeners](tests/ng-mocks-change/inherited-callbacks.spec.ts) with unrelated listeners.
   For [renderer listeners](tests/ng-mocks-change/renderer-listeners.spec.ts), check deferred registration,
   control replacement and an unrelated validator on the same input.
+  Check [listeners installed during writes](tests/ng-mocks-change/renderer-writes.spec.ts) in `writeValue` and
+  `setDisabledState`. Enable an initially disabled control.
+  Check sealed accessors inside and outside a form. Reconnect a control after a one-time event without a disposer.
+  Compare [native listeners](tests/ng-mocks-change/native-listeners.spec.ts) with renderer listeners.
+  Check one-time events, removal with the matching capture flag, abort and restoration of the DOM methods.
+  For [signal listener aborts](tests/ng-mocks-change/signal-renderer.spec.ts), use the iframe's DOM
+  `AbortController`. Zone.js cannot use a Node.js signal with jsdom's event methods.
   Compare [constructor and initialization listeners](tests/ng-mocks-change/renderer-setup.spec.ts) with callback registration.
   Test [separate accessor providers](tests/ng-mocks-change/renderer-provider.spec.ts) with both `useClass` and `useFactory`.
   Check a private accessor and an unrelated listener from `viewProviders` on View Engine.
@@ -384,6 +399,9 @@
   from the scheduler that wraps it. Replace the prototype accessor after the child gains its own pair.
   Render both the prototype and its child. Check updates before and after the child gains its own setter.
   Render the child first. Check a sealed parent and an intermediate prototype.
+  For [class parameters](tests/mock-render-factory/zoneless-prototype.spec.ts), replace a method or accessor
+  after rendering. Check the receiver and the first assignment to the instance.
+  Copy the binding back to its supplying prototype. Verify the descriptor before reading the property.
   Distinguish an inherited function payload from a callback and check the receiver.
   Repeat after deleting a child field and through a sealed accessor with an intermediate prototype.
   Copy only the getter before the first child write. Update the source after its fixture is destroyed.
@@ -487,6 +505,9 @@
   Inject a kept module by its original token after mocking a single provider. Count constructions.
   Check [module-scoped services](tests/issue-15000/module-scope.spec.ts) and later TestBed overrides.
   Remove a [provider group](tests/issue-15000/provider-groups.spec.ts) or a wrapped import before mocking one of its tokens.
+  Compare [repeated providers](tests/issue-15000/repeated-providers.spec.ts) with separate copies in native TestBed.
+  Angular versions differ in how they compare repeated object references during removal.
+  Test a direct removal on the generated parent against the resolved group. Repeat with a wrapped import.
   Remove an unchanged nested import or [environment provider](tests/issue-14933/test.spec.ts) after changing a sibling.
   Check [real dependencies](tests/issue-15000/real-dependencies.spec.ts) after TestBed adds, removes or replaces imports.
   Count provider getter reads on removed branches and their re-exports.
@@ -681,7 +702,8 @@
 - Give each `@NgModule` class in a spread spec file a distinct name, even in separate `it` blocks.
   Angular 11 Ivy identifies modules by file and class name. For `Double route analyzing for 'file#Name'`,
   rename the duplicate classes and their references to describe each case.
-  Follow [the local module examples](tests/mock-module/cached-resolutions.spec.ts). Verify with `sh test.sh a11`.
+  Follow [the local module examples](tests/mock-module/cached-resolutions.spec.ts).
+  Run `sh test.sh a11` after the last addition or rename of an `@NgModule` class in a spread spec.
 - Angular 5 through 7 reject trailing commas in tuple types (TS1009). If Prettier splits a tuple across lines,
   use a short [type alias](tests/ng-mocks-change/renderer-listeners.spec.ts). Verify the formatted spec with
   `sh test.sh a5es5`.
@@ -746,6 +768,8 @@
   - `docker compose run --rm ng-mocks npm run lint`
   - `docker compose run --rm ng-mocks npm run ts:check`
 - For parallel worktrees, prefix direct `docker compose` commands with the same `COMPOSE_PROJECT_NAME` as the wrappers.
+- If ESLint flags `ngMocks.find` as `Array.prototype.find` in a runner project, check its local
+  `node_modules/ng-mocks`. Run the project's installation and test wrappers to supply the package types.
 - Keep normal commit hooks enabled. Let them run the checks they cover. Do not run these checks separately first.
   Run the remaining required checks through
   Docker at this stage. Resolve all findings before the commit succeeds.

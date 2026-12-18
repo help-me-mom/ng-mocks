@@ -291,6 +291,33 @@ describe('issue-15000:provider groups', () => {
     expect(ngMocks.get(other)).toBe('');
   });
 
+  it('keeps a group that matches the removal only after resolving a provider', () => {
+    const provider = {
+      provide: MULTI,
+      useValue: 'kept',
+      multi: true,
+    };
+    const removed = [provider];
+    @NgModule({
+      providers: [
+        removed,
+        [forwardRef(() => provider)],
+        { provide: CONFIG, useValue: 'base' },
+      ],
+    })
+    class ResolvedGroupModule {}
+
+    // Applying the same removal to the resolved groups would remove both.
+    TestBed.configureTestingModule(
+      ngMocks.guts(ResolvedGroupModule, CONFIG),
+    ).overrideModule(ResolvedGroupModule, {
+      remove: { providers: [removed] },
+    });
+
+    expect(ngMocks.get(MULTI)).toEqual(['kept']);
+    expect(ngMocks.get(CONFIG)).toBe('');
+  });
+
   it('removes a nested wrapper with a provider list getter', () => {
     const other = new InjectionToken<string>('other');
     @NgModule({})

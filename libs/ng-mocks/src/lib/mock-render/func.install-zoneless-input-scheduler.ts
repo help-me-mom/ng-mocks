@@ -5,6 +5,7 @@ import { getGlobalState } from '../common/ng-mocks-universe';
 import { getConstructorPrototype } from '../mock-service/check.is-object-prototype';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
+import { getGeneratedAccessor } from '../mock-service/helper.mock-accessor';
 
 import {
   copySetterBinding,
@@ -14,6 +15,7 @@ import {
   getPairedSetter,
   getReadBinding,
   isInheritedBinding,
+  markBinding,
   markScheduledBinding,
 } from './func.binding';
 import { inheritedData, moveBindingValues } from './func.binding-values';
@@ -32,7 +34,11 @@ type Setter = (value: unknown) => void;
 // A stub can copy the scheduled setter to a different object.
 const setters = getGlobalState(
   'render:setters',
-  () => new WeakMap<Setter, { source: object; input: keyof any; subscription: Subscription; stub?: Setter }>(),
+  () =>
+    new WeakMap<
+      Setter,
+      { source: object; input: keyof any; subscription: Subscription; stub?: Setter; prototype?: object }
+    >(),
 );
 // Wrapper writes can update shared parameters even when their own setter is sealed or replaced.
 const observers = getGlobalState('render:observers', () => new WeakMap<object, Map<keyof any, Subscription>>());
@@ -105,12 +111,18 @@ const shadowData = (receiver: object, input: keyof any, value: unknown): void =>
   }
 };
 
-const createSetter = (source: object, input: keyof any, subscription: Subscription, callback: Setter, data = false) => {
+const createSetter = (
+  source: object,
+  input: keyof any,
+  subscription: Subscription,
+  callback: Setter,
+  data: boolean | (() => boolean) = false,
+) => {
   // Binding the callback eagerly can invoke user-defined name and length getters.
   const write = (receiver: object, value: unknown) => Function.prototype.call.call(callback, receiver, value);
   return function (this: object, next: unknown) {
     const receiver = this && isInheritedBinding(this, input, source) ? this : source;
-    if (data && receiver !== source) {
+    if (receiver !== source && (typeof data === 'function' ? data() : data)) {
       shadowData(receiver, input, next);
       return;
     }
@@ -134,6 +146,14 @@ const createSetter = (source: object, input: keyof any, subscription: Subscripti
 
 // Keep the getter intact and return the supplied stub when it is requested again.
 export const getStubSetter = (set?: Setter) => (set && setters.get(set)?.stub) ?? set;
+
+// An instance stub retains the current counterpart from its prototype.
+export const getScheduledPrototype = (key: string | symbol, def?: PropertyDescriptor) => {
+  const set = getPairedSetter(def);
+  const binding = set && setters.get(set);
+  // A copy can have the original getter paired with the unscheduled setter.
+  return binding?.input === key && (def!.set === set || def!.set === binding.stub) ? binding.prototype : undefined;
+};
 
 // A renamed setter writes to its source even if the receiver inherits the original field.
 export const renameScheduledSetter = (instance: object, name: string | symbol, set: Setter): Setter => {
@@ -198,9 +218,15 @@ const getObservedPrototype = (source: object, input: keyof any, descriptor?: Pro
     return undefined;
   }
   const owner = getAccessorOwner(source, getBindingKey(input));
-  return getConstructorPrototype(Object.getOwnPropertyDescriptor(owner, 'constructor')?.value) === owner
+  if (getConstructorPrototype(Object.getOwnPropertyDescriptor(owner, 'constructor')?.value) !== owner) {
+    return owner as Params;
+  }
+  // An intermediate instance can acquire its own binding after its child renders.
+  const parent = Object.getPrototypeOf(source);
+  return !Object.isExtensible(parent) ||
+    getConstructorPrototype(Object.getOwnPropertyDescriptor(parent, 'constructor')?.value) === parent
     ? undefined
-    : (owner as Params);
+    : parent;
 };
 
 const getSubscription = (source: object, input: keyof any): Subscription => {
@@ -220,6 +246,71 @@ const canInstallSetter = (source: object, own?: PropertyDescriptor, descriptor?:
     return false;
   }
   return !descriptor || ('value' in descriptor ? !!descriptor.writable : !!descriptor.set);
+};
+
+// A prototype stub can switch between a method and an accessor after rendering.
+const installClassSetter = (
+  source: object,
+  input: keyof any,
+  subscription: Subscription,
+  descriptor: PropertyDescriptor,
+) => {
+  const prototype = Object.getPrototypeOf(source);
+  // Copies share this binding even after the first write shadows the prototype.
+  let local = false;
+  let value: unknown;
+  const get = function (this: object) {
+    if (local) {
+      return value;
+    }
+    const current = helperExtractPropertyDescriptor(prototype, input);
+    return current?.get ? Function.prototype.call.call(current.get, this) : current?.value;
+  };
+  const write = function (this: object, next: unknown) {
+    const current = local ? undefined : helperExtractPropertyDescriptor(prototype, input);
+    if (current?.set) {
+      Function.prototype.call.call(current.set, this, next);
+    } else if (current && !current.writable) {
+      throw new TypeError(`Cannot assign to read only property '${String(input)}'`);
+    } else {
+      clearOutputValue(get, input, next);
+      local = true;
+      value = next;
+    }
+  };
+  const writable = () => {
+    const current = local ? undefined : helperExtractPropertyDescriptor(prototype, input);
+    return !current || !!current.writable;
+  };
+  const set = createSetter(source, input, subscription, write, writable);
+  const binding = markBinding(
+    { get, set },
+    {
+      key: getBindingKey(input),
+      owner: source,
+      get prototype() {
+        return local ? undefined : prototype;
+      },
+      // Generating a method stub must never invoke an application getter or setter.
+      get read() {
+        return writable() ? get : undefined;
+      },
+    },
+  );
+  if (descriptor.writable) {
+    moveBindingValues(source, input, get);
+  }
+  // Data copies share a scheduler. A class accessor must use the copy as its receiver.
+  setters.set(set, {
+    source,
+    input,
+    subscription,
+    stub: descriptor.set ? write : undefined,
+    get prototype() {
+      return writable() ? undefined : prototype;
+    },
+  });
+  helperDefinePropertyDescriptor(source, input, { enumerable: descriptor.enumerable, ...binding });
 };
 
 const installSetter = (
@@ -279,7 +370,18 @@ const observe = (source: object, input: keyof any, shared?: Subscription): Subsc
   // An intermediate prototype can now have a scheduler. A sealed accessor still needs a local setter.
   const inherited = parent && helperExtractPropertyDescriptor(source, input)!.configurable;
   if (!current && !inherited && canInstallSetter(source, own, descriptor)) {
-    installSetter(source, input, subscription, descriptor, descriptor?.set ? undefined : parent, shared);
+    // Observe class members on the instance without changing the shared prototype.
+    if (
+      !own &&
+      !parent &&
+      descriptor &&
+      !getGeneratedAccessor(descriptor.get) &&
+      !getGeneratedAccessor(descriptor.set)
+    ) {
+      installClassSetter(source, input, subscription, descriptor);
+    } else {
+      installSetter(source, input, subscription, descriptor, descriptor?.set ? undefined : parent, shared);
+    }
   }
   return subscription;
 };

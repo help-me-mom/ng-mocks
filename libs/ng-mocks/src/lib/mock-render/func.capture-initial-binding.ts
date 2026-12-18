@@ -1,3 +1,24 @@
+import { getGlobalState } from '../common/ng-mocks-universe';
+
+// A replacement getter can supply the same value as an earlier implicit binding.
+const resets = getGlobalState('render:initialBindings', () => new WeakMap<object, Map<string, () => void>>());
+
+export const rememberInitialBinding = (wrapper: object, name: string, reset?: () => void) => {
+  if (reset) {
+    const fields = resets.get(wrapper) ?? new Map<string, () => void>();
+    fields.set(name, reset);
+    resets.set(wrapper, fields);
+  }
+};
+
+export const resetInitialBinding = (wrapper: object, name: string | symbol) => {
+  const fields = resets.get(wrapper);
+  if (fields && typeof name === 'string') {
+    fields.get(name)?.();
+    fields.delete(name);
+  }
+};
+
 // [class] and [style] reserve a second slot even when a directive input receives
 // the value. Ivy marks the styling key as false and stores the range after it.
 const bindingSize = (data: unknown[], slot: number): number => {

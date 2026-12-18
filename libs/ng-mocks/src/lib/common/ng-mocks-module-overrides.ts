@@ -15,6 +15,18 @@ import { Type } from './core.types';
 import { readMockOf } from './func.get-source-of-mock';
 import { getModuleProviders, resolveModuleEntry, withMockResolver } from './func.resolve-module-entry';
 import { rememberModuleInjector } from './ng-mocks-declaration-factories';
+import {
+  getModuleEntries,
+  hasComparisons,
+  ModuleEntries,
+  ModuleListState,
+  originalEntries,
+  remainingEntries,
+  rememberGroupRemovals,
+  remapEntries,
+  Replay,
+  selectedList,
+} from './ng-mocks-module-lists';
 import { matchRemoval } from './ng-mocks-module-removal';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
@@ -37,7 +49,23 @@ export const sameModuleLists = (type: Type<unknown>, current: ModuleMetadata, pe
     }
   }
   for (const key of moduleLists) {
-    if (!sameRegistrations(selectedList(active.get(key)!), current[key])) {
+    const entries = getModuleEntries(active.get(key)!);
+    const selected = selectedList(entries);
+    if (sameRegistrations(selected, current[key])) {
+      continue;
+    }
+    // The fresh build can reflect a TestBed that removes repeated groups by value.
+    // Compare the surviving entries in order without resolving the providers again.
+    if (!hasComparisons(entries)) {
+      return false;
+    }
+    const retained = [];
+    for (let index = 0; index < entries.length; index += 1) {
+      if (!entries[index][3]) {
+        retained.push(selected[index]);
+      }
+    }
+    if (!sameRegistrations(retained, current[key])) {
       return false;
     }
   }
@@ -54,8 +82,7 @@ export const invalidateModule = (source: Type<unknown>) => {
 
 // Two different wrappers can become equal after a provider is excluded.
 // Match later removals against the original list and install the surviving resolved entries.
-export type ModuleEntries = Array<[unknown, unknown]>;
-type ModuleListState = ModuleEntries | { read: () => ModuleEntries; corrected?: boolean };
+export type { ModuleEntries } from './ng-mocks-module-lists';
 export const moduleEntries = getGlobalState('module:entries', () => new WeakMap<object, ModuleEntries>());
 
 export const getModuleLists = (active: ModuleMetadata, original = active, queue: Queue = []) => {
@@ -73,64 +100,22 @@ export const getModuleLists = (active: ModuleMetadata, original = active, queue:
   for (const key of original === active ? moduleLists : scopeLists) {
     if (!lists.has(key)) {
       // Capture the operations, leaving their arrays live until a correction is needed.
-      lists.set(key, { read: () => originalEntries(active[key] ?? queuedEntries(original, initial, key)) });
+      const read = () => {
+        const values = active[key] ?? queuedEntries(original, initial, key);
+        const entries = originalEntries(values);
+        // A later configuration can select the first mock after TestBed removed a real module.
+        if ((key === 'imports' || key === 'exports') && !active[key] && initial.length > 0) {
+          countOriginalEntries(values, initial, key, entries);
+        }
+        return entries;
+      };
+      lists.set(key, { read });
     }
   }
   return lists;
 };
 
-const getModuleEntries = (list: ModuleListState) => (Array.isArray(list) ? list : list.read());
-
-const selectedList = (list: ModuleListState) => {
-  const entries = [];
-  for (const [, selected] of getModuleEntries(list)) {
-    entries.push(selected);
-  }
-  return entries;
-};
-
 const needsRefresh = (list: ModuleListState) => !Array.isArray(list) && list.corrected;
-
-const originalEntries = (items: unknown[]) => {
-  const entries: ModuleEntries = [];
-  for (const item of items) {
-    entries.push([item, item]);
-  }
-  return entries;
-};
-
-// Keep the caller's arrays live. A later edit can move a mapped entry or replace it entirely.
-const remapEntries = (list: ModuleListState, original: unknown[], selected: unknown[]): ModuleListState => {
-  if (original === selected) {
-    return list;
-  }
-  const replacements = new Map<unknown, () => unknown>();
-  for (let index = 0; index < original.length; index += 1) {
-    const item = original[index];
-    const value = selected[index];
-    if (item === value) {
-      continue;
-    }
-    if (Array.isArray(item) && Array.isArray(value)) {
-      const nested = remapEntries({ read: () => originalEntries(item) }, item, value);
-      replacements.set(item, () => {
-        const group = selectedList(nested);
-        generatedEntries.set(group, { group: item, original: item, entries: group });
-        return group;
-      });
-    } else {
-      replacements.set(item, () => value);
-    }
-  }
-  const read = () => {
-    const result: ModuleEntries = [];
-    for (const [input, item] of getModuleEntries(list)) {
-      result.push([input, replacements.get(item)?.() ?? item]);
-    }
-    return result;
-  };
-  return { read, corrected: true };
-};
 
 export const updateModuleLists = (
   lists: ReturnType<typeof getModuleLists>,
@@ -138,6 +123,7 @@ export const updateModuleLists = (
   active?: MetadataOverride<ModuleMetadata>,
 ) => {
   const corrected: Record<string, unknown[]> = {};
+  const replays: Replay[] = [];
   const selected = active ?? override;
   for (const field of moduleLists) {
     const operation = override.set && field in override.set ? 'set' : 'add';
@@ -150,7 +136,7 @@ export const updateModuleLists = (
     const refresh = removing || needsRefresh(list);
     if (operation === 'add' && !override.add?.[field] && !removing) {
       if (refresh) {
-        corrected[field] = selectedList(list);
+        corrected[field] = selectedList(list, replays, field);
       }
       continue;
     }
@@ -162,13 +148,11 @@ export const updateModuleLists = (
     );
     // TestBed replays earlier removals on the latest arrays as well.
     const remaining = () => {
-      const removed = matchRemoval(override.remove?.[field]);
-      const next: ModuleEntries = [];
-      for (const pair of getModuleEntries(list)) {
-        // Direct changes to the generated module address the resolved entries.
-        if (!removed?.(active ? pair[0] : pair[1])) {
-          next.push(pair);
-        }
+      const removals = override.remove?.[field];
+      const next = remainingEntries(getModuleEntries(list), removals, !!active);
+      // Only a change to the original module compares its original groups.
+      if ((field === 'providers' || field === 'imports' || field === 'exports') && removals) {
+        rememberGroupRemovals(next, removals, next.length, !!active);
       }
       next.push(...getModuleEntries(additions));
       return next;
@@ -177,10 +161,10 @@ export const updateModuleLists = (
     const updated = { read: remaining, corrected: refresh || needsRefresh(additions) };
     lists.set(field, updated);
     if (refresh) {
-      corrected[field] = selectedList(updated);
+      corrected[field] = selectedList(updated, replays, field);
     }
   }
-  return Object.keys(corrected).length > 0 ? corrected : undefined;
+  return Object.keys(corrected).length > 0 ? [{ set: corrected }, ...replays] : replays;
 };
 
 // A set replaces the entire list, including any earlier additions.
@@ -199,13 +183,18 @@ export const isModuleList = (field: string): field is ModuleList =>
   (moduleLists as readonly string[]).indexOf(field) !== -1;
 
 // View Engine and repeated configurations need the caller's queue.
-const queuedEntries = (metadata: ModuleMetadata, queue: Queue, field: ModuleList) => {
+const queuedEntries = (
+  metadata: ModuleMetadata,
+  queue: Queue,
+  field: ModuleList,
+  comparison: 'values' | 'references' = 'references',
+) => {
   let entries: unknown[] = metadata[field] ?? [];
   for (const [, { set, remove, add }] of queue) {
     if (set && field in set) {
       entries = set[field] ?? [];
     }
-    const removed = matchRemoval(remove?.[field]);
+    const removed = matchRemoval(remove?.[field], comparison);
     if (removed) {
       const retained = [];
       for (const entry of entries) {
@@ -224,14 +213,22 @@ const queuedEntries = (metadata: ModuleMetadata, queue: Queue, field: ModuleList
 };
 
 // Angular appends entries. Match additions from the end in case the same object was removed and added again.
-const countOriginalEntries = (active: unknown[], queue: Queue, field: ModuleList) => {
+const countOriginalEntries = (active: unknown[], queue: Queue, field: ModuleList, entries?: ModuleEntries) => {
   let end = active.length;
   for (let index = queue.length - 1; index >= 0; index -= 1) {
-    const added = queue[index][1].add?.[field] ?? [];
+    const { add, remove, set } = queue[index][1];
+    if (set && field in set) {
+      break;
+    }
+    const added = add?.[field] ?? [];
     for (let position = added.length - 1; position >= 0; position -= 1) {
-      if (active[end - 1] === added[position]) {
+      if ((entries?.[end - 1]?.[0] ?? active[end - 1]) === added[position]) {
         end -= 1;
       }
+    }
+    const removals = remove?.[field];
+    if (entries && removals) {
+      rememberGroupRemovals(entries, removals, end);
     }
   }
   return end;
@@ -239,10 +236,10 @@ const countOriginalEntries = (active: unknown[], queue: Queue, field: ModuleList
 
 // View Engine queues module overrides until compilation. A removed re-export
 // must not bring a removed import back into the real dependency graph.
-const queuedModule = (metadata: ModuleMetadata, queue: Queue) => {
+export const queuedModule = (metadata: ModuleMetadata, queue: Queue, comparison: 'values' | 'references') => {
   const lists: Record<string, unknown[]> = {};
   for (const field of moduleLists) {
-    lists[field] = queuedEntries(metadata, queue, field);
+    lists[field] = queuedEntries(metadata, queue, field, comparison);
   }
   return { ...metadata, ...lists };
 };
@@ -251,7 +248,8 @@ const queuedModule = (metadata: ModuleMetadata, queue: Queue) => {
 export const resolveModuleOverrides = (metadata: ModuleMetadata, queue: Queue, resolved?: ModuleMetadata) => {
   let original = metadata;
   let added: ModuleMetadata = {};
-  const active = resolved ?? queuedModule(metadata, queue);
+  // An unresolved View Engine queue compares repeated entries by value.
+  const active = resolved ?? queuedModule(metadata, queue, 'values');
   for (const field of ['imports', 'providers'] as const) {
     if (moduleListChange(queue, field) === 'merge') {
       const entries = active[field] ?? [];
@@ -290,8 +288,24 @@ export const restoreModuleProviders = (metadata: NgModule, added: NgModule['prov
 
 // Skip changes already merged into the kept module's metadata.
 export const getModuleReplays = (type: Type<unknown>, fields: NgModule, queue: Queue) => {
-  const replays: MetadataOverride<Record<string, unknown>>[] = [];
+  const replays: Replay[] = [];
   const kept = !readMockOf(type);
+  // Only kept modules map original entries to rewritten ones. TestBed owns the replayed lists on a mock.
+  const lists = kept ? getModuleLists(fields, coreReflectModuleResolve(type), queue) : undefined;
+  for (const field of ['providers', 'imports', 'exports'] as const) {
+    const initial = lists?.get(field);
+    const active = fields[field];
+    if (!lists || !Array.isArray(initial) || !active) {
+      continue;
+    }
+    // View Engine queues removals until compilation. Preserve later additions when replaying them.
+    const entries: ModuleEntries = [...initial];
+    countOriginalEntries(active, queue, field, entries);
+    if (hasComparisons(entries)) {
+      lists.set(field, entries);
+      replays.unshift({ set: { [field]: selectedList(entries, replays, field) } });
+    }
+  }
   for (const [, override] of queue) {
     const replay: MetadataOverride<Record<string, unknown>> = {};
     for (const operation of ['set', 'remove', 'add'] as const) {
@@ -308,8 +322,7 @@ export const getModuleReplays = (type: Type<unknown>, fields: NgModule, queue: Q
     }
     replays.push(replay);
   }
-  // Only kept modules map original entries to rewritten ones. TestBed owns the replayed lists on a mock.
-  return { lists: kept ? getModuleLists(fields, coreReflectModuleResolve(type), queue) : undefined, replays };
+  return { lists, replays };
 };
 
 // Compare the installed wrapper when deciding whether to reuse a module.
@@ -326,6 +339,11 @@ const selectedEntries = (entries: unknown[], mocks: ReadonlyMap<unknown, Type<un
       if (Array.isArray(item)) {
         const group = selectedEntries(item, mocks);
         if (group !== item) {
+          // A temporary group can carry the original recipes for TestBed's comparison.
+          const comparison = Object.getOwnPropertyDescriptor(item, 'toJSON');
+          if (comparison) {
+            Object.defineProperty(group, 'toJSON', comparison);
+          }
           generatedEntries.set(group, { group: item, original: item, entries: group });
         }
         changed ||= group !== item;
@@ -422,25 +440,27 @@ export const remapQueuedScope = (
   mocks: Map<Type<unknown>, Type<unknown>>,
 ) => {
   const selected: Record<string, unknown[]> = {};
+  const replays: Replay[] = [];
   if (type !== source && !keptSubclass(type, source)) {
-    return undefined;
+    return replays;
   }
   const lists = getGeneratedLists(type, type === source ? queue : undefined);
   for (const key of scopeLists) {
     if (moduleListChange(queue, key)) {
       const list = lists.get(key)!;
-      const entries = selectedList(list);
+      const current = getModuleEntries(list);
+      const entries = selectedList(current);
       const mapped = selectedEntries(entries, mocks);
-      if (mapped !== entries) {
+      if (mapped !== entries || needsRefresh(list)) {
         lists.set(key, remapEntries(list, entries, mapped));
-        selected[key] = mapped;
+        selected[key] = selectedList(current, replays, key, mapped);
       }
     }
   }
   if (Object.keys(selected).length > 0) {
-    return selected;
+    replays.unshift({ set: selected });
   }
-  return undefined;
+  return replays;
 };
 
 // A mixed scope can keep a parent through a generated subclass. Its lists belong
@@ -453,8 +473,10 @@ export const forwardModuleOverride = (
 ) => {
   // Compare the immediate prototypes without calling application code through instanceof.
   if (Object.getPrototypeOf(source.prototype) === getConstructorPrototype(readMockOf(source))) {
-    // TestBed already applied this change directly. Keep it for subsequent removals.
-    updateModuleLists(getGeneratedLists(source), override);
+    // Direct removals target the resolved entries, even after an original group comparison.
+    for (const replay of updateModuleLists(getGeneratedLists(source), override)) {
+      apply(source, replay);
+    }
     return;
   }
   const selected = mocks?.get(source);
@@ -464,8 +486,7 @@ export const forwardModuleOverride = (
   rememberModuleInjector(selected);
   const active = selectedOverride(override, mocks!);
   apply(selected, active);
-  const set = updateModuleLists(getGeneratedLists(selected), override, active);
-  if (set) {
-    apply(selected, selectedOverride({ set }, mocks!));
+  for (const replay of updateModuleLists(getGeneratedLists(selected), override, active)) {
+    apply(selected, selectedOverride(replay, mocks!));
   }
 };

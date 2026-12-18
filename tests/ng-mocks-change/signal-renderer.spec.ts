@@ -149,6 +149,245 @@ describe('ng-mocks-change:signal-renderer', () => {
     expect(component.f.name().touched()).toBe(true);
   });
 
+  it('passes edits through a native listener registered by a signal form accessor', () => {
+    @Directive({
+      selector: 'input[nativeControl]',
+      providers: [
+        {
+          provide: NG_VALUE_ACCESSOR,
+          useExisting: NativeDirective,
+          multi: true,
+        },
+      ],
+    })
+    class NativeDirective implements ControlValueAccessor {
+      public constructor(private readonly element: ElementRef) {}
+
+      public registerOnChange(
+        callback: (value: string) => void,
+      ): void {
+        const input = this.element.nativeElement;
+        input.addEventListener('input', () =>
+          callback(input.value.trim()),
+        );
+      }
+
+      public registerOnTouched(callback: () => void): void {
+        this.element.nativeElement.addEventListener('blur', callback);
+      }
+
+      public writeValue(value: string): void {
+        this.element.nativeElement.value = value;
+      }
+    }
+
+    TestBed.configureTestingModule({
+      imports: [FormField, NativeDirective],
+    });
+    const model = signal('initial');
+    const field = TestBed.runInInjectionContext(() => form(model));
+    MockRender(
+      '<input nativeControl [formField]="field" />',
+      { field },
+      { valueKeys: ['field'] },
+    );
+    const input = ngMocks.find(NativeDirective);
+    ngMocks.touch(input);
+    expect(field().touched()).toBe(true);
+    expect(field().dirty()).toBe(false);
+
+    ngMocks.change(input, ' updated ');
+    expect(model()).toBe('updated');
+    expect(field().dirty()).toBe(true);
+  });
+
+  it('uses the locked input registration of a signal form without classic validators', () => {
+    @Directive({
+      selector: 'input[lockedSignal]',
+      providers: [
+        {
+          provide: NG_VALUE_ACCESSOR,
+          useExisting: LockedSignalDirective,
+          multi: true,
+        },
+      ],
+    })
+    class LockedSignalDirective implements ControlValueAccessor {
+      public onChange: (value: string) => void = () => undefined;
+
+      public constructor(private readonly element: ElementRef) {
+        Object.defineProperty(this, 'registerOnChange', {
+          value: this.registerOnChange,
+        });
+      }
+
+      public registerOnChange(
+        callback: (value: string) => void,
+      ): void {
+        this.onChange = callback;
+        const input = this.element.nativeElement;
+        input.addEventListener('input', () =>
+          this.onChange(input.value.trim()),
+        );
+      }
+
+      public registerOnTouched(): void {}
+
+      public writeValue(value: string): void {
+        this.element.nativeElement.value = value;
+      }
+    }
+
+    TestBed.configureTestingModule({
+      imports: [FormField, LockedSignalDirective],
+    });
+    const model = signal('initial');
+    const field = TestBed.runInInjectionContext(() => form(model));
+    MockRender(
+      '<input lockedSignal [formField]="field" />',
+      { field },
+      { valueKeys: ['field'] },
+    );
+    const input = ngMocks.find(LockedSignalDirective);
+    ngMocks.change(input, ' updated ');
+    expect(model()).toBe('updated');
+    ngMocks.change(input, ' direct ', 'onChange');
+    expect(model()).toBe(' direct ');
+  });
+
+  it('uses the signal form callback after aborting a native listener', () => {
+    @Directive({
+      selector: 'input[abortableControl]',
+      providers: [
+        {
+          provide: NG_VALUE_ACCESSOR,
+          useExisting: AbortableDirective,
+          multi: true,
+        },
+      ],
+    })
+    class AbortableDirective implements ControlValueAccessor {
+      public controller!: AbortController;
+      public onChange: (value: string) => void = () => undefined;
+
+      public constructor(private readonly element: ElementRef) {}
+
+      public registerOnChange(
+        callback: (value: string) => void,
+      ): void {
+        this.onChange = callback;
+        const input = this.element.nativeElement;
+        // Vitest can supply Node's AbortSignal. Zone.js needs a DOM EventTarget.
+        const frame: HTMLIFrameElement = input.previousElementSibling;
+        const view = frame.contentDocument!.defaultView!;
+        this.controller = new view.AbortController();
+        const stopped = new view.AbortController();
+        stopped.abort();
+        input.addEventListener(
+          'input',
+          () => this.onChange('unexpected'),
+          { signal: stopped.signal },
+        );
+        input.addEventListener(
+          'input',
+          () => this.onChange(input.value.trim()),
+          { signal: this.controller.signal },
+        );
+      }
+
+      public registerOnTouched(): void {}
+
+      public writeValue(value: string): void {
+        this.element.nativeElement.value = value;
+      }
+    }
+
+    TestBed.configureTestingModule({
+      imports: [FormField, AbortableDirective],
+    });
+    const model = signal('initial');
+    const field = TestBed.runInInjectionContext(() => form(model));
+    MockRender(
+      '<iframe></iframe><input abortableControl [formField]="field" />',
+      { field },
+      { valueKeys: ['field'] },
+    );
+    const input = ngMocks.find(AbortableDirective);
+    ngMocks.change(input, ' first ');
+    expect(model()).toBe('first');
+
+    ngMocks.get(input, AbortableDirective).controller.abort();
+    ngMocks.change(input, ' second ');
+    expect(model()).toBe(' second ');
+  });
+
+  it('uses the listener installed when the signal field writes its first value', () => {
+    @Directive({
+      selector: 'input[signalWriter]',
+      providers: [
+        {
+          provide: NG_VALUE_ACCESSOR,
+          useExisting: SignalWriterDirective,
+          multi: true,
+        },
+      ],
+    })
+    class SignalWriterDirective
+      implements ControlValueAccessor, OnDestroy
+    {
+      public onChange: (value: string) => void = () => undefined;
+      private remove?: () => void;
+
+      public constructor(
+        private readonly element: ElementRef,
+        private readonly renderer: Renderer2,
+      ) {}
+
+      public registerOnChange(
+        callback: (value: string) => void,
+      ): void {
+        this.onChange = callback;
+      }
+
+      public registerOnTouched(): void {}
+
+      public writeValue(value: string): void {
+        const input = this.element.nativeElement;
+        input.value = value;
+        if (!this.remove) {
+          this.remove = this.renderer.listen(input, 'input', () =>
+            this.onChange(input.value.trim()),
+          );
+        }
+      }
+
+      public ngOnDestroy(): void {
+        this.remove?.();
+      }
+    }
+
+    @Component({
+      selector: 'target-signal-writer',
+      imports: [FormField, SignalWriterDirective],
+      template: '<input signalWriter [formField]="field" />',
+    })
+    class SignalWriterComponent {
+      public readonly model = signal('initial');
+      public readonly field = form(this.model);
+    }
+
+    TestBed.configureTestingModule({
+      imports: [SignalWriterComponent],
+    });
+    const component = MockRender(SignalWriterComponent).point
+      .componentInstance;
+    const input = ngMocks.find(SignalWriterDirective);
+    expect(input.nativeElement.value).toBe('initial');
+    ngMocks.change(input, ' updated ');
+    expect(component.model()).toBe('updated');
+    expect(component.field().dirty()).toBe(true);
+  });
+
   it('reports a pristine blur through the signal field accessor', () => {
     const component =
       MockRender(TargetComponent).point.componentInstance;

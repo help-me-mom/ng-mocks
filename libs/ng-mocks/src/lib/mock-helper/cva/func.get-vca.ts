@@ -56,13 +56,15 @@ export const getVcaMethod = (accessor: Record<string, unknown>, keys: string[], 
   );
 };
 
+export const getNgControl = (el: DebugNode) =>
+  coreForm && el.providerTokens.indexOf(coreForm.NgControl) !== -1 && coreInjector(coreForm.NgControl, el.injector);
+
 export default (
   el: DebugNode,
   optional = false,
   operation?: keyof MockControlValueAccessor,
 ): Record<keyof any, any> | undefined => {
-  const ngControl =
-    coreForm && el.providerTokens.indexOf(coreForm.NgControl) !== -1 && coreInjector(coreForm.NgControl, el.injector);
+  const ngControl = getNgControl(el);
   const valueAccessor = ngControl?.valueAccessor;
   if (valueAccessor && isUsable(valueAccessor, operation)) {
     return valueAccessor;

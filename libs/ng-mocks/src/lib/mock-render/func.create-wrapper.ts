@@ -17,7 +17,7 @@ import resolveHostDirectives from '../resolve/resolve-host-directives';
 import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
 import { markBinding, wrapperFields } from './func.binding';
-import captureInitialBinding from './func.capture-initial-binding';
+import captureInitialBinding, { rememberInitialBinding, resetInitialBinding } from './func.capture-initial-binding';
 import funcGenerateTemplate from './func.generate-template';
 import {
   addInitialAliases,
@@ -53,18 +53,34 @@ interface HostSignal {
 }
 
 // A signal initializer has already been converted to the input's read type.
-const preserveSignalInitializer = (node: { transformFn: unknown }, initial: unknown, onWrite?: () => void) => {
+const preserveSignalInitializer = (
+  node: { transformFn?: (value: unknown) => unknown },
+  initial: unknown,
+  useInitial: () => boolean,
+) => {
   const transform = node.transformFn;
   const restore = () => {
     node.transformFn = transform;
   };
-  node.transformFn = () => {
+  node.transformFn = value => {
     restore();
-    onWrite?.();
+    if (!useInitial()) {
+      return node.transformFn ? node.transformFn(value) : value;
+    }
     return initial;
   };
   return restore;
 };
+
+interface WrapperConfig {
+  aliases: InitialAliases;
+  bindings: undefined | null | unknown[];
+  hostSignals: HostSignal[];
+  inputs: Map<string, number>;
+  options: Component;
+  signalInputs: Map<string, string>;
+  template: Type<unknown> | string;
+}
 
 const generateWrapperComponent = ({
   aliases,
@@ -74,15 +90,7 @@ const generateWrapperComponent = ({
   inputs,
   signalInputs,
   template,
-}: {
-  aliases: InitialAliases;
-  bindings: undefined | null | unknown[];
-  hostSignals: HostSignal[];
-  inputs: Map<string, number>;
-  options: Component;
-  signalInputs: Map<string, string>;
-  template: Type<unknown> | string;
-}) => {
+}: WrapperConfig) => {
   class MockRenderComponent {
     protected __ngMocksPoint?: Record<string, unknown>;
     [query: HostSignal['query']]: Record<string, unknown> | undefined;
@@ -127,11 +135,12 @@ const generateWrapperComponent = ({
           const field = signalInputs.get(input);
           let initialized = !field && hosts.length === 0;
           const restores = new Set<() => void>();
-          let resetBinding: (() => void) | undefined;
           let value: unknown = null;
           const read = () => value;
+          // A parameter or a replacement getter supplies a value without calling the setter.
+          const unchanged = () => Object.getOwnPropertyDescriptor(this, input)?.get === binding.get;
           const binding = {
-            get: () => {
+            get: (): unknown => {
               if (initialized) {
                 return value;
               }
@@ -154,11 +163,15 @@ const generateWrapperComponent = ({
                   // Angular writes one binding to every recipient of a shared alias.
                   // On the first write each signal must keep its own initializer.
                   if (deferred) {
-                    deferred.push(() => preserveSignalInitializer(signalNode, initial));
+                    deferred.push(() => preserveSignalInitializer(signalNode, initial, unchanged));
                   } else {
                     const restore = preserveSignalInitializer(signalNode, initial, () => {
-                      resetBinding = captureInitialBinding(angularCore.ɵɵgetCurrentView(), value);
                       restores.delete(restore);
+                      if (!unchanged()) {
+                        return false;
+                      }
+                      rememberInitialBinding(this, input, captureInitialBinding(angularCore.ɵɵgetCurrentView(), value));
+                      return true;
                     });
                     restores.add(restore);
                   }
@@ -178,9 +191,8 @@ const generateWrapperComponent = ({
             },
             set: (newValue: unknown) => {
               clearOutputValue(read, input, newValue);
-              initialAliases?.write(input);
-              resetBinding?.();
-              resetBinding = undefined;
+              initialAliases?.defaults.delete(input);
+              resetInitialBinding(this, input);
               // An explicit write can replace an initializer read before the first check.
               for (const restore of restores) {
                 restore();
@@ -189,6 +201,7 @@ const generateWrapperComponent = ({
               value = newValue;
             },
           };
+          initialAliases?.defaults.set(input, unchanged);
           internal.delete(input);
           helperDefinePropertyDescriptor(this, input, markBinding(binding, { read, key: input }));
         }

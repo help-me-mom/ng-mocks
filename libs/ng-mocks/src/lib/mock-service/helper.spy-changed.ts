@@ -1,8 +1,8 @@
-import coreDefineProperty from '../common/core.define-property';
-import { isReference } from '../common/core.helpers';
+import { readField } from '../common/core.helpers';
 import { getGlobalState } from '../common/ng-mocks-universe';
 
 import { isStub } from './helper.mock';
+import { setSetting, settingsChanged, snapshotSettings } from './helper.spy-settings';
 
 // Queued returns and argument-specific strategies can change without a new
 // default implementation. Observe configuration without calling the spy.
@@ -15,7 +15,7 @@ interface Plan {
   selections?: Map<object, { key: string; args: unknown[] }>;
 }
 const plans = getGlobalState('mock:plans', () => new WeakMap<object, Plan>());
-export const customSpyFactories = getGlobalState('mock:customSpyFactories', () => new WeakSet<object>());
+export const customSpyFactories = getGlobalState('mock:customSpyFactories', () => new WeakMap<object, true>());
 
 const observePlan = (spy: object, methods: string[]): Plan => {
   const previous = plans.get(spy);
@@ -70,22 +70,6 @@ const observePlan = (spy: object, methods: string[]): Plan => {
   }
   plans.set(spy, plan);
   return plan;
-};
-
-const readField = (target: object, key: string): unknown => Object.getOwnPropertyDescriptor(target, key)?.value;
-
-// Keep the factory's own methods local. A later assignment can instead be
-// an implementation supplied by the test.
-const factoryMethods = getGlobalState('mock:factoryMethods', () => new WeakMap<object, Map<string, unknown>>());
-export const rememberSpyMethods = (spy: object) => {
-  const methods = new Map<string, unknown>();
-  for (const key of Object.keys(spy)) {
-    const value = readField(spy, key);
-    if (typeof value === 'function') {
-      methods.set(key, value);
-    }
-  }
-  factoryMethods.set(spy, methods);
 };
 
 // A queued or argument-specific implementation still uses the provider default
@@ -166,34 +150,7 @@ const snapshotImplementation = (source: object, owner = source) => {
       };
     }
   }
-  // Custom factories can close over their own settings object. Keep that
-  // object local and transfer writable settings without invoking getters.
-  const settings = captureSettings(source);
-  return (target: object) => {
-    for (const [key, value] of settings.get(source)!) {
-      const current = readField(target, key);
-      if (value && typeof value === 'object' && current && typeof current === 'object') {
-        for (const [name, setting] of settings.get(value)!) {
-          setSetting(current, name, setting, true);
-        }
-      } else {
-        const methods = factoryMethods.get(source);
-        setSetting(target, key, value, !!methods && methods.get(key) !== value);
-      }
-    }
-  };
-};
-
-const setSetting = (target: object, key: string, value: unknown, custom: boolean) => {
-  if (isReference(value) && (!custom || typeof value !== 'function')) {
-    return;
-  }
-  if (Object.getOwnPropertyDescriptor(target, key)?.writable) {
-    Object.defineProperty(target, key, { value });
-  } else if (custom && !(key in target) && Object.isExtensible(target)) {
-    // A custom factory can leave an optional setting absent until the first assignment.
-    coreDefineProperty(target, key, value, true);
-  }
+  return snapshotSettings(source);
 };
 
 // Keep matches that were configured through the public stub before injection.
@@ -214,45 +171,6 @@ export const snapshotSpyDefault = (source: object) => {
         }
       }
     : fallback;
-};
-
-// Compare Jasmine's default strategy and custom spy settings without reading user getters.
-const captureSettings = (value: object, strategies?: Set<object>) => {
-  const state = new Map<object, Map<string, unknown>>();
-  const capture = (object: object) => {
-    const fields = new Map<string, unknown>();
-    for (const key of Object.keys(object)) {
-      fields.set(key, readField(object, key));
-    }
-    state.set(object, fields);
-    return fields;
-  };
-  for (const settings of capture(value).values()) {
-    if (settings && typeof settings === 'object') {
-      capture(settings);
-    }
-  }
-  for (const strategy of strategies ?? []) {
-    capture(strategy);
-  }
-  return state;
-};
-
-const settingsChanged = (value: object, strategies?: Set<object>) => {
-  const state = captureSettings(value, strategies);
-  return () => {
-    for (const [object, fields] of state) {
-      if (Object.keys(object).length !== fields.size) {
-        return true;
-      }
-      for (const [key, previous] of fields) {
-        if (!Object.is(previous, readField(object, key))) {
-          return true;
-        }
-      }
-    }
-    return false;
-  };
 };
 
 const mockMethods = [

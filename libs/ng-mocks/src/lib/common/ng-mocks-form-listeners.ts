@@ -1,221 +1,176 @@
-import { DebugNode, getDebugNode, OnChanges, SimpleChanges } from '@angular/core';
-import type { ControlValueAccessor, NgControl } from '@angular/forms';
-import { EventManager } from '@angular/platform-browser';
+import { OnChanges, SimpleChanges } from '@angular/core';
+import type { NgControl, NgModel } from '@angular/forms';
 
-import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
+import { getAccessorOwner } from '../mock-render/func.binding';
+import helperCreateClone from '../mock-service/helper.create-clone';
 
 import coreDefineProperty from './core.define-property';
 import coreForm from './core.form';
-import { isReference, ownKeys } from './core.helpers';
+import { isReference, ownKeys, readField } from './core.helpers';
 import { MockControlValueAccessorProxy } from './mock-control-value-accessor-proxy';
+import {
+  formEvents,
+  getListeners,
+  Listener,
+  listeners,
+  observeListeners,
+  Removers,
+  setupListeners,
+  writes,
+} from './ng-mocks-form-events';
 import { getPendingFactories, getProviderStart } from './ng-mocks-runtime-inject-declaration';
 import { getGlobalState } from './ng-mocks-universe';
 
-export const formEvents = {
-  registerOnChange: ['input', 'change'],
-  registerOnTouched: ['focus', 'blur'],
-};
+export { formEvents, hasRendererListener, isRendererEvent, rememberRendererEvent } from './ng-mocks-form-events';
 
-interface Listener {
-  element: HTMLElement;
-  name: string;
-}
-
-type Removers = Map<unknown, (owners: object[]) => void>;
-type Restorers = Array<() => void>;
-
-const listeners = getGlobalState('forms:listeners', () => new WeakMap<object, Set<Listener>>());
-const rendererEvents = getGlobalState('forms:rendererEvents', () => new WeakSet<object>());
+type Restorers = Set<() => void>;
 const creation = getGlobalState('forms:creation', () => new Array<Restorers>());
 
-// View Engine appends the debug entry before it calls EventManager. It leaves
-// the same entry in the list after disposal. Use the live registration instead.
-export const rememberRendererEvent = (node: DebugNode | null, name: string): void => {
-  const events = Object.getOwnPropertyDescriptor(node ?? {}, 'listeners')?.value;
-  const event = events?.[events.length - 1];
-  if (event?.name === name) {
-    rendererEvents.add(event);
+const release = (restore: Restorers) => {
+  for (const reset of restore) {
+    reset();
   }
+  restore.clear();
 };
 
-export const isRendererEvent = (event: object): boolean => rendererEvents.has(event);
+export const resetFormWrites = () => release(writes);
 
-export const hasRendererListener = (accessor: object, element: HTMLElement, events: string[]): boolean => {
-  const entries = listeners.get(accessor);
-  if (entries) {
-    for (const entry of entries) {
-      if (entry.element === element && events.indexOf(entry.name) !== -1) {
-        return true;
-      }
-    }
-  }
-  return false;
+export const isLockedRegistration = (accessor: object, key: keyof typeof formEvents) => {
+  const field = Object.getOwnPropertyDescriptor(accessor, key);
+  return typeof field?.value === 'function' && !field.configurable && !field.writable;
 };
 
-// Renderer2.listen registrations do not appear in Ivy's DebugElement.listeners.
-// Only record events while the accessor itself is running.
-const observeListeners = <T>(
-  entries: Set<Listener>,
-  run: () => T,
-  accept?: (name: string) => boolean,
-  rearm?: () => void,
-  removers?: Removers,
-): T => {
-  const add = EventManager.prototype.addEventListener;
-  const observe: typeof add = function (this: EventManager, ...args) {
-    rememberRendererEvent(getDebugNode(args[0]), args[1]);
-    // A dependency resolved during initialization owns its own renderer listeners.
-    // A blur listener can commit an edit without reporting a touch.
-    if ((accept && !accept(args[1])) || EventManager.prototype.addEventListener !== observe) {
-      return add.apply(this, args);
-    }
-    const entry = { element: args[0], name: args[1] };
-    entries.add(entry);
-    let assigned: Set<Listener>[] | undefined;
-    const forget = () => {
-      entries.delete(entry);
-      for (const active of assigned ?? []) {
-        active.delete(entry);
-      }
-    };
-    if (args[3]?.once) {
-      // The browser removes one-time listeners before invoking their callback.
-      const handle = args[2];
-      args[2] = function (this: unknown, ...params: unknown[]) {
-        forget();
-        return handle.apply(this, params);
-      };
-    }
-    const remove = add.apply(this, args);
-    let reconnect = rearm;
-    const dispose = () => {
-      remove();
-      forget();
-      // Replacing a control disposes its listener even after a one-time event.
-      reconnect?.();
-      reconnect = undefined;
-    };
-    removers?.set(dispose, owners => {
-      if (!entries.delete(entry)) {
-        return;
-      }
-      assigned = [];
-      for (const owner of owners) {
-        const active = getListeners(owner);
-        active.add(entry);
-        assigned.push(active);
-      }
-    });
-    return dispose;
-  };
-  EventManager.prototype.addEventListener = observe;
-  try {
-    return run();
-  } finally {
-    EventManager.prototype.addEventListener = add;
-  }
-};
+const hasLockedRegistration = (accessor: unknown): accessor is object =>
+  isReference(accessor) &&
+  (isLockedRegistration(accessor, 'registerOnChange') || isLockedRegistration(accessor, 'registerOnTouched'));
 
-const registrations = new WeakMap<object, { restore: () => void; pending: number }>();
+type AccessorMethod = keyof typeof formEvents | 'writeValue' | 'setDisabledState' | 'registerOnValidatorChange';
 
-const observeRegistration = (
-  accessor: Partial<ControlValueAccessor>,
-  key: keyof typeof formEvents,
-  entries: Set<Listener>,
-  rearm: boolean,
-  previous?: unknown,
-) => {
-  const own = Object.getOwnPropertyDescriptor(accessor, key);
-  const register = helperExtractPropertyDescriptor(accessor, key)?.value;
-  if (typeof register !== 'function' || (own && !own.configurable) || (previous && previous !== register)) {
-    return;
-  }
-  const queued = registrations.get(register);
-  if (queued) {
-    // NgForm can enqueue several setups before it registers the first callback.
-    queued.pending += 1;
-    return;
-  }
-  const restore = () => {
-    if (own) {
-      Object.defineProperty(accessor, key, own);
-    } else {
-      delete accessor[key];
-    }
-  };
-  const registration = { restore, pending: 1 };
-  const wrapper = function (this: ControlValueAccessor, ...params: unknown[]) {
-    // Restore the original method before the last queued registration runs.
-    registration.pending -= 1;
-    if (!registration.pending) {
-      restore();
-    }
-    return observeListeners(
-      entries,
-      () => register.apply(this, params),
-      name => formEvents[key].indexOf(name) !== -1,
-      () => {
-        // Angular disconnects the old control before it registers the replacement.
-        if (rearm && Object.isExtensible(accessor)) {
-          observeRegistration(accessor, key, entries, rearm, register);
-        }
-      },
-    );
-  };
-  registrations.set(wrapper, registration);
-  coreDefineProperty(accessor, key, wrapper, own?.enumerable);
-};
-
-const getListeners = (accessor: object) => {
-  const entries = listeners.get(accessor) ?? new Set<Listener>();
-  listeners.set(accessor, entries);
-  return entries;
-};
-
-export const observeAccessor = (accessor: unknown, rearm = true) => {
-  if (isReference(accessor) && !(accessor instanceof MockControlValueAccessorProxy) && Object.isExtensible(accessor)) {
-    const entries = getListeners(accessor);
-    observeRegistration(accessor, 'registerOnChange', entries, rearm);
-    observeRegistration(accessor, 'registerOnTouched', entries, rearm);
-  }
-};
-
-// A custom control can seal or freeze its accessor during construction. Leave
-// instance fields intact and use the receiver to distinguish shared methods.
-const temporary = new WeakSet<object>();
-const observeMethod = (accessor: object, key: keyof typeof formEvents, restore: Restorers) => {
-  let owner = Object.getPrototypeOf(accessor);
-  while (owner && !Object.prototype.hasOwnProperty.call(owner, key)) {
-    owner = Object.getPrototypeOf(owner);
-  }
+// Several controls can use the same prototype while NgForm queues their setup.
+const temporary = new WeakMap<object, (restore: Restorers) => void>();
+const observeMethod = (target: object, key: AccessorMethod, restore: Restorers) => {
+  let owner = getAccessorOwner(target, key);
   const descriptor = owner && Object.getOwnPropertyDescriptor(owner, key);
-  const register = descriptor?.value;
-  if (!descriptor?.writable || typeof register !== 'function' || temporary.has(register)) {
+  if (!descriptor || typeof descriptor.value !== 'function') {
     return;
   }
-  let active = true;
-  const wrapper = function (this: object, ...args: unknown[]) {
-    if (!active || !isReference(this)) {
+  // An extensible accessor can shadow a locked method on its prototype.
+  const shadow = !descriptor.writable && !descriptor.configurable;
+  if (shadow) {
+    if (owner === target || !Object.isExtensible(target)) {
+      return;
+    }
+    owner = target;
+  }
+  const register = descriptor.value;
+  const queued = temporary.get(register);
+  if (queued) {
+    queued(restore);
+    return;
+  }
+  // An accessor can also listen during the initial write, before it receives any callbacks.
+  const events = key === 'registerOnChange' || key === 'registerOnTouched' ? formEvents[key] : undefined;
+  // A sibling can replace its method after the first setup has already finished.
+  const pending = new Set<Restorers>();
+  const observe = function (this: object, ...args: unknown[]) {
+    if (pending.size === 0 || !isReference(this)) {
       return register.apply(this, args);
     }
-    return observeListeners(
-      getListeners(this),
+    const result = observeListeners(
+      key === 'registerOnValidatorChange' ? new Set() : getListeners(this),
       () => register.apply(this, args),
-      name => formEvents[key].indexOf(name) !== -1,
+      events && (name => events.indexOf(name) !== -1),
     );
+    // Angular can clean up and reconnect a control in the same update.
+    // Follow the method left by cleanup until the new callbacks are registered.
+    if (events && (getAccessorOwner(this, key) !== owner || readField(owner, key) !== wrapper)) {
+      for (const active of pending) {
+        observeMethod(this, key, active);
+      }
+    }
+    return result;
   };
-  temporary.add(wrapper);
-  Object.defineProperty(owner, key, { value: wrapper });
-  restore.push(() => {
-    active = false;
-    Object.defineProperty(owner, key, { value: register });
-  });
+  // Keep the spy API available while Angular can still write through the accessor.
+  const wrapper = events ? observe : helperCreateClone(register, undefined, undefined, observe);
+  const retain = (active: Restorers) => {
+    if (pending.has(active)) {
+      return;
+    }
+    pending.add(active);
+    active.add(() => {
+      pending.delete(active);
+      const current = Object.getOwnPropertyDescriptor(owner, key);
+      if (pending.size === 0 && current && current.value === wrapper) {
+        if (shadow && current.configurable) {
+          delete (owner as Record<string, unknown>)[key];
+        } else if (current.writable || current.configurable) {
+          Object.defineProperty(owner, key, { value: register });
+        }
+      }
+    });
+  };
+  temporary.set(wrapper, retain);
+  if (shadow) {
+    coreDefineProperty(owner, key, wrapper);
+  } else {
+    Object.defineProperty(owner, key, { value: wrapper });
+  }
+  retain(restore);
 };
 
-const observeMethods = (accessor: unknown, restore: Restorers) => {
+const observeWrites = (target: object) => {
+  observeMethod(target, 'writeValue', writes);
+  observeMethod(target, 'setDisabledState', writes);
+};
+
+const observeControlWrites = (control: unknown) => {
+  const accessor = isReference(control) && Object.getOwnPropertyDescriptor(control, 'valueAccessor')?.value;
   if (isReference(accessor) && !(accessor instanceof MockControlValueAccessorProxy)) {
-    observeMethod(accessor, 'registerOnChange', restore);
-    observeMethod(accessor, 'registerOnTouched', restore);
+    observeWrites(accessor);
+  }
+};
+
+const observeMethods = (accessor: unknown, restore: Restorers, includeFields = false) => {
+  if (isReference(accessor) && !(accessor instanceof MockControlValueAccessorProxy)) {
+    // A custom control may freeze its dependencies during construction. Leave their fields intact.
+    const target = includeFields ? accessor : Object.getPrototypeOf(accessor);
+    observeMethod(target, 'registerOnChange', restore);
+    observeMethod(target, 'registerOnTouched', restore);
+    observeWrites(target);
+  }
+};
+
+// A validator can listen during the same synchronous setup as a locked accessor.
+const observeValidators = (control: object, restore: Restorers) => {
+  for (const key of ['_rawValidators', '_rawAsyncValidators']) {
+    const validators = readField(control, key);
+    if (Array.isArray(validators)) {
+      for (const validator of validators) {
+        observeMethod(validator, 'registerOnValidatorChange', restore);
+      }
+    }
+  }
+};
+
+export const observeAccessor = (accessor: unknown, setup: () => void, deferred = false, control: object = {}) => {
+  const restore: Restorers = new Set();
+  try {
+    observeMethods(accessor, restore, true);
+    // Frozen registration fields cannot be wrapped. Observe the surrounding setup instead.
+    if (!deferred && hasLockedRegistration(accessor)) {
+      observeValidators(control, restore);
+      observeListeners(getListeners(accessor, setupListeners), setup);
+    } else {
+      setup();
+    }
+  } finally {
+    if (deferred) {
+      // Queue cleanup behind the microtask in which NgForm adds the control.
+      const afterSetup = Promise.resolve();
+      void afterSetup.then(() => release(restore));
+    } else {
+      release(restore);
+    }
   }
 };
 
@@ -239,7 +194,7 @@ export const rememberAccessors = (value: object) => {
 
 // View Engine resolves the dependencies before calling the factory.
 export const withViewAccessors = <T>(args: unknown[], create: () => T) => {
-  const restore: Restorers = [];
+  const restore: Restorers = new Set();
   try {
     for (const value of args) {
       if (isReference(value)) {
@@ -248,9 +203,7 @@ export const withViewAccessors = <T>(args: unknown[], create: () => T) => {
     }
     return create();
   } finally {
-    for (const reset of restore) {
-      reset();
-    }
+    release(restore);
   }
 };
 
@@ -258,7 +211,7 @@ export const observeCreation = (create: () => object, location?: Parameters<type
   const entries = new Set<Listener>();
   const removers: Removers = new Map();
   const pending = location && getPendingFactories(...location);
-  const restore: Restorers = [];
+  const restore: Restorers = new Set();
   creation.push(restore);
   try {
     if (location) {
@@ -280,7 +233,6 @@ export const observeCreation = (create: () => object, location?: Parameters<type
           }
           return true;
         }),
-      undefined,
       removers,
     );
     if (entries.size > 0 && isReference(accessor)) {
@@ -291,18 +243,18 @@ export const observeCreation = (create: () => object, location?: Parameters<type
         listeners.set(accessor, entries);
       }
     }
+    // A custom control can replace its initial listener on the next model write.
+    observeControlWrites(accessor);
     return accessor;
   } finally {
     creation.pop();
-    for (const reset of restore) {
-      reset();
-    }
+    release(restore);
   }
 };
 
-const assignRemaining = (owners: object[], removers: Removers) => {
+const assignRemaining = (owners: object[], removers: Removers, registry = listeners) => {
   for (const assign of removers.values()) {
-    assign(owners);
+    assign(owners, registry);
   }
 };
 
@@ -338,7 +290,8 @@ const assignRemovers = (owner: object, target: object, removers: Removers) => {
 export const observeViewFactory = (create: (...args: unknown[]) => object, args: unknown[]) => {
   const entries = new Set<Listener>();
   const removers: Removers = new Map();
-  const result = observeListeners(entries, () => create(...args), undefined, undefined, removers);
+  const result = observeListeners(entries, () => create(...args), undefined, removers);
+  observeControlWrites(result);
   if (entries.size > 0) {
     const owners: object[] = [];
     for (const accessor of Array.isArray(result) ? result : [result]) {
@@ -358,51 +311,67 @@ export const observeViewFactory = (create: (...args: unknown[]) => object, args:
 };
 
 export const observeInitialization = (owner: object, init: () => void) => {
-  const restore: Restorers = [];
+  const restore: Restorers = new Set();
   const accessor = Object.getOwnPropertyDescriptor(owner, 'valueAccessor')?.value;
   try {
     observeMethods(accessor, restore);
     return observeListeners(getListeners(owner), init);
   } finally {
-    for (const reset of restore) {
-      reset();
-    }
+    release(restore);
   }
 };
 
-const observed = new WeakSet<NgControl>();
-
 const observeSetup = (changes: OnChanges['ngOnChanges']) =>
   function (this: NgControl, updates: SimpleChanges): void {
-    if (!updates.form && observed.has(this)) {
-      return changes.call(this, updates);
-    }
-    observed.add(this);
-    const accessor = this.valueAccessor;
-    observeAccessor(accessor);
-    try {
-      changes.call(this, updates);
-    } finally {
-      // Replacing a FormControl removes both the original listener and Angular's
-      // temporary cleanup listener. The second removal can rearm an unused wrapper.
-      if (accessor && updates.form?.previousValue) {
-        for (const key of Object.keys(formEvents)) {
-          registrations.get(Object.getOwnPropertyDescriptor(accessor, key)?.value)?.restore();
-        }
-      }
-    }
+    observeAccessor(this.valueAccessor, () => changes.call(this, updates), false, this);
   };
 
+// A group can reconnect a named control without an input change or a listener disposer.
+// FormGroupDirective and FormArrayDirective can inherit this method from a common base.
+const observeGroupUpdates = () => {
+  const key = '_updateDomValue';
+  const owner = getAccessorOwner(coreForm.FormGroupDirective.prototype, key);
+  const update = Object.getOwnPropertyDescriptor(owner, key)!.value;
+  coreDefineProperty(owner, key, function (this: { directives: NgControl[] }) {
+    const restore: Restorers = new Set();
+    const locked: object[] = [];
+    try {
+      for (const directive of this.directives) {
+        const accessor = directive.valueAccessor;
+        observeMethods(accessor, restore, true);
+        if (hasLockedRegistration(accessor)) {
+          observeValidators(directive, restore);
+          locked.push(accessor);
+        }
+      }
+      if (locked.length === 0) {
+        return update.call(this);
+      }
+      // The update can dispose the initial listener and register its replacement.
+      const removers: Removers = new Map();
+      const result = observeListeners(new Set(), () => update.call(this), undefined, removers);
+      assignRemaining(locked, removers, setupListeners);
+      return result;
+    } finally {
+      release(restore);
+    }
+  });
+};
+
 export const installFormListeners = () => {
+  observeGroupUpdates();
   for (const type of [coreForm.FormControlDirective, coreForm.FormControlName]) {
     coreDefineProperty(type.prototype, 'ngOnChanges', observeSetup(type.prototype.ngOnChanges));
   }
-  // A rename need not reconnect NgModel. Observe each actual setup, including
-  // registrations deferred by NgForm, without rearming on listener disposal.
+  // A rename need not reconnect NgModel. Observe each actual setup.
   const model = coreForm.NgModel.prototype;
   const setup = Object.getOwnPropertyDescriptor(model, '_setUpControl')!.value;
-  coreDefineProperty(model, '_setUpControl', function (this: NgControl) {
-    observeAccessor(this.valueAccessor, false);
-    return setup.call(this);
+  coreDefineProperty(model, '_setUpControl', function (this: NgModel) {
+    observeAccessor(
+      this.valueAccessor,
+      () => setup.call(this),
+      !!this.formDirective && !this.options?.standalone,
+      this,
+    );
   });
 };

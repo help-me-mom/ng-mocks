@@ -15,7 +15,7 @@ import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
 import { resolveModuleEntry, withMockResolver } from './func.resolve-module-entry';
 import { observeFormDeclaration, resetFormDeclarations } from './ng-mocks-form-declarations';
-import { generatedLists, invalidateModule, resolveModuleOverrides } from './ng-mocks-module-overrides';
+import { generatedLists, invalidateModule, queuedModule, resolveModuleOverrides } from './ng-mocks-module-overrides';
 import { appliedModuleOverrides, applyModuleOverride, replayModuleOverrides } from './ng-mocks-module-registration';
 import { observeAliases, resetAliases } from './ng-mocks-provider-aliases';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
@@ -124,15 +124,14 @@ const changesBindings = (entry: OverrideRecord): boolean =>
 
 export const hasBindingOverrides = (type: Type<unknown>): boolean => !!overrides.get(type)?.some(changesBindings);
 
-// A child can retain an earlier alias when TestBed recompiles only its base.
-// The child's compiled input map determines which of these bindings is active.
-export const getInputOverrides = (type: Type<unknown>): DirectiveIo[] => {
-  const inputs: DirectiveIo[] = [];
+// A compiled definition can still contain an alias from an earlier override.
+export const getBindingOverrides = (type: Type<unknown>, key: 'inputs' | 'outputs'): DirectiveIo[] => {
+  const bindings: DirectiveIo[] = [];
   for (const [, { set, add }] of overrides.get(type) ?? []) {
-    inputs.push(...(set?.inputs ?? []), ...(add?.inputs ?? []));
+    bindings.push(...(set?.[key] ?? []), ...(add?.[key] ?? []));
   }
 
-  return inputs;
+  return bindings;
 };
 
 export const hasInheritedBindingOverrides = (type: Type<unknown>): boolean => {
@@ -346,7 +345,8 @@ export const getRetainedModule = (type: Type<unknown>, metadata: NgModule) => {
   // Dependency discovery and module generation share one resolution for this build.
   const entry = resolveModuleEntry(type);
   if (!entry.moduleOverride) {
-    const resolved = previous ? undefined : compiler?.resolvers?.module?.resolve(type);
+    const resolver = compiler?.resolvers?.module;
+    const resolved = previous && resolver ? queuedModule(metadata, queue, 'references') : resolver?.resolve(type);
     entry.moduleOverride = resolveModuleOverrides(metadata, queue, resolved ?? undefined);
   }
   const { original, added, active, replaceProviders } = entry.moduleOverride;
@@ -404,7 +404,7 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
                   applyModuleOverride(
                     source,
                     override,
-                    history,
+                    overrides,
                     templateDeclarations,
                     original.overrideModule!.bind(instance),
                   ),

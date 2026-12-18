@@ -15,6 +15,7 @@ import {
   observeInitialization,
   observeViewFactory,
   rememberAccessors,
+  resetFormWrites,
   withViewAccessors,
 } from './ng-mocks-form-listeners';
 import { getPendingFactories, getProviderStart } from './ng-mocks-runtime-inject-declaration';
@@ -145,10 +146,10 @@ export const observeFormDeclaration = (type: Type<unknown>, resolved?: Definitio
   if (isSignalField(prototype)) {
     const create = prototype.ɵngControlCreate;
     replaceMethod(prototype, 'ɵngControlCreate', function (this: SignalField, host: { hasPassThrough: boolean }) {
-      if (!host.hasPassThrough) {
-        observeAccessor(this.controlValueAccessor);
+      if (host.hasPassThrough) {
+        return create.call(this, host);
       }
-      return create.call(this, host);
+      return observeAccessor(this.controlValueAccessor, () => create.call(this, host));
     });
   }
   const known = isAccessor(prototype);
@@ -293,6 +294,7 @@ export const installViewEngineAccessors = (prototype: object) => {
 };
 
 export const resetFormDeclarations = () => {
+  resetFormWrites();
   for (const [target, methods] of originals) {
     for (const [key, descriptor] of methods) {
       if (descriptor) {

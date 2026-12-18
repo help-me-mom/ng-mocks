@@ -108,6 +108,78 @@ describe('ng-mocks-change:one-time renderer listener', () => {
     expect(() => fixture.destroy()).not.toThrow();
   });
 
+  it('observes a replacement after a one-time listener expires without an explicit cleanup', () => {
+    @Directive({
+      selector: 'input[onceNamedControl]',
+      standalone: false,
+      providers: [
+        {
+          provide: NG_VALUE_ACCESSOR,
+          useExisting: NamedControlDirective,
+          multi: true,
+        },
+      ],
+    })
+    class NamedControlDirective implements ControlValueAccessor {
+      private readonly renderer = inject(Renderer2);
+      private readonly input: HTMLInputElement =
+        inject(ElementRef).nativeElement;
+      private current?: (value: string) => void;
+      public registerOnChange(
+        callback: (value: string) => void,
+      ): void {
+        // The browser removes this listener. The accessor never calls a disposer.
+        this.current = callback;
+        this.renderer.listen(
+          this.input,
+          'input',
+          () => {
+            // Only the latest callback belongs to the active control.
+            if (this.current === callback) {
+              callback(this.input.value.trim());
+            }
+          },
+          { once: true },
+        );
+      }
+      public registerOnTouched(): void {}
+      public writeValue(value: string): void {
+        this.input.value = value;
+      }
+    }
+
+    TestBed.configureTestingModule({
+      declarations: [NamedControlDirective],
+      imports: [ReactiveFormsModule],
+    });
+    const original = new FormControl('initial');
+    const form = new FormGroup({ field: original });
+    const fixture = MockRender(
+      '<form [formGroup]="form"><input onceNamedControl formControlName="field" /></form>',
+      { form },
+    );
+    const element = ngMocks.find(NamedControlDirective);
+    const accessor = ngMocks.get(element, NamedControlDirective);
+    expect(ngMocks.get(element, NgControl).valueAccessor).toBe(
+      accessor,
+    );
+    ngMocks.change(element, ' first ');
+    expect(original.value).toBe('first');
+    expect(accessor.registerOnChange).toBe(
+      NamedControlDirective.prototype.registerOnChange,
+    );
+
+    const replacement = new FormControl('replacement');
+    form.setControl('field', replacement);
+    fixture.detectChanges();
+    ngMocks.change(element, ' next ');
+    expect(original.value).toBe('first');
+    expect(replacement.value).toBe('next');
+    expect(accessor.registerOnChange).toBe(
+      NamedControlDirective.prototype.registerOnChange,
+    );
+  });
+
   it('observes a replacement control after the first listener expires', () => {
     @Directive({
       selector: 'input[onceField]',

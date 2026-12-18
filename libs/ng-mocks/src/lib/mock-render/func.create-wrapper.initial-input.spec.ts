@@ -1,6 +1,8 @@
 import { Component, Directive, Input, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { ngMocks } from '../mock-helper/mock-helper';
+
 import captureInitialBinding from './func.capture-initial-binding';
 import { MockRender } from './mock-render';
 
@@ -50,6 +52,70 @@ describe('func.create-wrapper:initial binding', () => {
     expect(fixture.point.componentInstance.count()).toBe(6);
     expect(fixture.point.componentInstance.css).toBeNull();
     expect(calls).toBe(1);
+  });
+
+  it('passes a replacement getter to both signals even when it returns the owner default', () => {
+    // The root runner needs explicit signal metadata for the owner and host.
+    @Directive({ standalone: true })
+    class HostDirective {
+      @Input({ isSignal: true } as never)
+      public readonly source = input(5);
+    }
+
+    const writes: number[] = [];
+    @Component({
+      selector: 'target-initial-getter',
+      standalone: true,
+      template: '',
+      hostDirectives: [
+        { directive: HostDirective, inputs: ['source: count'] },
+      ],
+    })
+    class TargetComponent {
+      @Input({ isSignal: true } as never)
+      public readonly count = input(3, {
+        transform: (value: number) => {
+          writes.push(value);
+          return value * 2;
+        },
+      });
+    }
+
+    TestBed.configureTestingModule({ imports: [TargetComponent] });
+    const fixture = MockRender(TargetComponent, undefined, false);
+    expect(fixture.componentInstance.count).toBe(3);
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'count',
+      () => 3,
+      'get',
+    );
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.count()).toBe(6);
+    expect(fixture.point.injector.get(HostDirective).source()).toBe(
+      3,
+    );
+    expect(writes).toEqual([3]);
+  });
+
+  it('accepts a deleted binding after an early signal read', () => {
+    @Component({
+      selector: 'target-deleted-binding',
+      standalone: true,
+      template: '',
+    })
+    class TargetComponent {
+      @Input({ isSignal: true } as never)
+      public readonly count = input<number | undefined>(3);
+    }
+
+    TestBed.configureTestingModule({ imports: [TargetComponent] });
+    const fixture = MockRender(TargetComponent, undefined, false);
+    expect(fixture.componentInstance.count).toBe(3);
+    Reflect.deleteProperty(fixture.componentInstance, 'count');
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.count()).toBeUndefined();
   });
 
   describe('inherited signal aliases', () => {

@@ -326,6 +326,35 @@ describe('mock-render-metadata:output-model', () => {
     expect(changes).toEqual([]);
   });
 
+  it('keeps a replacement getter after reading both model aliases', async () => {
+    TestBed.resetTestingModule();
+    await MockBuilder(InheritedModelComponent);
+    const render = MockRenderFactory(InheritedModelComponent);
+    const fixture = render<{
+      value: number;
+      baseValue: number;
+      childValue: number;
+    }>(undefined, false);
+    const value = fixture.point.componentInstance.value;
+    const changes: number[] = [];
+    value.subscribe(next => changes.push(next));
+
+    // The inherited alias must not restore its cached initializer.
+    expect(fixture.componentInstance.baseValue).toBe(0);
+    expect(fixture.componentInstance.childValue).toBe(0);
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'childValue',
+      () => 7,
+      'get',
+    );
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.value).toBe(value);
+    expect(value()).toBe(7);
+    expect(changes).toEqual([]);
+  });
+
   it('notifies both inherited model listeners from one real signal', async () => {
     TestBed.resetTestingModule();
     await MockBuilder(InheritedModelComponent);

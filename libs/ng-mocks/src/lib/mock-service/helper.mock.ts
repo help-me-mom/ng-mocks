@@ -8,7 +8,12 @@ import {
   getStubGetter,
 } from '../mock-render/func.binding';
 import { getBindingOwner, replacements } from '../mock-render/func.binding-values';
-import { getStubSetter, observeStub } from '../mock-render/func.install-zoneless-input-scheduler';
+import { resetInitialBinding } from '../mock-render/func.capture-initial-binding';
+import {
+  getScheduledPrototype,
+  getStubSetter,
+  observeStub,
+} from '../mock-render/func.install-zoneless-input-scheduler';
 import { resetOutputValue } from '../mock-render/func.output-binding';
 
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
@@ -32,8 +37,10 @@ export const defineMember = (
   value: unknown,
   accessType?: 'get' | 'set',
 ): PropertyDescriptor => {
+  const parent = accessType && getScheduledPrototype(key, def);
+  const original = parent ? helperExtractPropertyDescriptor(parent, key) : def;
   const member: PropertyDescriptor = {
-    ...(accessType ? { get: def?.get, set: def?.set, [accessType]: value } : { writable: true, value }),
+    ...(accessType ? { get: original?.get, set: original?.set, [accessType]: value } : { writable: true, value }),
     configurable: true,
     enumerable: true,
   };
@@ -41,7 +48,9 @@ export const defineMember = (
   const other = accessType === 'get' ? 'set' : 'get';
   const retained = member[other];
   const supplied =
-    retained && !Object.prototype.hasOwnProperty.call(instance, key) && getSuppliedAccessors(instance, key);
+    retained &&
+    (parent || !Object.prototype.hasOwnProperty.call(instance, key)) &&
+    getSuppliedAccessors(parent ?? instance, key);
   Object.defineProperty(instance, key, member);
   // Renamed getters and scheduled setters can wrap the accessor supplied by the caller.
   if (supplied && getStubValue(supplied, other) === getStubValue(member, other)) {
@@ -103,6 +112,9 @@ const createMock = <T>(
   }
 
   // Replacing only the setter keeps the getter subscribed to its original source.
+  if (accessType !== 'set') {
+    resetInitialBinding(instance, name);
+  }
   observeStub(instance, name, accessType === 'set' ? { set: mock } : mockDef);
 
   return mock;
@@ -139,6 +151,7 @@ export const rememberStub = (
 ): void => {
   // Only a new value or getter replaces the source of a previous output payload.
   if ('value' in descriptor || 'get' in descriptor) {
+    resetInitialBinding(instance, key);
     resetOutputValue(instance, key);
   }
   recordStub(instance, key, descriptor, shared);

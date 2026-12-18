@@ -3,7 +3,10 @@ import { TestBed } from '@angular/core/testing';
 
 import { ngMocks } from '../mock-helper/mock-helper';
 
-import { resolveModuleOverrides } from './ng-mocks-module-overrides';
+import {
+  resolveModuleOverrides,
+  sameModuleLists,
+} from './ng-mocks-module-overrides';
 
 // Root TestBed exposes its resolver. View Engine queues the same changes until compilation.
 // The public cases in tests/issue-15000 exercise both paths in Angular.
@@ -38,6 +41,57 @@ describe('ng-mocks-module-overrides', () => {
     expect(ngMocks.get(token)).toBe('real');
     expect(ngMocks.get(config)).toBe('');
     expect(() => ngMocks.get<string>('name')).toThrow();
+  });
+
+  it('removes a self-referencing provider with a token getter', () => {
+    // Earlier TestBed versions reject cycles during native removal.
+    const config = new InjectionToken<string>('config');
+    const removed = {
+      get provide() {
+        return 'name';
+      },
+      get useValue(): object {
+        return this;
+      },
+    };
+    @NgModule({
+      providers: [removed, { provide: config, useValue: 'base' }],
+    })
+    class GetterModule {}
+
+    TestBed.configureTestingModule(
+      ngMocks.guts(GetterModule, config),
+    );
+    TestBed.overrideModule(GetterModule, {
+      remove: { providers: [removed] },
+    });
+
+    expect(ngMocks.get(config)).toBe('');
+    expect(() => ngMocks.get<string>('name')).toThrow();
+  });
+
+  it('compares the surviving providers after a value-based removal', () => {
+    // Root TestBed keeps the repeated group. Exercise the legacy result directly.
+    const shared = {
+      provide: 'name',
+      useValue: 'shared',
+      multi: true,
+    };
+    const kept = { ...shared, useValue: 'kept' };
+    @NgModule({ providers: [[shared, shared], kept] })
+    class RepeatedModule {}
+
+    const remove = { providers: [[{ ...shared }, { ...shared }]] };
+    expect(
+      sameModuleLists(RepeatedModule, { providers: [kept] }, [
+        ['overrideModule', { remove }],
+      ]),
+    ).toBe(true);
+    expect(
+      sameModuleLists(RepeatedModule, { providers: [] }, [
+        ['overrideModule', { remove }],
+      ]),
+    ).toBe(false);
   });
 
   it('distinguishes module references and matches a copied group in the queue', () => {

@@ -246,6 +246,56 @@ describe('mock-render-metadata:inherited-aliases', () => {
     expect(ngMocks.input(fixture.point, 'childValue')).toBeNull();
   });
 
+  it('applies a getter equal to the implicit null after a write to the other alias', () => {
+    TestBed.configureTestingModule({
+      declarations: [ChildDirective],
+    });
+    const render = MockRenderFactory(ChildDirective);
+    const fixture = render<
+      ChildDirective & {
+        childValue: string;
+        baseValue: string | null;
+      }
+    >();
+    fixture.componentInstance.childValue = 'first';
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.value).toBe('first');
+
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'baseValue',
+      () => null,
+      'get',
+    );
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.value).toBeNull();
+    expect(ngMocks.input(fixture.point, 'childValue')).toBeNull();
+  });
+
+  it('applies the implicit null again through a generated getter and setter', () => {
+    TestBed.configureTestingModule({
+      declarations: [ChildDirective],
+    });
+    const render = MockRenderFactory(ChildDirective);
+    const fixture = render<
+      ChildDirective & {
+        childValue: string;
+        baseValue: string | null;
+      }
+    >();
+    fixture.componentInstance.childValue = 'first';
+    fixture.detectChanges();
+
+    ngMocks.stub(fixture.componentInstance, 'baseValue', 'get');
+    ngMocks.stub(fixture.componentInstance, 'baseValue', 'set');
+    fixture.componentInstance.baseValue = null;
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.baseValue).toBeNull();
+    expect(fixture.point.componentInstance.value).toBeNull();
+  });
+
   it('keeps a write to the earlier alias before the first check', () => {
     TestBed.configureTestingModule({
       declarations: [ChildDirective],
@@ -268,6 +318,35 @@ describe('mock-render-metadata:inherited-aliases', () => {
     expect(ngMocks.input(fixture.point, 'childValue')).toBe('first');
 
     // Explicit null must still replace the value through the other alias.
+    fixture.componentInstance.baseValue = null;
+    fixture.detectChanges();
+    expect(fixture.point.componentInstance.value).toBeNull();
+  });
+
+  it('keeps a replacement getter on the earlier alias before the first check', () => {
+    TestBed.configureTestingModule({
+      declarations: [ChildDirective],
+    });
+    const render = MockRenderFactory(ChildDirective);
+    const fixture = render<
+      ChildDirective & {
+        childValue: string;
+        baseValue: string | null;
+      }
+    >(undefined, false);
+
+    // The getter supplies a value without calling the wrapper setter.
+    ngMocks.stubMember(
+      fixture.componentInstance,
+      'childValue',
+      () => 'first',
+      'get',
+    );
+    fixture.detectChanges();
+
+    expect(fixture.point.componentInstance.value).toBe('first');
+    expect(ngMocks.input(fixture.point, 'baseValue')).toBe('first');
+
     fixture.componentInstance.baseValue = null;
     fixture.detectChanges();
     expect(fixture.point.componentInstance.value).toBeNull();
