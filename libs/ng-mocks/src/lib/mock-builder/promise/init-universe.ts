@@ -71,7 +71,7 @@ const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, r
   return visited;
 };
 
-const applyResolution = (data: BuilderData, dependency: any): void => {
+const applyResolution = (data: BuilderData, dependency: any, resolutions: Map<any, string>): void => {
   const { configDef, defValue, excludeDef, keepDef, mockDef, replaceDef } = data;
   const resolution = ngMocksUniverse.getResolution(dependency);
   if (resolution === 'replace') {
@@ -79,6 +79,8 @@ const applyResolution = (data: BuilderData, dependency: any): void => {
     defValue.set(dependency, ngMocksUniverse.getBuildDeclaration(dependency));
   } else if (resolution === 'keep') {
     keepDef.add(dependency);
+    // Replacement declarations can belong to a module kept during discovery.
+    resolutions.set(dependency, resolution);
   } else if (resolution === 'exclude') {
     excludeDef.add(dependency);
   } else if (resolution === 'mock') {
@@ -142,7 +144,7 @@ export default (data: BuilderData, defaultConfigs: ConfigDefaults) => {
   }
 
   for (const [dependency, [resolution]] of ngMocksUniverse.getDefaults()) {
-    if (resolution === 'mock' && isNgInjectionToken(dependency)) {
+    if (resolution === 'mock' && isNgInjectionToken(dependency) && !data.providerDef.has(dependency)) {
       dependencies.add(dependency);
     }
   }
@@ -205,7 +207,7 @@ export default (data: BuilderData, defaultConfigs: ConfigDefaults) => {
       continue;
     }
 
-    applyResolution(data, dependency);
+    applyResolution(data, dependency, resolutions);
   }
 
   // eslint-disable-next-line unicorn/no-useless-spread -- User config getters can change builder definitions during copying.
@@ -229,7 +231,7 @@ export default (data: BuilderData, defaultConfigs: ConfigDefaults) => {
   // cannot satisfy a request for the same root token outside that node.
   for (const token of nodeProviders) {
     ngMocksUniverse.config.get('ngMocksDepsSkip').delete(token);
-    if (coreReflectProvidedIn(token) === 'root') {
+    if (coreReflectProvidedIn(token) === 'root' || ngMocksUniverse.getDefaults().get(token)?.[0] === 'mock') {
       ngMocksUniverse.touches.delete(token);
     }
   }

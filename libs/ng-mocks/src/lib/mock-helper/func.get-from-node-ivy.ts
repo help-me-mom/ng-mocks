@@ -5,14 +5,19 @@ import { AnyType } from '../common/core.types';
 import { Node } from './func.get-from-node';
 import funcGetFromNodeScan from './func.get-from-node-scan';
 
+// The numeric view ID precedes the optional embedded injector. In the
+// earlier layout the preceding slot contains queries instead of the ID.
+const matchesView = (view: unknown[], index: number) =>
+  typeof view[1] === 'object' && (view[20] === index || view[19] === index);
+
 const detectContextByIndex = (rootView: any, index: number) => {
-  if (typeof rootView[1] === 'object' && rootView[20] === index) {
+  if (matchesView(rootView, index)) {
     return rootView;
   }
 
   for (let i = 21; i < rootView.length; i += 1) {
     const item = rootView[i];
-    if (Array.isArray(item) && typeof item[1] === 'object' && item[20] === index) {
+    if (Array.isArray(item) && matchesView(item, index)) {
       return item;
     }
   }

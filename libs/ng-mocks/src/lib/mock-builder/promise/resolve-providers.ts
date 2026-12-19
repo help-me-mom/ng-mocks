@@ -35,7 +35,11 @@ export default (
     const provide = funcGetType(provider);
     if (provider !== provide && provider.multi) {
       const previous = providerDef.get(provide);
-      providerDef.set(provide, [...(Array.isArray(previous) ? previous : []), provider]);
+      if (Array.isArray(previous)) {
+        previous.push(provider);
+      } else {
+        providerDef.set(provide, [provider]);
+      }
     } else {
       providerDef.set(provide, provider);
     }

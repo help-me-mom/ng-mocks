@@ -30,7 +30,7 @@ export const isTemplateRefQuery = (query: Query): boolean => {
   if (query.read && query.read !== TemplateRef) {
     return false; // ignoring read of instances
   }
-  if (typeof query.selector !== 'string' && !query.read) {
+  if (typeof query.selector !== 'string' && query.selector !== TemplateRef && !query.read) {
     return false; // ignoring class selectors if they do not read TemplateRef
   }
 

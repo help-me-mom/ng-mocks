@@ -1,6 +1,7 @@
 import funcFindDeep from './func.find-deep';
 import funcParseTemplate from './func.parse-template';
 import { fallbackRender, FallbackInstance } from './func.render-fallback';
+import { renderView } from './func.render-view';
 
 export default (instance: object, param: object, $implicit?: any, variables?: Record<keyof any, any>) => {
   const template = funcParseTemplate(param);
@@ -13,8 +14,7 @@ export default (instance: object, param: object, $implicit?: any, variables?: Re
         ...variables,
         $implicit,
       };
-      vcr.clear();
-      vcr.createEmbeddedView(tpl, context).detectChanges();
+      renderView(vcr, tpl, context).detectChanges();
 
       return true;
     },

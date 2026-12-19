@@ -2,18 +2,20 @@ import { DebugNode } from '@angular/core';
 
 import coreForm from '../../common/core.form';
 import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
-import { DirectiveIo, DirectiveIoParsed } from '../../common/core.types';
+import { DirectiveIoParsed } from '../../common/core.types';
 import { findBinding } from '../../common/func.directive-io-parse';
 import funcIsMock from '../../common/func.is-mock';
 import { isNgDef } from '../../common/func.is-ng-def';
+import { fieldTouchOutputs } from '../../common/ng-mocks-form-declarations';
 import funcGetFromNode from '../func.get-from-node';
 import { getDirectiveTokens, getIvyBindings, getIvyDirectives } from '../func.parse-provider-tokens-directives';
 
-import { hasBoundFormField } from './func.has-native-form-field';
+import { getBoundFormField } from './func.has-native-form-field';
 
 interface ModelControl {
   change: (value: any) => void;
   touch?: () => void;
+  fallback?: () => void;
 }
 
 const resolveOutput = (instance: any, declared?: DirectiveIoParsed): ((value?: any) => void) | undefined => {
@@ -21,11 +23,9 @@ const resolveOutput = (instance: any, declared?: DirectiveIoParsed): ((value?: a
     return undefined;
   }
 
-  // Mock model inputs remain signals, with their emitters stored separately.
-  const mockOutputs: DirectiveIo[] | undefined = funcIsMock(instance) ? instance.__ngMocksConfig.outputs : undefined;
-  const configured = findBinding(mockOutputs, declared.alias || declared.name);
-  const output = instance[configured ? configured.name : declared.name];
-  for (const key of ['emit', 'set']) {
+  const output = instance[declared.name];
+  // Angular subscribes to model outputs, including RxJS subjects.
+  for (const key of ['emit', 'set', 'next']) {
     const handler = output?.[key];
     if (typeof handler === 'function') {
       return value => Function.prototype.call.call(handler, output, value);
@@ -71,12 +71,13 @@ export const getControlDirectives = (el: DebugNode) => {
 };
 
 export default (el: DebugNode): ModelControl | undefined => {
-  if (
-    !coreForm ||
-    el.providerTokens.indexOf(coreForm.NgControl) === -1 ||
-    // A bound FormField provides its own NgControl. Comparing it with the parent would create an unrelated control.
-    (!hasBoundFormField(el) && !funcGetFromNode([], el, coreForm.NgControl)[0])
-  ) {
+  if (!coreForm || el.providerTokens.indexOf(coreForm.NgControl) === -1) {
+    return undefined;
+  }
+  // A bound FormField provides its own NgControl. Comparing it with the parent would create an unrelated control.
+  const bound = getBoundFormField(el);
+  const control = bound ? undefined : funcGetFromNode([], el, coreForm.NgControl)[0];
+  if (!bound && !control) {
     return undefined;
   }
 
@@ -86,23 +87,31 @@ export default (el: DebugNode): ModelControl | undefined => {
     if (!instance) {
       return undefined;
     }
+    const declaration = getDeclaration(index);
     let meta: ReturnType<typeof coreReflectDirectiveResolve>;
     try {
-      meta = coreReflectDirectiveResolve(getDeclaration(index) ?? instance.constructor);
+      meta = coreReflectDirectiveResolve(declaration ?? instance.constructor);
     } catch {
       return undefined;
     }
 
     const binding = (attr: 'inputs' | 'outputs', name: string) => {
       const entries = getIvyBindings(el, attr, name);
-      if (!entries || entries.direct.indexOf(entries.start + index) !== -1) {
+      // The form can connect directly to a private host directive without a public alias.
+      if (
+        !entries ||
+        entries.control === entries.start + index ||
+        entries.direct.indexOf(entries.start + index) !== -1
+      ) {
         return findBinding(meta[attr], name);
       }
       // Private hosts can precede the owner. Angular lists exposed hosts as index/name pairs.
       const position = entries.host.indexOf(entries.start + index);
       return position === -1 ? undefined : findBinding(meta[attr], String(entries.host[position + 1]));
     };
-    const output = (name: string) => resolveOutput(instance, binding('outputs', name));
+    // Without a node definition the constructor can describe the real model instead of its mock emitter.
+    const outputs = !declaration && funcIsMock(instance) ? instance.__ngMocksConfig.outputs : undefined;
+    const output = (name: string) => resolveOutput(instance, findBinding(outputs, name) ?? binding('outputs', name));
     const model = (name: string) => {
       const input = binding('inputs', name);
       return input && (!input.isSignal || typeof instance[input.name] === 'function')
@@ -129,13 +138,17 @@ export default (el: DebugNode): ModelControl | undefined => {
     const change =
       owner?.model('value') ?? owner?.model('checked') ?? first('model', 'value') ?? first('model', 'checked');
     if (change) {
-      const touch = first('output', 'touch');
-      const touchedChange = touch ? undefined : first('output', 'touchedChange');
-
-      return {
-        change,
-        touch: touch ? () => touch() : touchedChange ? () => touchedChange(true) : undefined,
+      const getTouch = (name: string) => {
+        const emit = first('output', name);
+        return emit && (name === 'touchedChange' ? () => emit(true) : () => emit());
       };
+      // When the optional output is absent, Angular's own callback still
+      // applies the control's blur or submit policy.
+      const connected = fieldTouchOutputs.get(bound ?? control!);
+      if (connected) {
+        return { change, touch: getTouch(connected.name), fallback: bound ? undefined : connected.callback };
+      }
+      return { change, touch: getTouch('touch') ?? getTouch('touchedChange') };
     }
   }
 

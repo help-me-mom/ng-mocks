@@ -56,17 +56,19 @@ export default {
   }) => {
     const flags = ngMocksUniverse.global.get('flags');
     for (const flag of flagNames) {
-      if (config[flag] === null) {
+      const value = config[flag];
+      if (value === null) {
         flags[flag] = coreConfig[flag];
-      } else if (config[flag] !== undefined) {
-        flags[flag] = config[flag];
+      } else if (value !== undefined) {
+        flags[flag] = value;
       }
     }
-    if (config.mockRenderCacheSize !== undefined) {
-      if (config.mockRenderCacheSize === null) {
+    const { mockRenderCacheSize } = config;
+    if (mockRenderCacheSize !== undefined) {
+      if (mockRenderCacheSize === null) {
         ngMocksUniverse.global.delete('mockRenderCacheSize');
       } else {
-        ngMocksUniverse.global.set('mockRenderCacheSize', config.mockRenderCacheSize);
+        ngMocksUniverse.global.set('mockRenderCacheSize', mockRenderCacheSize);
       }
       trimWrapperCache();
     }

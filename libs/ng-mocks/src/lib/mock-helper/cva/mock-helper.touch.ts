@@ -71,8 +71,7 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
 
     return;
   }
-  const useListener = hasFormListener(el, formEvents.registerOnTouched, valueAccessor, methodName, keys);
-  let nativeControl = false;
+  let fallback: (() => void) | undefined;
   if (!valueAccessor) {
     const modelControl = funcGetModelControl(el);
     if (modelControl?.touch) {
@@ -80,10 +79,22 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
 
       return;
     }
-    nativeControl = !useListener && isNativeControl(el);
+    fallback = modelControl?.fallback;
+  }
+  const useListener =
+    !fallback &&
+    !!el.nativeElement &&
+    hasFormListener(el, formEvents.registerOnTouched, valueAccessor, methodName, keys);
+  const nativeControl = !valueAccessor && !useListener && isNativeControl(el);
+  if (!valueAccessor && !fallback) {
     valueAccessor = funcGetVca(el, useListener || nativeControl, '__simulateTouch') || {};
   }
-  const touch = getKnownTouch(valueAccessor);
+  const touch = fallback ?? getKnownTouch(valueAccessor);
+  if (touch && !el.nativeElement) {
+    touch();
+    markForNextCheck(el);
+    return;
+  }
   if (touch || useListener || nativeControl) {
     mockHelperTrigger(el, 'focus');
     if (!isDisabledControl(el)) {
@@ -98,7 +109,7 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
     return;
   }
 
-  const method = getVcaMethod(valueAccessor, keys, methodName);
+  const method = getVcaMethod(valueAccessor!, keys, methodName);
   method();
   markForNextCheck(el);
 };

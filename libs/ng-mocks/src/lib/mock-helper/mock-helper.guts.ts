@@ -7,7 +7,7 @@ import coreReflectModuleResolve from '../common/core.reflect.module-resolve';
 import { resolveForwardRef } from '../common/func.extract-forward-ref';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isStringOrInjectionToken } from '../common/func.is-ng-injection-token';
-import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
+import { isNgModuleDefWithProviders, NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
 import {
   getModuleProviders,
@@ -16,16 +16,17 @@ import {
   resolveModuleEntry,
 } from '../common/func.resolve-module-entry';
 import funcResolveProvider, { getSharedSource, shareProviderRecipes } from '../common/func.resolve-provider';
-import { getActiveModule } from '../common/ng-mocks-template-overrides';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { rememberGutsImport, rememberGutsImports } from '../mock/check-guts-cache';
+import { hasGutsChanges } from '../mock/has-guts-changes';
 import { MockComponent } from '../mock-component/mock-component';
 import { MockDirective } from '../mock-directive/mock-directive';
-import { MockModule, resolveMockModule } from '../mock-module/mock-module';
+import { MockModule, resolveMockModule, wrapModule } from '../mock-module/mock-module';
 import { MockPipe } from '../mock-pipe/mock-pipe';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 import mockProvider from '../mock-service/mock-provider';
-import collectDeclarations from '../resolve/collect-declarations';
+
+import { collectImportedProviders } from './func.collect-imported-providers';
 
 type ProviderGroup = { owner?: object; providers: Provider[] };
 
@@ -83,42 +84,6 @@ const flushModuleProviders = (data: Data): void => {
 const addImport = (data: Data, def: unknown): void => {
   flushModuleProviders(data);
   data.imports.push(def);
-};
-
-// A kept class needs a fallback only if the imported modules do not provide it.
-// A standalone component can import a module, but its own providers are local to the node.
-const collectImportedProviders = (imports: unknown[], fallback: Set<unknown>) => {
-  const registered = new Set<object>();
-  const pending = flatten(imports);
-  const visited = new Set<unknown>();
-  let index = 0;
-  while (index < pending.length) {
-    const entry = resolveModuleEntry(pending[index]);
-    index += 1;
-    if (visited.has(entry)) {
-      continue;
-    }
-    visited.add(entry);
-    let providers: NgModule['providers'];
-    if (entry.wrapper) {
-      pending.push(entry.token);
-      providers = getModuleProviders(entry);
-    } else {
-      const meta = collectDeclarations(entry.value);
-      // A fallback would shadow a class provider added to a kept module by TestBed.
-      const module = isNgDef(entry.value, 'm') ? getActiveModule(entry.value, meta.NgModule) : undefined;
-      flatten(module?.imports ?? meta.Component?.imports ?? [], pending);
-      // Re-exported modules contribute providers even when they are absent from imports.
-      flatten(module?.exports ?? [], pending);
-      providers = module?.providers;
-    }
-    for (const provider of flatten(providers ?? [])) {
-      const { token, value } = resolveModuleEntry(provider);
-      fallback.delete(token);
-      registered.add(value);
-    }
-  }
-  return registered;
 };
 
 // Extra keep targets are outside the ordered module list. Explicit mocks override their providers.
@@ -197,6 +162,18 @@ const includeProvider = ({ provided, exclude }: Data, token: unknown): boolean =
 class WrapperModule {}
 NgModule()(WrapperModule);
 
+const resolveWrapper = (data: Data, wrapper: NgModuleWithProviders<unknown>) => {
+  const source = wrapper.ngModule;
+  if (data.keep.has(source)) {
+    return wrapper;
+  }
+  // A replacement supplies its own module providers. The wrapper still follows the caller's choices.
+  const replacement = data.optional.get(source);
+  return replacement
+    ? wrapModule(resolveModuleEntry(wrapper), replacement, wrapper.providers)
+    : resolveMockModule(wrapper, data.resolver);
+};
+
 const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void => {
   const entry = resolveModuleEntry(def);
   const source = entry.token;
@@ -217,7 +194,11 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
     const provider = data.resolveProvider(input);
     const { token } = resolveModuleEntry(provider);
     tokens.add(token);
-    if (includeProvider(data, token)) {
+    // TestBed replays explicit choices for direct wrappers. Nested providers
+    // move to a separate module and global choices do not trigger a replay.
+    if (keep && (nested || data.optional.has(token)) && ngMocksUniverse.getResolution(token) === 'mock') {
+      resolveProvider(data, provider, providers);
+    } else if (includeProvider(data, token)) {
       providers.push(provider);
     }
   }
@@ -226,20 +207,30 @@ const handleModuleWithProviders = (data: Data, def: any, nested: boolean): void 
   }
   data.skip.add(source);
 
-  // Keep plain wrappers intact. Snapshot getters and give repeated View Engine imports distinct identities.
+  // Snapshot getters and give repeated View Engine imports distinct identities.
   const changed =
     ngModule !== entry.module ||
     original.some((provider, index) => provider !== providers[index]) ||
     ['ngModule', 'providers'].some(key => helperExtractPropertyDescriptor(def, key)?.get) ||
     data.imports.indexOf(def) !== -1;
-  const wrapper = changed ? { ngModule, providers } : def;
-  const resolved = keep ? wrapper : resolveMockModule(wrapper, data.resolver);
+  let wrapper = def;
+  if (changed) {
+    wrapper = { ngModule, providers };
+  } else if (
+    keep &&
+    !nested &&
+    hasGutsChanges([def], ngMocksUniverse.config.get('ngMocksDepsResolution'), data.optional)
+  ) {
+    // Keep choices off the original wrapper but follow later changes to its module.
+    wrapper = Object.create(def);
+  }
+  const resolved = resolveWrapper(data, wrapper);
   if (!nested) {
     if (changed && resolved.providers) {
       trackProviderList(data, resolved.providers);
     }
     // A caller can copy the imports array. Only tag wrappers created for this request.
-    if (resolved !== wrapper) {
+    if (resolved !== def) {
       data.ownedImports.set(resolved, undefined);
       rememberGutsImport(resolved, data.optional, resolved.ngModule, tokens);
     }
@@ -311,7 +302,7 @@ const handleDestructuring = (data: Data, def: any, callback: any): void => {
   }
 };
 
-const resolveProvider = (data: Data, def: any): void => {
+const resolveProvider = (data: Data, def: any, providers: unknown[] = data.providers): void => {
   const entry = resolveModuleEntry(def);
   const { token } = entry;
   if (isStringOrInjectionToken(def) || !includeProvider(data, token)) {
@@ -327,9 +318,7 @@ const resolveProvider = (data: Data, def: any): void => {
       data.keep.has(getProviderTarget(entry, 'useExisting')));
   const providerDef = keep ? def : mockProvider(def);
   if (providerDef) {
-    data.providers.push(
-      def !== token && def !== providerDef && def.multi ? { ...providerDef, multi: true } : providerDef,
-    );
+    providers.push(def !== token && def !== providerDef && def.multi ? { ...providerDef, multi: true } : providerDef);
   }
 };
 

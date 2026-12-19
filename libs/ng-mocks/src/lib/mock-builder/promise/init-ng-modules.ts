@@ -9,6 +9,7 @@ import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-w
 import { isStandalone } from '../../common/func.is-standalone';
 import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-universe';
 import markExported from '../../mock/mark-exported';
+import getReplacementModule from '../../mock-module/get-replacement-module';
 import markProviders, { touchProvider } from '../../mock-module/mark-providers';
 
 import getRootProviderKeepProvider from './get-root-provider-keep-provider';
@@ -42,7 +43,14 @@ const handleDef = (
   }
 
   if (isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p')) {
-    (isStandalone(def) ? imports : declarations).push(ngMocksUniverse.getBuildDeclaration(def));
+    const selected = ngMocksUniverse.getBuildDeclaration(def);
+    if (isStandalone(selected)) {
+      imports.push(selected);
+    } else if (ngMocksUniverse.getResolution(def) === 'replace' && isStandalone(def)) {
+      imports.push(getReplacementModule(selected));
+    } else {
+      declarations.push(selected);
+    }
     touched = true;
   }
 

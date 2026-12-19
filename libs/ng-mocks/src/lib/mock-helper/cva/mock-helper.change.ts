@@ -119,8 +119,6 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
 
     return;
   }
-  const useListener = hasFormListener(el, formEvents.registerOnChange, valueAccessor, methodName, keys);
-  let nativeControl = false;
   if (!valueAccessor) {
     const modelControl = funcGetModelControl(el);
     if (modelControl) {
@@ -129,11 +127,14 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
 
       return;
     }
-    nativeControl = !useListener && isNativeControl(el);
+  }
+  const useListener = hasFormListener(el, formEvents.registerOnChange, valueAccessor, methodName, keys);
+  const nativeControl = !valueAccessor && !useListener && isNativeControl(el);
+  if (!valueAccessor) {
     valueAccessor = funcGetVca(el, useListener || nativeControl, '__simulateChange') || {};
   }
   const element = el.nativeElement;
-  const input = element.tagName === 'INPUT' && typeof value === 'boolean' ? element.type : undefined;
+  const input = element?.tagName === 'INPUT' && typeof value === 'boolean' ? element.type : undefined;
   const change = getKnownChange(el, valueAccessor, input === 'radio' ? value : undefined);
   if (change || useListener || nativeControl) {
     triggerInput(el, value, valueAccessor, change);

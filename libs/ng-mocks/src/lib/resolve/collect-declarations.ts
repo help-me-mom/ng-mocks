@@ -917,6 +917,7 @@ export const resolveDirectiveMetadata = (declaration: Declaration, type: Type<un
   const result = { ...metadata, inputs, outputs };
   const override = resolveTemplateOverride(type, !!declaration.Component);
   result.selector = override ? override.selector : resolveQueuedValue(type, 'selector', metadata.selector);
+  result.exportAs = override ? override.exportAs : resolveQueuedValue(type, 'exportAs', metadata.exportAs);
   if (override) {
     // TestBed adds inherited hosts when it recompiles a kept declaration.
     result.hostDirectives = override.hostDirectives;

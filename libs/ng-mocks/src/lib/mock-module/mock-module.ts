@@ -33,6 +33,7 @@ import { rememberProviderList } from '../mock/clone-providers';
 import { reuseExplicitMock, reuseImports } from '../mock/return-cached-mock';
 import { trackDependencyList, trackValue } from '../mock-service/helper.replace-with-mocks';
 
+import { removedReplacementOwner } from './get-replacement-module';
 import markProviders from './mark-providers';
 import mockNgDef from './mock-ng-def';
 
@@ -159,7 +160,7 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>, previous?
     const pending = previous && retained?.queue.slice(appliedModuleOverrides.get(previous) ?? 0);
     if (previous && previous !== ngModule && sameModuleLists(previous, ngModuleDef, pending)) {
       selected = previous;
-    } else if (changed) {
+    } else if (changed || (retained && removedReplacementOwner(metadata, retained.active))) {
       selected = extendClass(keep ? ngModule : Mock);
       NgModule(ngModuleDef)(selected);
       decorateMock(selected, ngModule);
@@ -186,7 +187,7 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>, previous?
   return selected;
 };
 
-const wrapModule = (entry: ModuleEntry, mockModule: Type<unknown>, providers: NgModule['providers']) => {
+export const wrapModule = (entry: ModuleEntry, mockModule: Type<unknown>, providers: NgModule['providers']) => {
   const wrapperEntries = rememberProviderList(entry.wrapper);
   const resolved =
     providers && mockNgDef({ providers, wrapperEntries, skipExports: true }, entry.token as Type<unknown>);

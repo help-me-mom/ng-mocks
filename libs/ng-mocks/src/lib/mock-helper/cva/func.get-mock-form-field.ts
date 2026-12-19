@@ -1,13 +1,12 @@
 import { DebugElement, Type } from '@angular/core';
 
 import coreForm from '../../common/core.form';
-import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
 import funcDirectiveIoParse from '../../common/func.directive-io-parse';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import funcIsMock from '../../common/func.is-mock';
 import { MockControlValueAccessorProxy } from '../../common/mock-control-value-accessor-proxy';
 
-import funcFindBoundFormField from './func.find-bound-form-field';
+import funcFindBoundFormField, { getFormFieldInputs } from './func.find-bound-form-field';
 
 interface FieldState {
   controlValue: (() => unknown) & { set(value: any): void };
@@ -26,16 +25,7 @@ const readState = (instance: any, declaration?: Type<unknown>): FieldState | und
 
   try {
     const source = getSourceOfMock(declaration ?? instance.constructor);
-    const metadata = coreReflectDirectiveResolve(source);
-    if (
-      metadata.selector !== '[formField]' ||
-      metadata.exportAs !== 'formField' ||
-      !metadata.providers?.some(provider => (provider as any)?.provide === coreForm.NgControl)
-    ) {
-      return undefined;
-    }
-
-    for (const definition of metadata.inputs!) {
+    for (const definition of getFormFieldInputs(source)) {
       const input = funcDirectiveIoParse(definition);
       if (
         !input.isSignal ||
@@ -64,7 +54,7 @@ const readState = (instance: any, declaration?: Type<unknown>): FieldState | und
 
 const change = (el: DebugElement, state: FieldState, value: any): void => {
   const element = el.nativeElement;
-  if (element.tagName === 'INPUT') {
+  if (element?.tagName === 'INPUT') {
     if (element.type === 'checkbox') {
       value = !!value;
     } else if (element.type === 'radio' && typeof value === 'boolean') {

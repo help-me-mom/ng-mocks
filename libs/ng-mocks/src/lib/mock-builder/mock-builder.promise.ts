@@ -7,6 +7,7 @@ import { NG_MOCKS_ROOT_PROVIDERS } from '../common/core.tokens';
 import { Type } from '../common/core.types';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import funcGetName from '../common/func.get-name';
+import { readMockOf } from '../common/func.get-source-of-mock';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgModuleDefWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
@@ -14,6 +15,7 @@ import orderImports from '../common/func.order-imports';
 import { resolveModuleEntry } from '../common/func.resolve-module-entry';
 import { originalProvider, providerKeys } from '../common/func.resolve-provider';
 import resolveReplacement from '../common/func.resolve-replacement';
+import { builderDefaults } from '../common/ng-mocks-test-bed-providers';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { TrackedValues, trackValue } from '../mock-service/helper.replace-with-mocks';
 
@@ -70,6 +72,12 @@ export const cloneBuilderData = (data: BuilderData): BuilderData => {
 
 const getBuildParams = (data: BuilderData): BuilderData => {
   const params = cloneBuilderData(data);
+  // Compare the original pipe handler across requests. Only the build needs the injectable shape.
+  for (const [def, value] of params.defValue) {
+    if (typeof value === 'function' && params.mockDef.has(def) && isNgDef(def, 'p')) {
+      params.defValue.set(def, { transform: value });
+    }
+  }
   const rootProviderDefault = data.configDef.has(NG_MOCKS_ROOT_PROVIDERS)
     ? undefined
     : ngMocksUniverse.getDefaults().get(NG_MOCKS_ROOT_PROVIDERS)?.[0];
@@ -131,15 +139,43 @@ const selectDef = (
 };
 
 // The request snapshot covers supplied recipes. A caller can also edit generated providers returned by build().
-const trackGeneratedProviders = (providers: unknown[], supplied: ReadonlySet<unknown>): void => {
+const trackGeneratedProviders = (
+  providers: unknown[],
+  supplied: ReadonlySet<unknown>,
+  explicit?: ReadonlyMap<unknown, unknown>,
+) => {
+  let defaults: Set<object> | undefined;
   for (const provider of providers) {
     if (provider && typeof provider === 'object' && !supplied.has(provider) && 'provide' in provider) {
+      if (
+        explicit &&
+        !explicit.has(provider.provide) &&
+        ngMocksUniverse.getDefaults().get(provider.provide)?.[0] === 'mock'
+      ) {
+        defaults ??= new Set();
+        defaults.add(provider);
+      }
       const deps = trackValue(provider, providerKeys)!.properties.get('deps')?.value;
       if (Array.isArray(deps)) {
         trackValue(deps);
       }
     }
   }
+  return defaults;
+};
+
+// Node aliases and constructor parameters can share a forward reference.
+// Never force an excluded provider to run just to make a build reusable.
+const getDependencyRefs = (resolver: CoreDefStack<unknown, unknown>) => {
+  for (const [owner, ref] of resolver.nodeAliases) {
+    if (resolver.forwardRefs.has(ref)) {
+      resolver.dependencyRefs.set(ref, resolver.forwardRefs.get(ref));
+    } else if (readMockOf(ngMocksUniverse.builtDeclarations.get(owner) ?? resolver.get(owner)) !== owner) {
+      // Angular can still resolve a real provider. Generated mocks already selected their aliases and form proxies.
+      return undefined;
+    }
+  }
+  return resolver.dependencyRefs;
 };
 
 export const buildModule = (
@@ -199,7 +235,7 @@ export const buildModule = (
       ngModule.providers.push(runtimeInjectProvider);
     }
 
-    trackGeneratedProviders(ngModule.providers, supplied);
+    const defaults = trackGeneratedProviders(ngModule.providers, supplied, data.configDef);
     // A wrapper can keep individual recipes even when its module is mocked.
     const wrapperProviders = new Set<object>();
     for (const entry of ngModule.imports) {
@@ -217,9 +253,11 @@ export const buildModule = (
       }
     }
 
+    const touches = createNgMocksTouchesToken(ngMocksUniverse.touches, params);
+    builderDefaults.set(touches.useValue, { explicit: data.configDef, providers: defaults });
     ngModule.providers.push(
       createNgMocksToken(),
-      createNgMocksTouchesToken(ngMocksUniverse.touches, params),
+      touches,
       createNgMocksOverridesToken(params.replaceDef, params.defValue),
       mockBuilderProvider as never,
     );
@@ -230,7 +268,7 @@ export const buildModule = (
       moduleEntries: defStack.moduleEntries,
       missingDependencyPolicy,
       resolved: params.configDef,
-      constructorRefs: defStack.constructorRefs,
+      dependencyRefs: getDependencyRefs(defStack),
       providerDependencies,
       nativeModules,
       moduleProviders,

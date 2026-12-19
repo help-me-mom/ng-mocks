@@ -1,4 +1,4 @@
-import { DebugElement } from '@angular/core';
+import { DebugElement, Provider } from '@angular/core';
 import { getTestBed, MetadataOverride, TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
 import funcExtractTokens from '../mock-builder/func.extract-tokens';
@@ -23,12 +23,20 @@ import { resetRuntimeInject } from './ng-mocks-runtime-inject';
 import {
   installTemplateOverrides,
   refreshPipeWrappers,
+  refreshProviderDefaults,
   rememberTemplateDeclaration,
   replayPendingModules,
   resetTemplateOverrides,
 } from './ng-mocks-template-overrides';
-import { installTestBedInjection } from './ng-mocks-test-bed-injection';
+import { installTestBedInjection, resetSpyInjectors } from './ng-mocks-test-bed-injection';
 import resolveTestBedModule from './ng-mocks-test-bed-module';
+import {
+  applyProviderDefaults,
+  builderDefaults,
+  extractBuilderDefaults,
+  resetProviderDefaults,
+  withMetadata,
+} from './ng-mocks-test-bed-providers';
 import { rememberTestModuleOptions, resetTestModuleOptions } from './ng-mocks-test-module-metadata';
 import ngMocksUniverse from './ng-mocks-universe';
 import { installViewContainer } from './ng-mocks-view-container';
@@ -128,14 +136,21 @@ const collectMockDeclarations = (moduleDef: TestModuleMetadata, mocks?: Map<any,
 // Discovery and replay can visit the same wrapper. Resolve its providers once per configuration.
 const prepareTestModule = (moduleDef: TestModuleMetadata) =>
   withMockResolver(() => {
-    const finalModuleDef = resolveTestBedModule(moduleDef);
-    if (!finalModuleDef) {
+    const fallbacks: Provider[] = [];
+    const resolved = resolveTestBedModule(moduleDef);
+    if (!resolved) {
       return;
     }
 
     const testBed = getTestBed();
 
-    const providers = funcExtractTokens(finalModuleDef.providers);
+    const providers = funcExtractTokens(resolved.providers);
+    // defineTouches can add metadata to a native setup. Keep the caller's
+    // object reusable after reset without treating it as a builder result.
+    const request = providers.touches && builderDefaults.get(providers.touches);
+    const finalModuleDef = request
+      ? extractBuilderDefaults(resolved, request.providers, fallbacks)
+      : withMetadata(resolved, { providers: resolved.providers?.slice() });
     const { mocks, overrides } = providers;
     // touches are important, therefore we are trying to fetch them from the known providers.
     const touches = defineTouches(testBed, finalModuleDef, providers.touches);
@@ -155,10 +170,12 @@ const prepareTestModule = (moduleDef: TestModuleMetadata) =>
     // _testModuleRef exists only after the 1st call,
     // so we shouldn't override platform again.
     if (touches && !(testBed as any)._instantiated && !(testBed as any)._testModuleRef) {
-      applyPlatformOverrides(testBed, touches);
+      applyPlatformOverrides(testBed, touches, fallbacks, request?.explicit);
     }
 
-    return finalModuleDef;
+    const configured = applyProviderDefaults(finalModuleDef, fallbacks);
+    refreshProviderDefaults();
+    return configured;
   });
 
 const configureTestingModule =
@@ -184,6 +201,7 @@ const resetTestingModule =
   (original: TestBedStatic['resetTestingModule'], instance: TestBedStatic): TestBedStatic['resetTestingModule'] =>
   () => {
     ngMocksUniverse.global.delete('builder:config');
+    resetProviderDefaults();
     resetTestModuleOptions();
     (TestBed as any).ngMocksSelectors = undefined;
     resetInjectedDeclarations();
@@ -201,6 +219,7 @@ const resetTestingModule =
       errors.push(error);
     } finally {
       // Fixture destroy callbacks can still request runtime mocks from the environment injector.
+      resetSpyInjectors();
       resetRuntimeInject();
       // Older Ivy TestBed versions restore directive definitions but leave recompiled factories behind.
       resetDeclarationFactories();

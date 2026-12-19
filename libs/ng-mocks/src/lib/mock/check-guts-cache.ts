@@ -19,6 +19,7 @@ interface Choices extends Map<AnyDeclaration<unknown>, string | undefined> {
   providers?: Map<ProviderSource, ModuleEntry[]>;
   remappedValues?: TrackedValues;
   keptModules?: Map<Type<unknown>, Type<unknown>>;
+  replacementOwner?: boolean;
 }
 
 type Selection = { choices: Choices; scoped: boolean; skipMock: boolean; refresh?: boolean };
@@ -52,7 +53,9 @@ export const rememberGutsImports = (
       for (const def of choices.keys()) {
         remaining.delete(def);
       }
-    } else if (resolutions.get(token) === 'keep') {
+    }
+    // A wrapper can carry its own token choices and still keep the module.
+    if (ngMocksUniverse.getResolution(token) === 'keep') {
       kept.push(entry);
     }
   }
@@ -196,6 +199,9 @@ export const rememberGutsWrapper = (
 };
 
 const includeLists = (parent: Choices, choices: Choices): void => {
+  if (choices.replacementOwner) {
+    parent.replacementOwner = true;
+  }
   for (const [module, selected] of choices.keptModules ?? []) {
     rememberKeptModule(module, selected, parent);
   }
@@ -378,7 +384,8 @@ export default <T extends object | undefined>(source: unknown, resolve: (previou
         // On refresh, resolve the active lists without visiting providers on removed imports.
         (!refresh && hasChangedLists(choices)) ||
         (choices.remappedValues && hasChangedValues(choices.remappedValues));
-      if (refresh || changed) {
+      // The parent can supply an owner for a classic replacement. Reuse an identical resolved import list.
+      if (refresh || choices.replacementOwner || changed) {
         if (!changed) {
           reuse = selected;
         }

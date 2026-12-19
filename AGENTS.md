@@ -143,8 +143,10 @@
 
 ## Fix Scope Review
 
-- For a release audit, run independent local reviews after the fixes. Give fresh reviewers the current
-  checkout without earlier findings. Reproduce new reports and review the fixes again before opening a PR.
+- For a release audit, reproduce each finding through the public API. Return each fix and its regression
+  tests to the reviewer who reported it. Repeat until all current reviewers clear their findings.
+  Then give fresh reviewers the current checkout without earlier findings. Repeat until a fresh round
+  finds no confirmed issues before opening a PR.
   Use the [package exports](libs/ng-mocks/src/index.ts) and [ngMocks methods](libs/ng-mocks/src/lib/mock-helper/mock-helper.ts)
   as the checklist. Trace each overload, argument and option to its implementation and public tests.
   Compare omitted arguments with explicit `undefined` when the distinction affects the result.
@@ -204,6 +206,8 @@
   For [wrapper recipes](tests/mock-builder-cache/wrapper-recipes.spec.ts), count getter and dependency reads
   during the build, cache comparison and injection. Check dropped, mocked and kept recipes.
   Check [alias overrides](tests/mock-builder-cache/selected-aliases.spec.ts) at the module and component injectors.
+  A [mocked class alias](examples/TestProviderWithUseExisting/test.spec.ts) has its own spies and customizations.
+  Check [abstract methods](tests/abstract-methods-provider/alias.spec.ts) separately from a kept alias that shares its target.
   Use documented Angular provider forms or cite an application that uses the reported combination.
   Keep separate registrations for different strategies unless the report demonstrates a need to combine them.
   For [kept module dependencies](tests/mock-builder-cache/kept-dependencies.spec.ts), combine a module factory
@@ -498,9 +502,13 @@
 - For `useValue` identity assertions across View Engine and Ivy, use a class instance.
   View Engine can copy plain objects when it compiles [value providers](tests/ng-mocks-global-exclude/providers.spec.ts).
 - When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
+  For a [classic replacement of a standalone import](tests/ng-mocks-global-replace/standalone.spec.ts),
+  test the child before and after the parent. Check for duplicate declarations and providers from an earlier owner.
   Test the active fixture and reuse after reset. Inject component and directive mocks before rendering.
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
   Count [forwarded node aliases](tests/mock-builder-cache/node-aliases.spec.ts) before configuring TestBed.
+  For [alias reuse](tests/ng-mocks-faster/node-alias.spec.ts), count compilations for stable and changed targets.
+  Compare a real component with a mocked child whose form provider uses a generated proxy.
   Repeat [direct mocks](tests/mock-builder-cache/direct-node-aliases.spec.ts) after changing a provider token,
   class or multi flag. Check the original mock, the new mock and reuse by a parent module.
   Exclude a self alias or supply a replacement. Count reads of discarded provider getters.
@@ -514,6 +522,8 @@
   and root dependency discovery.
 - For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For [ngMocks.guts](tests/issue-15000/guts.spec.ts), test the same wrapper alone and with a real import.
+  Copy only the [kept wrapper](tests/ng-mocks-guts/wrapper-replacement.spec.ts) into a new imports array.
+  Check local and global choices, then reuse the original wrapper in a separate TestBed.
   Count [wrapper getter reads](tests/ng-mocks-guts/wrapper-providers.spec.ts) before configuring TestBed.
   Switch the [forwarded wrapper or its module](tests/mock-module/cached-wrapper-targets.spec.ts) during cache reuse.
   Count provider reads on discarded wrappers and after a retained sibling excludes the module.
@@ -561,6 +571,8 @@
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
   declaration-reference remapping inside kept value recipes. See the [provider recipes](tests/ng-mocks-global-keep/provider-recipes.spec.ts)
   and [injectable declaration cases](tests/ng-mocks-global-keep/injectable-declaration.spec.ts).
+- For [route resolvers](tests/routing-resolver/title.spec.ts), check the route injector and TestBed separately.
+  Use the same pages in a navigation provider and in `RouterModule.forChild`. Check both registration orders.
 - Compare references inside kept values with the selected class from `getMockedNgDefOf`. For an injected mock,
   use `isMockOf`. Mock instances use the original prototype, so `instanceof` the generated class can fail.
   See [retained imports](tests/issue-15764/test.spec.ts).
@@ -579,6 +591,12 @@
   Test a constructor provider with and without explicit dependencies. Repeat on a node with a different module value.
   When testing a declaration's root policy, let a [local provider](tests/root-providers/declaration-node-providers.spec.ts)
   request the root first. Check the declaration's direct request separately.
+  Compare [alias-first and direct injection](tests/root-providers/declaration-builder-alias.spec.ts).
+  Check [late class and factory providers](tests/root-providers/module-overrides.spec.ts) in
+  `beforeCompileComponents` and a later TestBed configuration. Include a builder with no initial providers.
+  For classic declarations, distinguish [one-argument builders](tests/issue-14560/test.spec.ts) from
+  [strict builders](tests/issue-14899/default.spec.ts). A strict builder keeps roots discovered only by
+  a field initializer unless the test [requests mocks](tests/root-providers/declaration-classic.spec.ts).
   Check the final import order, including [standalone imports](tests/mock-builder-cache/standalone.spec.ts)
   and [replacements](tests/mock-builder-cache/replacement-providers.spec.ts). Check the original module
   alongside a generated sibling. Count forward references per build before Angular compiles the module.

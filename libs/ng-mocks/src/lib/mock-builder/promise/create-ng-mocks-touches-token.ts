@@ -23,7 +23,7 @@ export default (
   // for both TestBed overrides and runtime injection after the builder restores its state.
   for (const definitions of [keepDef, excludeDef]) {
     for (const def of definitions) {
-      if (!touches.has(def) && coreReflectProvidedIn(def) === 'root') {
+      if (!touches.has(def) && coreReflectProvidedIn(def)) {
         touches.add(def);
       }
     }

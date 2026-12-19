@@ -1,11 +1,12 @@
 import equalRenderDefs from './equal-render-defs';
 
 const objectsDiffer = (destination: any, source: any): boolean => {
-  if (Object.keys(destination).length !== Object.keys(source).length) {
+  const keys = Object.keys(destination);
+  if (keys.length !== Object.keys(source).length) {
     return true;
   }
-  for (const key of Object.keys(destination)) {
-    if (!equalRenderDefs(destination[key], source[key])) {
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(source, key) || !equalRenderDefs(destination[key], source[key])) {
       return true;
     }
   }

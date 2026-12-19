@@ -18,6 +18,7 @@ import { LegacyControlValueAccessor } from '../common/mock-control-value-accesso
 import decorateDeclaration from '../mock/decorate-declaration';
 import getMock from '../mock/get-mock';
 import { IMockBuilderConfigDirective } from '../mock-builder/types';
+import { renderView } from '../mock-helper/render/func.render-view';
 
 import { MockedDirective } from './types';
 
@@ -38,8 +39,7 @@ const installDirective = (
 
   coreDefineProperty(instance, '__render', ($implicit?: any, variables?: Record<keyof any, any>) => {
     if (vcr && template && cdr) {
-      vcr.clear();
-      vcr.createEmbeddedView(template, { ...variables, $implicit });
+      renderView(vcr, template, { ...variables, $implicit });
       cdr.detectChanges();
     }
   });

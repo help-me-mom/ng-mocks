@@ -73,6 +73,7 @@ export const getIvyBindings = (el: MockedDebugNode | null | undefined, attr: 'in
   const { node, instance, declaration } = directives;
   return {
     start: node.directiveStart,
+    control: node.customControlIndex,
     instance,
     declaration,
     direct: readBindings(node[attr], name),

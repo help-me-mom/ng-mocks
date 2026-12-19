@@ -2,8 +2,16 @@ import { flatten, getDependencyFlag, getDependencyList } from '../../common/core
 import { isForwardReference, resolveForwardRef } from '../../common/func.extract-forward-ref';
 import getFunctionSource from '../../common/func.get-function-source';
 import { ModuleEntry } from '../../common/func.resolve-module-entry';
-import { getProviderSource, originalProvider, recipeKeys, snapshotRecipe } from '../../common/func.resolve-provider';
+import {
+  getProviderSource,
+  noData,
+  originalProvider,
+  readData,
+  recipeKeys,
+  snapshotRecipe,
+} from '../../common/func.resolve-provider';
 import { getGlobalState } from '../../common/ng-mocks-universe';
+import helperExtractPropertyDescriptor from '../../mock-service/helper.extract-property-descriptor';
 
 import areEqualMaps from './are-equal-maps';
 import equalVariables from './equal-variables';
@@ -109,13 +117,6 @@ export const snapshotProvider = <T>(input: T, references: Map<unknown, unknown>,
   return snapshot as T;
 };
 
-// An accessor or a missing field must never match an explicit undefined.
-const noData = {};
-const readData = (source: object, key: string | number): unknown => {
-  const field = Object.getOwnPropertyDescriptor(source, key);
-  return field && 'value' in field ? field.value : noData;
-};
-
 const areEqualDependencies = (source: unknown, input: unknown, references?: Map<unknown, unknown>): boolean => {
   const destination = references ? resolveDependency(input, references) : input;
   if (source === destination) {
@@ -174,7 +175,7 @@ const matchesMockSource = (
   const first = originalProvider(entry.value);
   const next = originalProvider(provider);
   // Only the generated factory can read a lazy getter or resolve a forwarded implementation.
-  if (entry.mockSource === 'useClass' && isForwardReference(snapshot.useClass)) {
+  if (entry.mockSource && entry.mockSource !== 'useValue' && isForwardReference(snapshot[entry.mockSource])) {
     return false;
   }
   if (first === next) {
@@ -280,23 +281,22 @@ const areEqualProviderDefs = (
   }
   if (
     sourceDef.provide !== resolveForwardRef(destinationDef.provide, references) ||
-    sourceDef.multi !== destinationDef.multi ||
+    sourceDef.multi === noData ||
+    sourceDef.multi !== ('multi' in destinationDef ? readData(originalProvider(destination), 'multi') : undefined) ||
     !areEqualDependencies(sourceDef.deps, readDependencies(destination), references)
   ) {
     return false;
   }
   for (const key of recipeKeys) {
     if (key in sourceDef || key in destinationDef) {
+      // Rebuild for a getter without consuming it during cache comparison.
       if (key === 'useFactory') {
-        const second = originalProvider(destination);
-        return key in sourceDef && key in second && sourceDef[key] === second[key];
+        const descriptor = helperExtractPropertyDescriptor(originalProvider(destination), key);
+        return key in sourceDef && !!descriptor && 'value' in descriptor && sourceDef[key] === descriptor.value;
       }
-      // A function supplied as a value or factory is data, even if it is a forward reference.
-      const current =
-        key === 'useClass' || key === 'useExisting'
-          ? resolveForwardRef(destinationDef[key], references)
-          : destinationDef[key];
-      return key in sourceDef && key in destinationDef && Object.is(sourceDef[key], current);
+      const value = entry ? destinationDef[key] : readData(originalProvider(destination), key);
+      const current = key === 'useClass' || key === 'useExisting' ? resolveForwardRef(value, references) : value;
+      return value !== noData && key in sourceDef && key in destinationDef && Object.is(sourceDef[key], current);
     }
   }
 

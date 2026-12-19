@@ -1,4 +1,4 @@
-import { getTestBed } from '@angular/core/testing';
+import { getTestBed, TestBed } from '@angular/core/testing';
 
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
@@ -22,6 +22,11 @@ export const ownKeys = (value: object) => [
   ...Object.getOwnPropertyNames(value),
   ...Object.getOwnPropertySymbols(value),
 ];
+
+export const getTestBedProviders = (testBed: TestBed = getTestBed()): unknown[] | undefined => {
+  const instance = testBed as TestBed & { _providers?: unknown[]; _compiler?: { providers: unknown[] } };
+  return instance._providers ?? (instance._compiler && instance._compiler.providers);
+};
 
 /**
  * It will be removed from public interface with the next release: A14

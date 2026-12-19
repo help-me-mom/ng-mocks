@@ -78,14 +78,7 @@ export const getDeclarationConfig = (def: unknown) => ngMocksUniverse.config.get
 
 export const getDefaultMocks = (def: unknown) => {
   const callbacks = ngMocksUniverse.getOverrides().get(def);
-  // Only an instantiated mock can retain earlier customizations in a reused injector.
-  const instances = ngMocksUniverse.global.get('builder:config')?.instances;
-  if (instances && !instances.has(def)) {
-    instances.set(def, {
-      callbacks: new Set(callbacks),
-      overloads: [...(ngMocksUniverse.configInstance.get(def)?.overloads || [])],
-    });
-  }
+  ngMocksUniverse.global.get('builder:config')?.trackInstance?.(def);
 
   return callbacks ? [...callbacks] : [];
 };
