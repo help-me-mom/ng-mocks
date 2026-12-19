@@ -1,4 +1,8 @@
-import { isReference, ownKeys } from '../common/core.helpers';
+import { TemplateRef, ViewContainerRef } from '@angular/core';
+
+import { isReference, ownKeys, readField } from '../common/core.helpers';
+import { readMockOf } from '../common/func.get-source-of-mock';
+import funcIsMock from '../common/func.is-mock';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import { getBindingMembers } from '../mock-render/func.binding';
 import { getStubSetter } from '../mock-render/func.install-zoneless-input-scheduler';
@@ -65,8 +69,27 @@ const isContainer = (value: object): boolean => {
   );
 };
 
+// A token callback can return a rendered mock. Its constructor and view references
+// lead back to Angular metadata even when the callback uses a different injector.
+const declarationLinks = new Set<string | symbol>([
+  'constructor',
+  '__ngMocksCtor',
+  '__ngMocksInjector',
+  '__ngMocksRenderFallbackViews',
+  '__ngContext__',
+  '__element',
+  '__cdr',
+]);
+
+// View Engine containers implement ViewContainerRef without inheriting its prototype.
+const isViewReference = (value: object) =>
+  value instanceof TemplateRef ||
+  value instanceof ViewContainerRef ||
+  (readField(value, '_view') && /* istanbul ignore next: View Engine only */ readField(value, '_elDef'));
+
 const visitMembers = (value: object, visit: (child: unknown) => void): void => {
   const { keys, mock, descriptor: getDescriptor } = getSpyMembers(value);
+  const declaration = funcIsMock(value) && readMockOf(readField(value, '__ngMocksCtor'));
   // Collection entries have no own descriptors. Bypass any user-defined iteration methods.
   // Generated collection mocks and their children lack native storage.
   if (!mock && value instanceof Map) {
@@ -80,6 +103,12 @@ const visitMembers = (value: object, visit: (child: unknown) => void): void => {
   for (const key of keys) {
     // A callback can have its own mock members. Leave its prototype alone.
     if (typeof value === 'function' && key === 'prototype') {
+      continue;
+    }
+    if (
+      declaration &&
+      (declarationLinks.has(key) || (typeof key === 'string' && key.indexOf('ngMocksRender_') === 0))
+    ) {
       continue;
     }
     const descriptor = getDescriptor(value, key);
@@ -144,7 +173,12 @@ export const createSpyCache = () => {
         enqueue(delegates.get(value));
         enqueue(getGeneratedAccessor(value)?.value);
       }
-      if (value === instance || instances.has(value) || isContainer(value)) {
+      const container = instances.has(value) || isContainer(value);
+      // Template tokens and projected queries both lead back to the entire declaration view.
+      if (!container && isViewReference(value)) {
+        continue;
+      }
+      if (value === instance || container) {
         visitMembers(value, enqueue);
       } else {
         fields.add(value);

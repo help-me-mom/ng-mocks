@@ -240,6 +240,8 @@
   With `ngMocks.faster()`, compare a [flush](tests/ng-mocks-faster/flush-overrides.spec.ts) with a reset
   that keeps the injector alive. Count compilations across [scoped overrides](tests/ng-mocks-faster/scoped-instances.spec.ts).
   Change the [spy factory](tests/auto-spy/faster.spec.ts) before and after the first injection.
+  Count static property visits when [rendering a declaration](tests/auto-spy/declarations.spec.ts).
+  Return the rendered mock from a token callback. Keep its Angular view out of the spy scan.
   Check [callback results](tests/auto-spy/callbacks.spec.ts) with arrays, map keys and values, sets and cycles.
   Include cloned callbacks and [generated accessors](tests/auto-spy/accessors.spec.ts).
   Attach a spy from a one-time factory to a function from the default factory.
@@ -676,6 +678,9 @@
   without starting an ancestor factory.
   Search from a [wrapper](tests/ng-mocks-find-instance-token/scoped-parent.spec.ts) above a local provider.
   Repeat with an [outlet injector](tests/ng-mocks-find-instance-token/scoped-outlet.spec.ts).
+  Compare nested template anchors and component hosts with the insertion site.
+  Supply a sibling template through a [nested outlet](tests/ng-mocks-find-instance-token/nested-outlet.spec.ts).
+  Include Angular 16 when checking the host across a view boundary.
   Check that the module factory stays idle until the fixture root is searched.
   Forward the entire multi provider. Keep the parent factory lazy without rereading the provider's getters.
   Resolve an unrelated child token with the same object as the parent before looking up a forwarded alias.
