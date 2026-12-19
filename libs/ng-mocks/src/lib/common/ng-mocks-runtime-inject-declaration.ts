@@ -11,8 +11,6 @@ interface NodeFactory {
 
 type View = Record<number, NodeFactory> & {
   1: { blueprint: NodeFactory[]; data: unknown[] };
-  14: View;
-  15: View;
 };
 interface Node {
   providerIndexes: number;
@@ -21,7 +19,7 @@ interface Node {
 }
 
 // Angular initializes the pre-order hook flags before it calls any factory.
-const getViewLayout = (view: View) =>
+export const getViewLayout = (view: Record<number, unknown>) =>
   typeof view[18] === 'number'
     ? /* istanbul ignore next: Angular 14 and 15 compatibility suites */ { parent: view[15], embedded: 21 }
     : { parent: view[14], embedded: 20 };

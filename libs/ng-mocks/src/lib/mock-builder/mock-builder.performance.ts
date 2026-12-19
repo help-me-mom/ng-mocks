@@ -40,18 +40,17 @@ const cloneConfig = ({ forwardRefs, ...data }: ResolvedBuilderData, beforeCC: Be
     beforeCC: new Set(beforeCC),
     wrapperSelections: new Map<object, ModuleEntry>(),
     defaults: new Map(ngMocksUniverse.getDefaults()),
-    defaultConfigs: new Map(ngMocksUniverse.getConfigMock()),
   };
 };
 
-const getDefaultConfigs = (buildConfig: BuilderData['configDef'], registered = ngMocksUniverse.getConfigMock()) => {
+const getDefaultConfigs = (data: ResolvedBuilderData, buildConfig: BuilderData['configDef']) => {
   const defaults = new Map();
-  for (const [def, options] of registered) {
+  for (const def of data.defaultConfigs.keys()) {
     if (buildConfig.has(def)) {
-      const local = buildConfig.get(def);
+      const local = data.configDef.get(def) ?? buildConfig.get(def);
       // Like init-keep-def, inherit the default when an optional flag was forwarded.
       const { shallow, ...rest } = local;
-      const effective = { ...options, ...rest };
+      const effective = { ...data.defaultConfigs.get(def), ...rest };
       effective.shallow = shallow ?? effective.shallow;
       if (!areEqualConfigParams(effective, local)) {
         defaults.set(def, effective);
@@ -117,10 +116,12 @@ type CachedConfig = ReturnType<typeof cloneConfig> & {
   missingDependencyPolicy?: string;
   ngModule: TestModuleMetadata;
   promise?: Promise<IMockBuilderResult>;
+  resetInstances?: () => void;
   instances?: Map<unknown, CachedInstance>;
   spies?: SpyCache;
   partials?: Array<{ source: object; properties: ReturnType<typeof getStubDescriptors> }>;
   buildConfig: BuilderData['configDef'];
+  defaultConfigs: ReturnType<typeof getDefaultConfigs>;
   constructorRefs: Map<unknown, unknown>;
   providerDependencies: Set<unknown>;
   nativeModules: Set<unknown>;
@@ -179,7 +180,7 @@ const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cache
   }
   // Compare options only for declarations the cached module can actually instantiate.
   for (const [def, policy] of cached.rootDependencies) {
-    if (policy !== getRootDependencySetting(def, data.configDef)) {
+    if (policy !== getRootDependencySetting(def, data.configDef, data.defaultConfigs)) {
       return false;
     }
   }
@@ -226,7 +227,7 @@ const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cache
     }
   }
   return (
-    areEqualMaps(getDefaultConfigs(cached.buildConfig), cached.defaultConfigs, areEqualConfigParams) &&
+    areEqualMaps(getDefaultConfigs(data, cached.buildConfig), cached.defaultConfigs, areEqualConfigParams) &&
     areEqualMaps(data.configDef, cached.configDef, areEqualConfigParams) &&
     matchesConstructorRefs(cached.constructorRefs, data.forwardRefs)
   );
@@ -282,7 +283,7 @@ const build = (
     ...built,
     buildConfig: resolved,
     defaults: getGlobalDefaults(clone, resolved, built.providerDependencies, clone.defaults),
-    defaultConfigs: getDefaultConfigs(resolved, clone.defaultConfigs),
+    defaultConfigs: getDefaultConfigs(data, resolved),
   });
 
   // avoiding influences on cache when users extend the testing module.
@@ -310,9 +311,12 @@ const compileTestBed = async (builder: MockBuilderPromise): Promise<IMockBuilder
   const ngModule = build(data, beforeCC);
   const current: CachedConfig = global.get('builder:config');
   if (global.has('bullet')) {
-    current.instances = new Map();
-    current.spies = createSpyCache();
-    current.partials = [];
+    current.resetInstances = () => {
+      current.instances = new Map();
+      current.spies = createSpyCache();
+      current.partials = [];
+    };
+    current.resetInstances();
   }
   current.promise = compile(ngModule, beforeCC).catch(error => {
     current.promise = undefined;

@@ -163,6 +163,9 @@
   Replace a getter before and after the first check. Include a getter that returns the implicit value.
 - Keep new request state off the builder instance. Check [extension names](tests/issue-5417/test.spec.ts)
   against the public methods and the new state keys.
+  Check [inherited options](tests/mock-builder-cache/inherited-options.spec.ts) in local and default settings.
+  Compare the values used for cache lookup and module creation. Count local getter reads.
+  Compare [render options](tests/mock-render-factory/inherited-options.spec.ts) with the factory defaults.
 - For [injected mock declarations](tests/issue-14924), render two siblings after stubbing an unrelated method.
   Check that generated signals and output events stay local. Verify explicit replacements by identity.
   Register a callback before and after injection. Read each sibling's input through the callback.
@@ -234,6 +237,8 @@
 - For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
   service. Compare identity before calling `expect` when the assertion library could read a getter.
   Distinguish a copied partial from a callback that returns the live instance.
+  With `ngMocks.faster()`, compare a [flush](tests/ng-mocks-faster/flush-overrides.spec.ts) with a reset
+  that keeps the injector alive. Count compilations across [scoped overrides](tests/ng-mocks-faster/scoped-instances.spec.ts).
   Change the [spy factory](tests/auto-spy/faster.spec.ts) before and after the first injection.
   Check [callback results](tests/auto-spy/callbacks.spec.ts) with arrays, map keys and values, sets and cycles.
   Include cloned callbacks and [generated accessors](tests/auto-spy/accessors.spec.ts).
@@ -309,6 +314,8 @@
 - Check [event options](tests/ng-mocks-trigger/click.spec.ts) through a parent listener and `preventDefault()`.
   The visible event properties can differ from the flags used by native dispatch.
   Compare the two-argument `ngMocks.event` example with explicit overrides and native event settings.
+  Check primary, middle and modified clicks on [RouterLink](tests/ng-mocks-click/router-link.spec.ts).
+  Compare plain payloads with native settings. Include a nested target.
   Pass a native event from an iframe. Check its detail, dispatch flags and target after dispatch.
   Check [non-bubbling events](tests/ng-mocks-trigger/test.spec.ts) with and without explicit bubbling.
   Check cancellation during [native edits](tests/ng-mocks-change/native.spec.ts) and on editable content.
@@ -330,6 +337,9 @@
   converts a boolean literal to an options object that Angular 5's DOM types reject.
   Dispatch [keyboard shortcuts](tests/ng-mocks-trigger/keyup.spec.ts) to an Angular shortcut binding.
   Check the final key, code and location after a modifier.
+  For [physical shortcuts](tests/ng-mocks-trigger/key-code.spec.ts), use Angular's
+  [code modifier](https://angular.dev/guide/templates/event-listeners#using-key-modifiers) and a different layout character.
+  Check [keyboard events across a shadow root](tests/ng-mocks-trigger/shadow-keyboard.spec.ts).
   For [pointer events](tests/ng-mocks-trigger/pointer.spec.ts), check bubbling and cancellation independently.
   Compare [native notifications](tests/ng-mocks-trigger/notifications.spec.ts) with custom events of the same
   name. Check `preventDefault()` on the target and on the parent.
@@ -539,6 +549,12 @@
   Remove the only mocked provider or wrapper between configurations. Keep an unrelated token with a factory.
   Count provider getter reads through TestBed configuration. Discovery and the builder must share the same result.
   Request an isolated mock before and after the shared imports to check provider scope.
+- For [Angular infrastructure](tests/issue-15005), compare real framework references with application classes
+  and tokens that share their names. Check decorated root providers in View Engine and Ivy.
+  Check [interceptor exclusions](tests/ng-mocks-global-exclude/interceptor-token.spec.ts) and
+  [kept parents of framework imports](tests/mock-builder-cache/shared-common-module.spec.ts).
+  Check [root effects](tests/issue-14613/root-providers.spec.ts) on Angular 17 and the latest target with
+  `NG_MOCKS_ROOT_PROVIDERS` mocked. Verify that an unrelated application token stays mocked.
 - For provider-policy fixes, assert original recipes independently of cached declaration classes. Keep decisions
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
   declaration-reference remapping inside kept value recipes. See the [provider recipes](tests/ng-mocks-global-keep/provider-recipes.spec.ts)
@@ -658,6 +674,9 @@
   Test [aliases to native references](tests/ng-mocks-find-instance-token/container-alias.spec.ts) on the element and its container.
   Check the [local injector, template and view container](tests/ng-mocks-find-instance-token/local-providers.spec.ts)
   without starting an ancestor factory.
+  Search from a [wrapper](tests/ng-mocks-find-instance-token/scoped-parent.spec.ts) above a local provider.
+  Repeat with an [outlet injector](tests/ng-mocks-find-instance-token/scoped-outlet.spec.ts).
+  Check that the module factory stays idle until the fixture root is searched.
   Forward the entire multi provider. Keep the parent factory lazy without rereading the provider's getters.
   Resolve an unrelated child token with the same object as the parent before looking up a forwarded alias.
   Run `sh test.sh a9` for [private provider visibility](tests/ng-mocks-render/private-view-provider.spec.ts).

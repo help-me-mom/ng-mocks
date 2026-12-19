@@ -15,6 +15,7 @@ import { AnyDeclaration } from '../common/core.types';
 import { getElementDefinition } from '../common/func.get-view-engine-provider';
 import { isNgDef } from '../common/func.is-ng-def';
 import { withPendingAliases } from '../common/ng-mocks-provider-aliases';
+import { getViewLayout } from '../common/ng-mocks-runtime-inject-declaration';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { getDeclaredParent } from './crawl/el-def-get-parent';
@@ -41,29 +42,49 @@ export const isElementToken = (token: unknown): boolean =>
   elementTokens.has(token) ||
   ((typeof token === 'function' || (!!token && typeof token === 'object')) && hasNodeFactory(token));
 
-// Root views, including dynamically created components, can have their own external injector.
-const inheritsUnregisteredToken = (node: DebugNode, token: unknown): boolean => {
-  if (isElementToken(token)) {
-    return false;
-  }
-  const type = getIvyDirectives(node)?.view?.[1]?.type;
-  return type === 1 /* Component */ || type === 2; /* Embedded */
-};
-
 const getViewEngineView = (node: DebugNode) =>
   (node.injector as { view?: { parent?: unknown; parentNodeDef?: { element?: unknown } } }).view;
 
-type OutletInjector = Injector & {
+type InjectorWithFlags = Injector & {
   get(token: unknown, fallback: unknown, flags: number): unknown;
 };
 
 // Custom injectors may expose getters with the same names as Angular's internal fields.
 const readInjectorField = (injector: Injector, key: string) => helperExtractPropertyDescriptor(injector, key)?.value;
 
+// The rendered parent skips ng-container and can differ from the parent of projected content.
+const getProviderParent = (node: DebugNode) => {
+  const { element } = getDeclaredParent(node);
+  return element ? getDebugNode(element) : node.parent;
+};
+
+// A custom outlet can supply a fresh value on each call. Probe it once without
+// falling through to the module or bypassing a nearer provider.
+const getCustomOutlet = (view: unknown, node: DebugNode, token: unknown): Injector | undefined => {
+  while (Array.isArray(view) && view[1].type !== 0 /* Root */) {
+    const { parent, embedded } = getViewLayout(view);
+    // Early Ivy has template nodes at the same index as the outlet slot.
+    const outlet = embedded < view[1].firstChild.index && view[embedded];
+    if (outlet) {
+      if (readInjectorField(outlet, 'records') instanceof Map || readInjectorField(outlet, '_tNode')) {
+        return undefined;
+      }
+      for (let parentNode = getProviderParent(node); parentNode; parentNode = getProviderParent(parentNode)) {
+        if (parentNode.providerTokens.indexOf(token) !== -1) {
+          return undefined;
+        }
+      }
+      return outlet;
+    }
+    view = parent;
+  }
+  return undefined;
+};
+
 // An outlet can delegate to the anchor through one or more Injector.create parents.
 // In that case compare only the providers between the child and the anchor.
-const getOutletInjector = (outlet: OutletInjector, anchor: Injector): Injector | undefined => {
-  const chain = new Set<OutletInjector>();
+const getOutletInjector = (outlet: InjectorWithFlags, anchor: Injector): Injector | undefined => {
+  const chain = new Set<InjectorWithFlags>();
   let current = outlet;
   while (readInjectorField(current, 'records') instanceof Map) {
     const parent = readInjectorField(current, 'parent');
@@ -128,9 +149,7 @@ const getContainerScope = (node: DebugNode, container: DebugNode): { declared: b
 };
 
 const getPublicInjector = (node: DebugNode, parent: object): Injector => {
-  const injector = node.injector as Injector & {
-    get(token: unknown, fallback: unknown, flags: number): unknown;
-  };
+  const injector = node.injector as InjectorWithFlags;
   if (injector.get.length >= 3) {
     // SkipSelf (4) keeps the original node, which Angular verifies in embedded views.
     return { get: (token, fallback) => injector.get(token, fallback, 4) };
@@ -272,22 +291,30 @@ export default <T>(
     return;
   }
 
+  const tokens = node.providerTokens;
+  const listed = tokens && tokens.indexOf(proto) !== -1;
+  // View Engine also reports the enclosing element's providers on text nodes.
+  const context = node._debugContext;
+  const registered = listed && (!context || context.nodeDef === context.elDef);
+  // Root views can own external providers. In ordinary child views an unlisted token
+  // belongs to an ancestor. Do not start its factory during a scoped search.
+  const unlisted = !registered && !isElementToken(proto);
+  const view = unlisted ? getIvyDirectives(node)?.view : undefined;
+  const type = view?.[1]?.type;
+  const inherited =
+    type === 1 /* Component */ || type === 2 /* Embedded */ || (unlisted && !!getViewEngineView(node)?.parent);
+  const injector = inherited ? getCustomOutlet(view, node, proto) : node.injector;
+  if (!injector) {
+    return;
+  }
+
   // Resolve the requested provider before optional parent probes can consume its error.
   const notFoundValue = {};
   // Pipes found in views can require a node-specific ChangeDetectorRef. Their
   // unrelated module provider is only a fallback probe, as in issue-4344.
-  const tokens = node.providerTokens;
-  const listed = tokens && tokens.indexOf(proto) !== -1;
   const optionalPipe = isNgDef(proto, 'p') && !listed;
-  const instance = optionalPipe ? coreInjector(proto, node.injector) : node.injector.get(proto, notFoundValue);
-  if (instance === notFoundValue) {
-    return;
-  }
-  // View Engine also reports the enclosing element's providers on text nodes.
-  const context = node._debugContext;
-  const registered = listed && (!context || context.nodeDef === context.elDef);
-  // An outlet can supply fresh inherited values on every read.
-  if (!registered && inheritsUnregisteredToken(node, proto)) {
+  const instance = optionalPipe ? coreInjector(proto, injector) : injector.get(proto, notFoundValue);
+  if (instance === notFoundValue || inherited) {
     return;
   }
   if (matchesParent(node, proto, instance, { registered, optionalPipe, mode })) {

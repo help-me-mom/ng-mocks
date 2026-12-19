@@ -2,6 +2,7 @@ import { flatten } from '../../common/core.helpers';
 import funcGetType from '../../common/func.get-type';
 import funcResolveProvider from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
+import { createConfigDefaults, snapshotConfig } from '../config';
 
 import { BuilderData, BuilderRequest, ResolvedBuilderData } from './types';
 
@@ -57,5 +58,10 @@ export default (
     }
     moduleImports.push({ ngModule, providers });
   }
-  return { ...data, moduleImports, providerDef, forwardRefs };
+  // Compare and build with the same option values, even when a getter changes.
+  const configDef: BuilderData['configDef'] = new Map();
+  for (const [def, options] of data.configDef) {
+    configDef.set(def, snapshotConfig(options));
+  }
+  return { ...data, configDef, defaultConfigs: createConfigDefaults(), moduleImports, providerDef, forwardRefs };
 };

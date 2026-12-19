@@ -4,6 +4,7 @@ import { InjectionToken, Provider } from '@angular/core';
 
 import { Type } from '../../common/core.types';
 import { NgModuleWithProviders } from '../../common/func.is-ng-module-def-with-providers';
+import { ConfigDefaults } from '../config';
 import { IMockBuilderConfigAll, IMockBuilderProvider } from '../types';
 
 export type BuilderData = {
@@ -18,7 +19,7 @@ export type BuilderData = {
   replaceDef: Set<Type<any> | InjectionToken<any> | string>;
 };
 
-export type ResolvedBuilderData = BuilderData & { forwardRefs: Map<unknown, unknown> };
+export type ResolvedBuilderData = BuilderData & { defaultConfigs: ConfigDefaults; forwardRefs: Map<unknown, unknown> };
 
 export type BuilderRequest = Omit<BuilderData, 'providerDef'> & {
   providers: Array<{ provider: IMockBuilderProvider } | { remove: Type<unknown> | InjectionToken<unknown> | string }>;

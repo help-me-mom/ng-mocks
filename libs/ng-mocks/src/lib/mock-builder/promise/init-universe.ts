@@ -9,6 +9,7 @@ import { ModuleEntry } from '../../common/func.resolve-module-entry';
 import { getProviderSource } from '../../common/func.resolve-provider';
 import { getActiveModule, getOverriddenModules } from '../../common/ng-mocks-template-overrides';
 import ngMocksUniverse, { getDeclarationConfigKey } from '../../common/ng-mocks-universe';
+import { ConfigDefaults } from '../config';
 
 import initExcludeDef from './init-exclude-def';
 import initKeepDef from './init-keep-def';
@@ -102,7 +103,7 @@ const applyResolution = (data: BuilderData, dependency: any): void => {
   );
 };
 
-export default (data: BuilderData) => {
+export default (data: BuilderData, defaultConfigs: ConfigDefaults) => {
   const { configDef, moduleImports, defValue, excludeDef, keepDef, mockDef, replaceDef } = data;
   ngMocksUniverse.flags.add('cachePipe');
 
@@ -133,7 +134,7 @@ export default (data: BuilderData) => {
   // flags to understand how to mock nested declarations.
   ngMocksUniverse.config.set('ngMocksDepsResolution', new Map());
 
-  const dependencies = initKeepDef(keepDef, configDef);
+  const dependencies = initKeepDef(keepDef, configDef, defaultConfigs);
   const resolutions: Map<any, string> = ngMocksUniverse.config.get('ngMocksDepsResolution');
 
   for (const dependency of dependencies) {
@@ -210,7 +211,7 @@ export default (data: BuilderData) => {
   // eslint-disable-next-line unicorn/no-useless-spread -- User config getters can change builder definitions during copying.
   for (const [k, v] of [...configDef]) {
     ngMocksUniverse.config.set(getDeclarationConfigKey(k), {
-      ...ngMocksUniverse.getConfigMock().get(k),
+      ...defaultConfigs.get(k),
       ...v,
       defValue: defValue.get(k),
     });

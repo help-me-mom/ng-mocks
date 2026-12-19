@@ -11,6 +11,7 @@ import { withMockResolver } from '../common/func.resolve-module-entry';
 import { ngMocksMockConfig } from '../common/mock';
 import { getModuleResolutionStore } from '../common/ng-mocks-module-resolutions';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { snapshotConfig } from '../mock-builder/config';
 import mockNgDef from '../mock-module/mock-ng-def';
 import helperMockService from '../mock-service/helper.mock-service';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
@@ -33,7 +34,7 @@ const buildConfig = (
   return {
     // Cached declarations can outlive a render default. Keep the builder's own options.
     get config() {
-      return { ...ngMocksUniverse.getConfigMock().get(source), ...config };
+      return { ...snapshotConfig(ngMocksUniverse.getConfigMock().get(source)), ...config };
     },
     inputs: meta.inputs,
     outputs: meta.outputs,

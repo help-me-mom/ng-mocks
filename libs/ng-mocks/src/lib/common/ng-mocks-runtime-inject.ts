@@ -11,7 +11,7 @@ import { flatten } from './core.helpers';
 import coreReflectProvidedIn from './core.reflect.provided-in';
 import funcExtractForwardRef from './func.extract-forward-ref';
 import funcGetType from './func.get-type';
-import { isNeverMockProvider } from './func.is-never-mock-provider';
+import { isNeverMockProvider, protectEffectDependency } from './func.is-never-mock-provider';
 import { isNgInjectionToken } from './func.is-ng-injection-token';
 import { observeFormDeclaration } from './ng-mocks-form-declarations';
 import withDeclarationInjector from './ng-mocks-runtime-inject-declaration';
@@ -96,7 +96,14 @@ const collectRootProviders = (testModuleType: unknown, roots: Set<unknown>): Map
   for (const provider of flatten<Provider>((angularCore as any).importProvidersFrom(testModuleType))) {
     const token = funcGetType(provider);
     roots.add(token);
-    if (provider && typeof provider === 'object' && 'useExisting' in provider && !provider.multi) {
+    // Let Angular resolve framework aliases such as the change detection scheduler.
+    if (
+      provider &&
+      typeof provider === 'object' &&
+      'useExisting' in provider &&
+      !provider.multi &&
+      !isNeverMockProvider(token)
+    ) {
       aliases.set(token, provider.useExisting);
     } else {
       aliases.delete(token);
@@ -257,6 +264,9 @@ export const installRuntimeInject = (
 ): void => {
   if (installed.has(injector)) {
     return;
+  }
+  if (mockRoots || policies) {
+    protectEffectDependency();
   }
 
   // A flush can retain the previous injector. Transfer this module's shared

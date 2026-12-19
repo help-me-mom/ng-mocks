@@ -1,6 +1,7 @@
 import { getTestBed } from '@angular/core/testing';
 
 import { resetInjectedDeclarations, resetInjectedInstances } from '../common/ng-mocks-injected-declarations';
+import ngMocksUniverse from '../common/ng-mocks-universe';
 
 export default (reuseModule = false): void => {
   const testBed: any = getTestBed();
@@ -19,6 +20,8 @@ export default (reuseModule = false): void => {
     testBed._testModuleRef = null;
     // Fixture destruction can still call TestBed.inject on the outgoing module.
     if (reuseModule) {
+      // The next injector creates fresh mocks from the same compiled providers.
+      ngMocksUniverse.global.get('builder:config')?.resetInstances?.();
       resetInjectedInstances();
     } else {
       resetInjectedDeclarations();
