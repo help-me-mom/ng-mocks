@@ -152,8 +152,35 @@ const getMiddlewareSelector = (template: Type<unknown>) => {
   return selector;
 };
 
-const matchesBindings = (selector: string, bindings: string[]) =>
-  selector.split(',').some(part => {
+// These selector attributes determine which native form control Angular creates.
+const matchControl = (tag: string | undefined, required: string, inputs: string[]) => {
+  if (tag === 'input' || tag === 'button') {
+    const type = /\[type=["']?([\w-]+)["']?\]/.exec(required);
+    if (type) {
+      // A literal would also initialize a declaration input with the same public name.
+      if (inputs.indexOf('type') !== -1) {
+        return { required, attribute: `[attr.type]="'${type[1]}'"` };
+      }
+      return { required: required.replace(type[0], ''), attribute: `type="${type[1]}"` };
+    }
+  }
+  if (tag === 'select' && required.indexOf('[multiple]') !== -1) {
+    if (inputs.indexOf('multiple') !== -1) {
+      return { required, attribute: `[attr.multiple]="''"` };
+    }
+    return { required: required.replace('[multiple]', ''), attribute: 'multiple' };
+  }
+  return { required };
+};
+
+// Custom elements keep their generated selector. Native hosts and Angular
+// anchors determine which properties and injection tokens are available.
+const hostTag = /^\s*(ng-template|ng-container|[a-z][a-z0-9]*)(?=$|[.:[\s])/i;
+
+const matchSelector = (selector: string, inputs: string[], bindings: string[]) => {
+  let fallback: { tag: string; attribute?: string } | undefined;
+  for (const part of selector.split(',')) {
+    const tag = hostTag.exec(part)?.[1];
     // Angular treats an empty attribute value as a presence check.
     const remaining = part
       .trim()
@@ -161,27 +188,49 @@ const matchesBindings = (selector: string, bindings: string[]) =>
         bindings.indexOf(name) === -1 ? attribute : '',
       );
 
-    return stripSelectorExclusions(remaining) === '';
-  });
+    const { required, attribute } = matchControl(tag, stripSelectorExclusions(remaining), inputs);
+    if (!required || required === tag) {
+      return { tag, attribute, matches: true };
+    }
+    if (tag && !fallback) {
+      fallback = { tag, attribute };
+    }
+  }
+  return { ...fallback, matches: false };
+};
 
 const isElementSelector = (selector: string) => !!selector && !/[\s,.:[\]]/.test(selector);
 
-export const getTemplateSelector = (template: Type<unknown>, selector: string | undefined, bindings: string[]) => {
+export const getTemplateSelector = (
+  template: Type<unknown>,
+  selector: string | undefined,
+  inputs: string[],
+  bindings: string[],
+) => {
   if (selector === undefined || isElementSelector(selector)) {
     return { selector };
   }
 
   // A bound attribute selects the original declaration. A clone would match alongside it.
-  if (selector && matchesBindings(selector, bindings)) {
-    return { selector: createSelector(template), bound: true };
+  const { tag, attribute, matches } = matchSelector(selector, inputs, bindings);
+  if (selector && matches) {
+    return tag ? { selector: tag, attribute } : { selector: createSelector(template), bound: true };
   }
 
-  return { selector: getMiddlewareSelector(template), middleware: template };
+  // An unbound selector attribute must not write an empty string to the original input.
+  const name = getMiddlewareSelector(template);
+  return { selector: tag ?? name, attribute: tag && (attribute ? `${attribute} ${name}` : name), middleware: template };
 };
 
 export default (template: Type<unknown>): Directive => {
   const testBed: typeof TestBed & { ngMocksSelectors?: Set<Type<unknown>> } = TestBed;
-  const meta = { ...coreReflectDirectiveResolve(template), selector: getMiddlewareSelector(template) };
+  const original = coreReflectDirectiveResolve(template);
+  const name = getMiddlewareSelector(template);
+  // View Engine compiles a separate component host from the first selector.
+  // Keep the generic selectors for factories installed before a selector override.
+  const tag = hostTag.exec(original.selector ?? '')?.[1];
+  const selector = `${name},[${name}]`;
+  const meta = { ...original, selector: tag ? `${tag}[${name}],${selector}` : selector };
   if (!testBed.ngMocksSelectors?.has(template)) {
     registerTemplateMiddleware(template, meta);
     testBed.ngMocksSelectors?.add(template);

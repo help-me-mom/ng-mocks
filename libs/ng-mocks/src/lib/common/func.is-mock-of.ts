@@ -100,6 +100,8 @@ export function isMockOf<T>(instance: any, declaration: Type<T>, ngType?: any): 
   return (
     funcIsMock(instance) &&
     matchesDeclaration(instance, declaration) &&
+    // A provider can mock the same class without installing the render helpers.
+    ((ngType !== 'c' && ngType !== 'd') || Object.prototype.hasOwnProperty.call(instance, '__ngMocksCtor')) &&
     (ngType ? isNgDef(declaration, ngType) : isNgDef(declaration))
   );
 }

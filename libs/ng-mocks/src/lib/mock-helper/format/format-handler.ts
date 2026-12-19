@@ -1,12 +1,43 @@
+import { MockedDebugNode } from '../../mock-render/types';
 import nestedCheckChildren from '../crawl/nested-check-children';
 
 import isDebugNode from './is-debug-node';
 import isFixture from './is-fixture';
 import { FORMAT_SET, FORMAT_SINGLE } from './types';
 
+const collectContent = (anchor: MockedDebugNode, content: MockedDebugNode[]): void => {
+  for (const child of nestedCheckChildren(anchor)) {
+    if (child.nativeNode.nodeName === '#comment') {
+      collectContent(child, content);
+    } else {
+      content.push(child);
+    }
+  }
+};
+
+const isFlatList = (anchor: MockedDebugNode, nodes: FORMAT_SET, content: MockedDebugNode[]): boolean => {
+  // A filtered childNodes list retains the parent's order. The position of
+  // an anchor relative to its content differs between View Engine and Ivy.
+  const remaining = new Set(content);
+  let index = 0;
+  for (const node of anchor.parent?.childNodes ?? []) {
+    if (nodes[index] === node) {
+      remaining.delete(node);
+      index += 1;
+    }
+  }
+  return index === nodes.length && remaining.size === 0;
+};
+
 export default (handlePrimitives: any) =>
   (html: FORMAT_SINGLE | FORMAT_SET, outer = false) => {
-    const formatList = (nodes: FORMAT_SET, mode: boolean): string[] => nodes.map(node => format(node, mode, nodes));
+    const formatList = (nodes: FORMAT_SET, mode: boolean | 'container'): string[] => {
+      const result: string[] = [];
+      for (const node of nodes) {
+        result.push(format(node, mode, nodes));
+      }
+      return result;
+    };
 
     const format = (
       value: FORMAT_SINGLE | FORMAT_SET,
@@ -28,13 +59,15 @@ export default (handlePrimitives: any) =>
         return '';
       }
       if (value.nativeNode?.nodeName === '#comment') {
-        // A flat list includes the rendered nodes alongside their anchors. Walk nested
-        // anchors even when selected separately, and skip only content already in this list.
-        const children = nestedCheckChildren(value).filter(
-          child => child.nativeNode.nodeName === '#comment' || !siblings || siblings.indexOf(child) === -1,
-        );
+        const children: MockedDebugNode[] = [];
+        collectContent(value, children);
+        // A flat childNodes list includes all rendered content alongside its anchors.
+        // A separate selection of part of the content must keep the container intact.
+        if (siblings && isFlatList(value, siblings, children)) {
+          return '';
+        }
         // Spaces at the edges of a child can separate words in adjacent elements.
-        return format(children.map(child => format(child, 'container', siblings)).join(''), mode === 'container');
+        return format(formatList(children, 'container').join(''));
       }
 
       return format(value.nativeNode ?? value.nativeElement, mode);

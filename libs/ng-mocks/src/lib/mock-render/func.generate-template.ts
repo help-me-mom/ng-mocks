@@ -3,6 +3,7 @@ const voidElement = /^(area|base|br|col|embed|hr|img|input|link|meta|param|sourc
 
 type TemplateBindings = {
   aliases: ReadonlyMap<string, unknown>;
+  attribute?: string;
   signalTarget?: string;
   selector?: string;
   scope?: number;
@@ -15,7 +16,7 @@ export const generatePipeTemplate = (name: string): string => `{{ $implicit | ${
 
 export default (
   declaration: unknown,
-  { aliases, selector, scope, pipeName, inputs, outputs, signalTarget }: TemplateBindings,
+  { aliases, attribute, selector, scope, pipeName, inputs, outputs, signalTarget }: TemplateBindings,
 ): string => {
   let mockTemplate = '';
 
@@ -25,6 +26,9 @@ export default (
     mockTemplate = generatePipeTemplate(pipeName);
   } else if (selector) {
     mockTemplate += `<${selector}`;
+    if (attribute) {
+      mockTemplate += ` ${attribute}`;
+    }
     if (signalTarget) {
       mockTemplate += ` #${signalTarget}`;
     }

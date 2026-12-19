@@ -263,20 +263,36 @@ export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unkn
   const groups = collect(imports.map(entry => (isNgModuleDefWithProviders(entry) ? entry.ngModule : entry)));
   const moduleProviders = new Set<object>();
   const recipes: ProviderRecipes = new Map();
-  for (const group of resolveHosts(groups)) {
+  const active = resolveHosts(groups);
+  // Follow imports of kept modules. A standalone host can also import the same module independently.
+  const roots: Registration[] = [];
+  for (const group of active) {
+    const owner = definitions.get(group.module)?.kept;
+    if (owner && ngMocksUniverse.getResolution(owner) === 'keep') {
+      roots.push(group);
+    }
+  }
+  const keptModules = new Set(orderRegistrations(roots));
+  const kept = new Set<object>();
+  for (const group of active) {
     if (group.native && group.module) {
       markServiceProvider(group.module, group.module);
     }
+    // Nested ModuleWithProviders entries belong to the importing module. Direct wrappers are added later.
+    const keep = keptModules.has(group) && (!group.module || definitions.get(group.module)?.kept);
     for (const { value, token } of group.providers) {
       touchModuleToken(token);
       if (group.native) {
         markServiceProvider(value, token);
       }
-      markProviderRecipe(value, token, recipes);
+      const recipe = markProviderRecipe(value, token, recipes);
+      if (keep && recipe && !ngMocksUniverse.getResolution(token)) {
+        kept.add(recipe);
+      }
       if (value && typeof value === 'object' && 'multi' in value) {
         moduleProviders.add(value);
       }
     }
   }
-  return { moduleProviders, nativeModules, recipes };
+  return { moduleProviders, nativeModules, recipes, kept };
 };

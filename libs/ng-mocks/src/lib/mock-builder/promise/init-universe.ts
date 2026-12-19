@@ -36,7 +36,7 @@ const keepReplacementDependency = (resolutions: Map<any, string>, replacementDep
   }
 };
 
-const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, resolutions: Map<any, string>): void => {
+const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, resolutions: Map<any, string>) => {
   const { configDef, defValue, replaceDef } = data;
   const visited = new Set<AnyDeclaration<unknown>>();
   const pending = [...dependencies];
@@ -67,6 +67,7 @@ const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, r
       keepReplacementDependency(resolutions, child);
     }
   }
+  return visited;
 };
 
 const applyResolution = (data: BuilderData, dependency: any): void => {
@@ -189,7 +190,12 @@ export default (data: BuilderData) => {
   for (const dependency of replaceDef) {
     dependencies.add(dependency);
   }
-  addReplacementDependencies(data, dependencies, resolutions);
+  // Provider tokens are dependencies, but only declarations reached through
+  // the declaration graph can also have a constructor in a view.
+  for (const def of addReplacementDependencies(data, dependencies, resolutions)) {
+    visited.add(def);
+  }
+  ngMocksUniverse.config.set('ngMocksVisitedDeclarations', visited);
 
   // Once the dependency graph is complete, assign the final keep/mock/exclude/replace
   // behavior for each discovered dependency and persist it into ngMocksUniverse config.

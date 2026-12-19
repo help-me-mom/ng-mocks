@@ -241,7 +241,11 @@ const generateWrapperDirective = (selector: string, providers: Directive['provid
   class MockRenderDirective {}
   Directive({
     selector: scope === undefined ? selector : `[ng-mocks-scope="${scope}"]`,
-    host: scope === undefined ? undefined : { '[attr.ng-mocks-scope]': 'undefined' },
+    // Comment anchors cannot receive attribute bindings.
+    host:
+      scope === undefined || selector === 'ng-template' || selector === 'ng-container'
+        ? undefined
+        : { '[attr.ng-mocks-scope]': 'undefined' },
     standalone: false,
     providers,
   })(MockRenderDirective);
@@ -408,7 +412,7 @@ export default (
   const { names: inputBindings, recipients } = getPublicNames(inputs);
   const wrapperInputs = getWrapperBindings(inputBindings, bindings);
   const wrapperOutputs = bindings ? getWrapperBindings(getPublicNames(outputs).names, bindings) : [];
-  const { selector, bound, middleware } = getTemplateSelector(template, meta.selector, [
+  const { selector, attribute, bound, middleware } = getTemplateSelector(template, meta.selector, inputBindings, [
     ...wrapperInputs,
     ...wrapperOutputs,
   ]);
@@ -440,6 +444,7 @@ export default (
   const scope = selector && !bound && providers?.length ? ngMocksUniverse.index() : undefined;
   const mockTemplate = funcGenerateTemplate(template, {
     aliases,
+    attribute,
     selector,
     scope,
     signalTarget,

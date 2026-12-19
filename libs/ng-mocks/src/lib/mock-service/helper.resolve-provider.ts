@@ -146,11 +146,15 @@ const isPreconfiguredDependency = (entry: ModuleEntry): boolean => {
   return excludeInterceptors(entry);
 };
 
-const isPreconfiguredUseExisting = (entry: ModuleEntry): boolean => {
+const isPreconfiguredUseExisting = (entry: ModuleEntry, ngModule?: object): boolean => {
   const { token: provide } = entry;
-  // Generated aliases connect a mock declaration to its local instance. Check their data property
-  // without running the getter of a recipe that an explicit decision replaces.
-  if (ngMocksUniverse.getResolution(provide) && !getDeclarationConfig(provide)?.__internal) {
+  // A later wrapper or TestBed provider can replace a kept module alias. Resolve
+  // its target only after selecting the winning recipe. Node aliases are local.
+  const defer = ngMocksUniverse.getResolution(provide)
+    ? !getDeclarationConfig(provide)?.__internal
+    : ngModule && !entry.multi && ngMocksUniverse.flags.has('skipMock');
+  if (defer) {
+    // Generated aliases still connect a mock declaration to its local instance.
     return !!readMockOf(helperMockService.extractPropertyDescriptor(entry.value, 'useExisting')?.value);
   }
   const existing = getProviderAlias(entry);
@@ -174,7 +178,7 @@ export const createResolveProvider = (resolutions: CoreDefStack<any, any>, chang
   if (ngModule) {
     resolutions.providerValues.set(ngModule, shared);
   }
-  return (input: unknown) => helperMockService.resolveProvider(input, resolutions, change, shared);
+  return (input: unknown) => helperMockService.resolveProvider(input, resolutions, change, shared, ngModule);
 };
 
 export default (
@@ -182,6 +186,7 @@ export default (
   resolutions: CoreDefStack<any, any>,
   changed?: () => void,
   shared = new Map<object, object>(),
+  ngModule?: object,
 ) => {
   const entry = resolveModuleEntry(input);
   const { value: provider, token: provide } = entry;
@@ -190,7 +195,7 @@ export default (
     return change();
   }
   const multi = provider !== provide && isMultiProvider(entry);
-  if (isPreconfiguredUseExisting(entry)) {
+  if (isPreconfiguredUseExisting(entry, ngModule)) {
     ngMocksUniverse.touches.add(provide);
 
     return provider;

@@ -353,7 +353,7 @@ const parsePropMetadata = (
 };
 
 const { ɵɵHostDirectivesFeature: hostFeature } = { ...angularCore };
-const supportsHostInheritance = () => hostFeature && hostFeature([]).ngInherit;
+export const supportsHostInheritance = () => hostFeature && hostFeature([]).ngInherit;
 
 const inheritsHostDirectives = (
   definition: { hostDirectives?: unknown[] } | undefined,
