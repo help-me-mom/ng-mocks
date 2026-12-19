@@ -1,11 +1,11 @@
-import { NgModule } from '@angular/core';
+import { Component, NgModule } from '@angular/core';
 
 import { trackDependencyList } from '../mock-service/helper.replace-with-mocks';
 import collectDeclarations from '../resolve/collect-declarations';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 
 import coreConfig from './core.config';
-import { flatten } from './core.helpers';
+import { flatten, readField } from './core.helpers';
 import { AnyDeclaration, Type } from './core.types';
 import { getNgType } from './func.get-ng-type';
 import { isNgDef } from './func.is-ng-def';
@@ -22,14 +22,40 @@ const isDeclarationToken = ({ token, value }: ModuleEntry, realModule: boolean) 
   );
 };
 
+// importProvidersFrom registers both a module factory and a multi provider
+// with the module as its value. A bare module token alone does not set scope.
+export const collectEnvironmentModules = (providers: unknown[], modules: Set<unknown>) => {
+  const factories = new Set<unknown>();
+  const values = new Set<unknown>();
+  for (const provider of providers) {
+    if (provider && typeof provider === 'object') {
+      if ('useFactory' in provider) {
+        factories.add(readField(provider, 'provide'));
+      } else if ('useValue' in provider && readField(provider, 'multi')) {
+        values.add(readField(provider, 'useValue'));
+      }
+    }
+  }
+  for (const value of values) {
+    if (factories.has(value) && isNgDef(value, 'm')) {
+      modules.add(value);
+    }
+  }
+};
+
 // Each wrapper registers its own providers, even when another import already visited the module.
 export const collectWrapperProviders = (
   entry: ModuleEntry,
   dependencies: Set<AnyDeclaration<unknown>>,
   providerTokens?: Set<AnyDeclaration<unknown>>,
+  environmentModules?: Set<unknown>,
 ): void => {
   if (entry.wrapper) {
-    for (const provider of flatten(getModuleProviders(entry) ?? [])) {
+    const providers = flatten(getModuleProviders(entry) ?? []);
+    if (environmentModules) {
+      collectEnvironmentModules(providers, environmentModules);
+    }
+    for (const provider of providers) {
       const resolved = resolveModuleEntry(provider);
       if (isDeclarationToken(resolved, true)) {
         providerTokens?.add(resolved.token);
@@ -40,6 +66,23 @@ export const collectWrapperProviders = (
   }
 };
 
+// Discovery and decoration must reuse the same result from a wrapper getter.
+const isSharedList = (field: string, type: string) =>
+  field === 'imports' ||
+  field === 'exports' ||
+  field === 'hostDirectives' ||
+  (type === 'NgModule' && field === 'providers');
+
+const trackProvider = (token: AnyDeclaration<unknown>, local: boolean, declarationToken: boolean) => {
+  if (local || declarationToken) {
+    ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(token);
+  }
+  // A TestBed provider does not replace a declaration's own providers.
+  if (local) {
+    ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(token);
+  }
+};
+
 export const funcExtractDeps = (
   def: any,
   result: Set<AnyDeclaration<any>>,
@@ -47,10 +90,12 @@ export const funcExtractDeps = (
   visited = new Set<AnyDeclaration<any>>(),
   shouldTraverse?: (dependency: AnyDeclaration<any>, standaloneImport: boolean) => boolean,
   options?: {
+    environmentModules?: Set<unknown>;
     keepDeclaration?: (type: Type<unknown>, inherited: boolean) => boolean | 'defer';
     mocked?: Set<Type<unknown>>;
     providerTokens?: Set<AnyDeclaration<unknown>>;
     resolveModule?: (type: Type<unknown>, metadata: NgModule) => NgModule;
+    resolveComponent?: (type: Type<unknown>, metadata: Component) => Component;
     standaloneModules?: Set<Type<unknown>>;
   },
 ): Set<AnyDeclaration<any>> => {
@@ -79,7 +124,12 @@ export const funcExtractDeps = (
     } else {
       visited.add(current);
     }
-    const decorator = type === 'NgModule' && keep && resolveModule ? resolveModule(current, meta[type]) : meta[type];
+    let decorator = meta[type];
+    if (type === 'NgModule' && keep && resolveModule) {
+      decorator = resolveModule(current, decorator);
+    } else if (type === 'Component' && options?.resolveComponent) {
+      decorator = options.resolveComponent(current, decorator);
+    }
     for (const field of coreConfig.dependencies) {
       const provider = field === 'providers' || field === 'viewProviders';
       const local = type !== 'NgModule' && provider;
@@ -97,14 +147,13 @@ export const funcExtractDeps = (
       }
 
       // Capture each list before filtering. Re-exports and declarations also affect the generated module.
-      trackDependencyList(dependencies);
-      // Discovery and decoration must reuse the same result from a wrapper getter.
-      const shared =
-        field === 'imports' ||
-        field === 'exports' ||
-        field === 'hostDirectives' ||
-        (type === 'NgModule' && field === 'providers');
-      for (const entry of flatten(dependencies)) {
+      trackDependencyList(dependencies, undefined, local ? current : undefined);
+      const shared = isSharedList(field, type);
+      const entries = flatten(dependencies);
+      if (provider && options?.environmentModules) {
+        collectEnvironmentModules(entries, options.environmentModules);
+      }
+      for (const entry of entries) {
         const resolved = resolveModuleEntry(entry, shared);
         const itemType = resolved.token;
         // A declaration used as a token affects cache reuse without importing its replacement.
@@ -114,13 +163,7 @@ export const funcExtractDeps = (
         } else {
           result.add(itemType);
         }
-        if (local || declarationToken) {
-          ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(itemType);
-        }
-        // A TestBed provider does not replace a declaration's own providers.
-        if (local) {
-          ngMocksUniverse.config.get('ngMocksNodeProviders')?.add(itemType);
-        }
+        trackProvider(itemType, local, declarationToken);
         // Only imports bring in a module's dependencies. A repeated wrapper still contributes providers.
         if (!recursive || provider || (recursive === 'module' && !resolved.wrapper && visited.has(itemType))) {
           continue;
@@ -133,7 +176,7 @@ export const funcExtractDeps = (
           standaloneModules.add(itemType);
         }
         if (recursive === 'module') {
-          collectWrapperProviders(resolved, result, providerTokens);
+          collectWrapperProviders(resolved, result, providerTokens, options?.environmentModules);
         }
         visit(itemType, keep);
       }

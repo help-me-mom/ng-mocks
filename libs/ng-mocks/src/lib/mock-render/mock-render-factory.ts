@@ -5,17 +5,20 @@ import coreDefineProperty from '../common/core.define-property';
 import { flatten, getInjection } from '../common/core.helpers';
 import { AnyDeclaration, AnyType } from '../common/core.types';
 import funcGetName from '../common/func.get-name';
+import { getRenderDeclaration } from '../common/func.get-registered-declaration';
+import { getSourceOfMock } from '../common/func.get-source-of-mock';
 import funcImportExists from '../common/func.import-exists';
 import { isNgDef } from '../common/func.is-ng-def';
 import ngMocksStack from '../common/ng-mocks-stack';
-import { getPipeWrappers, getRenderDeclaration } from '../common/ng-mocks-template-overrides';
+import { getPipeWrappers } from '../common/ng-mocks-template-overrides';
 import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';
+import { getFromView } from '../mock-helper/func.get-from-node';
 import { ngMocks } from '../mock-helper/mock-helper';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import { getInstanceConstructor } from '../mock-service/helper.extract-property-descriptor';
-import { MockService } from '../mock-service/mock-service';
+import { createMockService } from '../mock-service/mock-service';
 
 import { getBindingKey, wrapperValueKeys } from './func.binding';
 import funcCreateWrapper, { getRenderPipeName, RenderWrapper } from './func.create-wrapper';
@@ -70,8 +73,11 @@ const renderDeclaration = (fixture: any, template: any, params: any): void => {
       get: () => directive ?? ngMocks.get(fixture.point, template),
     });
   } else if (isNgDef(template, 'p')) {
+    // View Engine stores the interpolation in the text child's view.
+    // The injector can have a separate instance of the same pipe.
+    const source = getSourceOfMock(template);
     helperDefinePropertyDescriptor(fixture.point, 'componentInstance', {
-      get: () => ngMocks.findInstance(fixture.point, template),
+      get: () => getFromView([], root.childNodes[0], source)[0],
     });
   }
   tryWhen(!params, () => funcInstallPropReader(fixture.componentInstance, fixture.point.componentInstance));
@@ -86,14 +92,19 @@ const renderInjection = (
 ): void => {
   const testBed = getTestBed();
   const notFoundValue = {};
-  const instance = isNgDef(template, 'p')
-    ? testBed.inject
-      ? testBed.inject(template, notFoundValue)
-      : /* istanbul ignore next */ (testBed as typeof testBed & { get: typeof testBed.inject }).get(
-          template,
-          notFoundValue,
-        )
-    : getInjection(template);
+  // A render can provide its own service, token or injectable pipe on the wrapper.
+  const root = fixture.debugElement;
+  const instance =
+    root.providerTokens.indexOf(template) === -1
+      ? isNgDef(template, 'p')
+        ? testBed.inject
+          ? testBed.inject(template, notFoundValue)
+          : /* istanbul ignore next */ (testBed as typeof testBed & { get: typeof testBed.inject }).get(
+              template,
+              notFoundValue,
+            )
+        : getInjection(template)
+      : root.injector.get(template);
   if (instance === notFoundValue) {
     throw new Error(
       [
@@ -106,11 +117,11 @@ const renderInjection = (
   if (params) {
     ngMocks.stub(instance, params);
   }
-  fixture.point = MockService(DebugElement, {
+  fixture.point = createMockService(DebugElement, undefined, {
     childNodes: [],
     children: [],
     componentInstance: instance,
-    nativeElement: MockService(HTMLElement),
+    nativeElement: createMockService(HTMLElement),
   });
   funcInstallPropReader(fixture.componentInstance, fixture.point.componentInstance, bindings, true, valueKeys);
 };
@@ -426,7 +437,7 @@ export function MockRenderFactory<MComponent, TKeys extends keyof any>(
   // The generated template and every delayed fixture must use the same keys.
   const keys = bindings && bindings.slice();
   const factory = generateFactory(keys, template, options);
-  if (ngMocksStack.length > 0 && options.configureTestBed !== false) {
+  if (options.configureTestBed ?? ngMocksStack.length > 0) {
     factory.configureTestBed();
   }
 

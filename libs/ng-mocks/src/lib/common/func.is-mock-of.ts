@@ -8,7 +8,7 @@ import { getConstructorPrototype } from '../mock-service/check.is-object-prototy
 import { getInstanceConstructor } from '../mock-service/helper.extract-property-descriptor';
 
 import { Type } from './core.types';
-import funcIsMock from './func.is-mock';
+import funcIsMock, { callableMocks } from './func.is-mock';
 import { isNgDef } from './func.is-ng-def';
 
 const matchesDeclaration = (instance: object, declaration: Type<unknown>) => {
@@ -97,6 +97,9 @@ export function isMockOf<T>(instance: any, declaration: Type<T>, ngType: 'i'): i
 export function isMockOf<T>(instance: any, declaration: Type<T>): instance is T;
 
 export function isMockOf<T>(instance: any, declaration: Type<T>, ngType?: any): instance is T {
+  if (typeof instance === 'function') {
+    instance = callableMocks.get(instance);
+  }
   return (
     funcIsMock(instance) &&
     matchesDeclaration(instance, declaration) &&

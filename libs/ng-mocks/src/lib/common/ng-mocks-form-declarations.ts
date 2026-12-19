@@ -36,10 +36,21 @@ const replaceMethod = (target: object, key: string, method: unknown) => {
   }
 };
 
+interface SignalHost {
+  hasPassThrough: boolean;
+  customControl?: object;
+  listenToCustomControlOutput(name: string, callback: () => void): void;
+}
+
 interface SignalField {
   controlValueAccessor?: ControlValueAccessor;
-  ɵngControlCreate(host: { hasPassThrough: boolean }): void;
+  ɵngControlCreate(host: SignalHost): void;
 }
+
+export const fieldTouchOutputs = getGlobalState(
+  'forms:touchOutputs',
+  () => new WeakMap<object, { name: string; callback: () => void }>(),
+);
 
 type Factory = (...args: unknown[]) => object;
 interface Definition {
@@ -48,14 +59,29 @@ interface Definition {
 
 const isAccessor = (target: object) => 'registerOnChange' in target && 'writeValue' in target;
 const hasFormHooks = (target: object) => isAccessor(target) || 'valueAccessor' in target;
-const isSignalField = (target: object): target is SignalField =>
-  'ɵngControlCreate' in target && 'controlValueAccessor' in target;
+const isControlField = (target: object): target is SignalField =>
+  'ɵngControlCreate' in target && ('controlValueAccessor' in target || target instanceof coreForm.NgControl);
+
+// TestBed can lose an ahead-of-time control definition when recompiling
+// directive metadata. Keep the original hooks on the replacement definition.
+export const preserveFormControl = (type: Type<unknown>, original?: Map<string, PropertyDescriptor>) => {
+  if (original && isControlField(type.prototype)) {
+    const descriptor = original.get('ɵdir');
+    const definition = (type as Type<unknown> & { ɵdir: { controlDef?: unknown } }).ɵdir;
+    if (!definition.controlDef && descriptor) {
+      const previous = descriptor.value ?? descriptor.get?.call(type);
+      if (previous?.controlDef) {
+        definition.controlDef = previous.controlDef;
+      }
+    }
+  }
+};
 
 // A directive can register itself through inject(NgControl) without declaring a provider.
 export const mayHaveFormControl = (scope: Array<{ type: Type<unknown>; providersResolver?: unknown }>) => {
   for (const { type, providersResolver } of scope) {
     // A sibling directive can supply both NgControl and the value accessor.
-    if (providersResolver || isSignalField(type.prototype)) {
+    if (providersResolver || isControlField(type.prototype)) {
       return true;
     }
   }
@@ -143,13 +169,24 @@ export const observeFormDeclaration = (type: Type<unknown>, resolved?: Definitio
     return;
   }
   const prototype = type.prototype;
-  if (isSignalField(prototype)) {
+  if (isControlField(prototype)) {
     const create = prototype.ɵngControlCreate;
-    replaceMethod(prototype, 'ɵngControlCreate', function (this: SignalField, host: { hasPassThrough: boolean }) {
+    replaceMethod(prototype, 'ɵngControlCreate', function (this: SignalField, host: SignalHost) {
       if (host.hasPassThrough) {
         return create.call(this, host);
       }
-      return observeAccessor(this.controlValueAccessor, () => create.call(this, host));
+      const accessor = this.controlValueAccessor;
+      if (!accessor && host.customControl) {
+        // Observe the field's own subscription. A template can independently
+        // listen to both touch and touchedChange on the same control.
+        const observed: SignalHost = Object.create(host);
+        observed.listenToCustomControlOutput = (name, callback) => {
+          fieldTouchOutputs.set(this, { name, callback });
+          host.listenToCustomControlOutput(name, callback);
+        };
+        return create.call(this, observed);
+      }
+      return observeAccessor(accessor, () => create.call(this, host));
     });
   }
   const known = isAccessor(prototype);

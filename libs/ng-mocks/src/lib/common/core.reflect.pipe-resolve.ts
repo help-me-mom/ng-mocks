@@ -10,7 +10,8 @@ export default (def: any): Pipe & { standalone?: boolean } =>
     const pipe = collectDeclarations(arg).Pipe;
     if (pipe) {
       const name = resolveQueuedValue(arg, 'name', pipe.name);
-      return name === pipe.name ? pipe : { ...pipe, name };
+      const pure = resolveQueuedValue(arg, 'pure', pipe.pure);
+      return name === pipe.name && pure === pipe.pure ? pipe : { ...pipe, name, pure };
     }
 
     throw new Error('Cannot resolve declarations');

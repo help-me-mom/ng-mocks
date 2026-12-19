@@ -4,7 +4,12 @@ import { flatten } from '../../common/core.helpers';
 import coreReflectModuleResolve from '../../common/core.reflect.module-resolve';
 import { isNgDef } from '../../common/func.is-ng-def';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
-import { getModuleProviders, ModuleEntry, resolveModuleEntry } from '../../common/func.resolve-module-entry';
+import {
+  getModuleProviders,
+  ModuleEntry,
+  resolveImport,
+  resolveModuleEntry,
+} from '../../common/func.resolve-module-entry';
 import { getActiveModule } from '../../common/ng-mocks-template-overrides';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import {
@@ -17,7 +22,6 @@ import helperExtractPropertyDescriptor from '../../mock-service/helper.extract-p
 import { isForwardReference, trackDependencyList, trackValue } from '../../mock-service/helper.replace-with-mocks';
 import collectDeclarations from '../../resolve/collect-declarations';
 
-import { resolveImport } from './init-module';
 import { NgMeta } from './types';
 
 type Entries = ModuleEntry[];

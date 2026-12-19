@@ -20,7 +20,7 @@ const nestedCheck = (
     return true;
   }
 
-  for (const childNode of nestedCheckChildren(node)) {
+  for (const childNode of nestedCheckChildren(node, includeTextNode)) {
     if (nestedCheck(childNode, node, check, includeTextNode)) {
       return true;
     }

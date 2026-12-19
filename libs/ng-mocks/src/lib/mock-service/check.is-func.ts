@@ -1,16 +1,28 @@
+import { getDependencyFlag, readField } from '../common/core.helpers';
 import getFunctionSource from '../common/func.get-function-source';
 
-import checkIsObjectPrototype from './check.is-object-prototype';
+import checkIsObjectPrototype, { getConstructorPrototype } from './check.is-object-prototype';
 import { getPrototypeKeys } from './helper.extract-methods-from-prototype';
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 
 // Ignore empty metadata fields without running static getters.
-const isAngularClass = (value: object): boolean =>
-  ['ɵprov', '__annotations__', '__parameters__', 'parameters'].some(key => {
+const isAngularClass = (value: object): boolean => {
+  for (const key of ['ɵprov', '__annotations__', '__parameters__', 'parameters']) {
     const descriptor = key in value && helperExtractPropertyDescriptor(value, key);
-
-    return !!descriptor && (!!descriptor.get || descriptor.value !== undefined);
-  });
+    if (descriptor && (descriptor.get || descriptor.value !== undefined)) {
+      return true;
+    }
+  }
+  const decorators = 'decorators' in value && readField(value, 'decorators');
+  if (Array.isArray(decorators)) {
+    for (const decorator of decorators) {
+      if (decorator && getDependencyFlag(getConstructorPrototype(readField(decorator, 'type')))) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

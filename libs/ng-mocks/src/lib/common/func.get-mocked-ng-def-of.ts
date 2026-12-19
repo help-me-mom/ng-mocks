@@ -7,28 +7,23 @@ import coreInjector from './core.injector';
 import { NG_MOCKS } from './core.tokens';
 import { AnyType, Type } from './core.types';
 import funcGetName from './func.get-name';
+import { getRegisteredDeclaration } from './func.get-registered-declaration';
 import { getSourceOfMock } from './func.get-source-of-mock';
 import { isMockedNgDefOf } from './func.is-mocked-ng-def-of';
 import ngMocksUniverse from './ng-mocks-universe';
 
 const getMock = (declaration: any, source: any, mocks?: Map<any, any>) => {
-  if (mocks && !mocks.has(source)) {
-    throw new Error(`There is no mock for ${funcGetName(source)}`);
-  }
-  let mock = mocks ? mocks.get(source) : undefined;
-  if (mocks) {
-    // A current keep or exclusion must not fall back to an earlier mock.
-    return mock === source ? undefined : mock;
+  if (!mocks && source !== declaration) {
+    return declaration;
   }
 
-  // If we are not in the MockBuilder env we can rely on the current cache.
-  if (source !== declaration) {
-    mock = declaration;
-  } else if (ngMocksUniverse.cacheDeclarations.has(source)) {
-    mock = ngMocksUniverse.cacheDeclarations.get(source);
+  // A kept module can export a mock pipe without a separate builder entry.
+  const mock = mocks?.has(source) ? mocks.get(source) : getRegisteredDeclaration(source, mocks);
+  if (!mocks && !mock) {
+    return ngMocksUniverse.cacheDeclarations.get(source);
   }
-
-  return mock;
+  // A current keep or exclusion must not fall back to an earlier mock.
+  return mock === source ? undefined : mock;
 };
 
 /**
@@ -106,11 +101,8 @@ export function getMockedNgDefOf(declaration: any, type?: any): any {
   const mocks = coreInjector(NG_MOCKS);
 
   const mock = getMock(declaration, source, mocks);
-  // Provider-only entries in NG_MOCKS are recipes, not mock classes.
-  if (typeof mock === 'function' && !type) {
-    return mock;
-  }
-  if (mock && type && isMockedNgDefOf(mock, source, type)) {
+  // The registry can also contain real replacements and provider recipes.
+  if (mock && isMockedNgDefOf(mock, source, type)) {
     return mock;
   }
 

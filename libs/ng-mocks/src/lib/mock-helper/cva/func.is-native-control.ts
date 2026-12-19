@@ -74,6 +74,10 @@ export const hasFormListener = (
   methodName?: string,
   callbacks: string[] = [],
 ): boolean => {
+  // Angular rejects DOM listener queries on an ng-container.
+  if (accessor && !el.nativeElement) {
+    return false;
+  }
   if (accessor && !methodName && hasAccessorListener(el, accessor, events, callbacks)) {
     return true;
   }
@@ -81,9 +85,9 @@ export const hasFormListener = (
   if (!found || !accessor) {
     return found;
   }
-  // A custom element or a synthetic NgControl can wire its callback through a template listener.
-  if (!isNativeFormElement(el)) {
-    return !methodName;
+  // Keep DOM dispatch when a custom control exposes no known callback.
+  if (!methodName && !isNativeFormElement(el) && !exposesCallback(accessor, callbacks)) {
+    return true;
   }
   // A directive can also register itself directly on NgControl.
   const ivy = getIvyDirectives(el);

@@ -105,7 +105,8 @@ export default (
       };
     }
   }
-  if (declarations.size === 0 && moduleServices.size === 0) {
+  // TestBed can supply the first class or factory after build().
+  if (!mockRoots && declarations.size === 0) {
     return undefined;
   }
 

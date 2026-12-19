@@ -1,7 +1,7 @@
 import { DebugNode, TemplateRef } from '@angular/core';
 
 import coreInjector from '../common/core.injector';
-import { AnyDeclaration } from '../common/core.types';
+import { AnyDeclaration, AnyType } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
 
 import { getDeclaredParent } from './crawl/el-def-get-parent';
@@ -41,6 +41,12 @@ export const isContainerProvider = (
     (node.providerTokens.indexOf(token) === -1 &&
       (getDeclaredParent(node).element === parent.nativeNode || isElementToken(token) || isNgDef(token, 'p'))));
 
+export const getFromView = <T>(result: T[], node: DebugNode & Node, proto: AnyType<T>): T[] => {
+  funcGetFromNodeStandard(result, node, proto);
+  funcGetFromNodeIvy(result, node, proto);
+  return result;
+};
+
 export default <T>(
   result: T[],
   node: DebugNode & Node,
@@ -65,8 +71,7 @@ export default <T>(
     return result;
   }
   if (!isNgDef(proto, 't') && typeof proto !== 'string') {
-    funcGetFromNodeStandard(result, node, proto);
-    funcGetFromNodeIvy(result, node, proto);
+    getFromView(result, node, proto);
   }
 
   return result;

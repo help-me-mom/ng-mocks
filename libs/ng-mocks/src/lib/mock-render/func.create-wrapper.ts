@@ -7,10 +7,10 @@ import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolv
 import coreReflectPipeResolve from '../common/core.reflect.pipe-resolve';
 import { DirectiveIo, Type } from '../common/core.types';
 import funcDirectiveIoParse, { findBinding } from '../common/func.directive-io-parse';
+import { getRenderDeclaration } from '../common/func.get-registered-declaration';
 import { getSourceOfMock } from '../common/func.get-source-of-mock';
 import funcGetType from '../common/func.get-type';
 import { isNgDef } from '../common/func.is-ng-def';
-import { getRenderDeclaration } from '../common/ng-mocks-template-overrides';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';

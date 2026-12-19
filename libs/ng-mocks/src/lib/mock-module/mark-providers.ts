@@ -1,7 +1,7 @@
 import { flatten } from '../common/core.helpers';
 import { AnyDeclaration } from '../common/core.types';
 import funcGetType from '../common/func.get-type';
-import { ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
+import { isServiceProvider, ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import { getProviderSource, providerKeys, recipeKeys } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import markExported from '../mock/mark-exported';
@@ -53,9 +53,10 @@ export const markProviderRecipe = (
   token: unknown,
   recipes: ProviderRecipes,
   selection?: ModuleEntry,
+  multi = selection?.multi,
 ): object | undefined => {
   if (provider && typeof provider === 'object' && 'provide' in provider) {
-    const multi = selection?.multi ?? ('multi' in provider && provider.multi);
+    multi ??= !!('multi' in provider && provider.multi);
     const previous = multi ? recipes.get(token) : undefined;
     const entries = previous ?? [];
     const recipe = getProviderRecipe(provider, token);
@@ -89,12 +90,8 @@ export const markNodeProviders = (owner: unknown, ...lists: Array<unknown[] | un
   ngMocksUniverse.config.get('ngMocksNodeRecipes').set(owner, entries);
 };
 
-// Angular can construct a class that uses inject() without @Injectable.
 export const markServiceProvider = (provider: unknown, token: unknown): void => {
-  if (
-    typeof provider === 'function' ||
-    (provider && typeof provider === 'object' && !('useValue' in provider) && !('useExisting' in provider))
-  ) {
+  if (isServiceProvider(provider)) {
     ngMocksUniverse.config.get('ngMocksModuleServices')?.add(token);
   }
 };

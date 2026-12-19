@@ -1,13 +1,17 @@
-import { getDependencyFlag, isEnvironmentProviders } from '../common/core.helpers';
+import { getDependencyFlag, isEnvironmentProviders, ownKeys, readField } from '../common/core.helpers';
+import coreReflectProvidedIn from '../common/core.reflect.provided-in';
 import { NG_MOCKS_GUARDS, NG_MOCKS_RESOLVERS } from '../common/core.tokens';
 import { AnyDeclaration } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
+import { isMultiProvider, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import areEqualMaps from '../mock-builder/performance/are-equal-maps';
 import equalVariables from '../mock-builder/performance/equal-variables';
 
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
+import { excludeInterceptors, getRecipeOverride } from './helper.resolve-provider';
+import mockProvider from './mock-provider';
 
 interface CacheEntry {
   containers: object[];
@@ -29,16 +33,29 @@ const trackReference = (value: unknown) => {
 const isExcludedReference = (value: unknown) =>
   typeof value !== 'string' && ngMocksUniverse.isExcludedDef(trackReference(value));
 
-const isExcludedRouteToken = (value: unknown, group: unknown) =>
-  (typeof value === 'string' && ngMocksUniverse.isExcludedDef(trackReference(value))) ||
-  (!ngMocksUniverse.isProvidedDef(value) && ngMocksUniverse.isExcludedDef(group));
+const isExcludedRouteToken = (value: AnyDeclaration<unknown>, group: unknown) => {
+  if (
+    (typeof value === 'string' && ngMocksUniverse.isExcludedDef(trackReference(value))) ||
+    (!ngMocksUniverse.isProvidedDef(value) && ngMocksUniverse.isExcludedDef(group))
+  ) {
+    return true;
+  }
+  if (!isNgDef(value) && coreReflectProvidedIn(value) !== 'root') {
+    ngMocksUniverse.touches.add(value);
+  }
+  return false;
+};
 
 // Only enumerable data properties are dependency candidates. Accessors belong to the value itself.
-const visitProperties = (source: object, visit: (key: string | symbol, descriptor: PropertyDescriptor) => void) => {
-  const keys = [...Object.keys(source), ...Object.getOwnPropertySymbols(source)];
+const visitProperties = (
+  source: object,
+  visit: (key: string | symbol, descriptor: PropertyDescriptor) => void,
+  all = false,
+) => {
+  const keys = all ? ownKeys(source) : [...Object.keys(source), ...Object.getOwnPropertySymbols(source)];
   for (const key of keys) {
     const descriptor = Object.getOwnPropertyDescriptor(source, key);
-    if (descriptor?.enumerable) {
+    if (descriptor && (all || descriptor.enumerable)) {
       visit(key, descriptor);
     }
   }
@@ -46,9 +63,10 @@ const visitProperties = (source: object, visit: (key: string | symbol, descripto
 
 export const isForwardReference = (value: unknown) => typeof value === 'function' && '__forward_ref__' in value;
 
-const getValueDescriptors = (source: object, fields: string[]) => {
+const getValueDescriptors = (source: object, fields: string[], all: boolean) => {
   const properties = new Map<string | symbol, PropertyDescriptor>();
-  visitProperties(source, (key, descriptor) => properties.set(key, descriptor));
+  // MockService also copies non-enumerable properties and methods on callables.
+  visitProperties(source, (key, descriptor) => properties.set(key, descriptor), all);
   // Angular also reads inherited or hidden recipe and module wrapper fields.
   let dynamic = false;
   for (const key of fields) {
@@ -65,7 +83,7 @@ const getValueDescriptors = (source: object, fields: string[]) => {
   if (Array.isArray(source)) {
     properties.set('length', { value: source.length });
   }
-  return { properties, prototype: Object.getPrototypeOf(source), fields, dynamic };
+  return { properties, prototype: Object.getPrototypeOf(source), fields, dynamic, all };
 };
 
 export type TrackedValues = Map<object, ReturnType<typeof getValueDescriptors>>;
@@ -73,7 +91,7 @@ export type TrackedValues = Map<object, ReturnType<typeof getValueDescriptors>>;
 // Kept values can change in place without changing their provider recipe.
 export const hasChangedValues = (values: TrackedValues): boolean => {
   for (const [source, snapshot] of values) {
-    const current = getValueDescriptors(source, snapshot.fields);
+    const current = getValueDescriptors(source, snapshot.fields, snapshot.all);
     if (
       snapshot.dynamic ||
       current.dynamic ||
@@ -90,6 +108,7 @@ export const trackValue = (
   source: object,
   fields: string[] = [],
   values: TrackedValues | undefined = ngMocksUniverse.config.get('ngMocksRemappedValues'),
+  all = false,
 ) => {
   if (!values) {
     return undefined;
@@ -97,21 +116,29 @@ export const trackValue = (
   // A recipe can also appear in ordinary data. Preserve its additional tracked fields.
   const previous = values.get(source);
   const hasNewFields = previous && fields.some(key => previous.fields.indexOf(key) === -1);
-  if (previous && !hasNewFields) {
+  if (previous && !hasNewFields && (!all || previous.all)) {
     return previous;
   }
-  const snapshot = getValueDescriptors(source, previous ? [...new Set([...previous.fields, ...fields])] : fields);
+  const snapshot = getValueDescriptors(
+    source,
+    previous ? [...new Set([...previous.fields, ...fields])] : fields,
+    all || !!previous?.all,
+  );
   values.set(source, snapshot);
   return snapshot;
 };
 
 // Direct mocks own separate dependency snapshots. MockBuilder tracks the whole build.
-export const trackRemappedValue = (source: object, fields?: string[]): void => {
+const getRemappedValues = (): TrackedValues | undefined => {
   const choices = ngMocksUniverse.config.get('ngMocksGutsDependencies');
   if (choices) {
     choices.remappedValues ??= new Map();
   }
-  trackValue(source, fields, choices?.remappedValues);
+  return choices?.remappedValues;
+};
+
+export const trackRemappedValue = (source: object, fields?: string[]): void => {
+  trackValue(source, fields, getRemappedValues());
 };
 
 const hostBindings = ['inputs', 'outputs'];
@@ -129,8 +156,8 @@ const getDependencyFields = (entry: object): string[] => {
 };
 
 // A dependency can change inside a nested array without changing the outer list.
-export const trackDependencyList = (list: unknown[]): void => {
-  const snapshot = trackValue(list);
+export const trackDependencyList = (list: unknown[], tracked?: TrackedValues, owner?: unknown): void => {
+  const snapshot = trackValue(list, [], tracked);
   if (!snapshot) {
     return;
   }
@@ -142,16 +169,22 @@ export const trackDependencyList = (list: unknown[]): void => {
     }
     let entry: unknown = field.value;
     if (isEnvironmentProviders(entry)) {
-      const wrapper = trackValue(entry, ['ɵproviders'])!;
+      const wrapper = trackValue(entry, ['ɵproviders'], tracked)!;
       entry = wrapper.properties.get('ɵproviders')?.value;
     }
     if (Array.isArray(entry)) {
-      trackDependencyList(entry);
+      trackDependencyList(entry, tracked, owner);
     } else if (entry && typeof entry === 'object') {
       const fields = getDependencyFields(entry);
-      const recipe = trackValue(entry, fields)!;
+      const recipe = trackValue(entry, fields, tracked)!;
       for (const key of fields) {
-        if (isForwardReference(recipe.properties.get(key)?.value)) {
+        const reference = recipe.properties.get(key)?.value;
+        if (!isForwardReference(reference)) {
+          continue;
+        }
+        if (owner && key === 'useExisting') {
+          ngMocksUniverse.config.get('mockNgDefResolver').nodeAliases.push([owner, reference]);
+        } else {
           snapshot.dynamic = true;
           break;
         }
@@ -160,7 +193,7 @@ export const trackDependencyList = (list: unknown[]): void => {
       for (const key of fields === hostFields ? ['deps', ...hostBindings] : ['deps']) {
         const values = recipe.properties.get(key)?.value;
         if (Array.isArray(values)) {
-          trackDependencyList(values);
+          trackDependencyList(values, tracked);
         }
       }
     }
@@ -169,13 +202,13 @@ export const trackDependencyList = (list: unknown[]): void => {
 
 const omit = {};
 
-const copyValues = <T>(source: object, target: object, transform: (item: T) => unknown) => {
+const copyValues = <T>(source: object, target: object, transform: (item: T, key: string | symbol) => unknown) => {
   let removed = 0;
   visitProperties(source, (key, descriptor) => {
     const index =
       Array.isArray(source) && typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < source.length;
     if ('value' in descriptor) {
-      descriptor.value = transform(descriptor.value);
+      descriptor.value = transform(descriptor.value, key);
       if (descriptor.value === omit) {
         if (index) {
           removed += 1;
@@ -208,9 +241,6 @@ const filterSection = (entry: CacheEntry, key: string) => {
       changed = true;
       return omit;
     }
-    if (!isNgDef(token)) {
-      ngMocksUniverse.touches.add(token);
-    }
     return token;
   });
   if (changed) {
@@ -220,17 +250,88 @@ const filterSection = (entry: CacheEntry, key: string) => {
   }
 };
 
-const handleItem = (cache: Map<object, CacheEntry>, value: object, shared: Map<object, object>): object => {
+// A route can also appear in navigation data. Identify the routes before
+// copying shared values so their property order cannot change the result.
+const collectRoutes = (list: object[]) => {
+  const routes = new Set<object>();
+  const providers = new Set<object>();
+  const lists = new Set([list]);
+  for (const entries of lists) {
+    visitProperties(entries, (_, { value }) => {
+      routes.add(value);
+      const local = value && readField(value, 'providers');
+      if (Array.isArray(local)) {
+        // Excluded and overridden recipes bypass ordinary value traversal.
+        // Track the list before filtering, including nested forward references.
+        trackDependencyList(local, getRemappedValues());
+        providers.add(local);
+      }
+      const children = value && readField(value, 'children');
+      if (Array.isArray(children)) {
+        lists.add(children);
+      }
+    });
+  }
+  return { routes, providers };
+};
+
+// Only replace provider slots. The same token can also be the route's resolver.
+const routeProvider = (provider: unknown, lists: Set<object>) => {
+  if (Array.isArray(provider) || isEnvironmentProviders(provider)) {
+    lists.add(Array.isArray(provider) ? provider : provider.ɵproviders);
+    return undefined;
+  }
+  const entry = resolveModuleEntry(provider);
+  const { token } = entry;
+  if (ngMocksUniverse.isExcludedDef(trackReference(token)) || excludeInterceptors(entry)) {
+    return omit;
+  }
+  // A local registration does not supply the root injector's mock.
+  if (coreReflectProvidedIn(token) !== 'root') {
+    ngMocksUniverse.touches.add(token);
+  }
+  // Services registered only in route data have no module provider to override.
+  const override =
+    getRecipeOverride(entry) ??
+    (ngMocksUniverse.getResolution(token) === 'mock' ? mockProvider(entry.value) : undefined);
+  return override && entry.value !== token && isMultiProvider(entry) ? { ...override, multi: true } : override;
+};
+
+const isTitle = (key: string | symbol, item: unknown): item is AnyDeclaration<unknown> =>
+  key === 'title' && typeof item === 'function';
+
+const handleItem = (
+  cache: Map<object, CacheEntry>,
+  value: object,
+  shared: Map<object, object>,
+  routes?: ReturnType<typeof collectRoutes>,
+): object => {
   const mock = Array.isArray(value) ? [] : {};
   const entry: CacheEntry = { containers: [mock], mock, parents: new Set(), updated: false };
   cache.set(value, entry);
 
-  copyValues(value, mock, item => {
-    if (isExcludedReference(item)) {
+  copyValues(value, mock, (item, key) => {
+    if (routes?.providers.has(value)) {
+      const replacement = routeProvider(item, routes.providers);
+      if (replacement) {
+        entry.updated = true;
+        return replacement;
+      }
+      // Excluding a local registration can expose a parent provider.
+      // Its aliases and factory dependencies must still request that token.
+      if (item && typeof item === 'object' && 'provide' in item && !('useValue' in item)) {
+        return item;
+      }
+    }
+    // Only the route itself has a title resolver. Data can contain its own menu tree.
+    if (
+      isExcludedReference(item) ||
+      (isTitle(key, item) && routes?.routes.has(value) && isExcludedRouteToken(item, NG_MOCKS_RESOLVERS))
+    ) {
       entry.updated = true;
       return omit;
     }
-    const processed = replaceWithMocks(item, cache, shared);
+    const processed = replaceWithMocks(item, cache, shared, routes);
     const child = typeof item === 'object' && item && cache.get(item);
     if (child) {
       child.parents.add(entry);
@@ -249,7 +350,12 @@ const handleItem = (cache: Map<object, CacheEntry>, value: object, shared: Map<o
   return mock;
 };
 
-const replaceWithMocks = (value: any, cache: Map<object, CacheEntry>, shared: Map<object, object>): any => {
+const replaceWithMocks = (
+  value: any,
+  cache: Map<object, CacheEntry>,
+  shared: Map<object, object>,
+  routes?: ReturnType<typeof collectRoutes>,
+): any => {
   if (ngMocksUniverse.getResolution(value) === 'replace') {
     return ngMocksUniverse.getBuildDeclaration(value);
   }
@@ -269,12 +375,19 @@ const replaceWithMocks = (value: any, cache: Map<object, CacheEntry>, shared: Ma
   if (typeof value !== 'object' || !value || isNgDef(value, 't')) {
     return value;
   }
-  return shared.get(value) ?? cache.get(value)?.mock ?? handleItem(cache, value, shared);
+  return shared.get(value) ?? cache.get(value)?.mock ?? handleItem(cache, value, shared, routes);
 };
 
-const replaceWithMocksWrapper = (value: any, shared = new Map<object, object>()) => {
+interface SharedValues extends Map<object, object> {
+  routes?: Map<object, object>;
+}
+
+const replaceWithMocksWrapper = (value: any, values: SharedValues = new Map(), routes = false) => {
+  // Navigation providers can register the same pages. Resolver exclusion
+  // applies only to the router's copy, regardless of provider order.
+  const shared = routes ? (values.routes ??= new Map()) : values;
   const cache = new Map<object, CacheEntry>();
-  const result = replaceWithMocks(trackReference(value), cache, shared);
+  const result = replaceWithMocks(trackReference(value), cache, shared, routes ? collectRoutes(value) : undefined);
   const updated: CacheEntry[] = [];
   for (const entry of cache.values()) {
     if (entry.updated) {

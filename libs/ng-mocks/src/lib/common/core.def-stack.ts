@@ -1,3 +1,5 @@
+import type { NgModule } from '@angular/core';
+
 import { ModuleEntry } from './func.resolve-module-entry';
 
 interface Selection<K, V> {
@@ -40,11 +42,13 @@ export class DefResolutions<K, V> {
 
 export default class<K, V> {
   public afterImports?: Array<() => void>;
+  public rootModule?: NgModule;
   public resolveDeclaration?: (def: K) => V | undefined;
   // Each module and its wrappers share values only within the current resolution.
   public readonly providerValues = new Map<K, Map<object, object>>();
   public readonly moduleEntries = new Map<unknown, ModuleEntry>();
-  public readonly constructorRefs = new Map<unknown, unknown>();
+  public readonly dependencyRefs = new Map<unknown, unknown>();
+  public readonly nodeAliases: Array<[unknown, unknown]> = [];
   protected readonly live = new Map<K, Selection<K, V>>();
   protected current?: DefResolutions<K, V>;
 

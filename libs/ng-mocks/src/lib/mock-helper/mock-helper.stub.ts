@@ -1,4 +1,5 @@
 import { isReference } from '../common/core.helpers';
+import funcIsMock, { callableMocks } from '../common/func.is-mock';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getBindingKey, wrapperFields } from '../mock-render/func.binding';
 import { cloneWithDescriptors } from '../mock-service/helper.create-clone';
@@ -7,6 +8,7 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 import { copyStub, stubMember, writeBinding } from '../mock-service/helper.mock';
 import { getGeneratedAccessor } from '../mock-service/helper.mock-accessor';
 import { observeStubPlan } from '../mock-service/helper.spy-changed';
+import { getSpyCache, trackFactoryMock } from '../mock-service/spy-cache';
 import { MockedFunction } from '../mock-service/types';
 
 const getStubKeys = (source: object) => {
@@ -49,11 +51,24 @@ export const applyStubOverrides = (
   }
 };
 
-const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?: 'get' | 'set'): T => {
+const mockHelperStub = <T = MockedFunction>(
+  instance: any,
+  override: any,
+  style?: 'get' | 'set',
+  track = getSpyCache()?.resolving,
+): T => {
   if (typeof override === 'string' || typeof override === 'symbol' || typeof override === 'number') {
     const stub = stubMember<T>(instance, getBindingKey(override), style);
     observeStubPlan(stub);
+    trackFactoryMock(stub, instance);
     return stub;
+  }
+
+  // Each copied partial can change independently before a cached injector is reused.
+  if (track && override !== instance && isReference(override)) {
+    ngMocksUniverse.global
+      .get('builder:config')
+      ?.partials?.push({ source: override, properties: getStubDescriptors(override) });
   }
 
   // if someone is giving us a function, then we should swap instance and overrides.
@@ -63,6 +78,10 @@ const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?
   const skipProps: Array<string | symbol> = [];
   if (typeof override === 'function') {
     correctInstance = cloneWithDescriptors(override, copyStub.bind(undefined, override));
+    const source = typeof instance === 'function' ? callableMocks.get(instance) : instance;
+    if (funcIsMock(source)) {
+      callableMocks.set(correctInstance, source);
+    }
     applyOverrides = instance;
     skipProps.push(...Object.getOwnPropertyNames(correctInstance), ...Object.getOwnPropertySymbols(correctInstance));
   }
@@ -71,14 +90,7 @@ const mockHelperStub = <T = MockedFunction>(instance: any, override: any, style?
   return correctInstance;
 };
 
-// Each copied partial can change independently before a cached injector is reused.
-export const applyPartialMock = (instance: unknown, overrides: unknown) => {
-  const partials = ngMocksUniverse.global.get('builder:config')?.partials;
-  if (partials && overrides !== instance && isReference(overrides)) {
-    partials.push({ source: overrides, properties: getStubDescriptors(overrides) });
-  }
-
-  return mockHelperStub(instance, overrides);
-};
+export const applyPartialMock = (instance: unknown, overrides: unknown) =>
+  mockHelperStub(instance, overrides, undefined, true);
 
 export default mockHelperStub;

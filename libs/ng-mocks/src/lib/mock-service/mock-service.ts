@@ -1,16 +1,21 @@
 import coreDefineProperty from '../common/core.define-property';
+import { isReference, ownKeys, readField } from '../common/core.helpers';
 import { AnyType } from '../common/core.types';
 import funcGetName from '../common/func.get-name';
+import ngMocksUniverse from '../common/ng-mocks-universe';
 import mockHelperStub from '../mock-helper/mock-helper.stub';
 
 import checkIsClass from './check.is-class';
 import checkIsInst from './check.is-inst';
 import helperMockService from './helper.mock-service';
+import { trackValue, TrackedValues } from './helper.replace-with-mocks';
+import { trackFactoryMock } from './spy-cache';
 import { MockedFunction } from './types';
 
 interface MockCache {
   mocks: Map<unknown, unknown>;
   callbacks: Map<unknown, MockedFunction>;
+  values?: TrackedValues;
 }
 
 type MockServiceHandler = (cache: MockCache, service: any, prefix?: string, overrides?: any) => any;
@@ -36,9 +41,21 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
   ],
   [
     value => typeof value === 'function',
-    (cache, service, prefix) => {
+    (cache, service, prefix, callback) => {
       const value = helperMockService.mockFunction(`func:${prefix || funcGetName(service)}`);
       cache.callbacks.set(service, value);
+      // A callable service can also expose methods. Leave the spy's own API intact.
+      for (const key of ownKeys(service)) {
+        const method = readField(service, key);
+        if (typeof method === 'function' && !(key in value)) {
+          coreDefineProperty(
+            value,
+            key,
+            callback(cache, method, `${prefix || 'instance'}.${String(key)}`),
+            Object.prototype.propertyIsEnumerable.call(service, key),
+          );
+        }
+      }
 
       return value;
     },
@@ -60,7 +77,7 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
       const value = helperMockService.createMockFromPrototype(prototype, prefix, methodMocks, cache.callbacks);
       cache.mocks.set(service, value);
       swapMethodMocks(cache, methodMocks);
-      for (const property of [...Object.getOwnPropertyNames(service), ...Object.getOwnPropertySymbols(service)]) {
+      for (const property of ownKeys(service)) {
         const descriptor = Object.getOwnPropertyDescriptor(service, property);
         if (!descriptor || property === '__ngMocks') {
           continue;
@@ -92,6 +109,9 @@ const mockVariable = (cache: MockCache, service: any, prefix: string, callback: 
       continue;
     }
 
+    if (cache.values) {
+      trackValue(service, [], cache.values, true);
+    }
     return cache.mocks.get(service) ?? cache.callbacks.get(service) ?? createMock(cache, service, prefix, callback);
   }
 };
@@ -102,12 +122,13 @@ const mockVariable = (cache: MockCache, service: any, prefix: string, callback: 
 const mockService: MockServiceHandler = (cache, service, prefix = '', overrides): any => {
   const value: any = mockVariable(cache, service, prefix, mockService);
 
-  if (overrides) {
-    mockHelperStub(value, overrides);
-  }
-
-  return value;
+  // A callable override returns a new function with the remaining mock members.
+  return overrides ? mockHelperStub(value, overrides) : value;
 };
+
+// Internal providers must finish their overrides before tracking the retained spies.
+export const createMockService = (service: unknown, prefix?: string, overrides?: unknown, values?: TrackedValues) =>
+  mockService({ mocks: new Map(), callbacks: new Map(), values }, service, prefix, overrides);
 
 /**
  * MockService creates a mock instance out of an object or a class.
@@ -156,7 +177,11 @@ export function MockService<T>(service: AnyType<T>, overrides?: Partial<T>, spyN
 
 export function MockService(service: any, ...args: any[]): any {
   const prefix = args.length > 0 && typeof args[0] === 'string' ? args[0] : args[1];
-  const overrides = args.length > 0 && args[0] && typeof args[0] === 'object' ? args[0] : undefined;
+  const overrides = isReference(args[0]) ? args[0] : undefined;
 
-  return mockService({ mocks: new Map(), callbacks: new Map() }, service, prefix, overrides);
+  const current = ngMocksUniverse.global.get('builder:config');
+  const values = current?.spies?.resolving ? current.instanceValues : undefined;
+  const instance = createMockService(service, prefix, overrides, values);
+  trackFactoryMock(instance);
+  return instance;
 }

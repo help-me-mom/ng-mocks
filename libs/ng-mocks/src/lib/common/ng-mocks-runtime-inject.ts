@@ -8,24 +8,30 @@ import helperUseFactory from '../mock-service/helper.use-factory';
 
 import coreDefineProperty from './core.define-property';
 import { flatten } from './core.helpers';
-import coreReflectProvidedIn from './core.reflect.provided-in';
+import coreReflectProvidedIn, { getInjectableDefinition } from './core.reflect.provided-in';
 import funcExtractForwardRef from './func.extract-forward-ref';
 import funcGetType from './func.get-type';
 import { isNeverMockProvider, protectEffectDependency } from './func.is-never-mock-provider';
 import { isNgInjectionToken } from './func.is-ng-injection-token';
+import { isServiceProvider } from './func.resolve-module-entry';
 import { observeFormDeclaration } from './ng-mocks-form-declarations';
-import withDeclarationInjector from './ng-mocks-runtime-inject-declaration';
+import withDeclarationInjector, { getPendingFactories } from './ng-mocks-runtime-inject-declaration';
+import { testBedDefaults } from './ng-mocks-test-bed-providers';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
 interface RuntimeInjectConfig {
   aliases: Map<unknown, unknown>;
+  realTokens: Map<unknown, InjectionToken<unknown>>;
+  sources: Set<Set<unknown>>;
   declarations: Set<unknown>;
+  nodeProviders: Set<object>;
+  restorers: Array<() => void>;
   injector: any;
   mockRoots: boolean;
   moduleServices: Set<unknown>;
   mocks: Map<any, any>;
   scopedMocks: Map<any, any>;
-  policies?: RootDependencyPolicies;
+  policies: Map<unknown, RootDependencyPolicies>;
   overrides: Map<unknown, unknown>;
   construction?: Construction;
   factoryOwner?: Construction;
@@ -42,6 +48,7 @@ interface Construction {
 
 // The entry that installed the TestBed reset hook must restore all active injectors.
 const installed = getGlobalState('inject:runtime', () => new Map<Injector, RuntimeInjectConfig>());
+export const automaticRoots = getGlobalState('inject:automatic', () => new WeakMap<object, boolean>());
 
 const shouldMock = (provide: any, config: RuntimeInjectConfig, policy?: 'keep' | 'mock'): boolean => {
   if (
@@ -90,40 +97,76 @@ const getMock = (provide: any, config: RuntimeInjectConfig, owner: Construction,
   return cache.get(provide);
 };
 
-const collectRootProviders = (testModuleType: unknown, roots: Set<unknown>): Map<unknown, unknown> => {
+// Ivy selects a value or a factory before an alias. Leave framework aliases to Angular.
+const getAlias = (provider: Provider, token: unknown) =>
+  provider &&
+  typeof provider === 'object' &&
+  'useExisting' in provider &&
+  !('useValue' in provider) &&
+  !('useFactory' in provider && provider.useFactory) &&
+  !isNeverMockProvider(token)
+    ? provider.useExisting
+    : undefined;
+
+const collectRootProviders = (testModuleType: unknown, roots: Set<unknown>) => {
   const aliases = new Map<unknown, unknown>();
+  const moduleServices = new Set<unknown>();
+  const realTokens = new Map<unknown, InjectionToken<unknown>>();
   // Angular returns recipes in registration order, including imported modules and TestBed overrides.
-  for (const provider of flatten<Provider>((angularCore as any).importProvidersFrom(testModuleType))) {
+  for (const registration of flatten<Provider>((angularCore as any).importProvidersFrom(testModuleType))) {
+    const provider: Provider = funcExtractForwardRef(registration);
     const token = funcGetType(provider);
     roots.add(token);
-    // Let Angular resolve framework aliases such as the change detection scheduler.
-    if (
-      provider &&
-      typeof provider === 'object' &&
-      'useExisting' in provider &&
-      !provider.multi &&
-      !isNeverMockProvider(token)
-    ) {
-      aliases.set(token, provider.useExisting);
+    // TestBed can add a factory or class after the builder records its module services.
+    if (isServiceProvider(provider) && !isNeverMockProvider(token)) {
+      moduleServices.add(token);
+    }
+    // A scoped keep can come from another builder. Only bypass an automatic
+    // mock if it still wins after TestBed applies all explicit registrations.
+    const definition = automaticRoots.has(provider) && getInjectableDefinition(token);
+    if (definition && definition.providedIn === 'root') {
+      realTokens.set(
+        token,
+        new InjectionToken('ng-mocks real root dependency', { providedIn: 'any', factory: definition.factory }),
+      );
+    } else {
+      realTokens.delete(token);
+    }
+    const alias = getAlias(provider, token);
+    if (alias && !('multi' in provider && provider.multi)) {
+      aliases.set(token, alias);
     } else {
       aliases.delete(token);
     }
   }
-  return aliases;
+  return { aliases, moduleServices, realTokens };
 };
 
-const resolveRootAlias = (provide: unknown, aliases: Map<unknown, unknown>): unknown => {
+const resolveRootAlias = (provide: unknown, alias: unknown, aliases: Map<unknown, unknown>): unknown => {
   const seen = new Set([provide]);
-  let target = provide;
-  do {
-    target = funcExtractForwardRef(aliases.get(target));
+  let target = funcExtractForwardRef(alias);
+  while (aliases.has(target)) {
     if (seen.has(target)) {
       return provide; // Angular reports circular aliases.
     }
     seen.add(target);
-  } while (aliases.has(target));
+    target = funcExtractForwardRef(aliases.get(target));
+  }
   // Leave ordinary aliases and their injection flags to Angular.
   return coreReflectProvidedIn(target) === 'root' ? target : provide;
+};
+
+const getConstructionOwner = (
+  config: RuntimeInjectConfig,
+  direct: Construction | undefined,
+  provide: unknown,
+): Construction | undefined => {
+  // A freshly created provider can share a constructor parameter or a root already requested by a field.
+  if (direct || config.factoryOwner?.parameters?.has(provide)) {
+    return direct ?? config.factoryOwner;
+  }
+  // Node providers can request a root in a field initializer. They use the test-wide policy.
+  return config.construction && !config.factoryOwner && config.mockRoots ? {} : undefined;
 };
 
 const installInjector = (config: RuntimeInjectConfig): (() => void) => {
@@ -141,33 +184,35 @@ const installInjector = (config: RuntimeInjectConfig): (() => void) => {
       const construction = config.construction;
       const factoryOwner = config.factoryOwner;
       const direct = construction?.policy && construction.request !== provide ? undefined : construction;
-      // A freshly created provider can share an eligible constructor parameter or a root already requested by a field.
-      let owner = direct ?? (factoryOwner?.parameters?.has(provide) ? factoryOwner : undefined);
-      // Node providers can request a root in a field initializer. They use the test-wide policy.
-      if (!owner && construction && !factoryOwner && config.mockRoots) {
-        owner = {};
-      }
-      if (!skipSelf && config.aliases.has(provide) && !config.overrides.has(provide)) {
+      let owner = getConstructionOwner(config, direct, provide);
+      // Angular injects a multi entry under its actual recipe. A forwardRef can return a new object on each read.
+      const multi = provide && typeof provide === 'object' && provide.multi === true;
+      let serviceToken = multi ? funcGetType(provide) : provide;
+      const alias = multi ? getAlias(provide, serviceToken) : config.aliases.get(provide);
+      if (!skipSelf && alias && !config.overrides.has(provide)) {
+        // A per-declaration choice cannot change a shared array in the module injector.
+        if (!owner && multi && !factoryOwner?.policy) {
+          owner = factoryOwner;
+        }
         // A shared alias can already contain the real service when a field discovers the mock.
-        const target = resolveRootAlias(provide, config.aliases);
-        if (owner || config.mocks.has(target)) {
+        const target = resolveRootAlias(provide, alias, config.aliases);
+        if (target !== provide && (owner || config.mocks.has(target))) {
           provide = target;
+          // A supplied class still owns the policy for its injected fields.
+          serviceToken = target;
         }
       }
       const usePolicy = !skipSelf && !config.overrides.has(provide);
       if (usePolicy && owner?.policy !== 'keep' && config.mocks.has(provide)) {
         return config.mocks.get(provide);
       }
-      // Imported services have no TestBed provider to wrap. Let Angular construct
-      // the service in its own injector and apply the requested policy to its fields.
+      // An override selects the factory itself. Its dependencies still use the test-wide policy.
       // A scoped keep ends at the direct dependency. Its fields follow the test-wide policy.
-      // Angular resolves each multi entry under its recipe. Look up the public token for that entry.
-      const serviceToken =
-        provide && typeof provide === 'object' && provide.multi === true ? funcGetType(provide) : provide;
       const service =
-        usePolicy &&
+        !skipSelf &&
+        config.mockRoots &&
         (config.moduleServices.has(serviceToken) ||
-          (config.mockRoots && owner?.policy === 'keep' && coreReflectProvidedIn(provide) === 'root'));
+          (usePolicy && owner?.policy === 'keep' && coreReflectProvidedIn(provide) === 'root'));
       if (!construction && !factoryOwner && !service) {
         return original.call(this, provide, ...args);
       }
@@ -181,7 +226,7 @@ const installInjector = (config: RuntimeInjectConfig): (() => void) => {
         if (usePolicy && owner && shouldMock(provide, config, owner.policy)) {
           return getMock(provide, config, owner, original);
         }
-        const realToken = usePolicy && owner?.policy === 'keep' && config.policies!.realTokens!.get(provide);
+        const realToken = usePolicy && owner?.policy === 'keep' && config.realTokens.get(provide);
         return original.call(this, realToken || provide, ...args);
       } finally {
         config.factoryOwner = factoryOwner;
@@ -200,6 +245,24 @@ const installInjector = (config: RuntimeInjectConfig): (() => void) => {
   };
 };
 
+// A component's providers can be created long after its own factory returns.
+// Only the pending provider slots share the test-wide policy. Directives have their own settings.
+const installNodeProviders = (config: RuntimeInjectConfig, ...[view, node]: Parameters<typeof getPendingFactories>) => {
+  for (const entry of getPendingFactories(view, node, node.directiveStart)) {
+    if (config.nodeProviders.has(entry)) {
+      continue;
+    }
+    config.nodeProviders.add(entry);
+    const original = entry.factory;
+    entry.factory = function (this: unknown, ...args: unknown[]) {
+      return runRuntimeInject(config.injector, () => original.apply(this, args));
+    };
+    config.restorers.push(() => {
+      entry.factory = original;
+    });
+  }
+};
+
 const installDeclaration = (declaration: any, config: RuntimeInjectConfig, restorers: Array<() => void>): void => {
   const definition = declaration.ɵcmp ?? declaration.ɵdir ?? declaration.ɵpipe;
   // A TestBed flush replaces the injector. Its restoration must retain the
@@ -213,14 +276,15 @@ const installDeclaration = (declaration: any, config: RuntimeInjectConfig, resto
 
   definition.factory = function (this: any, ...args: any[]): any {
     const previous = config.construction;
-    const policy = config.policies?.declarations.get(declaration);
+    const policies = config.policies.get(declaration);
+    const policy = policies?.declarations.get(declaration);
     const owner: Construction = policy
-      ? { policy, parameters: new Set(config.policies!.constructorParameters.get(declaration)) }
+      ? { policy, parameters: new Set(policies!.constructorParameters.get(declaration)) }
       : {};
     config.construction = owner;
     try {
       const create = () => factory.apply(this, args);
-      return policy
+      const instance = policy
         ? withDeclarationInjector(create, (token, get) => {
             const previousFactoryOwner = config.factoryOwner;
             owner.request = token;
@@ -234,6 +298,10 @@ const installDeclaration = (declaration: any, config: RuntimeInjectConfig, resto
             }
           })
         : create();
+      if (config.mockRoots && definition.providersResolver) {
+        installNodeProviders(config, ...(args.slice(-2) as Parameters<typeof getPendingFactories>));
+      }
+      return instance;
     } finally {
       config.construction = previous;
     }
@@ -262,7 +330,8 @@ export const installRuntimeInject = (
     moduleServices?: Set<unknown>;
   } = {},
 ): void => {
-  if (installed.has(injector)) {
+  const active = installed.get(injector);
+  if (active?.sources.has(declarations)) {
     return;
   }
   if (mockRoots || policies) {
@@ -272,26 +341,34 @@ export const installRuntimeInject = (
   // A flush can retain the previous injector. Transfer this module's shared
   // factories and views only when its replacement takes over.
   for (const previous of installed.values()) {
-    if (previous.declarations === declarations) {
+    if (previous.sources.has(declarations)) {
       previous.restoreDeclarations();
     }
   }
 
-  const restorers: Array<() => void> = [];
+  const restorers: Array<() => void> = active?.restorers ?? [];
   const { compiler } = getTestBed() as unknown as {
     compiler: { testModuleType: unknown; providerOverridesByToken: Map<unknown, unknown> };
   };
-  const roots = decisions ? new Set(decisions) : touches;
-  const config: RuntimeInjectConfig = {
-    aliases: decisions ? collectRootProviders(compiler.testModuleType, roots) : new Map(),
-    declarations,
+  const roots = new Set(decisions ?? touches);
+  // Reuse the testing injector's value, including any local override of a global mock.
+  for (const token of testBedDefaults.keys()) {
+    roots.add(token);
+  }
+  let restoreInjector: () => void;
+  const config: RuntimeInjectConfig = active ?? {
+    // TestBed can add aliases after the builder has made its keep and exclude decisions.
+    ...collectRootProviders(compiler.testModuleType, roots),
+    declarations: new Set(),
+    nodeProviders: new Set(),
+    sources: new Set(),
+    restorers,
     injector,
     mockRoots,
-    moduleServices,
     mocks: new Map(),
     scopedMocks: new Map(),
-    policies,
-    // TestBed records user overrides and ngMocks.globalMock overrides here before creating the environment injector.
+    policies: new Map(),
+    // TestBed records explicit overrides before creating the environment injector.
     overrides: compiler.providerOverridesByToken,
     restoreDeclarations: () => {
       while (restorers.length > 0) {
@@ -307,8 +384,26 @@ export const installRuntimeInject = (
     touches: roots,
   };
 
-  installed.set(injector, config);
-  const restoreInjector = installInjector(config);
+  // Several builders can contribute declarations to a single testing module.
+  config.sources.add(declarations);
+  if (active) {
+    config.mockRoots ||= mockRoots;
+    for (const token of roots) {
+      config.touches.add(token);
+    }
+  } else {
+    installed.set(injector, config);
+    restoreInjector = installInjector(config);
+    injector.onDestroy(config.restore);
+  }
+  for (const service of moduleServices) {
+    config.moduleServices.add(service);
+  }
+  if (policies) {
+    for (const declaration of policies.declarations.keys()) {
+      config.policies.set(declaration, policies);
+    }
+  }
   // A component's cached TView retains child factories, including those inside embedded templates.
   // Compile fresh views with this injector's factories and return the previous views during teardown.
   for (const component of components) {
@@ -320,10 +415,11 @@ export const installRuntimeInject = (
     });
   }
   for (const declaration of declarations) {
-    installDeclaration(declaration, config, restorers);
+    if (!config.declarations.has(declaration)) {
+      config.declarations.add(declaration);
+      installDeclaration(declaration, config, restorers);
+    }
   }
-
-  injector.onDestroy(config.restore);
 };
 
 export const runRuntimeInject = (injector: any, factory: () => any): any => {

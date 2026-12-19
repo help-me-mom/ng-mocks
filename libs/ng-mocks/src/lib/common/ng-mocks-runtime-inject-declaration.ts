@@ -31,10 +31,10 @@ export const getProviderStart = (node: Node) => {
 };
 
 // Angular passes the view and node as the last two arguments to an Ivy factory.
-export const getPendingFactories = (view: View, node: Node) => {
+export const getPendingFactories = (view: View, node: Node, end = node.directiveEnd) => {
   const pending: NodeFactory[] = [];
   // Only another factory on the owner's own node can start a different request at the same location.
-  for (let index = getProviderStart(node); index < node.directiveEnd; index += 1) {
+  for (let index = getProviderStart(node); index < end; index += 1) {
     const entry = view[index];
     if (entry === view[1].blueprint[index] && entry.resolving === false) {
       pending.push(entry);

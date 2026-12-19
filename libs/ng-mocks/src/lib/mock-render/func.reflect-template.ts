@@ -12,6 +12,7 @@ import { isNgDef } from '../common/func.is-ng-def';
 import { isStandalone } from '../common/func.is-standalone';
 import stripSelectorExclusions from '../common/func.strip-selector-exclusions';
 import { hasBindingOverrides, rememberTemplateOverrides } from '../common/ng-mocks-template-overrides';
+import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 import resolvePublicBindings from '../resolve/resolve-public-bindings';
@@ -68,6 +69,7 @@ const registerTemplateMiddleware = (template: Type<unknown>, meta: Directive): v
   funcInheritDefinition(child, template);
   rememberTemplateOverrides(alias);
   TestBed.configureTestingModule({
+    ...getTestModuleOptions(),
     [isStandalone(child) ? 'imports' : 'declarations']: [child],
   });
 };
