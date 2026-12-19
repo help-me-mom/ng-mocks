@@ -284,13 +284,14 @@ const appendBindingKey = (
 ) => {
   // Reflection can recreate input records while a TestBed override is active.
   cacheKey.push(inputs.length, wrapperOutputs.length);
-  for (const input of inputs) {
-    const { name, alias, isSignal, required, transform } = funcDirectiveIoParse(input);
+  for (let index = 0; index < inputs.length; index += 1) {
+    const { name, alias, isSignal, required, transform } = funcDirectiveIoParse(inputs[index]);
     cacheKey.push(name, alias, isSignal, required, transform);
   }
   cacheKey.push(...wrapperOutputs, hostSignals.length);
   // The same exposure can forward to a different signal host or field.
-  for (const { directive, input, name } of hostSignals) {
+  for (let index = 0; index < hostSignals.length; index += 1) {
+    const { directive, input, name } = hostSignals[index];
     cacheKey.push(getSourceOfMock(directive), input, name);
   }
   // An override can keep the public names but change which fields share them.
@@ -311,8 +312,8 @@ const addHostInputs = (
   // Resolve each exposure to the field on this host before grouping inherited aliases.
   const definitions = getRenderBindings(directive, coreReflectDirectiveResolve(directive), 'inputs');
   const fields: DirectiveIo[] = [];
-  for (const exposed of inputs) {
-    const { name, alias } = funcDirectiveIoParse(exposed);
+  for (let index = 0; index < inputs.length; index += 1) {
+    const { name, alias } = funcDirectiveIoParse(inputs[index]);
     const field = findBinding(definitions, name);
     if (!field) {
       continue;
@@ -412,10 +413,13 @@ export default (
   const { names: inputBindings, recipients } = getPublicNames(inputs);
   const wrapperInputs = getWrapperBindings(inputBindings, bindings);
   const wrapperOutputs = bindings ? getWrapperBindings(getPublicNames(outputs).names, bindings) : [];
-  const { selector, attribute, bound, middleware } = getTemplateSelector(template, meta.selector, inputBindings, [
-    ...wrapperInputs,
-    ...wrapperOutputs,
-  ]);
+  const { selector, attribute, bound, middleware } = getTemplateSelector(
+    template,
+    meta.selector,
+    inputBindings,
+    wrapperInputs,
+    wrapperOutputs,
+  );
   // Only a generated selector needs the specific class it extends.
   if (meta.selector && !middleware) {
     cacheKey[0] = getSourceOfMock(template);
@@ -434,7 +438,8 @@ export default (
   if (current && matchesWrapper(current, cacheKey)) {
     return activate(current);
   }
-  for (const cached of caches) {
+  for (let index = 0; index < caches.length; index += 1) {
+    const cached = caches[index];
     if (matchesWrapper(cached, cacheKey)) {
       return activate(cached);
     }

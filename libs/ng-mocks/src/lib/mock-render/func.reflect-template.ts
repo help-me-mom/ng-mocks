@@ -17,6 +17,7 @@ import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 import resolvePublicBindings from '../resolve/resolve-public-bindings';
 
+import { isStylingInput } from './func.generate-template';
 import funcInheritDefinition from './func.inherit-definition';
 
 const registerTemplateMiddleware = (template: Type<unknown>, meta: Directive): void => {
@@ -87,12 +88,14 @@ export const getRenderBindings = (type: Type<unknown>, meta: Directive, key: 'in
     return original;
   }
   const remaining = new Map<string, DirectiveIo>();
-  for (const binding of active) {
+  for (let index = 0; index < active.length; index += 1) {
+    const binding = active[index];
     const { name, alias } = funcDirectiveIoParse(binding);
     remaining.set(alias || name, binding);
   }
   const bindings: DirectiveIo[] = [];
-  for (const binding of original) {
+  for (let index = 0; index < original.length; index += 1) {
+    const binding = original[index];
     const { name, alias } = funcDirectiveIoParse(binding);
     if (remaining.delete(alias || name)) {
       bindings.push(binding);
@@ -105,8 +108,8 @@ export const getPublicNames = (definitions: DirectiveIo[]) => {
   // A single public binding can target the declaration and one or more hosts.
   const names: string[] = [];
   const recipients = new Map<string, number>();
-  for (const definition of definitions) {
-    const { name, alias } = funcDirectiveIoParse(definition);
+  for (let index = 0; index < definitions.length; index += 1) {
+    const { name, alias } = funcDirectiveIoParse(definitions[index]);
     const key = alias || name;
     const count = recipients.get(key) || 0;
     if (!count) {
@@ -121,8 +124,8 @@ export const getPublicNames = (definitions: DirectiveIo[]) => {
 export const getInputBindings = (inputs: DirectiveIo[], bindings?: unknown[] | null) => {
   const signals = new Map<string, string>();
   const aliases = new Map<string, string>();
-  for (const definition of inputs) {
-    const { name, alias, isSignal } = funcDirectiveIoParse(definition);
+  for (let index = 0; index < inputs.length; index += 1) {
+    const { name, alias, isSignal } = funcDirectiveIoParse(inputs[index]);
     if (alias && (!bindings || bindings.indexOf(alias) !== -1)) {
       // When inherited aliases target one field, the last initial binding wins.
       aliases.set(name, alias);
@@ -207,10 +210,22 @@ export const getTemplateSelector = (
   template: Type<unknown>,
   selector: string | undefined,
   inputs: string[],
-  bindings: string[],
+  boundInputs: string[],
+  boundOutputs: string[],
 ) => {
   if (selector === undefined || isElementSelector(selector)) {
     return { selector };
+  }
+
+  // Ivy forwards styling inputs separately from selector attributes.
+  // View Engine matches these bindings directly. Listeners match in both.
+  const bindings = [...boundOutputs];
+  for (let index = 0; index < boundInputs.length; index += 1) {
+    const name = boundInputs[index];
+    if (isStylingInput(template, name)) {
+      continue;
+    }
+    bindings.push(name);
   }
 
   // A bound attribute selects the original declaration. A clone would match alongside it.

@@ -118,7 +118,8 @@ const collectRootProviders = (testModuleType: unknown, roots: Set<unknown>) => {
     const token = funcGetType(provider);
     roots.add(token);
     // TestBed can add a factory or class after the builder records its module services.
-    if (isServiceProvider(provider) && !isNeverMockProvider(token)) {
+    const alias = getAlias(provider, token);
+    if (isServiceProvider(provider, !!alias) && !isNeverMockProvider(token)) {
       moduleServices.add(token);
     }
     // A scoped keep can come from another builder. Only bypass an automatic
@@ -132,7 +133,6 @@ const collectRootProviders = (testModuleType: unknown, roots: Set<unknown>) => {
     } else {
       realTokens.delete(token);
     }
-    const alias = getAlias(provider, token);
     if (alias && !('multi' in provider && provider.multi)) {
       aliases.set(token, alias);
     } else {

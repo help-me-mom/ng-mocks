@@ -15,7 +15,7 @@ import {
   ModuleEntry,
   resolveModuleEntry,
 } from '../common/func.resolve-module-entry';
-import { originalProvider } from '../common/func.resolve-provider';
+import { getProviderRecipeKey, originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse, { getDeclarationConfig } from '../common/ng-mocks-universe';
 import { generatedEntries } from '../mock/check-guts-cache';
 
@@ -72,7 +72,8 @@ const createFromResolution = (
 export const excludeInterceptors = (entry: ModuleEntry): boolean => {
   const { value: provider, token: provide } = entry;
   if (provide === HTTP_INTERCEPTORS && provide !== provider && ngMocksUniverse.isExcludedDef(NG_MOCKS_INTERCEPTORS)) {
-    if ('useFactory' in provider || 'useValue' in provider) {
+    const key = getProviderRecipeKey(provider);
+    if (key === 'useFactory' || key === 'useValue') {
       return true;
     }
     const existing = getProviderAlias(entry);

@@ -2,6 +2,7 @@ import { extractDependency } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { resolveForwardRef } from '../../common/func.extract-forward-ref';
 import { getProviderTarget, ModuleEntry } from '../../common/func.resolve-module-entry';
+import { getProviderRecipeKey, readProviderAlias } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { ProviderRecipes } from '../../mock-module/mark-providers';
 
@@ -30,20 +31,27 @@ export default (mockRoots: boolean) => {
   for (const [token, entries] of [...recipes, ...nodes]) {
     const moduleProviders = recipes.get(token) === entries;
     const targets = constructors.get(token) ?? new Map<unknown, boolean>();
-    for (const provider of entries) {
+    for (let index = 0; index < entries.length; index += 1) {
+      const registration = entries[index];
+      const { provider, fallback } = registration;
       const entry: ModuleEntry | undefined = moduleEntries.get(provider);
-      const deps = 'deps' in provider && provider.deps;
+      const key = getProviderRecipeKey(provider, fallback ? 'constructor' : undefined, entry ?? registration);
+      if (key === 'useValue') {
+        continue;
+      }
+      const deps = key !== 'useExisting' && 'deps' in provider && provider.deps;
+      const recipe: { useClass?: unknown } = provider;
       if (Array.isArray(deps)) {
         // Multi providers can combine recipes from a kept module and the test.
-        const keep = !mockRoots && moduleProviders && keptRecipes.has(provider);
+        const keep = !mockRoots && moduleProviders && keptRecipes.has(registration);
         extractDependency(deps, keep ? moduleDependencies : dependencies, references);
-      } else if ('useClass' in provider) {
-        const target = entry ? getProviderTarget(entry, 'useClass') : resolveForwardRef(provider.useClass, references);
-        targets.set(target, moduleProviders && supplied.has(provider));
-      } else if (mockRoots && 'useExisting' in provider) {
+      } else if (key === 'useClass' || (!key && fallback)) {
+        const target = key && (entry ? getProviderTarget(entry, key) : resolveForwardRef(recipe.useClass, references));
+        targets.set(target || fallback, moduleProviders && supplied.has(registration));
+      } else if (mockRoots && key === 'useExisting') {
         const target = entry
-          ? getProviderTarget(entry, 'useExisting')
-          : resolveForwardRef(provider.useExisting, references);
+          ? getProviderTarget(entry, key)
+          : resolveForwardRef(readProviderAlias(provider, registration), references);
         if (coreReflectProvidedIn(target) === 'root') {
           dependencies.add(target);
         }

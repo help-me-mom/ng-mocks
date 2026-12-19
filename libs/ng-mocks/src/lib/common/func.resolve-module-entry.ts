@@ -3,6 +3,7 @@ import { AnyDeclaration, Type } from './core.types';
 import { resolveForwardRef } from './func.extract-forward-ref';
 import funcGetType from './func.get-type';
 import { NgModuleWithProviders } from './func.is-ng-module-def-with-providers';
+import { getProviderRecipeKey, readProviderAlias } from './func.resolve-provider';
 import type { resolveModuleOverrides } from './ng-mocks-module-overrides';
 import ngMocksUniverse from './ng-mocks-universe';
 
@@ -24,6 +25,12 @@ export const withMockResolver = <T>(resolve: () => T): T => {
 export const resolveImport = (def: unknown) =>
   ngMocksUniverse.config.get('mockNgDefResolver').get(def) ?? ngMocksUniverse.getBuildDeclaration(def);
 
+export interface ProviderRegistration {
+  provider: object;
+  fallback: unknown;
+  rawAlias?: unknown;
+}
+
 interface HostAliases {
   inputs?: string[];
   outputs?: string[];
@@ -41,7 +48,7 @@ export interface ModuleEntry {
   recipe?: string;
   // Generated factories read this field at injection time.
   mockSource?: 'useClass' | 'useExisting' | 'useValue';
-  registration?: object;
+  registration?: ProviderRegistration;
   superseded?: boolean;
   rawAlias?: unknown;
   useClass?: unknown;
@@ -62,8 +69,12 @@ export const getHostAliases = (entry: ModuleEntry) => {
 export const getProviderAlias = (entry: ModuleEntry) => {
   if (!('rawAlias' in entry)) {
     const { value } = entry;
-    const hasAlias = value && typeof value === 'object' && 'useExisting' in value;
-    entry.rawAlias = hasAlias ? value.useExisting : undefined;
+    const hasAlias =
+      value &&
+      typeof value === 'object' &&
+      'useExisting' in value &&
+      getProviderRecipeKey(value, undefined, entry) === 'useExisting';
+    entry.rawAlias = hasAlias ? readProviderAlias(value, entry) : undefined;
     // An empty alias skips target resolution. A later build can replace it with a kept token.
     if (hasAlias && !entry.rawAlias) {
       entry.useExisting = entry.rawAlias;
@@ -91,9 +102,12 @@ export const isMultiProvider = (entry: ModuleEntry): boolean => {
 };
 
 // Angular can construct a class that uses inject() without @Injectable.
-export const isServiceProvider = (provider: unknown) =>
-  typeof provider === 'function' ||
-  (!!provider && typeof provider === 'object' && !('useValue' in provider) && !('useExisting' in provider));
+export const isServiceProvider = (provider: unknown, alias?: boolean) => {
+  if (!provider || typeof provider !== 'object' || 'useValue' in provider) {
+    return typeof provider === 'function';
+  }
+  return alias === undefined ? getProviderRecipeKey(provider, 'data') !== 'useExisting' : !alias;
+};
 
 // Even an empty dependency list selects a separate provider instead of the declared class.
 export const hasProviderDeps = (entry: ModuleEntry): boolean => {

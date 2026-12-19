@@ -1,5 +1,6 @@
 import { Provider } from '@angular/core';
 
+import { ownKeys } from '../common/core.helpers';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { isNeverMockProvider } from '../common/func.is-never-mock-provider';
 import {
@@ -8,6 +9,7 @@ import {
   ModuleEntry,
   resolveModuleEntry,
 } from '../common/func.resolve-module-entry';
+import { getProviderRecipeKey } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import helperDefinePropertyDescriptor from './helper.define-property-descriptor';
@@ -16,10 +18,11 @@ import helperUseFactory from './helper.use-factory';
 import { createMockService } from './mock-service';
 
 const applyMissingClassProperties = (instance: any, useClass: unknown) => {
-  const existing = [...Object.getOwnPropertyNames(instance), ...Object.getOwnPropertySymbols(instance)];
+  const existing = ownKeys(instance);
   const child = createMockService(useClass);
-
-  for (const name of [...Object.getOwnPropertyNames(child), ...Object.getOwnPropertySymbols(child)]) {
+  const keys = ownKeys(child);
+  for (let index = 0; index < keys.length; index += 1) {
+    const name = keys[index];
     if (existing.indexOf(name) !== -1) {
       continue;
     }
@@ -35,9 +38,10 @@ export const providerPartials = new WeakMap<object, PartialOverride>();
 
 export const createClassMock = (entry: ModuleEntry, override?: PartialOverride) => {
   const { value: provider, token: provide } = entry;
-  if (provider !== provide && 'useClass' in provider) {
+  const key = provider === provide ? undefined : getProviderRecipeKey(provider);
+  if (key === 'useClass') {
     entry.mockSource = 'useClass';
-  } else if (provider !== provide && 'useExisting' in provider && !('useExisting' in entry)) {
+  } else if (key === 'useExisting' && !('useExisting' in entry)) {
     entry.mockSource = 'useExisting';
   }
   return helperUseFactory(
@@ -66,7 +70,8 @@ const normalizePrimitivesMap: Array<[(value: any) => boolean, any]> = [
 ];
 
 const normalizePrimitives = (value: any): any => {
-  for (const [check, result] of normalizePrimitivesMap) {
+  for (let index = 0; index < normalizePrimitivesMap.length; index += 1) {
+    const [check, result] = normalizePrimitivesMap[index];
     if (check(value)) {
       return result;
     }
@@ -121,17 +126,18 @@ const handleProvider = (entry: ModuleEntry, useFactory: boolean) => {
   }
 
   let mockProvider: any;
+  const key = getProviderRecipeKey(provider);
   // istanbul ignore else
-  if ('useValue' in provider) {
+  if (key === 'useValue') {
     entry.mockSource = 'useValue';
     mockProvider = createValueProvider(provider, provide);
-  } else if ('useExisting' in provider) {
+  } else if (key === 'useExisting') {
     // An explicit mock of the alias must leave its real target alone.
     mockProvider =
       ngMocksUniverse.getResolution(provide) === 'mock' ? helperUseFactory(provide, () => undefined) : provider;
-  } else if ('useClass' in provider) {
+  } else if (key === 'useClass') {
     mockProvider = createClassProvider(entry);
-  } else if ('useFactory' in provider) {
+  } else if (key === 'useFactory') {
     mockProvider = helperUseFactory(provide, () => ({}));
   }
 

@@ -8,6 +8,9 @@ export const wrapperValueKeys = getGlobalState(
   () => new WeakMap<object, ReadonlyArray<string | symbol>>(),
 );
 
+// Some Ivy compilers forward template styling inputs without recording their names on the anchor.
+export const anchorInputs = getGlobalState('render:anchorInputs', () => new WeakMap<object, readonly PropertyKey[]>());
+
 type Binding = { get: (name?: string | symbol) => unknown; set: (value: unknown) => void };
 type BindingSource = { source: Record<keyof any, unknown>; key: string | symbol; get: Binding['get'] };
 type BindingTarget = BindingSource | { read?: () => unknown; key: string | symbol; owner?: object; prototype?: object };
