@@ -159,9 +159,9 @@ describe('MockBuilder:kept module dependencies', () => {
         },
       ],
     })
-    class ServiceModule {}
+    class ServiceFactoryModule {}
 
-    await MockBuilder(ServiceModule).provide(TargetService);
+    await MockBuilder(ServiceFactoryModule).provide(TargetService);
 
     expect(
       isMockOf(ngMocks.get(TargetService).dependency, RootDependency),
@@ -177,9 +177,9 @@ describe('MockBuilder:kept module dependencies', () => {
         },
       ],
     })
-    class PipeModule {}
+    class PipeFactoryModule {}
 
-    await MockBuilder(PipeModule).provide(TargetPipe);
+    await MockBuilder(PipeFactoryModule).provide(TargetPipe);
     const pipe = ngMocks.get(TargetPipe);
     expect(pipe.dependency).toBe(ngMocks.get(RootDependency));
     expect(isMockOf(pipe.dependency, RootDependency)).toBe(true);
@@ -242,9 +242,9 @@ describe('MockBuilder:kept module dependencies', () => {
         },
       ],
     })
-    class MultiModule {}
+    class MultiFactoryModule {}
 
-    await MockBuilder(MultiModule).provide({
+    await MockBuilder(MultiFactoryModule).provide({
       provide: list,
       multi: true,
       useFactory: (dependency: OtherDependency) => dependency,
@@ -278,9 +278,9 @@ describe('MockBuilder:kept module dependencies', () => {
         { provide: list, multi: true, useClass: TargetService },
       ],
     })
-    class MultiModule {}
+    class MultiClassModule {}
 
-    await MockBuilder(MultiModule).provide({
+    await MockBuilder(MultiClassModule).provide({
       provide: list,
       multi: true,
       useClass: OtherService,
@@ -317,9 +317,9 @@ describe('MockBuilder:kept module dependencies', () => {
         },
       ],
     })
-    class ParentModule {}
+    class WrapperParentModule {}
 
-    await MockBuilder(ParentModule);
+    await MockBuilder(WrapperParentModule);
 
     expect(
       isMockOf(ngMocks.get(SERVICE).dependency, RootDependency),
