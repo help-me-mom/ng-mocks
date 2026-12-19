@@ -1,7 +1,9 @@
+import coreDefineProperty from '../common/core.define-property';
 import { DirectiveIoParsed } from '../common/core.types';
 import { findBinding } from '../common/func.directive-io-parse';
-import funcIsMock from '../common/func.is-mock';
+import { getGlobalState } from '../common/ng-mocks-universe';
 import { MockedDebugElement } from '../mock-render/types';
+import helperCreateClone from '../mock-service/helper.create-clone';
 
 import mockHelperFind from './find/mock-helper.find';
 import funcGetLastFixture from './func.get-last-fixture';
@@ -49,20 +51,46 @@ const resolveAttributes = (
   return [...direct, ...hosts];
 };
 
+// Expose emit without adding properties to the original signal or subject.
+const outputEmitters = getGlobalState('output:emitters', () => new WeakMap<object, object>());
+const asOutput = (value: any) => {
+  if (typeof value?.subscribe !== 'function' || value.emit) {
+    return value;
+  }
+  let emitter = outputEmitters.get(value);
+  if (!emitter) {
+    if (typeof value === 'function' && typeof value.set === 'function') {
+      emitter = helperCreateClone(value);
+      coreDefineProperty(emitter, 'emit', value.set);
+    } else if (typeof value.next === 'function') {
+      emitter = Object.create(value);
+      // RxJS keeps observer lists and completion state on the receiver.
+      for (const key of ['next', 'subscribe', 'complete', 'error', 'unsubscribe']) {
+        if (typeof value[key] === 'function') {
+          coreDefineProperty(emitter, key, value[key].bind(value));
+        }
+      }
+      coreDefineProperty(emitter, 'emit', value.next.bind(value));
+    } else {
+      return value;
+    }
+    outputEmitters.set(value, emitter!);
+  }
+  return emitter;
+};
+
 const detectAttribute = (el: MockedDebugElement | null | undefined, attr: 'inputs' | 'outputs', sel: string) => {
   const entries = getIvyBindings(el, attr, sel);
   for (const { index, token, parsed } of resolveAttributes(el, attr, sel, entries)) {
     // A provider for the same token can hide the instance that received the binding.
     const instance = entries?.instance(index) ?? mockHelperGet(el, token);
-    // Mock models keep their emitters separate from the original signal property.
-    const output =
-      attr === 'outputs' && funcIsMock(instance)
-        ? findBinding(instance.__ngMocksConfig.outputs, parsed.alias || parsed.name)
-        : undefined;
     try {
-      const value = instance[output?.name ?? parsed.name];
+      const value = instance[parsed.name];
 
-      return attr === 'inputs' && parsed.isSignal && typeof value === 'function' ? value() : value;
+      if (attr === 'outputs') {
+        return asOutput(value);
+      }
+      return parsed.isSignal && typeof value === 'function' ? value() : value;
     } catch {
       // Another directive can expose the same alias when a getter or required signal throws.
     }

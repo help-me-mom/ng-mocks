@@ -1,4 +1,4 @@
-import { NgModule, Provider } from '@angular/core';
+import { FactoryProvider, NgModule, Provider } from '@angular/core';
 
 import helperCreateClone from '../mock-service/helper.create-clone';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
@@ -11,6 +11,10 @@ import { getGlobalState } from './ng-mocks-universe';
 export const recipeKeys = ['useValue', 'useClass', 'useFactory', 'useExisting'];
 export const providerKeys = ['multi', 'deps', ...recipeKeys];
 const sources = getGlobalState('provider:sources', () => new WeakMap<object, object>());
+
+// A builder resolves the provider key before Angular invokes its mock factory.
+type ForwardedFactory = { token: unknown; resolve: (token: unknown) => FactoryProvider['useFactory'] };
+export const forwardedFactories = getGlobalState('provider:forwarded', () => new WeakMap<object, ForwardedFactory>());
 
 export const getProviderSource = (provider: object) => sources.get(provider);
 
@@ -50,6 +54,13 @@ export const originalProvider = (provider: object): Record<string, unknown> => {
   return source ? originalProvider(source) : (provider as Record<string, unknown>);
 };
 
+// An accessor or a missing field must never match an explicit undefined.
+export const noData = {};
+export const readData = (source: object, key: string | number): unknown => {
+  const field = Object.getOwnPropertyDescriptor(source, key);
+  return field && 'value' in field ? field.value : noData;
+};
+
 export const snapshotRecipe = (provider: { provide: unknown }, entry?: ModuleEntry) => {
   const snapshot: Record<string, unknown> = { provide: provider.provide };
   const source = originalProvider(provider);
@@ -57,7 +68,10 @@ export const snapshotRecipe = (provider: { provide: unknown }, entry?: ModuleEnt
     // The cache compares dependencies separately. The factory receiver tracks inactive aliases.
     if (key !== 'deps' && key in source && !(key === 'useExisting' && snapshot.useFactory)) {
       // Reuse the selection that kept this recipe. A second getter read can select a different service.
-      if (key === 'multi' && entry && 'rawMulti' in entry) {
+      if (!entry && key !== 'useFactory') {
+        // A direct provider's getter belongs to Angular or dependency discovery.
+        snapshot[key] = readData(source, key);
+      } else if (key === 'multi' && entry && 'rawMulti' in entry) {
         // An omitted MockProvider flag is undefined, even though its policy is single.
         snapshot[key] = entry.rawMulti;
       } else {
@@ -71,7 +85,7 @@ export const snapshotRecipe = (provider: { provide: unknown }, entry?: ModuleEnt
 };
 
 // Keep the resolved token stable without reading values of excluded or superseded recipes.
-const resolveRecipe = (provider: Record<string, unknown>, provide: unknown) => {
+const resolveRecipe = (provider: Record<string, unknown>, token: unknown, provide: unknown) => {
   const copy = { provide };
   let factory: unknown;
   for (const key of providerKeys) {
@@ -87,7 +101,11 @@ const resolveRecipe = (provider: Record<string, unknown>, provide: unknown) => {
         // Keep the receiver and the descriptor stable when Angular first reads the factory.
         if (!factory) {
           const current = provider[key];
-          factory = current && helperCreateClone(current, copy, provider);
+          const forwarded = typeof current === 'function' && forwardedFactories.get(current);
+          factory =
+            forwarded && forwarded.token === token
+              ? forwarded.resolve(provide)
+              : current && helperCreateClone(current, copy, provider);
         }
         return factory;
       },
@@ -109,7 +127,7 @@ export default (input: unknown, resolved: Map<object, object>, references?: Map<
     // Keep the first key stable. Restore shared multi recipes once the active imports are known.
     const key = helperExtractPropertyDescriptor(provider, 'provide');
     if (provide !== token || !key || key.get) {
-      const copy = resolveRecipe(provider, provide);
+      const copy = resolveRecipe(provider, token, provide);
       resolved.set(provider, copy);
       return copy;
     }

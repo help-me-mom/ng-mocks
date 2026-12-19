@@ -20,6 +20,10 @@ export const withMockResolver = <T>(resolve: () => T): T => {
   }
 };
 
+// A nested import can select a generated class before its top-level module is built.
+export const resolveImport = (def: unknown) =>
+  ngMocksUniverse.config.get('mockNgDefResolver').get(def) ?? ngMocksUniverse.getBuildDeclaration(def);
+
 interface HostAliases {
   inputs?: string[];
   outputs?: string[];
@@ -36,7 +40,7 @@ export interface ModuleEntry {
   providers?: NgModuleWithProviders['providers'];
   recipe?: string;
   // Generated factories read this field at injection time.
-  mockSource?: 'useClass' | 'useValue';
+  mockSource?: 'useClass' | 'useExisting' | 'useValue';
   registration?: object;
   superseded?: boolean;
   rawAlias?: unknown;
@@ -85,6 +89,11 @@ export const isMultiProvider = (entry: ModuleEntry): boolean => {
   }
   return entry.multi;
 };
+
+// Angular can construct a class that uses inject() without @Injectable.
+export const isServiceProvider = (provider: unknown) =>
+  typeof provider === 'function' ||
+  (!!provider && typeof provider === 'object' && !('useValue' in provider) && !('useExisting' in provider));
 
 // Even an empty dependency list selects a separate provider instead of the declared class.
 export const hasProviderDeps = (entry: ModuleEntry): boolean => {

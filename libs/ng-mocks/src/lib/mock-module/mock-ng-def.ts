@@ -3,6 +3,8 @@ import { NgModule, Provider } from '@angular/core';
 import CoreDefStack, { DefResolutions } from '../common/core.def-stack';
 import { flatten, isEnvironmentProviders } from '../common/core.helpers';
 import { dependencyKeys, Type } from '../common/core.types';
+import { isNgDef } from '../common/func.is-ng-def';
+import { isStandalone } from '../common/func.is-standalone';
 import { getHostAliases, ModuleEntry, resolveModuleEntry, withMockResolver } from '../common/func.resolve-module-entry';
 import { isModuleList, ModuleEntries, moduleEntries } from '../common/ng-mocks-module-overrides';
 import ngMocksUniverse, { getDeclarationConfig } from '../common/ng-mocks-universe';
@@ -11,6 +13,7 @@ import { getProviderEntry, rememberProviderList } from '../mock/clone-providers'
 import markExported from '../mock/mark-exported';
 
 import createResolvers from './create-resolvers';
+import getReplacementModule from './get-replacement-module';
 import markProviders from './mark-providers';
 
 const resolveList = (
@@ -59,8 +62,21 @@ const resolveList = (
 const configureProcessMetaKeys = (
   resolve: (def: any) => any,
   resolveProvider: (def: Provider) => any,
+  standalone: ModuleEntries,
+  scope: NgModule,
+  isReplacement: (input: unknown, selected: unknown) => boolean,
 ): Array<[dependencyKeys, (def: any) => any]> => [
-  ['declarations', resolve],
+  [
+    'declarations',
+    input => {
+      const selected = resolve(input);
+      if (isReplacement(input, selected) && isStandalone(selected)) {
+        standalone.push([input, selected]);
+        return undefined;
+      }
+      return selected;
+    },
+  ],
   [
     'hostDirectives',
     <T>(data: T) => {
@@ -83,7 +99,20 @@ const configureProcessMetaKeys = (
       return host;
     },
   ],
-  ['imports', resolve],
+  [
+    'imports',
+    input => {
+      const selected = resolve(input);
+      if (isReplacement(input, selected) && !isNgDef(selected, 'm') && !isStandalone(selected)) {
+        // A local declaration is already in scope. Importing its owner would import this module again.
+        if (flatten<unknown>(scope.declarations ?? []).indexOf(selected) !== -1) {
+          return undefined;
+        }
+        return getReplacementModule(selected, resolve);
+      }
+      return selected;
+    },
+  ],
   ['entryComponents', resolve],
   ['bootstrap', resolve],
   ['providers', resolveProvider],
@@ -105,9 +134,19 @@ const processMeta = <
 ): Partial<T> => {
   const keepGroups = !!owner && ngMocksUniverse.flags.has('skipMock');
   const mockModuleDef: Partial<T> = {};
-  const keys = configureProcessMetaKeys(resolve, resolveProvider);
   const resolver: CoreDefStack<unknown, unknown> = ngMocksUniverse.config.get('mockNgDefResolver');
+  const standalone: ModuleEntries = [];
+  const keys = configureProcessMetaKeys(resolve, resolveProvider, standalone, mockModuleDef, (input, selected) => {
+    if (selected === input || typeof selected !== 'function') {
+      return false;
+    }
+    // Reuse the resolved reference. Only explicit replacements can change the standalone flag.
+    const source = resolver.forwardRefs.get(input) ?? input;
+    return ngMocksUniverse.getResolution(source) === 'replace';
+  });
   const parent = resolver.afterImports;
+  const root = resolver.rootModule;
+  resolver.rootModule ??= ngModule;
   const afterImports: Array<() => void> = [];
 
   const cachePipe = ngMocksUniverse.flags.has('cachePipe');
@@ -138,6 +177,13 @@ const processMeta = <
         mockModuleDef[key] = resolved;
       }
       if (key === 'imports') {
+        if (standalone.length > 0) {
+          const imports: unknown[] = (mockModuleDef.imports ??= []);
+          for (const entry of standalone) {
+            imports.push(entry[1]);
+            moduleEntries.get(imports)?.push(entry);
+          }
+        }
         for (const update of afterImports) {
           update();
         }
@@ -151,6 +197,7 @@ const processMeta = <
     return mockModuleDef;
   } finally {
     resolver.afterImports = parent;
+    resolver.rootModule = root;
     if (!cachePipe) {
       ngMocksUniverse.flags.delete('cachePipe');
     }

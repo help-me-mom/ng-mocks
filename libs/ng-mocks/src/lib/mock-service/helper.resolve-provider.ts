@@ -2,8 +2,11 @@ import { HTTP_INTERCEPTORS } from '@angular/common/http';
 
 import CoreDefStack from '../common/core.def-stack';
 import coreDefineProperty from '../common/core.define-property';
+import { readField } from '../common/core.helpers';
 import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
+import funcGetName from '../common/func.get-name';
 import { readMockOf } from '../common/func.get-source-of-mock';
+import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import {
   getProviderAlias,
   getProviderTarget,
@@ -14,10 +17,11 @@ import {
 } from '../common/func.resolve-module-entry';
 import { originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse, { getDeclarationConfig } from '../common/ng-mocks-universe';
+import { generatedEntries } from '../mock/check-guts-cache';
 
 import helperMockService from './helper.mock-service';
 import { trackRemappedValue } from './helper.replace-with-mocks';
-import mockProvider from './mock-provider';
+import mockProvider, { createClassMock, providerPartials } from './mock-provider';
 
 // A keep sentinel preserves the original recipe. Only a concrete override replaces an alias.
 export const getProviderOverride = (provide: unknown, recipe?: unknown) => {
@@ -48,7 +52,7 @@ const createFromResolution = (
     typeof mockDef === 'function' &&
     (mockDef === provide || hasProviderDeps(entry) || getProviderTarget(entry, 'useClass') !== provide)
   ) {
-    return createMockProvider(provider, provide, change, shared);
+    return createMockProvider(entry, change, shared);
   }
   if (mockDef !== provide) {
     change();
@@ -65,7 +69,7 @@ const createFromResolution = (
   return result;
 };
 
-const excludeInterceptors = (entry: ModuleEntry): boolean => {
+export const excludeInterceptors = (entry: ModuleEntry): boolean => {
   const { value: provider, token: provide } = entry;
   if (provide === HTTP_INTERCEPTORS && provide !== provider && ngMocksUniverse.isExcludedDef(NG_MOCKS_INTERCEPTORS)) {
     if ('useFactory' in provider || 'useValue' in provider) {
@@ -90,7 +94,14 @@ const replaceWithMocks = (provider: any, provide: any, mockDef: any, shared: Map
     // The recipe can point at a different value without mutating its previous object.
     trackRemappedValue(originalProvider(mockDef), valueFields);
     const original = mockDef.useValue;
-    const useValue = helperMockService.replaceWithMocks(original, shared);
+    // The router is optional. Angular registers route lists as multi values
+    // and can omit the token description in production builds.
+    const routes =
+      Array.isArray(original) &&
+      isNgInjectionToken(provide) &&
+      readField(originalProvider(mockDef), 'multi') === true &&
+      ['ROUTES', 'unknown'].indexOf(funcGetName(provide)) !== -1;
+    const useValue = helperMockService.replaceWithMocks(original, shared, routes);
     if (!Object.is(useValue, original)) {
       // Copy only the value recipe. Other enumerable properties can be getters.
       const multi = mockDef === provider ? isMultiProvider(resolveModuleEntry(provider)) : mockDef.multi;
@@ -103,8 +114,26 @@ const replaceWithMocks = (provider: any, provide: any, mockDef: any, shared: Map
   return mockDef;
 };
 
-const createMockProvider = (provider: any, provide: any, change: () => void, shared: Map<object, object>) => {
-  let mockDef = getProviderOverride(provide, provider);
+export const getRecipeOverride = (entry: ModuleEntry, kept?: object) => {
+  const { value: provider, token: provide } = entry;
+  let mockDef = getProviderOverride(provide, kept);
+  // A bare class mock has no implementation of its abstract methods. Retain the module's source.
+  const partial = providerPartials.get(mockDef);
+  if (mockDef && provider !== provide && (partial || mockDef === ngMocksUniverse.cacheProviders.get(provide))) {
+    if ('useClass' in provider || 'useExisting' in provider) {
+      mockDef = createClassMock(entry, partial);
+      generatedEntries.set(mockDef, entry);
+    } else if (generatedEntries.has(provider)) {
+      // The TestBed override pass revisits the generated factory.
+      mockDef = provider;
+    }
+  }
+  return mockDef;
+};
+
+const createMockProvider = (entry: ModuleEntry, change: () => void, shared: Map<object, object>) => {
+  const { value: provider, token: provide } = entry;
+  let mockDef = getRecipeOverride(entry, provider);
   const resolution = ngMocksUniverse.getResolution(provide);
   const skipMock = ngMocksUniverse.flags.has('skipMock');
 
@@ -202,7 +231,7 @@ export default (
   const mockDef =
     resolutions.has(provide) && !keepRecipe
       ? createFromResolution(entry, resolutions, change, shared)
-      : createMockProvider(provider, provide, change, shared);
+      : createMockProvider(entry, change, shared);
 
   return multi && mockDef !== provider && mockDef && typeof mockDef === 'object' && !mockDef.multi
     ? { ...mockDef, multi }

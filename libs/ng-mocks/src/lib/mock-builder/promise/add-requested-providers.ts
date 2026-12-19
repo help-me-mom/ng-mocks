@@ -58,7 +58,9 @@ export default (
       index >= requestedStart && typeof provider === 'function'
         ? { provide, useClass: provider }
         : (nativeRootProviders.get(provider) ?? provider);
-    const recipe = markProviderRecipe(selected, provide, recipes);
+    // The builder has already grouped multi providers. Do not query their getters a second time.
+    const multi = index >= requestedStart ? Array.isArray(providerDef.get(provide)) : undefined;
+    const recipe = markProviderRecipe(selected, provide, recipes, undefined, multi);
     if (index >= requestedStart && recipe) {
       supplied.add(recipe);
     }

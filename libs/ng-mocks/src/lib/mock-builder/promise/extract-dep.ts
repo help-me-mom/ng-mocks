@@ -21,7 +21,7 @@ export default (decorators?: any[]): any => {
   const resolver: CoreDefStack<unknown, unknown> = ngMocksUniverse.config.get('mockNgDefResolver');
   const token = resolveForwardRef(provide, resolver.forwardRefs);
   if (resolver.forwardRefs.has(provide)) {
-    resolver.constructorRefs.set(provide, token);
+    resolver.dependencyRefs.set(provide, token);
   }
   return token;
 };

@@ -1,3 +1,4 @@
+import { Provider } from '@angular/core';
 import { TestBed, TestModuleMetadata } from '@angular/core/testing';
 
 import funcExtractTokens from '../mock-builder/func.extract-tokens';
@@ -6,26 +7,35 @@ import { MockProvider } from '../mock-provider/mock-provider';
 
 import coreConfig from './core.config';
 import coreDefineProperty from './core.define-property';
-import { flatten } from './core.helpers';
+import { flatten, getTestBedProviders } from './core.helpers';
 import coreReflectMeta from './core.reflect.meta';
 import coreReflectProvidedIn from './core.reflect.provided-in';
 import { NG_MOCKS_TOUCHES } from './core.tokens';
 import { dependencyKeys } from './core.types';
-import funcExtractForwardRef from './func.extract-forward-ref';
+import funcExtractForwardRef, { isForwardReference } from './func.extract-forward-ref';
 import { hasDeclarationMetadata } from './func.get-ng-type';
 import funcGetType from './func.get-type';
 import { isNgDef } from './func.is-ng-def';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
 import { getComponentAnnotation } from './func.reflect-component-type';
+import { getToken, rememberTestBedProvider } from './ng-mocks-test-bed-providers';
 import ngMocksUniverse from './ng-mocks-universe';
 
-const generateTouches = (moduleDef: Partial<Record<dependencyKeys, any>>, touches: Set<any>): void => {
+const generateTouches = (moduleDef: Partial<Record<dependencyKeys, any>>, touches: Set<any>, direct = true): void => {
   for (const key of coreConfig.dependencies) {
     for (const entry of moduleDef[key] ? flatten(moduleDef[key]) : []) {
+      // TestBed resolves direct forward references when compiling the module.
+      if (direct && key === 'providers' && isForwardReference(getToken(entry))) {
+        continue;
+      }
       const item = funcExtractForwardRef(entry);
       const def = funcGetType(item);
+      // Remember the resolved token without evaluating a forwarded registration again.
+      if (direct && key === 'providers') {
+        rememberTestBedProvider(def);
+      }
       if (isNgModuleDefWithProviders(item)) {
-        generateTouches(item, touches);
+        generateTouches(item, touches, direct);
       }
       if (touches.has(def)) {
         continue;
@@ -46,7 +56,7 @@ const generateTouches = (moduleDef: Partial<Record<dependencyKeys, any>>, touche
         coreDefineProperty(def, '__ngMocksTouches', local, false);
       }
 
-      generateTouches({ providers: def.__ngMocksTouches }, touches);
+      generateTouches({ providers: def.__ngMocksTouches }, touches, false);
     }
   }
 };
@@ -55,9 +65,7 @@ export const defineTouches = (testBed: TestBed, moduleDef: TestModuleMetadata, k
   let touches = knownTouches;
 
   if (!touches && ngMocksUniverse.getDefaults().size > 0) {
-    touches = funcExtractTokens(
-      (testBed as any)._providers || /* istanbul ignore next Ivy part */ (testBed as any)._compiler?.providers,
-    ).touches;
+    touches = funcExtractTokens(getTestBedProviders(testBed)).touches;
     if (!touches) {
       touches = new Set();
       moduleDef.providers = moduleDef.providers || [];
@@ -86,40 +94,41 @@ const applyPlatformOverrideDef = (def: any) => {
   }
 };
 
-const applyPlatformOverridesBasedOnProvidedIn = (provide: any, touches: Set<any>) => {
-  const providedIn = coreReflectProvidedIn(provide);
-  if (!providedIn) {
-    return;
-  }
-  // knownTouches present from MockBuilder and we can rely on it,
-  // otherwise we have to override the provider always.
-  if (typeof providedIn !== 'string' && !touches.has(providedIn)) {
-    return;
-  }
-  (TestBed as any).ngMocksOverrides.set(provide, {});
-  TestBed.overrideProvider(provide, MockProvider(provide as never));
-};
-
-const applyPlatformOverridesBasedOnDefaults = (touches: Set<any>) => {
+const applyPlatformOverridesBasedOnDefaults = (
+  touches: Set<any>,
+  fallbacks: Provider[],
+  explicit?: ReadonlyMap<unknown, unknown>,
+) => {
   // eslint-disable-next-line unicorn/no-useless-spread -- Default rules may change while TestBed overrides are applied.
   for (const [provide, [config]] of [...ngMocksUniverse.getDefaults()]) {
     if (config !== 'mock') {
       continue;
     }
-    if (!isNgDef(provide, 'i') && !isNgDef(provide, 't')) {
+    const token = isNgDef(provide, 't');
+    if (!token && !isNgDef(provide, 'i')) {
       continue;
     }
-    if (touches.has(provide)) {
+    // Explicit choices also cancel defaults from an earlier TestBed configuration.
+    if (explicit?.has(provide)) {
+      rememberTestBedProvider(provide);
       continue;
     }
-    if ((TestBed as any).ngMocksOverrides.has(provide)) {
+    if (fallbacks.some(provider => getToken(provider) === provide)) {
       continue;
     }
-    applyPlatformOverridesBasedOnProvidedIn(provide, touches);
+    // MockBuilder also supplies tokens without factories. Keep a fallback while a module provides the token.
+    if ((explicit && token && touches.has(provide)) || coreReflectProvidedIn(provide)) {
+      fallbacks.push(MockProvider(provide as never));
+    }
   }
 };
 
-export const applyPlatformOverrides = (testBed: TestBed, touches: Set<any>) => {
+export const applyPlatformOverrides = (
+  testBed: TestBed,
+  touches: Set<any>,
+  fallbacks: Provider[],
+  explicit?: ReadonlyMap<unknown, unknown>,
+) => {
   // istanbul ignore else
   if ((TestBed as any).ngMocksOverrides) {
     const backup = ngMocksUniverse.touches;
@@ -127,7 +136,7 @@ export const applyPlatformOverrides = (testBed: TestBed, touches: Set<any>) => {
     for (const def of flatten(testBed.ngModule || /* istanbul ignore next */ [])) {
       applyPlatformOverrideDef(def);
     }
-    applyPlatformOverridesBasedOnDefaults(touches);
+    applyPlatformOverridesBasedOnDefaults(touches, fallbacks, explicit);
     ngMocksUniverse.touches = backup;
   }
 };

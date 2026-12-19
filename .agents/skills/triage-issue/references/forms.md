@@ -17,9 +17,16 @@ Angular versions differ in their framework internals and authoring APIs.
   model input/output pairs, and the helper's fallback for mocked bindings.
   An initial null value does not identify an immutable getter.
   A silent result does not prove that the native event fallback ran.
+- For a named callback, compare [accessor host handlers](../../../../tests/ng-mocks-change/custom-host-callbacks.spec.ts)
+  with [template listeners](../../../../tests/ng-mocks-change/explicit-callbacks.spec.ts).
+  Check which handler receives the edit. Use `updateOn: 'blur'` to verify when Angular commits it.
 - `DebugElement.listeners` omits native `addEventListener` handlers.
   Use the [local binding scan](../../../../libs/ng-mocks/src/lib/mock-helper/cva/func.find-bound-form-field.ts)
   for real and mocked signal fields. Provider tokens alone do not show that a directive is rendered and bound.
+- For signal controls with [both touch outputs](../../../../tests/ng-mocks-change/signal-touch-outputs.spec.ts),
+  check the field's subscription separately from template listeners. After a
+  [directive override](../../../../tests/ng-mocks-change/signal-export-as.spec.ts), verify that the native
+  control still receives its initial value and sends edits to the field.
   Preserve the distinct native-event and mock-state behaviors.
   See the [native regressions](../../../../tests/ng-mocks-change/signal-native.spec.ts).
 - Since [Angular 22.2.3](https://github.com/angular/angular/commit/cc515b8b2331df643e7ff80915efc402bc97d3bb),
@@ -30,6 +37,8 @@ Angular versions differ in their framework internals and authoring APIs.
   Match public aliases on the same declaration. Prefer `value` if both pairs exist. Preserve registered CVA priority.
   See the [classic-pair regressions](../../../../tests/ng-mocks-change/classic-model-controls.spec.ts).
 - Compare plain `TestBed`, explicitly kept dependencies, and intentionally mocked dependencies.
+  Older Angular declarations type `NG_VALUE_ACCESSOR` as one accessor. Check the
+  [returned array](../../../../tests/control-value-accessor-form-control/test.spec.ts) with `Array.isArray` before indexing it.
   Decide which forms infrastructure to keep separately from whether the custom child is real or mocked.
   Keep the required root services when you test actual Angular behavior.
 

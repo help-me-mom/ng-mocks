@@ -19,7 +19,7 @@ import { resetOutputValue } from '../mock-render/func.output-binding';
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import { getGeneratedAccessor } from './helper.mock-accessor';
 import helperMockService from './helper.mock-service';
-import { registerSpyInstance } from './spy-cache';
+import { getSpyCache, registerSpyInstance } from './spy-cache';
 import { MockedFunction } from './types';
 
 const getMockName = (instance: object) => {
@@ -51,7 +51,10 @@ export const defineMember = (
     retained &&
     (parent || !Object.prototype.hasOwnProperty.call(instance, key)) &&
     getSuppliedAccessors(parent ?? instance, key);
-  Object.defineProperty(instance, key, member);
+  // Sealing a writable method locks its flags, but the value can still change.
+  const sealed =
+    !accessType && def?.configurable === false && def.writable && Object.prototype.hasOwnProperty.call(instance, key);
+  Object.defineProperty(instance, key, sealed ? { value } : member);
   // Renamed getters and scheduled setters can wrap the accessor supplied by the caller.
   if (supplied && getStubValue(supplied, other) === getStubValue(member, other)) {
     recordStub(instance, key, { [other]: supplied[other] }, false);
@@ -98,6 +101,9 @@ const createMock = <T>(
 ): T => {
   const detectedMockName = `${mockName ?? getMockName(instance)}.${String(name)}${accessType ?? ''}`;
   const mock: any = helperMockService.mockFunction(detectedMockName, !!accessType);
+  if (!accessType) {
+    getSpyCache()?.customizing?.set(mock, { owner: instance, key: name });
+  }
 
   if (binding) {
     binding.set(mock);
@@ -216,7 +222,7 @@ export const stubMember = <T>(instance: object, name: string | symbol, accessTyp
   const supplied = replacements.get(binding ? getBindingOwner(binding) : instance)?.get(binding?.key ?? name);
   if (
     own &&
-    (!own.configurable ||
+    ((!own.configurable && (!own.writable || accessType)) ||
       isStub(existing) ||
       (typeof existing === 'function' &&
         (supplied?.[field] === existing || getStubValue(supplied, field) === existing)))

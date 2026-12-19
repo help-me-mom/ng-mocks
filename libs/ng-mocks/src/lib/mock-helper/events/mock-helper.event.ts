@@ -7,7 +7,36 @@ import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
  */
 // A bubbling error can reach the test runner's global error handler.
 const preventBubble = new Set(['error', 'load', 'unload']);
-const composedEvents = new Set(['click', 'keydown', 'keypress', 'keyup']);
+// Focus, keyboard, mouse and pointer events cross a shadow boundary.
+// The enter and leave notifications belong to the local target.
+const composedEvents = new Set([
+  'blur',
+  'focus',
+  'focusin',
+  'focusout',
+  'keydown',
+  'keypress',
+  'keyup',
+  'auxclick',
+  'click',
+  'contextmenu',
+  'dblclick',
+  'mousedown',
+  'mousemove',
+  'mouseout',
+  'mouseover',
+  'mouseup',
+  'wheel',
+  'pointercancel',
+  'pointerdown',
+  'pointermove',
+  'pointerout',
+  'pointerover',
+  'pointerrawupdate',
+  'pointerup',
+  'gotpointercapture',
+  'lostpointercapture',
+]);
 const localEvents = new Set([
   'focus',
   'blur',
@@ -89,7 +118,7 @@ const isNotification = (name: string, target: HTMLElement, tag: string): boolean
 const eventDefaults = (name: string, target?: HTMLElement): CustomEventInit => {
   const tag = target ? target.tagName : '';
   if (localEvents.has(name) || ((tag === 'AUDIO' || tag === 'VIDEO') && mediaEvents.has(name))) {
-    return { bubbles: false, cancelable: false };
+    return { bubbles: false, cancelable: false, composed: composedEvents.has(name) };
   }
   const dialog = tag === 'DIALOG' && (name === 'close' || name === 'cancel');
   const notification = target && isNotification(name, target, tag);
@@ -273,9 +302,31 @@ const applyPayload = (event: Event, payload?: string): void => {
   mockHelperStub(event, keyData);
 };
 
+const isShortcut = (event: string, dot: number, init?: CustomEventInit, overrides?: EventInit) => {
+  if (/^key(down|up|press)\./i.test(event)) {
+    return true;
+  }
+  // Keep the single-letter shortcut unless custom event data identifies a literal name.
+  const parts = event
+    .slice(dot + 1)
+    .toLowerCase()
+    .split('.');
+  const key = parts.pop()!;
+  for (const modifier of parts) {
+    if (!/^(alt|control|meta|shift)$/.test(modifier)) {
+      return false;
+    }
+  }
+  if (key.length === 1) {
+    return parts.length > 0 || !((init && 'detail' in init) || (overrides && 'detail' in overrides));
+  }
+  return Object.prototype.hasOwnProperty.call(keyMap, key);
+};
+
 const createEvent = (event: string, init?: CustomEventInit, overrides?: EventInit, target?: HTMLElement): Event => {
   const dot = event.indexOf('.');
-  const [name, eventPayload] = dot === -1 ? [event] : [event.slice(0, Math.max(0, dot)), event.slice(dot + 1)];
+  const shortcut = dot !== -1 && isShortcut(event, dot, init, overrides);
+  const [name, eventPayload] = shortcut ? [event.slice(0, Math.max(0, dot)), event.slice(dot + 1)] : [event];
   const eventName = eventPayload && /^key(down|up)$/i.test(name) ? name.toLowerCase() : name;
   const options = eventDefaults(eventName, target);
   options.detail = init?.detail;

@@ -99,12 +99,8 @@ const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) 
     _lView?: { 1?: { data?: unknown[] } };
   };
   const data = _lView?.[1]?.data;
-  if (hasStylingInput(_tNode?.classBindings, data)) {
-    names.add('class');
-  }
-  if (hasStylingInput(_tNode?.styleBindings, data)) {
-    names.add('style');
-  }
+  let hasClass = hasStylingInput(_tNode?.classBindings, data);
+  let hasStyle = hasStylingInput(_tNode?.styleBindings, data);
 
   let marker = -1;
   for (let index = 0; index < attrs.length; index += 1) {
@@ -124,9 +120,8 @@ const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) 
         }
         // Angular forwards static styling to class and style inputs on elements.
         // The individual CSS names and values are not input names.
-        if (isElement && (marker === 1 || marker === 2)) {
-          names.add(marker === 1 ? 'class' : 'style');
-        }
+        hasClass ||= isElement && marker === 1;
+        hasStyle ||= isElement && marker === 2;
       }
     } else if (marker === -1) {
       names.add(attr);
@@ -140,11 +135,19 @@ const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) 
     }
   }
 
-  return { names, values, classes, templateTag };
+  // Ivy forwards styling to inputs without matching attribute selectors.
+  const bindings = hasClass || hasStyle ? new Set(names) : names;
+  if (hasClass) {
+    bindings.add('class');
+  }
+  if (hasStyle) {
+    bindings.add('style');
+  }
+  return { bindings, names, values, classes, templateTag };
 };
 
 export const getIvyAttributeNames = (attrs: Array<string | number>, node: MockedDebugNode): Set<string> =>
-  getIvyAttributes(attrs, node).names;
+  getIvyAttributes(attrs, node).bindings;
 
 interface AttributeInjector {
   elDef?: { element: { name?: string; attrs?: Array<[unknown, string, string]> } };
@@ -176,8 +179,8 @@ const collectAttributes = (node: MockedDebugNode) => {
     return { inputs, names, values, classes, tag: elDef?.element.name };
   }
 
-  const { names, values, classes, templateTag } = getIvyAttributes(tNode.attrs || [], node);
-  for (const attr of names) {
+  const { bindings, names, values, classes, templateTag } = getIvyAttributes(tNode.attrs || [], node);
+  for (const attr of bindings) {
     // Angular input tables can inherit Object.prototype; only declared bindings count.
     const input = tNode.inputs && Object.prototype.hasOwnProperty.call(tNode.inputs, attr) && tNode.inputs[attr];
     const hostInput =

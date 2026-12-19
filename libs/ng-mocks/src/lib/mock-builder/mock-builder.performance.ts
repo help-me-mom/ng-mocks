@@ -112,26 +112,45 @@ const matchesInstance = (def: unknown, { callbacks, overloads }: CachedInstance)
   return true;
 };
 
+// Two providers can instantiate the same mock under different customizations.
+// In that case no single configuration can safely reuse both instances.
+const trackInstance = (instances: Map<unknown, CachedInstance | undefined>, def: unknown) => {
+  const previous = instances.get(def);
+  if (!instances.has(def)) {
+    instances.set(def, {
+      callbacks: new Set(ngMocksUniverse.getOverrides().get(def)),
+      overloads: [...(ngMocksUniverse.configInstance.get(def)?.overloads || [])],
+    });
+  } else if (previous && !matchesInstance(def, previous)) {
+    instances.set(def, undefined);
+  }
+};
+
 type CachedConfig = ReturnType<typeof cloneConfig> & {
   missingDependencyPolicy?: string;
   ngModule: TestModuleMetadata;
   promise?: Promise<IMockBuilderResult>;
   resetInstances?: () => void;
-  instances?: Map<unknown, CachedInstance>;
+  instances?: Map<unknown, CachedInstance | undefined>;
+  trackInstance?: (def: unknown) => void;
   spies?: SpyCache;
   partials?: Array<{ source: object; properties: ReturnType<typeof getStubDescriptors> }>;
   buildConfig: BuilderData['configDef'];
   defaultConfigs: ReturnType<typeof getDefaultConfigs>;
-  constructorRefs: Map<unknown, unknown>;
+  dependencyRefs?: Map<unknown, unknown>;
   providerDependencies: Set<unknown>;
   nativeModules: Set<unknown>;
   moduleProviders: Set<object>;
   remappedValues: TrackedValues;
+  instanceValues?: TrackedValues;
   rootDependencies: RootDependencySettings;
 };
 
-// A class can stay the same while its constructor requests a different root provider.
-const matchesConstructorRefs = (cached: Map<unknown, unknown>, current: Map<unknown, unknown>): boolean => {
+// A class can stay the same while a constructor parameter or node alias changes.
+const matchesDependencyRefs = (cached: Map<unknown, unknown> | undefined, current: Map<unknown, unknown>): boolean => {
+  if (!cached) {
+    return false;
+  }
   for (const [ref, token] of cached) {
     if (resolveForwardRef(ref, current) !== token) {
       return false;
@@ -173,7 +192,7 @@ const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cache
   }
   if (cached.instances) {
     for (const [def, instance] of cached.instances) {
-      if (!matchesInstance(def, instance)) {
+      if (!instance || !matchesInstance(def, instance)) {
         return false;
       }
     }
@@ -199,7 +218,7 @@ const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cache
       return false;
     }
   }
-  if (hasChangedValues(cached.remappedValues)) {
+  if (hasChangedValues(cached.remappedValues) || (cached.instanceValues && hasChangedValues(cached.instanceValues))) {
     return false;
   }
   // A changed global keep can discard a factory before the next build needs its dependencies.
@@ -229,7 +248,7 @@ const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cache
   return (
     areEqualMaps(getDefaultConfigs(data, cached.buildConfig), cached.defaultConfigs, areEqualConfigParams) &&
     areEqualMaps(data.configDef, cached.configDef, areEqualConfigParams) &&
-    matchesConstructorRefs(cached.constructorRefs, data.forwardRefs)
+    matchesDependencyRefs(cached.dependencyRefs, data.forwardRefs)
   );
 };
 
@@ -312,9 +331,13 @@ const compileTestBed = async (builder: MockBuilderPromise): Promise<IMockBuilder
   const current: CachedConfig = global.get('builder:config');
   if (global.has('bullet')) {
     current.resetInstances = () => {
-      current.instances = new Map();
+      const instances = new Map<unknown, CachedInstance | undefined>();
+      current.instances = instances;
+      current.trackInstance = def => trackInstance(instances, def);
       current.spies = createSpyCache();
       current.partials = [];
+      // Factories copy their input again when a flush replaces the injector.
+      current.instanceValues = new Map();
     };
     current.resetInstances();
   }

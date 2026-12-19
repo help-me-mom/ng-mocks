@@ -180,9 +180,12 @@ const exposeValue = (element: any, value: unknown, descriptor?: PropertyDescript
 };
 
 export default (el: DebugElement, value: any, valueAccessor?: any, change?: (current: unknown) => void): void => {
-  mockHelperTrigger(el, 'focus');
-
   const element = el.nativeElement;
+  if (!element && change) {
+    change(value);
+    return;
+  }
+  mockHelperTrigger(el, 'focus');
   // A focus listener can disable the control before the first input event.
   if (isDisabledControl(el)) {
     return;

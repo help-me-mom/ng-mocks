@@ -19,13 +19,14 @@ export default (
     if (typeof provide !== 'object') {
       continue;
     }
-    if (provide.provide === NG_MOCKS) {
+    const token = provide.provide;
+    if (token === NG_MOCKS) {
       mocks = provide.useValue;
     }
-    if (provide.provide === NG_MOCKS_OVERRIDES) {
+    if (token === NG_MOCKS_OVERRIDES) {
       overrides = provide.useValue;
     }
-    if (provide.provide === NG_MOCKS_TOUCHES) {
+    if (token === NG_MOCKS_TOUCHES) {
       touches = provide.useValue;
     }
   }

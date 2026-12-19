@@ -3,23 +3,30 @@ import { MockedDebugNode } from '../../mock-render/types';
 import detectTextNode from './detect-text-node';
 import elDefCompare from './el-def-compare';
 import elDefGetNode from './el-def-get-node';
-import elDefGetParent from './el-def-get-parent';
+import { createParentLookup } from './el-def-get-parent';
 
-export default (node: MockedDebugNode): MockedDebugNode[] => {
+export default (node: MockedDebugNode, includeText = true): MockedDebugNode[] => {
   const elDef = elDefGetNode(node);
   if (!elDef || detectTextNode(node)) {
     return [];
   }
 
-  const isDirect = (node as any).childNodes !== undefined;
+  const direct = (node as any).childNodes;
+  const siblings = direct || node.parent?.childNodes || [];
+  // MockRender exposes the inserted children on the anchor, omitting the anchor itself.
+  const lookup = createParentLookup(
+    direct && node.nativeNode.nodeName === '#comment' ? undefined : siblings,
+    includeText,
+  );
   const children: MockedDebugNode[] = [];
-  for (const childNode of (node as any).childNodes || node.parent?.childNodes || []) {
-    const childNodeParent = elDefGetParent(childNode);
-
-    if (!isDirect && !elDefCompare(elDef, childNodeParent)) {
+  for (const childNode of siblings) {
+    // Text parent discovery can scan every embedded view under a sibling anchor.
+    if (!includeText && detectTextNode(childNode)) {
       continue;
     }
-    if (childNodeParent && !elDefCompare(elDef, childNodeParent)) {
+    const childNodeParent = lookup(childNode);
+
+    if ((!direct || childNodeParent) && !elDefCompare(elDef, childNodeParent)) {
       continue;
     }
 

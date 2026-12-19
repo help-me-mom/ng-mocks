@@ -1,7 +1,30 @@
 import { DebugNode, Type } from '@angular/core';
 
+import coreForm from '../../common/core.form';
+import coreReflectDirectiveResolve from '../../common/core.reflect.directive-resolve';
+import collectDeclarations from '../../resolve/collect-declarations';
 import { hasTemplateBinding } from '../crawl/detect-selectors-from-node';
 import { getIvyDirectives } from '../func.parse-provider-tokens-directives';
+
+export const getFormFieldInputs = (source: unknown) => {
+  // TestBed can rename the export without changing Angular's form field binding.
+  const field = collectDeclarations(source).Directive;
+  if (!field || field.exportAs !== 'formField') {
+    return [];
+  }
+  const metadata = coreReflectDirectiveResolve(source);
+  if (
+    metadata.selector !== '[formField]' ||
+    !metadata.providers?.some(
+      provider =>
+        provider && typeof provider === 'object' && 'provide' in provider && provider.provide === coreForm.NgControl,
+    )
+  ) {
+    return [];
+  }
+
+  return metadata.inputs!;
+};
 
 export default <T>(
   el: DebugNode,

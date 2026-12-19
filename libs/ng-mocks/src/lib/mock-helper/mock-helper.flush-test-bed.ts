@@ -1,6 +1,7 @@
 import { getTestBed } from '@angular/core/testing';
 
 import { resetInjectedDeclarations, resetInjectedInstances } from '../common/ng-mocks-injected-declarations';
+import { resetSpyInjectors } from '../common/ng-mocks-test-bed-injection';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
 export default (reuseModule = false): void => {
@@ -15,6 +16,7 @@ export default (reuseModule = false): void => {
       }
     }
   } finally {
+    resetSpyInjectors();
     testBed._instantiated = false;
     testBed._moduleFactory = undefined;
     testBed._testModuleRef = null;

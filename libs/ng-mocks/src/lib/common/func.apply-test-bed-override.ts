@@ -10,12 +10,7 @@ export default (def: any, override: any): void => {
   } else if (isNgDef(def, 'd')) {
     rememberDeclarationFactory(def);
     TestBed.overrideDirective(def, override);
-  } else if (isNgDef(def, 'm')) {
+  } else {
     TestBed.overrideModule(def, override);
-  }
-  if (isNgDef(def, 't')) {
-    TestBed.overrideProvider(def, override);
-  } else if (isNgDef(def, 'i')) {
-    TestBed.overrideProvider(def, override);
   }
 };

@@ -5,9 +5,10 @@ import { readMockOf } from '../common/func.get-source-of-mock';
 import funcIsMock from '../common/func.is-mock';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import { getBindingMembers } from '../mock-render/func.binding';
+import { replacements } from '../mock-render/func.binding-values';
 import { getStubSetter } from '../mock-render/func.install-zoneless-input-scheduler';
 
-import isObjectPrototype from './check.is-object-prototype';
+import isObjectPrototype, { getConstructorPrototype } from './check.is-object-prototype';
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import { getGeneratedAccessor } from './helper.mock-accessor';
 import { CustomMockFunction } from './types';
@@ -69,6 +70,15 @@ const isContainer = (value: object): boolean => {
   );
 };
 
+const canRetainMock = (value: object) => {
+  if (typeof value !== 'function') {
+    return 'subscribe' in value || 'then' in value;
+  }
+  // A custom prototype can carry unrelated methods. Only follow the callback itself.
+  const prototype = getConstructorPrototype(value);
+  return !prototype || readField(prototype, 'constructor') === value;
+};
+
 // A token callback can return a rendered mock. Its constructor and view references
 // lead back to Angular metadata even when the callback uses a different injector.
 const declarationLinks = new Set<string | symbol>([
@@ -87,7 +97,9 @@ const isViewReference = (value: object) =>
   value instanceof ViewContainerRef ||
   (readField(value, '_view') && /* istanbul ignore next: View Engine only */ readField(value, '_elDef'));
 
-const visitMembers = (value: object, visit: (child: unknown) => void): void => {
+type Visitor = (child: unknown) => void;
+
+const visitMembers = (value: object, visit: Visitor, visitAccessor: Visitor): void => {
   const { keys, mock, descriptor: getDescriptor } = getSpyMembers(value);
   const declaration = funcIsMock(value) && readMockOf(readField(value, '__ngMocksCtor'));
   // Collection entries have no own descriptors. Bypass any user-defined iteration methods.
@@ -115,13 +127,14 @@ const visitMembers = (value: object, visit: (child: unknown) => void): void => {
     if (descriptor) {
       const members = getBindingMembers(value, key, descriptor);
       visit(members.value);
-      visit(members.get);
-      visit(getStubSetter(members.set));
+      visitAccessor(members.get);
+      visitAccessor(getStubSetter(members.set));
     }
   }
 };
 
 export const createSpyCache = () => {
+  type Created = Map<unknown, { owner: object; key: string | symbol } | undefined>;
   type SpyFactory = CustomMockFunction | undefined;
   const generated = new WeakMap<object, SpyFactory>();
   const delegates = new WeakMap<object, object>();
@@ -136,11 +149,30 @@ export const createSpyCache = () => {
   };
 
   const trackChildren = (instance: object, injector?: object | null): void => {
+    const created = cache.customizing;
     // Set iteration includes newly discovered members and visits each reference once.
-    const pending = new Set([instance]);
+    const pending = new Set<object>();
     const enqueue = (child: unknown) => {
       if (isReference(child)) {
         pending.add(child);
+      }
+    };
+    const enqueueCreated = (mocks: Created) => {
+      // Inherited methods were resolved on the final instance, including overrides.
+      const prototype = getSpyPrototype(instance);
+      for (const [mock, member] of mocks) {
+        // A direct assignment can wrap the old spy. An explicit stub replaces it.
+        if ((member?.owner ?? mock) !== prototype && (!member || !replacements.get(member.owner)?.has(member.key))) {
+          enqueue(mock);
+        }
+      }
+      mocks.clear();
+    };
+    // A callback, getter or async result can retain a mock in a closure.
+    const enqueueValue = (value: unknown) => {
+      enqueue(value);
+      if (created?.size && isReference(value) && canRetainMock(value)) {
+        enqueueCreated(created);
       }
     };
     // Follow nested containers on a service, stopping at unrelated class dependencies.
@@ -150,17 +182,22 @@ export const createSpyCache = () => {
         return;
       }
       if (
+        (created?.size && canRetainMock(child)) ||
         instances.has(child) ||
         generated.has(child) ||
         delegates.has(child) ||
         getGeneratedAccessor(child) ||
         getSpyPrototype(child)
       ) {
-        pending.add(child);
+        enqueueValue(child);
       } else if (isContainer(child)) {
         fields.add(child);
+      } else if (created?.size) {
+        // A nested client can hold a mock. Track this callback's mocks without inspecting client dependencies.
+        enqueueCreated(created);
       }
     };
+    enqueueValue(instance);
     for (const value of pending) {
       // The injector belongs to Angular. Its records include unrelated services and views.
       if (value === injector) {
@@ -179,11 +216,11 @@ export const createSpyCache = () => {
         continue;
       }
       if (value === instance || container) {
-        visitMembers(value, enqueue);
+        visitMembers(value, enqueueValue, typeof value === 'function' ? enqueue : enqueueValue);
       } else {
         fields.add(value);
         for (const field of fields) {
-          visitMembers(field, inspectField);
+          visitMembers(field, inspectField, enqueueValue);
         }
         fields.clear();
       }
@@ -201,9 +238,29 @@ export const createSpyCache = () => {
     }
   };
 
-  return { delegates, matches, register, track };
+  const cache = {
+    delegates,
+    matches,
+    register,
+    track,
+    resolving: false,
+    customizing: undefined as Created | undefined,
+  };
+  return cache;
 };
 
 export type SpyCache = ReturnType<typeof createSpyCache>;
 
 export const getSpyCache = (): SpyCache | undefined => ngMocksUniverse.global.get('builder:config')?.spies;
+
+// Track only the mock or stub itself. An application factory can retain it
+// without going through TestBed.inject, including during another callback.
+export const trackFactoryMock = (instance: unknown, owner = instance) => {
+  const spies = getSpyCache();
+  if (spies?.customizing) {
+    // A later override can replace a temporary stub. Check its owner after customization.
+    spies.customizing.set(owner, undefined);
+  } else if (spies?.resolving) {
+    spies.track(instance);
+  }
+};
