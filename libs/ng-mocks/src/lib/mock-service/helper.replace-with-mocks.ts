@@ -53,7 +53,8 @@ const visitProperties = (
   all = false,
 ) => {
   const keys = all ? ownKeys(source) : [...Object.keys(source), ...Object.getOwnPropertySymbols(source)];
-  for (const key of keys) {
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index];
     const descriptor = Object.getOwnPropertyDescriptor(source, key);
     if (descriptor && (all || descriptor.enumerable)) {
       visit(key, descriptor);
@@ -69,7 +70,8 @@ const getValueDescriptors = (source: object, fields: string[], all: boolean) => 
   visitProperties(source, (key, descriptor) => properties.set(key, descriptor), all);
   // Angular also reads inherited or hidden recipe and module wrapper fields.
   let dynamic = false;
-  for (const key of fields) {
+  for (let index = 0; index < fields.length; index += 1) {
+    const key = fields[index];
     if (key in source) {
       const descriptor = properties.get(key) ?? helperExtractPropertyDescriptor(source, key);
       // A proxy can expose a field without a descriptor. Neither it nor a getter supplies a stable snapshot.
@@ -177,7 +179,8 @@ export const trackDependencyList = (list: unknown[], tracked?: TrackedValues, ow
     } else if (entry && typeof entry === 'object') {
       const fields = getDependencyFields(entry);
       const recipe = trackValue(entry, fields, tracked)!;
-      for (const key of fields) {
+      for (let fieldIndex = 0; fieldIndex < fields.length; fieldIndex += 1) {
+        const key = fields[fieldIndex];
         const reference = recipe.properties.get(key)?.value;
         if (!isForwardReference(reference)) {
           continue;
@@ -341,9 +344,11 @@ const handleItem = (
     return processed;
   });
 
-  if (!Array.isArray(value)) {
-    for (const section of sections) {
-      filterSection(entry, section);
+  // In a router registration only the routes have guards and resolvers.
+  // Other providers can supply their own route lists without a ROUTES token.
+  if (routes ? routes.routes.has(value) : !Array.isArray(value)) {
+    for (let index = 0; index < sections.length; index += 1) {
+      filterSection(entry, sections[index]);
     }
   }
 
@@ -383,7 +388,7 @@ interface SharedValues extends Map<object, object> {
 }
 
 const replaceWithMocksWrapper = (value: any, values: SharedValues = new Map(), routes = false) => {
-  // Navigation providers can register the same pages. Resolver exclusion
+  // Navigation providers can register the same pages. Title resolver exclusion
   // applies only to the router's copy, regardless of provider order.
   const shared = routes ? (values.routes ??= new Map()) : values;
   const cache = new Map<object, CacheEntry>();
@@ -417,8 +422,10 @@ const replaceWithMocksWrapper = (value: any, values: SharedValues = new Map(), r
   }
 
   // Restore references to unchanged children without reading accessors.
-  for (const entry of updated) {
-    for (const container of entry.containers) {
+  for (let index = 0; index < updated.length; index += 1) {
+    const containers = updated[index].containers;
+    for (let position = 0; position < containers.length; position += 1) {
+      const container = containers[position];
       visitProperties(container, (key, descriptor) => {
         if (replacements.has(descriptor.value)) {
           Object.defineProperty(container, key, { value: replacements.get(descriptor.value) });

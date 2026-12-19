@@ -1,8 +1,13 @@
 import { flatten } from '../common/core.helpers';
 import { AnyDeclaration } from '../common/core.types';
 import funcGetType from '../common/func.get-type';
-import { isServiceProvider, ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
-import { getProviderSource, providerKeys, recipeKeys } from '../common/func.resolve-provider';
+import {
+  isServiceProvider,
+  ModuleEntry,
+  ProviderRegistration,
+  resolveModuleEntry,
+} from '../common/func.resolve-module-entry';
+import { getProviderConstructor, getProviderSource, providerKeys } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import markExported from '../mock/mark-exported';
 import { trackValue } from '../mock-service/helper.replace-with-mocks';
@@ -26,26 +31,7 @@ export const touchProvider = (provider: object) => {
   return token;
 };
 
-export type ProviderRecipes = Map<unknown, object[]>;
-
-// Ivy uses the token's factory for a constructor provider. A node groups recipes by owner,
-// so retain the resolved class here. Read explicit dependencies only if this recipe wins.
-const getProviderRecipe = (provider: object, token: unknown): object => {
-  if (typeof token !== 'function' || !('ɵfac' in token)) {
-    return provider;
-  }
-  for (const key of recipeKeys) {
-    if (key in provider) {
-      return provider;
-    }
-  }
-  return {
-    useClass: token,
-    get deps() {
-      return 'deps' in provider ? provider.deps : undefined;
-    },
-  };
-};
+export type ProviderRecipes = Map<unknown, ProviderRegistration[]>;
 
 // A later single provider replaces the constructor and dependencies of the previous recipe.
 export const markProviderRecipe = (
@@ -54,14 +40,14 @@ export const markProviderRecipe = (
   recipes: ProviderRecipes,
   selection?: ModuleEntry,
   multi = selection?.multi,
-): object | undefined => {
+): ProviderRegistration | undefined => {
   if (provider && typeof provider === 'object' && 'provide' in provider) {
     multi ??= !!('multi' in provider && provider.multi);
     const previous = multi ? recipes.get(token) : undefined;
     const entries = previous ?? [];
-    const recipe = getProviderRecipe(provider, token);
-    // An implicit constructor has a separate recipe for dependency discovery.
-    if (selection && !('useValue' in recipe)) {
+    // Node registrations are grouped by owner. Keep the resolved constructor until the winning strategy is known.
+    const recipe = { provider, fallback: getProviderConstructor(token) };
+    if (selection && !('useValue' in provider)) {
       selection.registration = recipe;
     }
     entries.push(recipe);
@@ -74,7 +60,7 @@ export const markProviderRecipe = (
 
 // Node providers are independent of module registrations and of the other visibility scope.
 export const markNodeProviders = (owner: unknown, ...lists: Array<unknown[] | undefined>): void => {
-  const entries: object[] = [];
+  const entries: ProviderRegistration[] = [];
   for (const list of lists) {
     const recipes: ProviderRecipes = new Map();
     for (const entry of flatten(list ?? [])) {

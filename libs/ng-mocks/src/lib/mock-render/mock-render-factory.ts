@@ -20,7 +20,7 @@ import helperDefinePropertyDescriptor from '../mock-service/helper.define-proper
 import { getInstanceConstructor } from '../mock-service/helper.extract-property-descriptor';
 import { createMockService } from '../mock-service/mock-service';
 
-import { getBindingKey, wrapperValueKeys } from './func.binding';
+import { anchorInputs, getBindingKey, wrapperValueKeys } from './func.binding';
 import funcCreateWrapper, { getRenderPipeName, RenderWrapper } from './func.create-wrapper';
 import funcInstallPropReader, { extractParamKeys, installInputMirror } from './func.install-prop-reader';
 import installZonelessInputScheduler from './func.install-zoneless-input-scheduler';
@@ -55,7 +55,7 @@ const installAnchorQueries = (point: DebugNode, root: DebugElement) => {
   );
 };
 
-const renderDeclaration = (fixture: any, template: any, params: any): void => {
+const renderDeclaration = (fixture: any, template: any, params: any, inputs: readonly PropertyKey[]): void => {
   // Angular rebuilds the list of debug children on each read.
   const root = fixture.debugElement;
   const directiveTarget = isNgDef(template, 'd');
@@ -66,6 +66,7 @@ const renderDeclaration = (fixture: any, template: any, params: any): void => {
   fixture.point = child && (directiveTarget || (name !== '#text' && name !== '#comment')) ? child : root;
   if (directiveTarget) {
     if (name === '#comment') {
+      anchorInputs.set(child.nativeNode, inputs);
       installAnchorQueries(fixture.point, root);
     }
     const directive = getPointDirective(fixture.point, template);
@@ -326,7 +327,7 @@ const generateFactory = (
     }
 
     if (typeof template === 'string' || renderTarget || renderPipe) {
-      renderDeclaration(fixture, active, params);
+      renderDeclaration(fixture, active, params, inputBindings);
     } else {
       renderInjection(fixture, template, params, bindings ?? [], valueKeys);
     }

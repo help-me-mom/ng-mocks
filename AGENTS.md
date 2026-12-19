@@ -251,6 +251,7 @@
   Attach a spy from a one-time factory to a function from the default factory.
   Configure [nested mocks and stubs](tests/auto-spy/instances.spec.ts) before the builder starts.
   Assign a new mock in the callback. Check the original and new methods after a factory change.
+  Return a [client with a private mock](tests/ng-mocks-faster/private-client.spec.ts) directly and inside an object.
   Repeat with a generated method and a collection on a nested service. Leave unrelated getters untouched.
   Nest a collection in a client's options. Retain the callback injector and check that other providers stay idle.
   Check [inherited spies](tests/auto-spy/inherited.spec.ts) on a nested mock and on a subclass.
@@ -573,6 +574,8 @@
   and [injectable declaration cases](tests/ng-mocks-global-keep/injectable-declaration.spec.ts).
 - For [route resolvers](tests/routing-resolver/title.spec.ts), check the route injector and TestBed separately.
   Use the same pages in a navigation provider and in `RouterModule.forChild`. Check both registration orders.
+  Check [child routes and menu data](tests/routing-resolver/navigation.spec.ts) separately.
+  Keep guard filtering for [independent route lists](libs/ng-mocks/src/lib/mock-service/guards.spec.ts).
 - Compare references inside kept values with the selected class from `getMockedNgDefOf`. For an injected mock,
   use `isMockOf`. Mock instances use the original prototype, so `instanceof` the generated class can fail.
   See [retained imports](tests/issue-15764/test.spec.ts).
@@ -588,6 +591,10 @@
   Change a [decorated import](tests/mock-builder-cache/module-imports.spec.ts) or a
   [factory dependency](tests/mock-builder-cache/provider-dependencies.spec.ts) between builds. Count real constructions.
   Compare the [selected provider](tests/mock-builder-cache/provider-recipes.spec.ts) with its token's constructor.
+  For [provider overrides](tests/root-providers/declaration-recipe-overrides.spec.ts), check the strategy that Angular selects.
+  Compare optional fields with getters. Check constructor and field injection separately.
+  Keep the selected [interceptor](tests/ng-mocks-global-exclude/interceptor-overrides.spec.ts) when a factory is unset.
+  Count getter and forward reference calls on the first build and on reuse.
   Test a constructor provider with and without explicit dependencies. Repeat on a node with a different module value.
   When testing a declaration's root policy, let a [local provider](tests/root-providers/declaration-node-providers.spec.ts)
   request the root first. Check the declaration's direct request separately.
@@ -614,6 +621,8 @@
   For a directive with a required tag, check the native host and its properties. See
   [NgOptimizedImage](tests/mock-render-metadata/image-selector.spec.ts) and
   [input bindings](tests/mock-render-metadata/input-selector.spec.ts).
+  Check [class and style selectors](tests/mock-render-metadata/styling-selector.spec.ts) on View Engine and Ivy.
+  Verify that Angular creates one instance and forwards the input. Find a template by its bound styling input.
   For [lookup fallbacks](tests/ng-mocks-reveal/traversal.spec.ts), test both an existing and a missing match
   with a fallback that can also look like a selector.
 - For [attribute lookups](tests/ng-mocks-render/attribute-getters.spec.ts), distinguish a bound input from a CSS class

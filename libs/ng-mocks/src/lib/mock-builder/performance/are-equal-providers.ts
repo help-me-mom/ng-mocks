@@ -1,9 +1,11 @@
-import { flatten, getDependencyFlag, getDependencyList } from '../../common/core.helpers';
+import { flatten, getDependencyFlag, getDependencyList, ownKeys } from '../../common/core.helpers';
 import { isForwardReference, resolveForwardRef } from '../../common/func.extract-forward-ref';
 import getFunctionSource from '../../common/func.get-function-source';
 import { ModuleEntry } from '../../common/func.resolve-module-entry';
 import {
+  getProviderRecipeKey,
   getProviderSource,
+  hasCompetingRecipes,
   noData,
   originalProvider,
   readData,
@@ -31,8 +33,8 @@ const copyDependency = (input: unknown, references: Map<unknown, unknown>): unkn
     return dep;
   }
   const copy: unknown[] = [];
-  for (const entry of dep) {
-    copy.push(copyDependency(entry, references));
+  for (let index = 0; index < dep.length; index += 1) {
+    copy.push(copyDependency(dep[index], references));
   }
   return copy;
 };
@@ -47,7 +49,9 @@ const factoryReceivers = getGlobalState(
 const getFactoryFields = (recipe: object, references: Map<unknown, unknown>) => {
   const fields = new Map<string, unknown>();
   const extra = new Map<string | symbol, PropertyDescriptor | undefined>();
-  for (const key of [...Object.getOwnPropertyNames(recipe), ...Object.getOwnPropertySymbols(recipe)]) {
+  const keys = ownKeys(recipe);
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index];
     const descriptor = Object.getOwnPropertyDescriptor(recipe, key);
     if (typeof key === 'symbol' || factoryKeys.indexOf(key) === -1 || !descriptor || !('value' in descriptor)) {
       // The same receiver can change between builds. Compare its own fields without invoking getters.
@@ -67,15 +71,19 @@ interface WrapperSelection {
 }
 
 // Root discovery reads the active dependency getter. Rebuild when its result cannot be compared safely.
-const readDependencies = (provider: object) =>
-  'deps' in provider ? readData(originalProvider(provider), 'deps') : undefined;
+const readDependencies = (provider: object) => {
+  if ('deps' in provider && !('useValue' in provider) && getProviderRecipeKey(provider, 'data') !== 'useExisting') {
+    return readData(originalProvider(provider), 'deps');
+  }
+  return undefined;
+};
 
 export const snapshotProvider = <T>(input: T, references: Map<unknown, unknown>, wrappers?: WrapperSelection): T => {
   const provider: T = resolveForwardRef(input, references);
   if (Array.isArray(provider)) {
     const entries: unknown[] = [];
-    for (const entry of provider) {
-      entries.push(snapshotProvider(entry, references, wrappers));
+    for (let index = 0; index < provider.length; index += 1) {
+      entries.push(snapshotProvider(provider[index], references, wrappers));
     }
     return entries as T;
   }
@@ -87,7 +95,8 @@ export const snapshotProvider = <T>(input: T, references: Map<unknown, unknown>,
     // Keep the shape of a mocked or superseded recipe. The real dependencies stay unread.
     const original = originalProvider(provider);
     const mock: Record<string, unknown> = { provide: entry.token };
-    for (const key of recipeKeys) {
+    for (let index = 0; index < recipeKeys.length; index += 1) {
+      const key = recipeKeys[index];
       if (key in provider) {
         mock[key] = readData(original, key);
       }
@@ -99,16 +108,14 @@ export const snapshotProvider = <T>(input: T, references: Map<unknown, unknown>,
   if (entry && wrappers) {
     wrappers.wrapperSelections.set(snapshot, entry);
   }
-  if ('useFactory' in snapshot) {
+  const key = getProviderRecipeKey(provider, 'data');
+  if (key === 'useFactory') {
     // Keep what the factory can read even if the caller mutates this recipe.
     factoryReceivers.set(snapshot, getFactoryFields(originalProvider(provider), references));
   }
   snapshot.provide = resolveForwardRef(snapshot.provide, references);
-  if ('useClass' in snapshot) {
-    snapshot.useClass = resolveForwardRef(snapshot.useClass, references);
-  }
-  if ('useExisting' in snapshot) {
-    snapshot.useExisting = resolveForwardRef(snapshot.useExisting, references);
+  if (key === 'useClass' || key === 'useExisting') {
+    snapshot[key] = resolveForwardRef(snapshot[key], references);
   }
   if ('deps' in provider) {
     const deps = readDependencies(provider);
@@ -147,7 +154,8 @@ const matchesDataRecipe = (
   snapshot: Record<string, unknown>,
   keys = ['provide', 'multi', 'deps', ...recipeKeys],
 ): boolean => {
-  for (const key of keys) {
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index];
     if (key in recipe || key in snapshot) {
       const field = readData(recipe, key);
       const matches = key === 'deps' ? areEqualDependencies(snapshot[key], field) : Object.is(field, snapshot[key]);
@@ -179,10 +187,13 @@ const matchesMockSource = (
     return false;
   }
   if (first === next) {
-    if (entry.mockSource && !matchesDataRecipe(next, snapshot, [entry.mockSource])) {
+    // A generated mock retains raw fields. Kept providers compare their resolved targets instead.
+    const keys = hasCompetingRecipes(next) ? recipeKeys : entry.mockSource && [entry.mockSource];
+    if (keys && !matchesDataRecipe(next, snapshot, keys)) {
       return false;
     }
-    for (const key of recipeKeys) {
+    for (let index = 0; index < recipeKeys.length; index += 1) {
+      const key = recipeKeys[index];
       if (key in snapshot !== key in provider) {
         return false;
       }
@@ -256,7 +267,8 @@ const areEqualProviderDefs = (
     const first = originalProvider(original);
     const next = originalProvider(destination);
     if (first !== next) {
-      for (const key of recipeKeys) {
+      for (let index = 0; index < recipeKeys.length; index += 1) {
+        const key = recipeKeys[index];
         if (key in sourceDef) {
           return (
             (!('useFactory' in sourceDef) || isArrowFactory(sourceDef.useFactory)) &&
@@ -268,7 +280,8 @@ const areEqualProviderDefs = (
       return false;
     }
   }
-  if ('useFactory' in sourceDef) {
+  const key = getProviderRecipeKey(destinationDef, 'data');
+  if (key === 'useFactory' && 'useFactory' in sourceDef) {
     const previous = factoryReceivers.get(source) ?? getFactoryFields(originalProvider(source), references);
     const current = getFactoryFields(originalProvider(destination), references);
     if (
@@ -287,17 +300,18 @@ const areEqualProviderDefs = (
   ) {
     return false;
   }
-  for (const key of recipeKeys) {
-    if (key in sourceDef || key in destinationDef) {
-      // Rebuild for a getter without consuming it during cache comparison.
-      if (key === 'useFactory') {
-        const descriptor = helperExtractPropertyDescriptor(originalProvider(destination), key);
-        return key in sourceDef && !!descriptor && 'value' in descriptor && sourceDef[key] === descriptor.value;
-      }
-      const value = entry ? destinationDef[key] : readData(originalProvider(destination), key);
-      const current = key === 'useClass' || key === 'useExisting' ? resolveForwardRef(value, references) : value;
-      return value !== noData && key in sourceDef && key in destinationDef && Object.is(sourceDef[key], current);
+  if (key !== getProviderRecipeKey(sourceDef)) {
+    return false;
+  }
+  if (key) {
+    // Rebuild for a getter without consuming it during cache comparison.
+    if (key === 'useFactory') {
+      const descriptor = helperExtractPropertyDescriptor(originalProvider(destination), key);
+      return key in sourceDef && !!descriptor && 'value' in descriptor && sourceDef[key] === descriptor.value;
     }
+    const value = entry ? destinationDef[key] : readData(originalProvider(destination), key);
+    const current = key === 'useClass' || key === 'useExisting' ? resolveForwardRef(value, references) : value;
+    return value !== noData && key in sourceDef && key in destinationDef && Object.is(sourceDef[key], current);
   }
 
   // Two constructor providers with the same token are distinct registrations.

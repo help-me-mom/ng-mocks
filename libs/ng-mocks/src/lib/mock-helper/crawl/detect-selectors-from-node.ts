@@ -1,5 +1,6 @@
 import funcDirectiveIoParse from '../../common/func.directive-io-parse';
 import stripSelectorExclusions, { selectorExclusion } from '../../common/func.strip-selector-exclusions';
+import { anchorInputs } from '../../mock-render/func.binding';
 import { MockedDebugNode } from '../../mock-render/types';
 import funcParseProviderTokensDirectives, { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 
@@ -101,6 +102,11 @@ const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) 
   const data = _lView?.[1]?.data;
   let hasClass = hasStylingInput(_tNode?.classBindings, data);
   let hasStyle = hasStylingInput(_tNode?.styleBindings, data);
+  const inputs = _tNode && !isElement && anchorInputs.get(node.nativeNode);
+  if (inputs) {
+    hasClass ||= inputs.indexOf('class') !== -1;
+    hasStyle ||= inputs.indexOf('style') !== -1;
+  }
 
   let marker = -1;
   for (let index = 0; index < attrs.length; index += 1) {

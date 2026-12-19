@@ -14,8 +14,11 @@ type TemplateBindings = {
 
 export const generatePipeTemplate = (name: string): string => `{{ $implicit | ${name} }}`;
 
+export const isStylingInput = (declaration: object, name: string) =>
+  (name === 'class' || name === 'style') && ('ɵdir' in declaration || 'ɵcmp' in declaration);
+
 export default (
-  declaration: unknown,
+  declaration: string | object,
   { aliases, attribute, selector, scope, pipeName, inputs, outputs, signalTarget }: TemplateBindings,
 ): string => {
   let mockTemplate = '';
@@ -38,7 +41,9 @@ export default (
     for (const input of inputs) {
       // A dashed input name would be parsed as a subtraction.
       const expression = aliases.has(input) ? `__ngMocksAlias('${input}')` : `this['${input}']`;
-      mockTemplate += ` [${input}]="${expression}"`;
+      // Ivy forwards attribute bindings to template inputs without changing selector matches.
+      const prefix = selector === 'ng-template' && isStylingInput(declaration, input) ? 'attr.' : '';
+      mockTemplate += ` [${prefix}${input}]="${expression}"`;
     }
     for (const output of outputs) {
       mockTemplate += ` (${output})="__ngMocksOutput('${output}', $event)"`;

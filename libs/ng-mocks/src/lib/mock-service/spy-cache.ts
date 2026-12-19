@@ -182,7 +182,6 @@ export const createSpyCache = () => {
         return;
       }
       if (
-        (created?.size && canRetainMock(child)) ||
         instances.has(child) ||
         generated.has(child) ||
         delegates.has(child) ||
@@ -192,9 +191,6 @@ export const createSpyCache = () => {
         enqueueValue(child);
       } else if (isContainer(child)) {
         fields.add(child);
-      } else if (created?.size) {
-        // A nested client can hold a mock. Track this callback's mocks without inspecting client dependencies.
-        enqueueCreated(created);
       }
     };
     enqueueValue(instance);
@@ -210,12 +206,16 @@ export const createSpyCache = () => {
         enqueue(delegates.get(value));
         enqueue(getGeneratedAccessor(value)?.value);
       }
-      const container = instances.has(value) || isContainer(value);
+      const container = instances.get(value) === 'mock' || isContainer(value);
       // Template tokens and projected queries both lead back to the entire declaration view.
       if (!container && isViewReference(value)) {
         continue;
       }
-      if (value === instance || container) {
+      // Stubbing a public member still leaves the client's private fields opaque.
+      if (!container && created?.size) {
+        enqueueCreated(created);
+      }
+      if (value === instance || container || instances.has(value)) {
         visitMembers(value, enqueueValue, typeof value === 'function' ? enqueue : enqueueValue);
       } else {
         fields.add(value);

@@ -68,8 +68,8 @@ export const isEnvironmentProviders = <T>(value: T | T[] | { ɵproviders: T[] })
 export const flatten = <T>(values: T | T[] | { ɵproviders: T[] }, result: T[] = []): T[] => {
   const entries = isEnvironmentProviders(values) ? values.ɵproviders : values;
   if (Array.isArray(entries)) {
-    for (const value of entries) {
-      flatten(value, result);
+    for (let index = 0; index < entries.length; index += 1) {
+      flatten(entries[index], result);
     }
   } else {
     result.push(values as T);
@@ -94,14 +94,16 @@ export const getDependencyList = (deps: unknown[], references?: Map<unknown, unk
   references.set(deps, copy);
   // A nested list can reach the resolver through this copy or through a forward reference.
   references.set(copy, copy);
-  for (const dep of deps) {
+  for (let index = 0; index < deps.length; index += 1) {
+    const dep = deps[index];
     copy.push(Array.isArray(dep) ? getDependencyList(dep, references) : dep);
   }
   return copy;
 };
 
 const extractDependencyArray = (deps: any[], set: Set<any>, references?: Map<unknown, unknown>): void => {
-  for (const flag of deps) {
+  for (let index = 0; index < deps.length; index += 1) {
+    const flag = deps[index];
     const name = getDependencyFlag(flag);
     if (name === 'Optional' || name === 'SkipSelf' || name === 'Self') {
       continue;
@@ -117,8 +119,9 @@ export const extractDependency = (deps: any[], set?: Set<any>, references?: Map<
     return;
   }
 
-  for (const input of getDependencyList(deps, references)) {
-    const dep = resolveForwardRef(input, references);
+  const dependencies = getDependencyList(deps, references);
+  for (let index = 0; index < dependencies.length; index += 1) {
+    const dep = resolveForwardRef(dependencies[index], references);
     if (!Array.isArray(dep)) {
       set.add(dep);
       continue;

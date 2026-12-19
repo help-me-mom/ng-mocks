@@ -16,7 +16,7 @@ import {
   ModuleEntry,
   resolveModuleEntry,
 } from '../common/func.resolve-module-entry';
-import { recipeKeys } from '../common/func.resolve-provider';
+import { getProviderRecipeKey } from '../common/func.resolve-provider';
 import {
   MockAsyncValidatorProxy,
   MockControlValueAccessorProxy,
@@ -40,16 +40,8 @@ const isDeclarationProvider = (source: AnyType<unknown>, provider: unknown): boo
 };
 
 // A recipe can change in place. Check its fields without invoking getters.
-const getRecipeKey = ({ value, token }: ModuleEntry) => {
-  if (value !== token) {
-    for (const key of recipeKeys) {
-      if (key in value) {
-        return key;
-      }
-    }
-  }
-  return undefined;
-};
+const getRecipeKey = ({ value, token }: ModuleEntry) =>
+  value === token ? undefined : getProviderRecipeKey(value, 'data');
 
 export const getProviderEntry = (input: unknown): ModuleEntry => {
   const entry = resolveModuleEntry(input);
