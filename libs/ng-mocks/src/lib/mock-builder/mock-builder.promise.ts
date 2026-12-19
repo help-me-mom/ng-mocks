@@ -55,13 +55,9 @@ const normaliseModule = (
 
 // Keep the cached request separate from the decisions made during dependency discovery.
 export const cloneBuilderData = (data: BuilderData): BuilderData => {
-  const configDef: BuilderData['configDef'] = new Map();
-  for (const [def, options] of data.configDef) {
-    configDef.set(def, { ...options });
-  }
   return {
     ...data,
-    configDef,
+    configDef: new Map(data.configDef),
     moduleImports: [...data.moduleImports],
     defValue: new Map(data.defValue),
     excludeDef: new Set(data.excludeDef),
@@ -147,7 +143,7 @@ const trackGeneratedProviders = (providers: unknown[], supplied: ReadonlySet<unk
 };
 
 export const buildModule = (
-  { forwardRefs, ...data }: ResolvedBuilderData,
+  { defaultConfigs, forwardRefs, ...data }: ResolvedBuilderData,
   discovery?: CoreDefStack<unknown, unknown>,
 ) => {
   const stash = new MockBuilderStash();
@@ -170,7 +166,7 @@ export const buildModule = (
     ngMocksUniverse.config.set('ngMocksRemappedValues', remappedValues);
     ngMocksUniverse.config.set('ngMocksRequestedProviders', params.providerDef);
 
-    const { entriesByModule, supplied } = initUniverse(params);
+    const { entriesByModule, supplied } = initUniverse(params, defaultConfigs);
     const { missingDependencyPolicy, ...ngModule } = initNgModules(params, entriesByModule);
     if (
       params.moduleImports.length > entriesByModule.size ||
@@ -183,7 +179,7 @@ export const buildModule = (
       ]);
     }
     const { moduleProviders, nativeModules, recipes } = addRequestedProviders(ngModule, params, defStack);
-    const rootDependencySettings = collectRootDependencySettings(params.configDef);
+    const rootDependencySettings = collectRootDependencySettings(params.configDef, defaultConfigs);
     const rootDependencies = getRootDependencyPolicies(rootDependencySettings);
     handleRootProviders(ngModule, params, defStack, rootDependencies);
     handleEntryComponents(ngModule);

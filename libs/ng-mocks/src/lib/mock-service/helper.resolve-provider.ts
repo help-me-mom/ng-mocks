@@ -1,8 +1,9 @@
+import { HTTP_INTERCEPTORS } from '@angular/common/http';
+
 import CoreDefStack from '../common/core.def-stack';
 import coreDefineProperty from '../common/core.define-property';
 import { NG_MOCKS_INTERCEPTORS } from '../common/core.tokens';
 import { readMockOf } from '../common/func.get-source-of-mock';
-import { isNgInjectionToken } from '../common/func.is-ng-injection-token';
 import {
   getProviderAlias,
   getProviderTarget,
@@ -64,15 +65,9 @@ const createFromResolution = (
   return result;
 };
 
-const isSuitableProvider = (provider: any, provide: any): boolean =>
-  isNgInjectionToken(provide) &&
-  ngMocksUniverse.isExcludedDef(NG_MOCKS_INTERCEPTORS) &&
-  provide.toString() === 'InjectionToken HTTP_INTERCEPTORS' &&
-  provide !== provider;
-
 const excludeInterceptors = (entry: ModuleEntry): boolean => {
   const { value: provider, token: provide } = entry;
-  if (isSuitableProvider(provider, provide)) {
+  if (provide === HTTP_INTERCEPTORS && provide !== provider && ngMocksUniverse.isExcludedDef(NG_MOCKS_INTERCEPTORS)) {
     if ('useFactory' in provider || 'useValue' in provider) {
       return true;
     }

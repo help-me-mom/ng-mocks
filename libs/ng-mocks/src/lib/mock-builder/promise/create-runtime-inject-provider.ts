@@ -1,5 +1,6 @@
 import { Injector, Provider } from '@angular/core';
 
+import { noop } from '../../common/core.helpers';
 import { NG_MOCKS_ROOT_PROVIDERS, NG_MOCKS_TOUCHES } from '../../common/core.tokens';
 import { isNgDef } from '../../common/func.is-ng-def';
 import { isStandalone } from '../../common/func.is-standalone';
@@ -7,8 +8,6 @@ import { installRuntimeInject, runRuntimeInject } from '../../common/ng-mocks-ru
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 import { environmentInitializer, RootDependencyPolicies } from './get-root-dependency-policies';
-
-const noop = () => undefined;
 
 export default (
   keepDef: Set<any>,

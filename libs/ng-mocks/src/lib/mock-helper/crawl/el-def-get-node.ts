@@ -1,5 +1,14 @@
 import detectTextNode from './detect-text-node';
 
+// Ivy can wrap the native node in a component view or a container.
+type WrappedNode<T> = T | Array<WrappedNode<T>>;
+export const unwrapNode = <T>(instance: WrappedNode<T>): T => {
+  while (Array.isArray(instance)) {
+    instance = instance[0];
+  }
+  return instance;
+};
+
 export default (node: any, parent = false) => {
   if (!parent && detectTextNode(node)) {
     return undefined;
@@ -13,10 +22,6 @@ export default (node: any, parent = false) => {
   }
 
   // Repeated views share definitions. Compare the instance in the owning view.
-  let instance = _lView?.[definition.index] ?? view?.nodes[definition.nodeIndex];
-  // Ivy can wrap the native node in a component view or a container.
-  while (Array.isArray(instance)) {
-    instance = instance[0];
-  }
-  return instance ?? definition;
+  const instance = _lView?.[definition.index] ?? view?.nodes[definition.nodeIndex];
+  return unwrapNode(instance) ?? definition;
 };

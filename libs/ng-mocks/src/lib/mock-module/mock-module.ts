@@ -1,12 +1,12 @@
-import { NgModule } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { ApplicationModule, NgModule } from '@angular/core';
+import { BrowserModule } from '@angular/platform-browser';
 
-import coreConfig from '../common/core.config';
 import CoreDefStack from '../common/core.def-stack';
 import { extendClass, flatten } from '../common/core.helpers';
 import coreReflectModuleResolve from '../common/core.reflect.module-resolve';
 import { AnyType, Type } from '../common/core.types';
 import decorateMock from '../common/decorate.mock';
-import funcGetName from '../common/func.get-name';
 import funcImportExists from '../common/func.import-exists';
 import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import { isNgDef } from '../common/func.is-ng-def';
@@ -36,60 +36,34 @@ import { trackDependencyList, trackValue } from '../mock-service/helper.replace-
 import markProviders from './mark-providers';
 import mockNgDef from './mock-ng-def';
 
-const flagMock = (resolution?: string): boolean => resolution === 'mock' && ngMocksUniverse.flags.has('skipMock');
+const frameworkModules = new Set<unknown>([ApplicationModule, CommonModule, BrowserModule]);
 
-const flagKeep = (resolution?: string): boolean => resolution === 'keep' && !ngMocksUniverse.flags.has('skipMock');
-
-const flagReplace = (resolution?: string): boolean =>
-  resolution === 'replace' && !ngMocksUniverse.flags.has('skipMock');
-
-const flagNever = (ngModule?: any): boolean =>
-  coreConfig.neverMockModule.indexOf(funcGetName(ngModule)) !== -1 && !ngMocksUniverse.flags.has('skipMock');
-
-const preProcessFlags = (ngModule: AnyType<any>): { isRootModule: boolean; toggleSkipMockFlag: boolean } => {
-  let toggleSkipMockFlag = false;
-  let isRootModule = true;
-
+const preProcessFlags = (ngModule: AnyType<unknown>) => {
+  const skipMock = ngMocksUniverse.flags.has('skipMock');
   // A standalone component also resolves its imports as dependencies.
-  if (ngMocksUniverse.flags.has('hasRootModule') || ngMocksUniverse.config.has('mockNgDefConstruction')) {
-    isRootModule = false;
-  } else {
+  const isRootModule =
+    !ngMocksUniverse.flags.has('hasRootModule') && !ngMocksUniverse.config.has('mockNgDefConstruction');
+  if (isRootModule) {
     ngMocksUniverse.flags.add('hasRootModule');
   }
 
   const resolution = ngMocksUniverse.getResolution(ngModule);
-  if (flagMock(resolution)) {
-    toggleSkipMockFlag = true;
+  // A direct lookup can refresh an import previously kept by a parent.
+  const kept = resolution === 'keep' && (!isRootModule || wasKept(ngModule));
+  if (frameworkModules.has(ngModule) || kept || (!isRootModule && resolution === 'replace')) {
+    ngMocksUniverse.flags.add('skipMock');
+  } else if (resolution === 'mock') {
     ngMocksUniverse.flags.delete('skipMock');
   }
-  if (flagNever(ngModule)) {
-    toggleSkipMockFlag = true;
-    ngMocksUniverse.flags.add('skipMock');
-  }
-  // A direct lookup can refresh an import previously kept by a parent.
-  const kept = flagKeep(resolution) && (!isRootModule || wasKept(ngModule));
-  if (kept || (!isRootModule && flagReplace(resolution))) {
-    toggleSkipMockFlag = true;
-    ngMocksUniverse.flags.add('skipMock');
-  }
 
-  return {
-    isRootModule,
-    toggleSkipMockFlag,
-  };
+  return { isRootModule, skipMock };
 };
 
-const postProcessFlags = ({
-  isRootModule,
-  toggleSkipMockFlag,
-}: {
-  isRootModule: boolean;
-  toggleSkipMockFlag: boolean;
-}): void => {
-  if (toggleSkipMockFlag && ngMocksUniverse.flags.has('skipMock')) {
-    ngMocksUniverse.flags.delete('skipMock');
-  } else if (toggleSkipMockFlag && !ngMocksUniverse.flags.has('skipMock')) {
+const postProcessFlags = ({ isRootModule, skipMock }: ReturnType<typeof preProcessFlags>): void => {
+  if (skipMock) {
     ngMocksUniverse.flags.add('skipMock');
+  } else {
+    ngMocksUniverse.flags.delete('skipMock');
   }
   if (isRootModule) {
     ngMocksUniverse.flags.delete('hasRootModule');

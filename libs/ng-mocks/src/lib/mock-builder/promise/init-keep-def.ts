@@ -2,8 +2,9 @@ import { funcExtractDeps } from '../../common/func.extract-deps';
 import { isNgDef } from '../../common/func.is-ng-def';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import checkIsClass from '../../mock-service/check.is-class';
+import { ConfigDefaults } from '../config';
 
-export default (keepDef: Set<any>, configDef: Map<any, any>): Set<any> => {
+export default (keepDef: Set<any>, configDef: Map<any, any>, defaults: ConfigDefaults): Set<any> => {
   const dependencies = new Set<any>();
   const builtDeclarations = ngMocksUniverse.builtDeclarations;
   const builtProviders = ngMocksUniverse.builtProviders;
@@ -19,8 +20,7 @@ export default (keepDef: Set<any>, configDef: Map<any, any>): Set<any> => {
     resolutions.set(def, 'keep');
 
     const config = configDef.get(def);
-    const defaults = ngMocksUniverse.getConfigMock().get(def);
-    if (config.shallow ?? (defaults && 'shallow' in defaults && defaults.shallow)) {
+    if (config.shallow ?? defaults.get(def)?.shallow) {
       funcExtractDeps(def, dependencies);
     }
   }

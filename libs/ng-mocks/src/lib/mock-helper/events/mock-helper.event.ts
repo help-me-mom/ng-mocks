@@ -1,3 +1,4 @@
+import coreDefineProperty from '../../common/core.define-property';
 import { callNative } from '../func.read-native';
 import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
 
@@ -6,6 +7,7 @@ import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
  */
 // A bubbling error can reach the test runner's global error handler.
 const preventBubble = new Set(['error', 'load', 'unload']);
+const composedEvents = new Set(['click', 'keydown', 'keypress', 'keyup']);
 const localEvents = new Set([
   'focus',
   'blur',
@@ -97,7 +99,7 @@ const eventDefaults = (name: string, target?: HTMLElement): CustomEventInit => {
   return {
     bubbles: !dialog && !toggle && !invalid && !preventBubble.has(name),
     cancelable: !nonCancelable.has(name) && !notification,
-    composed: name === 'click' || (name === 'input' && notification),
+    composed: composedEvents.has(name) || (name === 'input' && notification),
   };
 };
 
@@ -161,7 +163,7 @@ const eventCtor = (event: string, init: CustomEventInit, target?: HTMLElement): 
 
 const standardKey = (key: string, which: number, code = key) => ({ code, key, location: 0, which });
 
-const keyMap: Record<string, object> = {
+const keyMap: Record<string, ReturnType<typeof standardKey> & Partial<KeyboardEvent>> = {
   alt: {
     altKey: true,
     code: 'AltLeft',
@@ -227,15 +229,48 @@ const getKey = (key: string) => {
   return { code, key, location: 0, which: code === 'Unknown' ? 0 : upper.codePointAt(0) };
 };
 
+// Angular's code modifier matches the physical key independently of the keyboard layout.
+const codes = new Map<string, ReturnType<typeof standardKey>>();
+codes.set('esc', keyMap.esc);
+codes.set('numpadenter', { ...keyMap.enter, code: 'NumpadEnter', location: 3 });
+for (let digit = 0; digit <= 9; digit += 1) {
+  codes.set('numpad' + digit, { code: 'Numpad' + digit, key: String(digit), location: 3, which: 96 + digit });
+}
+for (const name of Object.keys(keyMap)) {
+  const { code, key, location, which } = keyMap[name];
+  codes.set(code.toLowerCase(), { code, key, location, which });
+  if (location === 1) {
+    codes.set(name + 'right', { code: key + 'Right', key, location: 2, which });
+  }
+}
+
+const getCode = (code: string) => {
+  const name = code.toLowerCase();
+  if (/^(key[a-z]|digit[0-9])$/.test(name)) {
+    return getKey(name.slice(-1));
+  }
+  // The caller can supply a layout-specific key through the event payload.
+  return codes.get(name) ?? standardKey('Unidentified', 0, code);
+};
+
 const applyPayload = (event: Event, payload?: string): void => {
-  const keyData: object = {};
-  for (const key of payload ? payload.split('.') : []) {
-    mockHelperStub(keyData, getKey(key));
+  if (!payload) {
+    return;
   }
 
-  if (payload) {
-    mockHelperStub(event, keyData);
+  const parts = payload.split('.');
+  const key = parts.pop()!;
+  const keyData: object = {};
+  let physical = false;
+  for (const modifier of parts) {
+    if (modifier.toLowerCase() === 'code' && (event.type === 'keydown' || event.type === 'keyup')) {
+      physical = true;
+    } else {
+      mockHelperStub(keyData, getKey(modifier));
+    }
   }
+  mockHelperStub(keyData, physical ? getCode(key) : getKey(key));
+  mockHelperStub(event, keyData);
 };
 
 const createEvent = (event: string, init?: CustomEventInit, overrides?: EventInit, target?: HTMLElement): Event => {
@@ -252,9 +287,32 @@ const createEvent = (event: string, init?: CustomEventInit, overrides?: EventIni
     }
   }
   const eventObj = eventCtor(eventName, options, target);
+  // RouterLink only follows unmodified primary clicks.
+  if (eventName === 'click' && !('button' in eventObj)) {
+    coreDefineProperty(eventObj, 'button', 0);
+  }
   applyPayload(eventObj, eventPayload);
 
   return eventObj;
+};
+
+const modifiers = ['altKey', 'ctrlKey', 'metaKey', 'shiftKey'] as const;
+
+// Read native getters on their original event. Only copy fields used to match the action.
+const applyNativeSettings = (event: Event, source: Partial<MouseEvent | KeyboardEvent>): void => {
+  if (event.type === 'click' && 'button' in source) {
+    for (const key of ['button', ...modifiers] as const) {
+      coreDefineProperty(event, key, source[key]);
+    }
+  } else if ((event.type === 'keydown' || event.type === 'keyup') && 'key' in source) {
+    // Empty native defaults must not erase a shortcut supplied in the event name.
+    for (const key of ['key', 'code', 'location', 'which', ...modifiers] as const) {
+      const value = source[key];
+      if (value) {
+        coreDefineProperty(event, key, value);
+      }
+    }
+  }
 };
 
 export default (
@@ -270,10 +328,14 @@ export default (
   if (init && !isNativeEvent(init)) {
     // Native construction already consumed the flags and detail. Preserve lazy payload properties.
     applyStubOverrides(eventObj, init, [...dispatchFlags, 'detail']);
+  } else if (init && typeof event === 'string') {
+    applyNativeSettings(eventObj, init);
   }
   if (overrides && !nativeOverride) {
     // Do not shadow the native flags with a second read of a payload getter.
     applyStubOverrides(eventObj, overrides, dispatchFlags);
+  } else if (overrides && typeof event === 'string') {
+    applyNativeSettings(eventObj, overrides);
   }
 
   return eventObj;

@@ -9,6 +9,8 @@ import { resolveForwardRef } from './func.extract-forward-ref';
 import funcGetName from './func.get-name';
 import ngMocksUniverse from './ng-mocks-universe';
 
+export const noop = () => undefined;
+
 export const isReference = (value: unknown): value is object =>
   !!value && (typeof value === 'object' || typeof value === 'function');
 

@@ -4,6 +4,7 @@ import * as angularCore from '@angular/core';
 import coreReflectParametersResolve from '../../common/core.reflect.parameters-resolve';
 import { isNgDef } from '../../common/func.is-ng-def';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
+import { ConfigDefaults } from '../config';
 import { IMockBuilderConfigKeep } from '../types';
 
 import extractDep from './extract-dep';
@@ -18,10 +19,16 @@ export interface RootDependencyPolicies {
 
 export const environmentInitializer = (angularCore as any).ENVIRONMENT_INITIALIZER;
 
-export const getRootDependencySetting = (def: any, config: Map<any, IMockBuilderConfigKeep>) =>
-  config.get(def)?.rootDependencies ?? ngMocksUniverse.getConfigMock().get(def)?.rootDependencies;
+export const getRootDependencySetting = (
+  def: any,
+  config: Map<any, IMockBuilderConfigKeep>,
+  defaults: ConfigDefaults,
+) => config.get(def)?.rootDependencies ?? defaults.get(def)?.rootDependencies;
 
-export const collectRootDependencySettings = (config: Map<any, IMockBuilderConfigKeep>): RootDependencySettings => {
+export const collectRootDependencySettings = (
+  config: Map<any, IMockBuilderConfigKeep>,
+  defaults: ConfigDefaults,
+): RootDependencySettings => {
   const settings: RootDependencySettings = new Map();
   // initUniverse discovers imports of non-shallow standalone declarations even when they need no metadata override.
   for (const def of new Set([...config.keys(), ...ngMocksUniverse.touches])) {
@@ -30,7 +37,7 @@ export const collectRootDependencySettings = (config: Map<any, IMockBuilderConfi
       ngMocksUniverse.getBuildDeclaration(def) === def &&
       (isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p'))
     ) {
-      settings.set(def, getRootDependencySetting(def, config));
+      settings.set(def, getRootDependencySetting(def, config, defaults));
     }
   }
 
