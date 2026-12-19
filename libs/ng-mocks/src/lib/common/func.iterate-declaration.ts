@@ -1,9 +1,23 @@
-import collectDeclarations from '../resolve/collect-declarations';
+import collectDeclarations, { supportsHostInheritance } from '../resolve/collect-declarations';
 
 import coreConfig from './core.config';
 import { flatten } from './core.helpers';
 import { AnyDeclaration } from './core.types';
 import { getModuleProviders, resolveModuleEntry, withMockResolver } from './func.resolve-module-entry';
+
+// TestBed can recompile a base with its hosts excluded. Global cleanup must still visit them.
+const declaredHosts = (source: object, local: unknown[] = []) => {
+  const hosts = [...local];
+  for (
+    let parent = Object.getPrototypeOf(source);
+    parent && parent !== Function.prototype;
+    parent = Object.getPrototypeOf(parent)
+  ) {
+    const base = collectDeclarations(parent);
+    hosts.unshift(...(base.Component?.hostDirectives ?? base.Directive?.hostDirectives ?? []));
+  }
+  return hosts;
+};
 
 const iterator = (
   source: AnyDeclaration<unknown>,
@@ -18,7 +32,12 @@ const iterator = (
     // A Service is categorized as Injectable, but its metadata is stored under Service.
     const decoratorMeta = decorator === 'Injectable' ? (meta.Injectable ?? meta.Service) : meta[decorator];
     for (const key of coreConfig.dependencies) {
-      const dependencies = decoratorMeta[key];
+      const dependencies =
+        key === 'hostDirectives' &&
+        (decorator === 'Component' || decorator === 'Directive') &&
+        supportsHostInheritance()
+          ? declaredHosts(source, decoratorMeta[key])
+          : decoratorMeta[key];
       if (!dependencies) {
         continue;
       }

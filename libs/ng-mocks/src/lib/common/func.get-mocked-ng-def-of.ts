@@ -106,7 +106,8 @@ export function getMockedNgDefOf(declaration: any, type?: any): any {
   const mocks = coreInjector(NG_MOCKS);
 
   const mock = getMock(declaration, source, mocks);
-  if (mock && !type) {
+  // Provider-only entries in NG_MOCKS are recipes, not mock classes.
+  if (typeof mock === 'function' && !type) {
     return mock;
   }
   if (mock && type && isMockedNgDefOf(mock, source, type)) {

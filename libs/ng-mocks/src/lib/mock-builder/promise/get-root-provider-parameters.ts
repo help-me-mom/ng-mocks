@@ -13,13 +13,21 @@ import handleProvidedInDependency from './handle-provided-in-dependency';
 import skipRootProviderDependency from './skip-root-provider-dependency';
 import { BuilderData } from './types';
 
-const getParameters = (def: unknown, targets?: Set<unknown>) => {
+const getParameters = (def: unknown, targets?: Map<unknown, boolean>) => {
   // A scoped keep applies only to the declaration's direct requests.
-  const own = !targets || isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p');
-  const result = own ? coreReflectParametersResolve(def).map(decorators => ({ decorators, direct: true })) : [];
-  for (const target of targets ?? []) {
+  const own =
+    !targets ||
+    (ngMocksUniverse.config.get('ngMocksVisitedDeclarations').has(def) &&
+      (isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p')));
+  const result = [];
+  if (own) {
+    for (const decorators of coreReflectParametersResolve(def)) {
+      result.push({ decorators, direct: true, supplied: false });
+    }
+  }
+  for (const [target, supplied] of targets ?? []) {
     for (const decorators of coreReflectParametersResolve(target)) {
-      result.push({ decorators, direct: false });
+      result.push({ decorators, direct: false, supplied });
     }
   }
   return result;
@@ -40,7 +48,7 @@ export default (mockDef: BuilderData['mockDef'], policies?: RootDependencyPolici
         addDefToRootProviderParameters(parameters, mockDef, def);
       }
 
-      for (const { decorators, direct } of getParameters(def, constructors.get(def))) {
+      for (const { decorators, direct, supplied } of getParameters(def, constructors.get(def))) {
         const provide: any = extractDep(decorators);
         handleProvidedInDependency(provide);
         if (skipRootProviderDependency(provide)) {
@@ -56,7 +64,11 @@ export default (mockDef: BuilderData['mockDef'], policies?: RootDependencyPolici
         ) {
           continue;
         }
-        if (mockDef.has(NG_MOCKS_ROOT_PROVIDERS) || !ngMocksUniverse.config.get('ngMocksDepsSkip').has(def)) {
+        if (
+          supplied ||
+          mockDef.has(NG_MOCKS_ROOT_PROVIDERS) ||
+          !ngMocksUniverse.config.get('ngMocksDepsSkip').has(def)
+        ) {
           parameters.add(provide);
         } else {
           ngMocksUniverse.config.get('ngMocksDepsSkip').add(provide);

@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, DebugElement, InjectionToken } from '@angular/core';
+import { ChangeDetectorRef, DebugElement, DebugNode, InjectionToken } from '@angular/core';
 import { getTestBed, TestBed, TestModuleMetadata } from '@angular/core/testing';
 
 import coreDefineProperty from '../common/core.define-property';
@@ -31,13 +31,40 @@ export interface MockRenderFactory<C = any, F extends keyof any = keyof C> {
   <T extends Record<F, any>>(params?: Partial<T>, detectChanges?: boolean): MockedComponentFixture<C, T>;
 }
 
+// A template anchor is a DebugNode. Its embedded views are children of the generated wrapper.
+const installAnchorQueries = (point: DebugNode, root: DebugElement) => {
+  helperDefinePropertyDescriptor(point, 'children', { get: () => root.children });
+  helperDefinePropertyDescriptor(point, 'childNodes', {
+    get: () => {
+      const children = [];
+      for (const child of root.childNodes) {
+        if (child.nativeNode !== point.nativeNode) {
+          children.push(child);
+        }
+      }
+      return children;
+    },
+  });
+  coreDefineProperty(point, 'query', root.query.bind(root));
+  coreDefineProperty(point, 'queryAll', root.queryAll.bind(root));
+  coreDefineProperty(point, 'queryAllNodes', (predicate: (node: DebugNode) => boolean) =>
+    root.queryAllNodes(node => node.nativeNode !== point.nativeNode && predicate(node)),
+  );
+};
+
 const renderDeclaration = (fixture: any, template: any, params: any): void => {
   // Angular rebuilds the list of debug children on each read.
   const root = fixture.debugElement;
-  const child = root.children[0];
-  const name = child?.nativeElement.nodeName;
-  fixture.point = child && name !== '#text' && name !== '#comment' ? child : root;
-  if (isNgDef(template, 'd')) {
+  const directiveTarget = isNgDef(template, 'd');
+  // A directive can insert views before its template anchor.
+  const children = directiveTarget ? root.childNodes : root.children;
+  const child = directiveTarget && children.length > 1 ? ngMocks.reveal(root, template, children[0]) : children[0];
+  const name = child?.nativeNode.nodeName;
+  fixture.point = child && (directiveTarget || (name !== '#text' && name !== '#comment')) ? child : root;
+  if (directiveTarget) {
+    if (name === '#comment') {
+      installAnchorQueries(fixture.point, root);
+    }
     const directive = getPointDirective(fixture.point, template);
     helperDefinePropertyDescriptor(fixture.point, 'componentInstance', {
       get: () => directive ?? ngMocks.get(fixture.point, template),

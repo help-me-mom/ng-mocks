@@ -210,7 +210,7 @@ export const buildModule = (
       if (isNgModuleDefWithProviders(entry) && entry.providers) {
         trackGeneratedProviders(entry.providers, supplied);
         for (const provider of flatten(entry.providers)) {
-          // A later registration can replace a wrapper factory or class without removing it from Angular.
+          // A later registration can replace a wrapper recipe without removing it from Angular.
           const selection = resolveModuleEntry(provider);
           if (selection.registration && (recipes.get(selection.token) ?? []).indexOf(selection.registration) === -1) {
             selection.superseded = true;

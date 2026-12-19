@@ -18,8 +18,10 @@ export default (
   { keepDef, providerDef, mockDef }: BuilderData,
   resolutions: CoreDefStack<any, any>,
 ) => {
-  const { moduleProviders, nativeModules, recipes } = getModuleRecipes(ngModule.imports, providerDef);
-  ngMocksUniverse.config.set('ngMocksProviderRecipes', recipes);
+  const registrations = getModuleRecipes(ngModule.imports, providerDef);
+  const { moduleProviders, nativeModules, recipes } = registrations;
+  const supplied = new Set<object>();
+  ngMocksUniverse.config.set('ngMocksProviderRecipes', { recipes, kept: registrations.kept, supplied });
   for (const entry of ngModule.imports) {
     if (isNgModuleDefWithProviders(entry) && entry.providers) {
       entry.providers = [...entry.providers];
@@ -51,7 +53,15 @@ export default (
   for (let index = 0; index < providers.length; index += 1) {
     const provider = providers[index];
     const provide = touchProvider(provider);
-    markProviderRecipe(nativeRootProviders.get(provider) ?? provider, provide, recipes);
+    // A supplied class requests its own constructor, even if a kept module used a factory for this token.
+    const selected =
+      index >= requestedStart && typeof provider === 'function'
+        ? { provide, useClass: provider }
+        : (nativeRootProviders.get(provider) ?? provider);
+    const recipe = markProviderRecipe(selected, provide, recipes);
+    if (index >= requestedStart && recipe) {
+      supplied.add(recipe);
+    }
 
     // Directly kept classes and supplied providers bypass the module provider scan.
     if (index >= requestedStart || (provider === provide && keepDef.has(provide))) {

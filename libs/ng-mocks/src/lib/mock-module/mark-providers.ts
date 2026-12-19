@@ -53,21 +53,22 @@ export const markProviderRecipe = (
   token: unknown,
   recipes: ProviderRecipes,
   selection?: ModuleEntry,
-): void => {
+): object | undefined => {
   if (provider && typeof provider === 'object' && 'provide' in provider) {
     const multi = selection?.multi ?? ('multi' in provider && provider.multi);
     const previous = multi ? recipes.get(token) : undefined;
     const entries = previous ?? [];
     const recipe = getProviderRecipe(provider, token);
     // An implicit constructor has a separate recipe for dependency discovery.
-    if (selection && ('useClass' in recipe || 'useFactory' in recipe || 'deps' in recipe)) {
+    if (selection && !('useValue' in recipe)) {
       selection.registration = recipe;
     }
     entries.push(recipe);
     recipes.set(token, entries);
-  } else {
-    recipes.delete(token);
+    return recipe;
   }
+  recipes.delete(token);
+  return undefined;
 };
 
 // Node providers are independent of module registrations and of the other visibility scope.

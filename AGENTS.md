@@ -145,6 +145,9 @@
 
 - For a release audit, run independent local reviews after the fixes. Give fresh reviewers the current
   checkout without earlier findings. Reproduce new reports and review the fixes again before opening a PR.
+  Use the [package exports](libs/ng-mocks/src/index.ts) and [ngMocks methods](libs/ng-mocks/src/lib/mock-helper/mock-helper.ts)
+  as the checklist. Trace each overload, argument and option to its implementation and public tests.
+  Compare omitted arguments with explicit `undefined` when the distinction affects the result.
 - Read the original report separately from later comments. Identify the observed failure and the reporter's proposed
   cause. Compare the reported revision with prior fixes and current `upstream/main`. A related fix or a passing
   adjacent case leaves an unreproduced report unverified.
@@ -197,6 +200,11 @@
   [wrapper class provider](tests/issue-15764/test.spec.ts). Verify reuse before the edit and isolation after it.
   For [wrapper recipes](tests/mock-builder-cache/wrapper-recipes.spec.ts), count getter and dependency reads
   during the build, cache comparison and injection. Check dropped, mocked and kept recipes.
+  Check [alias overrides](tests/mock-builder-cache/selected-aliases.spec.ts) at the module and component injectors.
+  Use documented Angular provider forms or cite an application that uses the reported combination.
+  Keep separate registrations for different strategies unless the report demonstrates a need to combine them.
+  For [kept module dependencies](tests/mock-builder-cache/kept-dependencies.spec.ts), combine a module factory
+  and a supplied factory under one multi token. Verify each dependency separately.
   Change the token inside [Inject](tests/mock-builder-cache/inject-dependencies.spec.ts) and the target of a
   [forwarded host directive](tests/mock-builder-cache/host-directives.spec.ts) without replacing the wrapper.
   Check constructor calls and the actual host binding.
@@ -564,6 +572,12 @@
   Compare identity with native TestBed and repeat after mutating a nested value.
 - For [class queries](tests/ng-mocks-reveal/provider-tokens.spec.ts), put a provider for the directive token
   before the matching node. Check that the provider stays lazy and remains available for injection.
+  For [template directives](tests/mock-render-metadata/template-selector.spec.ts), check the anchor and input
+  default after a selector override. A [dynamic child](tests/mock-render-metadata/template-child.spec.ts)
+  can precede the anchor in the debug tree.
+  For a directive with a required tag, check the native host and its properties. See
+  [NgOptimizedImage](tests/mock-render-metadata/image-selector.spec.ts) and
+  [input bindings](tests/mock-render-metadata/input-selector.spec.ts).
   For [lookup fallbacks](tests/ng-mocks-reveal/traversal.spec.ts), test both an existing and a missing match
   with a fallback that can also look like a selector.
 - For [attribute lookups](tests/ng-mocks-render/attribute-getters.spec.ts), distinguish a bound input from a CSS class

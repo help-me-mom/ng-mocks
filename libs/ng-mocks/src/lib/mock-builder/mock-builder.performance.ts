@@ -49,7 +49,10 @@ const getDefaultConfigs = (buildConfig: BuilderData['configDef'], registered = n
   for (const [def, options] of registered) {
     if (buildConfig.has(def)) {
       const local = buildConfig.get(def);
-      const effective = { ...options, ...local };
+      // Like init-keep-def, inherit the default when an optional flag was forwarded.
+      const { shallow, ...rest } = local;
+      const effective = { ...options, ...rest };
+      effective.shallow = shallow ?? effective.shallow;
       if (!areEqualConfigParams(effective, local)) {
         defaults.set(def, effective);
       }
