@@ -84,6 +84,11 @@ class CallbackDirective
   }
 }
 
+/**
+ * A parent preview and an accessor can share a currency stream without sharing cleanup.
+ * Check both subscription orders and previews added after rendering.
+ * Direct edits must skip the preview while native input still reaches it.
+ */
 describe('ng-mocks-change:parent subscription', () => {
   it('keeps a preview installed after rendering separate from a shared cleanup stream', async () => {
     TestBed.configureTestingModule({
@@ -109,7 +114,7 @@ describe('ng-mocks-change:parent subscription', () => {
     const first = edits
       .pipe(withLatestFrom(currency))
       .subscribe(([, code]) => previews.push(code));
-    const second = combineLatest([edits, currency]).subscribe(
+    const second = combineLatest(edits, currency).subscribe(
       ([, code]) => previews.push(code),
     );
     try {

@@ -3,6 +3,11 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * A quoted button in an @if condition could look like a use of the replacement.
+ * The example must remain text while the real button in the block renders
+ * exactly one replacement.
+ */
 describe('ng-mocks-global-replace:owner conditions', () => {
   it('treats a button example inside a control flow expression as text', async () => {
     @Component({

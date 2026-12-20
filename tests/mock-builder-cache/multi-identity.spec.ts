@@ -3,6 +3,11 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * Copying a repeated multi provider could change how many instances Angular creates.
+ * Compare module entries and factory call counts for repeated and distinct provider objects.
+ * View providers must still yield independent instances within and across elements.
+ */
 describe('MockBuilder:multi identity', () => {
   it('keeps repeated view recipes separate on each element', async () => {
     const plugins = new InjectionToken<object[]>('plugins');

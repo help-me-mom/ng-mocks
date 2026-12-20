@@ -37,6 +37,11 @@ class EmptyInputDirective {
 })
 class NativeSelectDirective {}
 
+/**
+ * Selectors that differ only by value can select the wrong directive.
+ * Check the original directive and distinguish an empty attribute from
+ * an input that was never bound.
+ */
 describe('mock-render-metadata:multiple values', () => {
   it('matches the original directive when the value alone determines the selector', () => {
     TestBed.configureTestingModule({

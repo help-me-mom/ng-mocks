@@ -24,6 +24,10 @@ class CloseComponent {}
 })
 class ChooseComponent {}
 
+/**
+ * A comma inside an attribute value can look like a selector separator.
+ * Keep the whole value and still recognize the next selector alternative.
+ */
 describe('mock-render-metadata:selector values', () => {
   it('keeps commas inside an attribute value', () => {
     TestBed.configureTestingModule({

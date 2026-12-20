@@ -6,6 +6,11 @@ import { MockBuilder, ngMocks } from 'ng-mocks';
 const FIRST = new InjectionToken<string>('first');
 const SECOND = new InjectionToken<string>('second');
 
+/**
+ * Matching provider values could hide a new factory receiver or a different getter.
+ * Check that a replacement uses its own receiver without reading old getters or forward references.
+ * Reuse equivalent class providers and refresh a factory when its receiver's prototype changes.
+ */
 describe('MockBuilder:recipe reuse', () => {
   afterEach(ngMocks.reset);
 

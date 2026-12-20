@@ -37,6 +37,11 @@ class Recipe {
 })
 class InterceptorModule {}
 
+/**
+ * A cached interceptor list could retain the previous choice between a class and a factory.
+ * Switch the factory on and off and check which classes Angular keeps in registration order.
+ * Filtering interceptors must leave the excluded factory idle.
+ */
 describe('MockBuilder:optional interceptor factory', () => {
   afterEach(ngMocks.reset);
 

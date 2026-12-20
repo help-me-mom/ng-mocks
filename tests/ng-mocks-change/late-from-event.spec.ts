@@ -76,6 +76,10 @@ class EditorDirective
   }
 }
 
+/**
+ * The editor creates its cleanup group after an await and adds both fromEvent subscriptions.
+ * Compare a change with native input and blur. Check that blur also works before the first edit.
+ */
 describe('ng-mocks-change:late fromEvent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

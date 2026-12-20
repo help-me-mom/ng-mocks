@@ -23,6 +23,11 @@ class PageComponent {}
 @NgModule({ declarations: [PageComponent], exports: [PageComponent] })
 class PageModule {}
 
+/**
+ * A view provider behind forwardRef could escape an exclusion on an imported component.
+ * The tests exclude it through copied imports and preserve a second token added by a TestBed
+ * override before that token is defined.
+ */
 describe('ng-mocks-guts:forwarded view providers', () => {
   it('applies the exclusion to a view provider of an imported component', () => {
     const { imports } = ngMocks.guts(PageModule, undefined, LABEL);

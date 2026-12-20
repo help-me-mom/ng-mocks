@@ -32,6 +32,11 @@ class TargetComponent {
   public constructor(public readonly targetPipe: TargetPipe) {}
 }
 
+/**
+ * The active pipe must remain available while Angular destroys its fixture.
+ * Check reset after normal and failed destruction, including configurations
+ * that disable automatic module teardown.
+ */
 describe('TestBed.resetTestingModule:injected pipe', () => {
   it('keeps the active pipe during fixture destruction when module teardown is disabled', () => {
     TestBed.configureTestingModule({

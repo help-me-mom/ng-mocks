@@ -41,6 +41,11 @@ class ChildComponent {
 })
 class ParentComponent {}
 
+/**
+ * A method supplied to MockBuilder could reach the injected mock but miss rendered instances.
+ * Check directive mocks with and without a prior provider lookup and component mocks on two nodes.
+ * Each instance must use the supplied method while retaining its own bound input.
+ */
 describe('MockBuilder:declaration partials', () => {
   it('uses the directive method when the provider is requested before rendering', async () => {
     const echo = () => 'configured';

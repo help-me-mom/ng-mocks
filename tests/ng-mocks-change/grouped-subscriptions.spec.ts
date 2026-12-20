@@ -63,6 +63,11 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * One DestroyRef callback unsubscribes both fromEvent streams after async setup.
+ * Compare a single change with native input and blur, then check touch without editing.
+ * Destroying the editor must stop both streams.
+ */
 describe('ng-mocks-change:grouped subscriptions', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

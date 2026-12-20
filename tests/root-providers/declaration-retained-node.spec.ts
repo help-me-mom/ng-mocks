@@ -25,6 +25,11 @@ class Local {
 @Component({ standalone: true, template: '', providers: [Local] })
 class Host {}
 
+/**
+ * A lazy component provider could inherit a root mock from a later TestBed after a flush.
+ * Create the same host in both environments and check that its provider gets the original
+ * real service in the retained injector and the shared mock in the current one.
+ */
 describe('root-providers:retained node', () => {
   it('keeps the first local provider independent of a later root mock', () => {
     TestBed.configureTestingModule({

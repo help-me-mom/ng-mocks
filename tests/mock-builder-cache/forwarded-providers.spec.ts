@@ -13,6 +13,12 @@ const SECOND = new InjectionToken<string>('second');
 
 class BareService {}
 
+/**
+ * MockBuilder.provide could resolve a class too early or retain a token from a previous build.
+ * Resolve shared references once per build and check registration order, exclusions and overrides.
+ * Preserve factory receivers, dependencies and the identity of repeated multi providers.
+ * With ngMocks.faster, reuse unchanged factories and refresh them when their configuration changes.
+ */
 describe('MockBuilder:forwarded providers', () => {
   afterEach(ngMocks.reset);
 

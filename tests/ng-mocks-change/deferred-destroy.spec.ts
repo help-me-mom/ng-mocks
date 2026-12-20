@@ -65,6 +65,10 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * The view hook returns before a microtask registers one cleanup for both renderer listeners.
+ * Check a single trimmed edit, a separate touch and removal of both listeners on destroy.
+ */
 describe('ng-mocks-change:deferred destroy', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

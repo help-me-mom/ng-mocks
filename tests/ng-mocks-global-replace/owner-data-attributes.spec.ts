@@ -3,6 +3,12 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * Treating a literal data-bind-disabled attribute as a disabled binding
+ * could select the wrong button for a replacement.
+ * Check the selector exclusion after a template override and verify that
+ * the nested button retains its data attribute.
+ */
 describe('ng-mocks-global-replace:owner data attributes', () => {
   it('matches a literal data attribute added by a template override', async () => {
     @Component({

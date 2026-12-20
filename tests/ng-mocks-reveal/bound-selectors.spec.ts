@@ -16,6 +16,11 @@ class PanelDirective {
   @Output() public opened = new EventEmitter<void>();
 }
 
+/**
+ * Angular can store a bound property under its native name.
+ * Reveal it by its template spelling and distinguish an active output
+ * from an unused selector alternative.
+ */
 describe('ng-mocks-reveal:bound selectors', () => {
   beforeEach(() => MockBuilder(ActionDirective).keep(PanelDirective));
 

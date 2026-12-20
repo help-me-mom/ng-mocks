@@ -65,6 +65,10 @@ class EditorDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * The constructor captures the input while the accessor stores only renderer cleanup functions.
+ * Check one trimmed edit on blur and verify that the input handler stops on destroy.
+ */
 describe('ng-mocks-change:renderer closure', () => {
   it('uses the accessor that stored the disposers without a public element reference', async () => {
     TestBed.configureTestingModule({

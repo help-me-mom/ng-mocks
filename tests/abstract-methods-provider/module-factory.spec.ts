@@ -27,6 +27,11 @@ class Logger extends LoggerPort {
 })
 class LoggingModule {}
 
+/**
+ * A compiled module can receive its alias target from the injector passed to its factory.
+ * Follow component, module and intermediate injectors to the registered class.
+ * A local factory must hide a parent class without running during method discovery.
+ */
 describe('abstract-methods-provider:module factory', () => {
   it('uses the parent component of the compiled module', () => {
     @Component({

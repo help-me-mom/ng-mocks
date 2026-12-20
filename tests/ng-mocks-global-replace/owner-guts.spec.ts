@@ -31,6 +31,11 @@ class TargetModule {}
 @NgModule({ declarations: [FakePipe], providers: [PipeService] })
 class PrivateLabelModule {}
 
+/**
+ * ngMocks.guts could declare a replacement pipe already owned by a kept module.
+ * Check direct, nested and re-exported owners, including a private pipe.
+ * The pipe must render and its owner's service must stay real.
+ */
 describe('ng-mocks-global-replace:guts owner', () => {
   it('uses the owner of the replacement through a re-export', () => {
     @NgModule({
@@ -64,11 +69,11 @@ describe('ng-mocks-global-replace:guts owner', () => {
       exports: [FakePipe],
       providers: [PipeService],
     })
-    class LabelModule {}
+    class ImportingLabelModule {}
     ngMocks.globalReplace(TargetPipe, FakePipe);
     try {
       TestBed.configureTestingModule(
-        ngMocks.guts(LabelModule, TargetModule),
+        ngMocks.guts(ImportingLabelModule, TargetModule),
       );
       expect(
         ngMocks.formatText(MockRender('{{ "label" | label }}')),
@@ -83,11 +88,11 @@ describe('ng-mocks-global-replace:guts owner', () => {
 
   it('uses a private replacement declared by a nested import', () => {
     @NgModule({ imports: [PrivateLabelModule] })
-    class LabelModule {}
+    class NestedLabelModule {}
     ngMocks.globalReplace(TargetPipe, FakePipe);
     try {
       TestBed.configureTestingModule(
-        ngMocks.guts(LabelModule, TargetModule),
+        ngMocks.guts(NestedLabelModule, TargetModule),
       );
       expect(
         ngMocks.formatText(MockRender('{{ "label" | label }}')),

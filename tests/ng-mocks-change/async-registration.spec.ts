@@ -216,6 +216,11 @@ class DeferredDirective extends CommitDirective implements OnDestroy {
   }
 }
 
+/**
+ * Deferred registration can hide whether a listener handles an edit or a touch.
+ * Keep the operations separate for a single registration, even across a render callback.
+ * When both registrations overlap, check DOM dispatch and explicit callback selection.
+ */
 describe('ng-mocks-change:async registration', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

@@ -75,6 +75,10 @@ class TargetComponent {
   public readonly f = form(this.model);
 }
 
+/**
+ * FormField can select a local accessor whose constructor captures the input.
+ * The native listeners must trim the model value and mark the field dirty and touched.
+ */
 describe('ng-mocks-change:signal closure', () => {
   it('uses the listeners of a local accessor registered by FormField', async () => {
     TestBed.configureTestingModule({ imports: [TargetComponent] });

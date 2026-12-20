@@ -25,6 +25,11 @@ class LockedDirective {
   @HostListener('saved') public saved(): void {}
 }
 
+/**
+ * Host bindings added by another directive can look like template selectors.
+ * Keep explicit properties and outputs, including multiple matches on a
+ * single element, and exclude bindings supplied only by the host.
+ */
 describe('ng-mocks-reveal:output selector', () => {
   beforeEach(() =>
     MockBuilder(ActionDirective).keep(LockedDirective),

@@ -83,6 +83,11 @@ class EditorDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * An afterNextRender callback can resume after Angular finishes rendering.
+ * Compare ngMocks.change with native input and blur after the wait.
+ * Both must trim the edit once and mark the control touched.
+ */
 describe('ng-mocks-change:async after render', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

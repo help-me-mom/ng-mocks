@@ -33,6 +33,11 @@ class PageResolver {
   }
 }
 
+/**
+ * Exclusions could miss guards, resolver entries or child routes supplied by getters.
+ * Rebuild the registration after a guard change and follow shared children and inherited getters.
+ * The original route stays intact and unrelated application data remains lazy.
+ */
 describe('routing-resolver:route getters', () => {
   it('filters a guard list on the registered route without changing the source', async () => {
     const guards = [BlockedGuard, KeptGuard];

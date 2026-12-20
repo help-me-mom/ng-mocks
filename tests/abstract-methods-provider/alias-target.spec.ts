@@ -69,6 +69,12 @@ class ConsumerModule {}
 })
 class LoggingModule {}
 
+/**
+ * Abstract methods disappeared when an alias pointed to another token.
+ * Follow the registered class through alias chains, module imports and wrapper providers.
+ * Check overrides and TestBed flushes without constructing targets or calling factories.
+ * Each mocked alias needs its own spies.
+ */
 describe('abstract-methods-provider:alias target', () => {
   beforeEach(() => {
     constructions = 0;

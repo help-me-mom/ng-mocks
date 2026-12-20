@@ -57,6 +57,10 @@ class OnceDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * A one-time renderer listener can remain recorded after the browser removes it.
+ * Only the first edit must be trimmed. The second must use the direct callback.
+ */
 describe('ng-mocks-change:async once', () => {
   it('releases the async listener after its first edit', async () => {
     TestBed.configureTestingModule({

@@ -17,6 +17,11 @@ const TOKEN = new InjectionToken<Service>('service');
 })
 class View {}
 
+/**
+ * Keeping a service could also keep a component token that uses it via useClass.
+ * The implicit provider must create a separate real instance.
+ * A global mock of the token must leave the service itself real.
+ */
 describe('ng-mocks-global-mock:shallow class', () => {
   afterEach(() => {
     ngMocks.globalWipe(TOKEN);

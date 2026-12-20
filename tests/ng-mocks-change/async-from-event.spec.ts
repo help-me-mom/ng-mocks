@@ -195,6 +195,11 @@ class DirectDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * fromEvent hides native listeners behind subscriptions and operators.
+ * Check direct and grouped subscriptions, blur handling and callback fallback after unsubscribe.
+ * Keep parent subscriptions separate and restore subscribe when TestBed resets.
+ */
 describe('ng-mocks-change:async fromEvent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

@@ -15,7 +15,11 @@ declare module 'ng-mocks' {
   }
 }
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/5417
+/**
+ * Clearing cached mocks could also remove registered builder extensions.
+ * Check that a new builder can still use the extension after reset.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/5417
+ */
 describe('issue-5417:reset', () => {
   beforeAll(() => {
     MockBuilder.extend('customEcho', (builder, [value]: [string]) => {

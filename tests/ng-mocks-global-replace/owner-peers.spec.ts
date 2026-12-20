@@ -90,6 +90,11 @@ class SourceModule {}
 })
 class OwnerModule {}
 
+/**
+ * A replacement row shares its pipe and directive with other templates.
+ * The caption and header must resolve their replacements without a row.
+ * The replacement row must also use both dependencies together.
+ */
 describe('ng-mocks-global-replace:owner peers', () => {
   it('uses the original pipe and directive in the source module', () => {
     TestBed.configureTestingModule({ imports: [SourceModule] });

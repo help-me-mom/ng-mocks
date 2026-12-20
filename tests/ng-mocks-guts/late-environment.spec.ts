@@ -8,6 +8,11 @@ import { TestBed } from '@angular/core/testing';
 
 import { ngMocks } from 'ng-mocks';
 
+/**
+ * A token inside an environment provider group can be defined after TestBed configuration.
+ * The tests retain that registration and check that a later bare class still overrides a value
+ * when the caller wraps the providers returned by ngMocks.guts.
+ */
 describe('ng-mocks-guts:late environment providers', () => {
   it('keeps the class order inside an environment provider group', () => {
     class Service {}

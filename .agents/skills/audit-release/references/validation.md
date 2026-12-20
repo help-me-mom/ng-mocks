@@ -5,8 +5,9 @@
 Use the [Docker rules](../../../../AGENTS.md#docker-only-execution) and
 [validation requirements](../../../../AGENTS.md#validation-expectations). Replace `ngmocks_audit_example`
 with the worktree's unique project name. Install dependencies through `sh compose.sh <target>`.
-Serialize installations across worktrees. Run wrappers that rebuild or copy `dist/libs/ng-mocks`
-one at a time in each worktree. A different Compose project name does not isolate a shared directory.
+Serialize installations across worktrees. Keep builds and copies of `dist/libs/ng-mocks` from overlapping
+in a worktree. Before starting another build, verify the earlier target has its own complete copy
+and no longer reads the shared output. A different Compose project name does not isolate a directory.
 
 1. Run the focused public reproduction before and after the change. Include the closest working case
    and check side effects. Keep the failing evidence. Run the full affected suites after a focused pass.
@@ -14,6 +15,8 @@ one at a time in each worktree. A different Compose project name does not isolat
    [app rules](../../../../test-spread-app.conf). Check the first supported compiler, feature boundaries,
    engine transitions and latest supported profiles. Use the [test requirements](../../../../AGENTS.md#test-style).
    Root transpilation alone can miss compiler errors. Confirm that compiled profiles actually ran the case.
+   Check intermediate dependency versions when overloads differ. For example, Angular 6 and 7 use
+   RxJS versions that infer different types for the [two forms of `combineLatest`](../../../../tests/ng-mocks-change/parent-stream.spec.ts).
 3. Follow the [cache procedure](../../../../AGENTS.md#angular-cli-cache) before final compatibility runs.
    If a result contradicts the source, verify the package copied into that target. Check the Angular 13
    exception before moving a cache. Keep results from different candidates separate.
@@ -72,7 +75,11 @@ COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUIT
 - Report the failed command and remaining checks. Discuss a workaround before changing a runner,
   heap setting or cache. Continue independent checks. Rerun the affected wrapper after a correction.
 - Run [quality checks](../../../../AGENTS.md#code-quality-commands) after functional validation.
-  Keep normal hooks enabled. Follow [PR guidance](../../../../AGENTS.md#pull-request-quality).
+  Keep normal hooks enabled. Inspect their edits. If formatting or lint fixes change a condition,
+  repeat the affected tests and coverage on the final source. For an engine-specific branch,
+  pair [focused coverage](../../../../libs/ng-mocks/src/lib/common/func.resolve-provider.spec.ts)
+  with [real compiler profiles](../../../../tests/mock-builder-cache/optional-alias.spec.ts).
+  Follow [PR guidance](../../../../AGENTS.md#pull-request-quality).
   Keep exact commands and results in work notes.
 - Record the PR head and its workflow after each push. Inspect the jobs behind the aggregate
   `Testing` check. If a prerequisite fails, inspect it first. Check CodeQL findings and verified

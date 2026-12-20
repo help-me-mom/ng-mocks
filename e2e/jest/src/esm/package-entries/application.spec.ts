@@ -22,6 +22,10 @@ class Logger {
 })
 class PageComponent {}
 
+/**
+ * An application can use MockProvider without a TestBed injector.
+ * Create a standalone page after resetting TestBed and check its local mock.
+ */
 describe('MockProvider:application', () => {
   it('creates a page outside the TestBed environment', async () => {
     // Jest isolates the test environment of this file from the other suites.

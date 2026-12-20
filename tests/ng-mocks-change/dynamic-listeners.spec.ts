@@ -100,6 +100,11 @@ class HostComponent {
   public container!: ViewContainerRef;
 }
 
+/**
+ * Dynamic editors can install persistent listeners before the control registers callbacks.
+ * Check edits and blur in a component with its own module, an inserted view
+ * and an editor created directly in a container.
+ */
 describe('ng-mocks-change:dynamic listeners', () => {
   it('uses the listeners of a component loaded with its own module', () => {
     @Component({

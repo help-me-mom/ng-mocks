@@ -6,6 +6,11 @@ import { MockBuilder, MockService, ngMocks } from 'ng-mocks';
 @NgModule({})
 class ValueModule {}
 
+/**
+ * A cached mock can retain the old shape of its service prototype.
+ * Check new inherited methods and updated aliases after stubbing, including
+ * implementations reached through a provider factory.
+ */
 describe('ngMocks.faster:inherited methods', () => {
   ngMocks.faster();
 

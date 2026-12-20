@@ -33,7 +33,12 @@ const guidance =
   '. It means no module provides it. Please, use the "export" flag if you want to add it explicitly. ' +
   'https://ng-mocks.sudo.eu/api/MockBuilder#export-flag';
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/2647
+/**
+ * Unrelated builder options could disable strict dependency checks or erase
+ * configured defaults. Check explicit opt-outs, local overrides and rendering
+ * of private declarations in strict and flexible chains.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/2647
+ */
 describe('issue-2647:configuration flags', () => {
   it('checks a missing service with empty keep options', () => {
     const builder = MockBuilder(undefined, EmptyModule).keep(

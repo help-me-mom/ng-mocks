@@ -6,6 +6,11 @@ import { MockRender, ngMocks } from 'ng-mocks';
 @Directive({ selector: '[target]', ['standalone' as never]: false })
 class TargetDirective {}
 
+/**
+ * Each access to providerTokens can rebuild Angular's token list.
+ * Check that a local directive lookup returns the injected instance and
+ * reads the list only once for that node.
+ */
 describe('ng-mocks-find-instances:directive tokens', () => {
   it('reads the provider list once when checking a local directive', () => {
     TestBed.configureTestingModule({

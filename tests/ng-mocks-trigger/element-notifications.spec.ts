@@ -1,5 +1,10 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * Event behavior can depend on the target element, even when a named form
+ * control shadows a property. Check forms, slots, video and tracks alongside
+ * custom events with the same names.
+ */
 describe('ng-mocks-trigger:element notifications', () => {
   it('bubbles formdata even when a named control hides the form tag', () => {
     const canceled: boolean[] = [];

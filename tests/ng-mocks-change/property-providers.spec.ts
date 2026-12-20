@@ -87,6 +87,11 @@ class AliasDirective {}
 })
 class FactoryDirective {}
 
+/**
+ * The selected accessor can set event properties without declaring host listeners.
+ * Check class, alias, factory and private multi providers.
+ * The selected handlers must trim the edit and mark the control dirty and touched.
+ */
 describe('ng-mocks-change:accessor provider event properties', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

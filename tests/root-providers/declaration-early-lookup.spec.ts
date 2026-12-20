@@ -16,6 +16,11 @@ class Consumer {
   public readonly repeated = inject(RootService);
 }
 
+/**
+ * An early TestBed.inject call could leave a real root service in a component's fields.
+ * Check both rootDependencies and the test-wide mock setting.
+ * Repeated field injections and later TestBed lookups must share the selected mock.
+ */
 describe('root-providers:early lookup', () => {
   it('applies the local mock even after an unrelated TestBed lookup', async () => {
     await MockBuilder()

@@ -19,6 +19,11 @@ class FirstService {}
 @Injectable()
 class SecondService {}
 
+/**
+ * Sharing a forwarded provider across injectors could replace the first injector's token.
+ * Check independent module, component and environment registrations before the first request.
+ * Aliases and factory dependencies must use the mock from the correct sibling or parent.
+ */
 describe('MockProvider:environment reference', () => {
   it('keeps the registered token when the recipe is inspected again', () => {
     let service = FirstService;

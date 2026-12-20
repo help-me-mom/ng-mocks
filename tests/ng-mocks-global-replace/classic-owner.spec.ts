@@ -50,6 +50,12 @@ class FakeModule {}
 })
 class ParentModule {}
 
+/**
+ * Declaring a replacement again in the source module could lose its
+ * private template dependencies or give it two declaring modules.
+ * These cases follow imports, re-exports and TestBed overrides to the owner.
+ * They check template scope, schemas, mock choices and provider order.
+ */
 describe('ng-mocks-global-replace:classic owner', () => {
   it('uses the owner added to an earlier module replacement by TestBed', async () => {
     @NgModule({})

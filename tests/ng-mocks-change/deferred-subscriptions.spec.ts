@@ -77,6 +77,11 @@ class EditorDirective
   }
 }
 
+/**
+ * The view hook returns before the accessor stores its two fromEvent subscriptions.
+ * Compare ngMocks.change with native input and blur after setup.
+ * A touch must run the blur handler without another edit.
+ */
 describe('ng-mocks-change:deferred subscriptions', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

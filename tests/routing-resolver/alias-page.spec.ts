@@ -34,6 +34,11 @@ class LoggerService implements LoggerPort {
   }
 }
 
+/**
+ * A mocked useExisting alias on a page could pick up a module class hidden by a closer provider.
+ * The tests follow the alias through a router outlet, componentless parent routes and nested components.
+ * A nearer value, class or factory must hide the outer implementation without starting the factory.
+ */
 describe('routing-resolver:page aliases', () => {
   it('uses the shell provider visible through a router outlet', async () => {
     @Component({

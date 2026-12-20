@@ -96,6 +96,11 @@ class MaskDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * The accessor starts listening only after a host event.
+ * Check renderer input handlers installed by focus and keydown.
+ * Click installs a native blur handler that must report a touch without an edit.
+ */
 describe('ng-mocks-change:host listeners', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

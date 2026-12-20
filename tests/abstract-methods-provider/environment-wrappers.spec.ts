@@ -37,6 +37,11 @@ class Logger implements LoggerPort {
 })
 class LoggingModule {}
 
+/**
+ * Flattening importProvidersFrom calls together could change which provider won.
+ * Check module deduplication within one call and repeated registrations across calls.
+ * The alias must follow the final class or value supplied by a module or its wrapper.
+ */
 describe('abstract-methods-provider:environment wrappers', () => {
   it('uses the providers of a mock module wrapper in a child injector', () => {
     @NgModule({

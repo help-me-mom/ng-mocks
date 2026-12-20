@@ -93,6 +93,11 @@ class CvaDirective implements ControlValueAccessor {
   }
 }
 
+/**
+ * An injected observer and the accessor can both install listeners through effects.
+ * Compare edits and touches with native events while the accessor listens.
+ * Once only the observer remains, use the accessor callbacks.
+ */
 describe('ng-mocks-change:effect listeners', () => {
   const template =
     '<input rendererControl [formControl]="control" />';

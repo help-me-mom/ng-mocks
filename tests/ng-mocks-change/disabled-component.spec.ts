@@ -42,6 +42,11 @@ class ToggleComponent implements ControlValueAccessor {
   public writeValue(): void {}
 }
 
+/**
+ * A component can disable its inner button while its host still accepts events.
+ * Check disabled and enabled accessors, including mocks disabled during focus.
+ * An interrupted edit or touch must leave the control unchanged.
+ */
 describe('ng-mocks-change:disabled component', () => {
   it('leaves a disabled component untouched when only the inner button is disabled', () => {
     TestBed.configureTestingModule({

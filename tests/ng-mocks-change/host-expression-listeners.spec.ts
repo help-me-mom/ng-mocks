@@ -161,6 +161,11 @@ class SetterDirective extends InputAccessor implements OnDestroy {
   }
 }
 
+/**
+ * A host expression can start editing through a setter, an arrow field or a nested call.
+ * Check guards and event cancellation without wrapping a method on another receiver.
+ * Replacing the control and resetting TestBed must preserve Angular's latest callback.
+ */
 describe('ng-mocks-change:host expression listeners', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

@@ -23,6 +23,11 @@ class TargetComponent {
   public header?: TemplateRef<string>;
 }
 
+/**
+ * Comparing render options could run a getter early and cache its first result.
+ * Check that implicit values, context variables and named blocks stay lazy across builds.
+ * Render the current context without reading a replaced getter.
+ */
 describe('MockBuilder:render getters', () => {
   afterEach(ngMocks.reset);
 

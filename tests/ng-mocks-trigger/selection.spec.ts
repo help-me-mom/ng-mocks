@@ -1,5 +1,9 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * Text selection events differ in whether they bubble or allow cancellation.
+ * Check each phase and preserve explicit event objects and custom events.
+ */
 describe('ng-mocks-trigger:selection', () => {
   it('bubbles text selection without allowing the parent to cancel it', () => {
     const canceled: boolean[] = [];

@@ -45,6 +45,11 @@ class SettingsModule {}
 })
 class PageComponent {}
 
+/**
+ * An imported settings value could still point to the original host directive after mocking.
+ * The tests compare the reference with the rendered directive, including a nested host directive
+ * with an exposed input. Keeping the directive after reset must restore the original reference.
+ */
 describe('ng-mocks-guts:host directive values', () => {
   beforeEach(() => ngMocks.globalKeep(OPTIONS));
 

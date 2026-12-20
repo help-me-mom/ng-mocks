@@ -52,6 +52,11 @@ class PageModule {}
 })
 class OwnerModule {}
 
+/**
+ * Restoring the declaring module's scope could undo overrideTemplateUsingTestingModule.
+ * The replacement must render the label added to TestBed later and omit
+ * the private label from its original template.
+ */
 describe('ng-mocks-global-replace:testing module scope', () => {
   it('keeps an explicit testing module template on the replacement', () => {
     const metadata = MockBuilder(OwnerModule)

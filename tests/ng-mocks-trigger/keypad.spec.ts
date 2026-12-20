@@ -1,5 +1,10 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * A physical keypad code can represent different logical keys.
+ * Check digits, operators and layout-specific decimal characters while
+ * keeping Clear distinct from the keypad digit.
+ */
 describe('ng-mocks-trigger:keypad', () => {
   it('keeps keypad five available when Clear has the same physical code', () => {
     const events: KeyboardEvent[] = [];

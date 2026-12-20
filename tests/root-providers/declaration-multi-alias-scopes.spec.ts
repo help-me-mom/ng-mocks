@@ -35,6 +35,11 @@ class DirectConsumer {
   public readonly multi = inject(MULTI);
 }
 
+/**
+ * A declaration's root setting could leak into a multi provider shared by the test.
+ * Check both injection orders when the declaration and TestBed keep or mock the same root.
+ * Count real constructions and check how inherited, lazy and replaced aliases affect identity.
+ */
 describe('root-providers:multi alias scopes', () => {
   beforeEach(() => {
     rootCalls = 0;

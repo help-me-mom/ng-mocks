@@ -64,6 +64,11 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * One DestroyRef callback closes over both renderer cleanup functions.
+ * Check that change trims and commits once, touch only blurs, and destruction
+ * removes the two listeners even though the accessor stores neither function.
+ */
 describe('ng-mocks-change:grouped destroy', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

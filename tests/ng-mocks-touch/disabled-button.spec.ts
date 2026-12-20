@@ -6,6 +6,10 @@ import {
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * A mocked default accessor can report a touch even when the button is disabled.
+ * Skip the touch if focus disables the button. Once enabled, touch must leave it pristine.
+ */
 describe('ng-mocks-touch:disabled button', () => {
   beforeEach(() =>
     MockBuilder()

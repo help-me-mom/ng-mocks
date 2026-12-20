@@ -82,6 +82,11 @@ class CvaDirective implements ControlValueAccessor {
   }
 }
 
+/**
+ * Root effects can install input and blur listeners outside the component view.
+ * Check a single trimmed edit, a pristine touch and callback fallback during cleanup.
+ * Reinstalling the effect's input listener must restore trimming.
+ */
 describe('ng-mocks-change:root effect listeners', () => {
   const template = '<input rootControl [formControl]="control" />';
 

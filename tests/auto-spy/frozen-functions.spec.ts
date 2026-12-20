@@ -8,6 +8,11 @@ class Store {
   }
 }
 
+/**
+ * An autoSpy factory can return a frozen function that cannot accept new properties.
+ * Check that stubbing preserves the spy and that callable mocks keep their own mocked methods.
+ * Shared fields must point to one mock, while separate services need independent spies.
+ */
 describe('auto-spy:frozen functions', () => {
   beforeEach(() =>
     ngMocks.autoSpy(name => Object.freeze(() => name)),

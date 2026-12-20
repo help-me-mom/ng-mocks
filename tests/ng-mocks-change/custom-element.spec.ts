@@ -49,6 +49,11 @@ class QuantityEditor extends HTMLElement {
   }
 }
 
+/**
+ * Writing a value directly can hide a custom element's setter or overwrite a later model update.
+ * Check inherited and own setters, numeric values and writes from valueChanges.
+ * Stop the edit if the control is disabled before or during focus.
+ */
 describe('ng-mocks-change:custom element', () => {
   beforeAll(() => {
     customElements.define('ng-mocks-quantity-editor', QuantityEditor);

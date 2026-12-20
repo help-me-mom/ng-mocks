@@ -2,6 +2,10 @@ import { Directive } from '@angular/core';
 
 import { funcExtractDeps } from './func.extract-deps';
 
+/**
+ * An incomplete provider entry could stop cache dependency discovery.
+ * Verify that the scan still includes the service that follows it.
+ */
 describe('funcExtractDeps:cache invalidation', () => {
   it('keeps scanning dependencies after an incomplete provider entry', () => {
     class LocalService {}

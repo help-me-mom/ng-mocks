@@ -6,6 +6,11 @@ import { ngMocks } from 'ng-mocks';
 @NgModule({})
 class TargetModule {}
 
+/**
+ * Explicitly mocking a root token could still start its factory, even beside a kept module.
+ * The tests check the factory call count with and without a configured default.
+ * An explicit keep must still use the factory when a global mock exists.
+ */
 describe('ng-mocks-guts:root token', () => {
   it('mocks a root token without starting its factory', () => {
     let calls = 0;

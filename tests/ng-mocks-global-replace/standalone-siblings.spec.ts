@@ -34,6 +34,11 @@ class PageComponent {}
 })
 class OwnerModule {}
 
+/**
+ * A standalone page imports only its child. Bringing in the replacement's
+ * entire module would also activate the exported badge directive.
+ * The page must render the replacement and leave the badge inactive.
+ */
 describe('ng-mocks-global-replace:standalone siblings', () => {
   it('keeps the directive outside the standalone component imports', async () => {
     await MockBuilder()

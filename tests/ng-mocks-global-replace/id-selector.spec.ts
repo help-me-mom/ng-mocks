@@ -38,6 +38,10 @@ class PageModule {}
 })
 class OwnerModule {}
 
+/**
+ * A selector such as button#save can be missed when the template uses id="save".
+ * Compare the original and replaced page and check which button hosts the component.
+ */
 describe('ng-mocks-global-replace:id selector', () => {
   it('makes the replacement visible to a template that uses the matching ID', async () => {
     TestBed.configureTestingModule({ imports: [PageModule] });

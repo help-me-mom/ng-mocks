@@ -17,6 +17,10 @@ class ChildComponent {}
 })
 class TargetComponent {}
 
+/**
+ * Setting rootDependencies could clear the default shallow mode of a standalone target.
+ * Check the child instance and rendered text with the default and with shallow set to false.
+ */
 describe('MockBuilder:standalone root flags', () => {
   afterEach(ngMocks.reset);
 

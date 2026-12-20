@@ -33,6 +33,11 @@ class PageResolver {
 const PAGES = new InjectionToken<Routes>('pages');
 const MENU = new InjectionToken<{ items: Routes }>('menu');
 
+/**
+ * A menu could reference a route before its guards, resolvers and component were updated.
+ * The tests register individual routes and lists in different orders and keep paths and matchers lazy.
+ * They also protect file system paths and absolute menu links from route filtering.
+ */
 describe('routing-resolver:navigation values', () => {
   it('filters a route list referenced first through a menu', async () => {
     const pages = [
@@ -172,9 +177,9 @@ describe('routing-resolver:navigation values', () => {
     @NgModule({
       providers: [{ provide: links, useValue: items, multi: true }],
     })
-    class LinksModule {}
+    class LazyLinksModule {}
 
-    MockBuilder().keep(LinksModule).build();
+    MockBuilder().keep(LazyLinksModule).build();
 
     expect(reads).toBe(0);
   });

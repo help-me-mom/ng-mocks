@@ -7,6 +7,11 @@ import {
 
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * An editor inside a shadow root can lose composition or clipboard events.
+ * Check IME buffering, propagation and cancellation across the boundary
+ * and respect explicitly supplied event flags.
+ */
 describe('ng-mocks-trigger:shadow editing', () => {
   it('buffers input until composition ends on a custom editor', () => {
     TestBed.configureTestingModule({

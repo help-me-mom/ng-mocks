@@ -12,6 +12,10 @@ class SaveComponent {
   @Input() public label = 'Save';
 }
 
+/**
+ * Dropping an ID from a selector can prevent Angular from creating the target.
+ * Compare a template match with direct rendering on the same native tag.
+ */
 describe('mock-render-metadata:id selector', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ declarations: [SaveComponent] });

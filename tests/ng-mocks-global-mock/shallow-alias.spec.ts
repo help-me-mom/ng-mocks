@@ -13,6 +13,11 @@ const PUBLIC_URL = new InjectionToken<string>('public-url');
 })
 class View {}
 
+/**
+ * Supplying the target of a component alias could hide a global mock of the alias.
+ * The alias must use its mock while the target keeps the supplied value.
+ * An implicit alias and an explicit keep must both resolve to the target.
+ */
 describe('ng-mocks-global-mock:shallow alias', () => {
   beforeEach(() => {
     ngMocks.defaultMock(PUBLIC_URL, () => 'mock');

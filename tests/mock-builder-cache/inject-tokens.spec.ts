@@ -17,6 +17,11 @@ class LocalService {
   public readonly label: string = 'local';
 }
 
+/**
+ * An empty string in @Inject could make MockBuilder fall back to the reflected parameter type.
+ * Check direct and forwarded empty tokens, including an optional parameter.
+ * Each consumer gets the supplied value and the unrelated root service stays real.
+ */
 describe('MockBuilder:explicit injection tokens', () => {
   it('uses an empty token without mocking the reflected parameter type', async () => {
     @Injectable()

@@ -214,6 +214,11 @@ class VisibleDirective extends BaseAccessor {
   }
 }
 
+/**
+ * Effects and render callbacks can install listeners after the accessor is created.
+ * Compare edits and touches with native events, including through an empty outlet injector.
+ * After cleanup, an observer on the same input must not take over the edit.
+ */
 describe('ng-mocks-change:after render listeners', () => {
   const template = '<input renderControl [formControl]="control" />';
 

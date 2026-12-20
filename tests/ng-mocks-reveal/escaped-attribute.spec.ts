@@ -23,6 +23,11 @@ class SaveDirective {
   @Output() public saved$ = new EventEmitter<void>();
 }
 
+/**
+ * An escaped attribute name can appear only in an output listener.
+ * Check that reveal locates that binding and distinguishes an input
+ * with the same spelling from another selector alternative.
+ */
 describe('ng-mocks-reveal:escaped attribute', () => {
   beforeEach(() => MockBuilder(ActionDirective).keep(SaveDirective));
 

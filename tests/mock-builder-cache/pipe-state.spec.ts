@@ -16,6 +16,11 @@ class LabelPipe implements PipeTransform {
   }
 }
 
+/**
+ * Treating a partial pipe as options could discard fields that transform reads through this.
+ * Check field overrides with default and inherited transforms, including changes between builds.
+ * MockInstance must customize the pipe without modifying the supplied stub.
+ */
 describe('MockBuilder:pipe state', () => {
   MockInstance.scope();
   afterEach(() => ngMocks.defaultMock(LabelPipe));

@@ -39,6 +39,11 @@ class ResizeModule {}
 })
 class OwnerModule {}
 
+/**
+ * A window:resize listener can affect whether Angular matches section[resize].
+ * The replacement must follow the original match and the page must still
+ * receive the window event.
+ */
 describe('ng-mocks-global-replace:owner global event', () => {
   it('follows Angular when a global event selects a component', async () => {
     TestBed.configureTestingModule({ imports: [ResizeModule] });

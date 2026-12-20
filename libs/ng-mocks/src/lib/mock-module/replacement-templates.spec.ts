@@ -13,6 +13,10 @@ import {
   refreshReplacementTemplates,
 } from './replacement-templates';
 
+/**
+ * TestBed can change the owning module before it creates a compiler.
+ * Verify that the pending template scope survives until compilation.
+ */
 describe('replacement templates', () => {
   it('queues the changed module scope before a compiler is available', () => {
     @Component({

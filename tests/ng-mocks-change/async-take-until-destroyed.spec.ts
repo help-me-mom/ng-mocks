@@ -66,6 +66,11 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * takeUntilDestroyed can bind both input and blur subscriptions to one DestroyRef.
+ * Compare native edits with ngMocks.change and check a touch without an edit.
+ * Destroying the view must stop both listeners.
+ */
 describe('ng-mocks-change:takeUntilDestroyed', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

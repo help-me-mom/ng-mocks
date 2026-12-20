@@ -39,7 +39,12 @@ class HostComponent {
   public constructor(public readonly container: ViewContainerRef) {}
 }
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/15340
+/**
+ * A dynamic component can change after TestBed receives the builder metadata.
+ * Check that the container creates the active class and preserves an already
+ * injected mock when an export changes.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/15340
+ */
 describe('issue-15340:late dynamic component', () => {
   beforeEach(() => {
     ngMocks.reset();

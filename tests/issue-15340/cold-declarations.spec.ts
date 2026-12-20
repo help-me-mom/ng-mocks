@@ -50,7 +50,12 @@ class TargetPipe implements PipeTransform {
 @NgModule({ declarations: [TargetPipe], exports: [TargetPipe] })
 class ProbeModule {}
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/15340
+/**
+ * The first lookup could disagree with later lookups or reuse a live fixture's
+ * declaration. Check component, directive and module identity across builders,
+ * fixture destruction and a failing teardown.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/15340
+ */
 describe('issue-15340:cold-declarations', () => {
   beforeEach(() => ngMocks.reset());
   afterEach(() => ngMocks.reset());

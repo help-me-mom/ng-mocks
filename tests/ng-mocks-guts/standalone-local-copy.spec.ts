@@ -23,6 +23,11 @@ class TargetComponent {}
 @NgModule({})
 class ExtraModule {}
 
+/**
+ * Local and view providers could lose a mock or exclusion when a standalone import was copied.
+ * The tests compare original and copied imports, change providers with TestBed and isolate
+ * later plain imports. Forwarded tokens and classes must remain lazy until component creation.
+ */
 describe('ng-mocks-guts:standalone local copy', () => {
   it('lets Angular defer a local token until the component is created', () => {
     @Component({

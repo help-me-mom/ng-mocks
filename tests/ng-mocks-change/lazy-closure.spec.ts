@@ -74,6 +74,11 @@ class TrimDirective {
   }
 }
 
+/**
+ * A lazy provider can capture its input in a closure while repeated views share a definition.
+ * Check the selected factory accessor and change only the second repeated editor.
+ * The first editor must receive neither an edit nor a blur.
+ */
 describe('ng-mocks-change:lazy accessor closure', () => {
   it('uses the selected accessor from a local factory provider', async () => {
     @Directive({

@@ -36,6 +36,11 @@ class ItemModule {}
 })
 class OwnerModule {}
 
+/**
+ * A replacement can lose access to a private dependency of its owner.
+ * Use the owner's template scope and leave compilers without the legacy
+ * template hook unchanged.
+ */
 describe('replacement compiler', () => {
   it('leaves a compiler without the View Engine template hook intact', () => {
     TestBed.configureTestingModule(

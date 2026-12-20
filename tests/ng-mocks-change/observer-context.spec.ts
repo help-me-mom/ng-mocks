@@ -39,6 +39,11 @@ class EditorDirective implements ControlValueAccessor {
   }
 }
 
+/**
+ * Wrapping an output observer can change the receiver RxJS supplies to its callbacks.
+ * Compare unsubscribe behavior with a plain Subject across RxJS versions.
+ * Subscriptions without a next handler must stay open until completion.
+ */
 describe('ng-mocks-change:observer context', () => {
   it('preserves the unsubscribe context supplied by RxJS', () => {
     TestBed.configureTestingModule({

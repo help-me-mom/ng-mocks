@@ -22,6 +22,12 @@ class ReplacementComponent {}
 
 const WIDGET = new InjectionToken<typeof PageComponent>('widget');
 
+/**
+ * Replacing a route component could change its injection token or leave a stale class in a local value.
+ * The tests distinguish provider keys from values and refresh forwarded and inherited values on reuse.
+ * Multi providers keep Angular's instance sharing. Unchanged forward references stay intact.
+ * Excluded provider values must never be read.
+ */
 describe('routing-resolver:value tokens', () => {
   it('preserves Angular multi provider identity across a forward reference', async () => {
     const widgets = new InjectionToken<

@@ -98,6 +98,11 @@ class NavigationModule {}
 })
 class OwnerModule {}
 
+/**
+ * The menu group and replacement header use different private pipes named label.
+ * Combining their template scopes could select the wrong pipe.
+ * Check both labels and the replaced menu item with direct and re-exported imports.
+ */
 describe('ng-mocks-global-replace:private menu pipes', () => {
   it('uses the private pipe of each declaring module', () => {
     TestBed.configureTestingModule({ imports: [OwnerModule] });

@@ -1,5 +1,9 @@
 import { ngMocks } from 'ng-mocks';
 
+/**
+ * Converting a symbol during console interception could obscure the warning.
+ * Check that the thrown error preserves the original message and its source.
+ */
 describe('ng-mocks-throw-on-console:symbol', () => {
   ngMocks.throwOnConsole();
 

@@ -81,6 +81,11 @@ class EditorDirective
   }
 }
 
+/**
+ * Subscription constructors can hold the only cleanup functions for renderer listeners.
+ * Check the input handler on the parent subscription and the blur handler on its child.
+ * Touch must run the child handler without an edit.
+ */
 describe('ng-mocks-change:initial teardown', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

@@ -10,6 +10,11 @@ import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 })
 class ActionComponent {}
 
+/**
+ * View Engine and Ivy use different selector values for some button bindings.
+ * Compare replacements with Angular's matches for static and bound attributes.
+ * Check that class and style bindings still render on the expected buttons.
+ */
 describe('ng-mocks-global-replace:owner bindings', () => {
   // View Engine matches both the static style and the binding expression.
   // A replacement that renders those buttons again would be recursive.

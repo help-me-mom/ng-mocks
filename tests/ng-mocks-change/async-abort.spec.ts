@@ -82,6 +82,11 @@ class EditorDirective
   }
 }
 
+/**
+ * An editor can keep only the abort signal for listeners installed after an await.
+ * Check edits and blur with real and mocked controllers, then direct callbacks after abort.
+ * Destroying the editor must leave a parent signal active.
+ */
 describe('ng-mocks-change:async abort', () => {
   const template =
     '<iframe></iframe><input editorControl [formControl]="control" />';

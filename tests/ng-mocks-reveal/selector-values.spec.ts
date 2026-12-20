@@ -8,6 +8,10 @@ import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 })
 class TargetDirective {}
 
+/**
+ * Parentheses inside an excluded attribute value can end a selector too early.
+ * Verify that reveal returns only the alternative that matches the element.
+ */
 describe('ng-mocks-reveal:selector exclusions', () => {
   beforeEach(() => MockBuilder(TargetDirective));
 

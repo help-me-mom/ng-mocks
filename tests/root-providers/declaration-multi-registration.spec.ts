@@ -22,6 +22,11 @@ class ModuleService {
   public readonly root = inject(RootService);
 }
 
+/**
+ * Reading provider getters again during root lookup could change a registered multi entry.
+ * Check that values, aliases, classes and lazy factories retain their keys and multi flags.
+ * An unset strategy must allow Angular's fallback and repeated entries must share their instance.
+ */
 describe('root-providers:multi registration', () => {
   it('uses the constructor policy when a multi entry has no active alias', async () => {
     await MockBuilder().mock(NG_MOCKS_ROOT_PROVIDERS);

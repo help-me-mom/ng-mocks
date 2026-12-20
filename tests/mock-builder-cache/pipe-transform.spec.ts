@@ -9,6 +9,11 @@ class LabelPipe implements PipeTransform {
   }
 }
 
+/**
+ * A pipe stub could lose its transform or retain an earlier method after a rebuild.
+ * Check function, object and inherited transforms with separate configuration options.
+ * Read a transform getter once per build and reuse the declaration while the method is unchanged.
+ */
 describe('MockBuilder:pipe transform', () => {
   it('uses the transform supplied in a partial pipe', async () => {
     await MockBuilder().mock(LabelPipe, {

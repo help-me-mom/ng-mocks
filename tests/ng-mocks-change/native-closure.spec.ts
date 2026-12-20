@@ -65,6 +65,10 @@ class TrimAccessor implements ControlValueAccessor, OnDestroy {
 })
 class TrimDirective {}
 
+/**
+ * A useClass accessor keeps the native input in a constructor closure.
+ * Match the deferred callbacks to the bound host so the edit is trimmed and committed on blur.
+ */
 describe('ng-mocks-change:native closure', () => {
   it('associates the provider callbacks with the element that owns the form control', async () => {
     TestBed.configureTestingModule({

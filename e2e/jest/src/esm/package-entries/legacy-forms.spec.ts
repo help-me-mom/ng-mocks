@@ -51,6 +51,10 @@ class EditorDirective
   }
 }
 
+/**
+ * Legacy runtimes can have WeakMap without WeakSet.
+ * Load the package in that environment and exercise delayed form listeners.
+ */
 describe('package entries:legacy forms', () => {
   it('tracks async listeners with the Angular 5 ES5 collections', async () => {
     TestBed.configureTestingModule({

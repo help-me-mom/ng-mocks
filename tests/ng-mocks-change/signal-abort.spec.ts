@@ -67,6 +67,11 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * A parent can pass an AbortSignal through a signal input for both native listeners.
+ * Check that the edit is trimmed and committed on blur.
+ * Destroying the editor must leave the parent's signal active.
+ */
 describe('ng-mocks-change:abort signal input', () => {
   // The root TypeScript runner does not compile signal inputs.
   const definition = (

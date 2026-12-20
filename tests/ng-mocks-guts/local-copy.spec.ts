@@ -53,6 +53,11 @@ class ButtonPageComponent {}
 })
 class ButtonPageModule {}
 
+/**
+ * Copying TestBed metadata could leave an excluded provider on a kept component or directive.
+ * The cases exercise explicit declarations and declarations inside a kept module, including
+ * directives and providers added later by TestBed overrides.
+ */
 describe('ng-mocks-guts:local copy', () => {
   it('applies the local exclusion to an explicit component declaration', () => {
     TestBed.configureTestingModule(

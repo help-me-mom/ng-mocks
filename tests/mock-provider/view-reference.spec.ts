@@ -9,7 +9,11 @@ class FirstService {}
 @Injectable()
 class SecondService {}
 
-// Ivy registers each component's providers when it first creates that view.
+/**
+ * Sharing a forwarded token across providers and viewProviders could change a pending mock's class.
+ * Ivy registers each component's providers when it first creates that view.
+ * Check that View Engine keeps the class compiled for both views but creates separate instances.
+ */
 describe('MockProvider:view reference', () => {
   let compiled = FirstService;
   const shared = MockProvider(forwardRef(() => compiled));

@@ -31,6 +31,11 @@ class LoggerService implements LoggerPort {
   }
 }
 
+/**
+ * The target of a mocked route alias can depend on which parent injector supplies it.
+ * The tests resolve useExisting through imported modules, the current route and parent injectors.
+ * Sibling routes that reuse children, aliases or provider lists must each see their own implementation.
+ */
 describe('routing-resolver:alias target', () => {
   it('resolves both mocked providers imported into the route', async () => {
     @NgModule({

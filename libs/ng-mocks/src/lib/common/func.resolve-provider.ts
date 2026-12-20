@@ -102,7 +102,6 @@ export const getProviderRecipeKey = (provider: object, mode?: 'data' | 'construc
     return 'useValue';
   }
   const competing = value || mode === 'constructor' || hasCompetingRecipes(provider);
-  // istanbul ignore if: View Engine compatibility suites
   if (
     'useClass' in provider &&
     !('ɵmod' in compilerModule) &&
@@ -129,7 +128,6 @@ export const getProviderRecipeKey = (provider: object, mode?: 'data' | 'construc
   ) {
     return 'useExisting';
   }
-  // istanbul ignore if: View Engine compatibility suites
   if (value) {
     return 'useValue';
   }

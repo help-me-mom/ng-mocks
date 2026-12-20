@@ -75,6 +75,11 @@ class EditorDirective
   }
 }
 
+/**
+ * Only the takeUntil Subject connects the editor to its deferred subscriptions.
+ * Check one trimmed edit on blur and a touch that leaves the control pristine.
+ * Emitting the cleanup signal on destroy must stop both handlers.
+ */
 describe('ng-mocks-change:takeUntil', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

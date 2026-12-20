@@ -79,6 +79,11 @@ class CvaDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * Bound setters can install or replace the accessor's renderer listeners.
+ * Check one trimmed edit on blur, replacement after the event name changes
+ * and a touch through the blur listener alone.
+ */
 describe('ng-mocks-change:input listeners', () => {
   const template =
     '<input rendererControl [editEvent]="eventName" touchEvent="blur" [formControl]="control" />';

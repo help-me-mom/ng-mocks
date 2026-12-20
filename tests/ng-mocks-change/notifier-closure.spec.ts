@@ -66,6 +66,11 @@ class EditorDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * The accessor stores its cleanup Subject while the constructor closure retains the element.
+ * Match the subscribed edits to native input and blur before teardown.
+ * Touching the second editor must leave the first untouched.
+ */
 describe('ng-mocks-change:notifier closure', () => {
   it('commits a native edit before the notifier emits', async () => {
     TestBed.configureTestingModule({

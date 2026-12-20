@@ -27,6 +27,11 @@ class PageService {
 
 const resolveTitle: ResolveFn<string> = () => 'page';
 
+/**
+ * Excluding a title resolver or mocking a route provider could break links from menus to child tabs.
+ * The tests follow shared tabs through route data and injected menus in either field order.
+ * Changes must stay within the router registration and leave the source pages intact.
+ */
 describe('routing-resolver:shared title', () => {
   it('keeps the tab list that each page uses as its menu', async () => {
     const tabs: Routes = [];

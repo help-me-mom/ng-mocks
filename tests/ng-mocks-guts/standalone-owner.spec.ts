@@ -35,6 +35,11 @@ class OwnerModule {}
 })
 class ConsumerComponent {}
 
+/**
+ * A directive requested on the host may already belong to a module imported by a standalone child.
+ * The tests check exported and private directives in both templates and count the module provider
+ * registrations, including when a TestBed override adds the same mock module.
+ */
 describe('ng-mocks-guts:standalone owner', () => {
   it('uses the same exported declaration on the host and inside the standalone component', () => {
     TestBed.configureTestingModule(

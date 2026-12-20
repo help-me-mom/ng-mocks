@@ -1,6 +1,10 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
 // The spread suites also run in DOM emulators without native popover and dialog transitions.
+/**
+ * The same toggle event has different rules when opening and closing.
+ * Compare generated dialog and popover notifications with native events.
+ */
 describe('ng-mocks-trigger:native beforetoggle', () => {
   it('matches a native dialog close', () => {
     const canceled: boolean[] = [];

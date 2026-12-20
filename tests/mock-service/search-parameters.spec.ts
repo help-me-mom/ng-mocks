@@ -8,6 +8,11 @@ function searchWithParameters(term: string) {
   return term;
 }
 
+/**
+ * MockService could mistake a search function's parameters for Angular constructor metadata.
+ * Check that null and a query object both leave the mock callable with a stubbed clear method.
+ * The original search and clear functions must still work.
+ */
 describe('MockService:search parameters', () => {
   it('keeps a search function callable when no parameters are selected', () => {
     const source = {

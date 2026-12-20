@@ -68,6 +68,11 @@ class CallbackDirective
   }
 }
 
+/**
+ * A ReplaySubject can install the observer's preview before subscribe returns.
+ * Preserve the observer method and keep the preview separate from direct edits.
+ * Check native input, the accessor's blur handler and removal of the preview.
+ */
 describe('ng-mocks-change:grouped replay output', () => {
   it('keeps a synchronous replay preview separate from the control', async () => {
     TestBed.configureTestingModule({

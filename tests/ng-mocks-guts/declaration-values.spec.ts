@@ -44,6 +44,11 @@ class HostComponent {}
 })
 class PageViewsModule {}
 
+/**
+ * A kept value could reference a different component class from the one selected for the fixture.
+ * The tests follow components through sibling modules, page lists and local or view providers.
+ * They distinguish an explicit or retained declaration from a cached mock or a provider token.
+ */
 describe('ng-mocks-guts:declaration values', () => {
   afterEach(() => ngMocks.globalWipe(OPTIONS));
 
@@ -91,12 +96,12 @@ describe('ng-mocks-guts:declaration values', () => {
 
   it('retains a direct component selection when its declaring module is also mocked', () => {
     @NgModule({ providers: [{ provide: OPTIONS, useValue: source }] })
-    class SettingsModule {}
+    class DirectSettingsModule {}
 
     ngMocks.globalKeep(OPTIONS);
     const page = MockComponent(PageComponent);
     const views = MockModule(PageViewsModule);
-    const settings = MockModule(SettingsModule);
+    const settings = MockModule(DirectSettingsModule);
 
     TestBed.configureTestingModule({ imports: [views, settings] });
     expect(getMockedNgDefOf(PageComponent, 'c')).toBe(page);
@@ -106,13 +111,13 @@ describe('ng-mocks-guts:declaration values', () => {
 
   it('uses an explicit sibling component alongside a direct module mock', () => {
     @NgModule({ providers: [{ provide: OPTIONS, useValue: source }] })
-    class ExplicitPageOptionsModule {}
+    class SiblingOptionsModule {}
 
     ngMocks.globalKeep(OPTIONS);
     const page = MockComponent(PageComponent);
     TestBed.configureTestingModule({
       declarations: [page],
-      imports: [MockModule(ExplicitPageOptionsModule)],
+      imports: [MockModule(SiblingOptionsModule)],
     });
     expect(ngMocks.get(OPTIONS).page).toBe(page);
     expect(source.page).toBe(PageComponent);

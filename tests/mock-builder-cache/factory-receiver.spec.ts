@@ -5,6 +5,11 @@ import { MockBuilder, ngMocks } from 'ng-mocks';
 
 const LABEL = new InjectionToken<string>('label');
 
+/**
+ * A cached factory result could survive changes to methods on the provider's prototype.
+ * Check updated helpers, factory methods and inherited getters without reading unrelated getters.
+ * ngMocks.faster must still reuse an unchanged factory result from a module wrapper.
+ */
 describe('MockBuilder:factory receiver', () => {
   ngMocks.faster();
 
@@ -65,8 +70,8 @@ describe('MockBuilder:factory receiver', () => {
 
     const recipe = new LabelProvider();
     @NgModule({ providers: [recipe] })
-    class LabelModule {}
-    const builder = MockBuilder().keep(LabelModule);
+    class InheritedHelperModule {}
+    const builder = MockBuilder().keep(InheritedHelperModule);
     await builder;
     const initial = ngMocks.get(LABEL);
     TestBed.resetTestingModule();
@@ -89,8 +94,8 @@ describe('MockBuilder:factory receiver', () => {
     }
 
     @NgModule({ providers: [new LabelProvider()] })
-    class LabelModule {}
-    const builder = MockBuilder().keep(LabelModule);
+    class FactoryMethodModule {}
+    const builder = MockBuilder().keep(FactoryMethodModule);
     await builder;
     expect(ngMocks.get(LABEL)).toBe('original');
     TestBed.resetTestingModule();
@@ -115,8 +120,8 @@ describe('MockBuilder:factory receiver', () => {
     }
 
     @NgModule({ providers: [new LabelProvider()] })
-    class LabelModule {}
-    const builder = MockBuilder().keep(LabelModule);
+    class FactoryGetterModule {}
+    const builder = MockBuilder().keep(FactoryGetterModule);
     await builder;
     expect(ngMocks.get(LABEL)).toBe('original');
     TestBed.resetTestingModule();
@@ -136,10 +141,10 @@ describe('MockBuilder:factory receiver', () => {
       }
     }
     @NgModule({})
-    class LabelModule {}
+    class ConfigModule {}
 
     const builder = MockBuilder().keep({
-      ngModule: LabelModule,
+      ngModule: ConfigModule,
       providers: [new LabelProvider()],
     });
     await builder;

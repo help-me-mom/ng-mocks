@@ -43,6 +43,10 @@ class PageModule {}
 })
 class OwnerModule {}
 
+/**
+ * The selector escapes the dollar sign in items$, but the input binding does not.
+ * The page must render the replacement and pass the bound value to its input.
+ */
 describe('ng-mocks-global-replace:escaped attribute', () => {
   it('makes the replacement visible to a template with the bound input', async () => {
     TestBed.configureTestingModule({ imports: [PageModule] });

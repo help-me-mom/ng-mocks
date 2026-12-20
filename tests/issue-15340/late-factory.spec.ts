@@ -39,7 +39,11 @@ class HostComponent {
   ) {}
 }
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/15340
+/**
+ * The legacy factory resolver could use the class selected before a late export.
+ * Check that resolving the factory creates the mock now visible to TestBed.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/15340
+ */
 describe('issue-15340:late component factory', () => {
   beforeEach(() => {
     ngMocks.reset();

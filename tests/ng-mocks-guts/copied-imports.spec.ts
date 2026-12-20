@@ -26,6 +26,11 @@ class OwnerModule {}
 @NgModule({})
 class ExtraModule {}
 
+/**
+ * Copying imports could lose the choices made by ngMocks.guts when TestBed changed a module.
+ * The cases copy, destructure, freeze and reuse imports across overrides and resets.
+ * They check which providers and private exports belong to the current request.
+ */
 describe('ng-mocks-guts:copied imports', () => {
   it('follows a second override through a newly added import', () => {
     @NgModule({})

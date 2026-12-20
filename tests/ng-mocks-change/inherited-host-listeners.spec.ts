@@ -120,6 +120,11 @@ class ChildSetterDirective extends BaseSetterDirective {
   }
 }
 
+/**
+ * Ivy can invoke a child accessor through a host binding declared on a base directive.
+ * Check the inherited keydown method and the child setter called on focus.
+ * Both must install a listener that trims the next edit once.
+ */
 describe('ng-mocks-change:inherited host listeners', () => {
   // Only Ivy inherits the host listeners declared on the base directive.
   if (

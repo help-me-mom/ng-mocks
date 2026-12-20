@@ -11,6 +11,11 @@ class OriginalModule {}
 @NgModule({ providers: [{ provide: VALUE, useValue: 'sibling' }] })
 class SiblingModule {}
 
+/**
+ * A parent module could still claim a token from a standalone import removed by TestBed.
+ * Check that kept and replacement modules skip the removed provider's getter.
+ * A sibling module must then supply its own mock for the same token.
+ */
 describe('MockBuilder:standalone parent overrides', () => {
   let reads = 0;
   @NgModule({

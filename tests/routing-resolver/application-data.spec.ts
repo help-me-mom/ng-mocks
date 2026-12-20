@@ -40,6 +40,11 @@ const pageGuard = () => true;
 })
 class SettingsModule {}
 
+/**
+ * Token descriptions and fields such as resolve or canActivate can also occur in application data.
+ * The tests exclude guards and resolvers from routes with an unnamed token or a custom matcher.
+ * They preserve path strings, labels, permissions and lazy menu getters on unrelated tokens.
+ */
 describe('routing-resolver:application data', () => {
   it('filters a route list when Angular omits the token description', async () => {
     // The production router declares ROUTES with an empty description.

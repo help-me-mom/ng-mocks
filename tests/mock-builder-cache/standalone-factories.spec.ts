@@ -40,6 +40,11 @@ class HostComponent {}
 })
 class FactoryHost {}
 
+/**
+ * A standalone import override could leave a removed factory's root dependency mocked.
+ * Check removal before and after a cached build and verify that the factory token disappears.
+ * An added import must receive the shared root mock, including inside a replacement module.
+ */
 describe('MockBuilder:standalone factory overrides', () => {
   afterEach(ngMocks.reset);
 

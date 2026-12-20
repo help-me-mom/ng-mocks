@@ -5,6 +5,10 @@ import {
   resetFormWrites,
 } from './ng-mocks-form-listeners';
 
+/**
+ * A pending initialization hook can run where HTMLElement is unavailable.
+ * Preserve the original promise and restore the renderer on cleanup.
+ */
 describe('ng-mocks async form listeners', () => {
   it('preserves the pending hook and restores the renderer without HTMLElement', async () => {
     // TestBed requires HTMLElement. Isolate the same boundary as the synchronous registration test.

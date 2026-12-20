@@ -3,6 +3,11 @@ import { FormsModule, NgModel } from '@angular/forms';
 
 import { isMockOf, MockModule, MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * A mocked NgModel can receive a disabled input independently of the native element.
+ * Check that disabled bindings skip edits, focus and blur until enabled.
+ * Distinguish the HTML disabled attribute from a bound string value of 'false'.
+ */
 describe('ng-mocks-change:disabled model', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({

@@ -18,6 +18,11 @@ class EditorComponent {
   });
 }
 
+/**
+ * A mocked FormField can leave the host enabled while the field is disabled.
+ * Check that change and touch preserve the value and state for real and mocked bindings.
+ * After the field is enabled, both operations must reach it through the mock.
+ */
 describe('ng-mocks-change:disabled signal field', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({ imports: [EditorComponent] }),

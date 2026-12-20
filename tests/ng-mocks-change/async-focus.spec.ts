@@ -132,6 +132,11 @@ class EagerDirective extends FocusAccessor implements OnInit {
   }
 }
 
+/**
+ * The first focus can install the input handler after asynchronous setup.
+ * Check that the first edit uses it and that calling the host method
+ * during initialization also keeps the handler active.
+ */
 describe('ng-mocks-change:async focus', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

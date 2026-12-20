@@ -34,6 +34,11 @@ class OwnerModule {}
 @NgModule({ imports: [OwnerModule] })
 class MiddleModule {}
 
+/**
+ * Requesting a declaration from a nested module could declare it twice or expose its private siblings.
+ * The tests check visibility through kept parents, copied wrappers and cached modules.
+ * Only the requested declaration and the original exports should be visible after a TestBed rebuild.
+ */
 describe('ng-mocks-guts:declaration owner', () => {
   it('exposes the requested declaration and the original exports only', () => {
     TestBed.configureTestingModule(

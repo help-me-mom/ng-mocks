@@ -24,6 +24,10 @@ class BaseComponent {}
 })
 class DerivedComponent extends BaseComponent {}
 
+/**
+ * Excluding or mocking an inherited host directive could affect the next build of the subclass.
+ * Restore the real host in both cases and bind its input through the alias on the base component.
+ */
 describe('MockBuilder:inherited host configurations', () => {
   afterEach(ngMocks.reset);
 

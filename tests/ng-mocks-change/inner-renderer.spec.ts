@@ -66,6 +66,11 @@ class EditorComponent
   }
 }
 
+/**
+ * A component accessor can listen on an inner input while its host uses a callback.
+ * Changing the component must skip the inner listener.
+ * Dispatching input on the child must still trim the value and notify the parent.
+ */
 describe('ng-mocks-change:inner renderer', () => {
   it('keeps the inner input listener separate from edits on the component', async () => {
     TestBed.configureTestingModule({

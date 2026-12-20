@@ -114,6 +114,11 @@ class CallbackDirective
   }
 }
 
+/**
+ * Renderer listeners installed after an await can be missed or attributed to a sibling.
+ * Compare edits and touches with native input and blur on the selected control.
+ * Removing its listeners must restore direct callbacks.
+ */
 describe('ng-mocks-change:async listeners', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

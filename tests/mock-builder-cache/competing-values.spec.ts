@@ -51,6 +51,11 @@ const base = { provide: OPTIONS, useClass: Defaults };
 })
 class TargetModule {}
 
+/**
+ * View Engine and Ivy can select different strategies when useValue overrides another provider field.
+ * Check that a multi provider keeps a directive's self alias only when Angular selects it.
+ * Remap the component reference only when Angular uses the supplied value.
+ */
 describe('MockBuilder:competing values', () => {
   it('keeps only a selected self alias when a multi provider has a value override', () => {
     TestBed.configureTestingModule({

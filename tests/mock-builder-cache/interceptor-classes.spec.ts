@@ -29,6 +29,11 @@ class SecondInterceptor {}
 })
 class InterceptorModule {}
 
+/**
+ * Supplying an interceptor instance could hide a change to the global keep for its class.
+ * Check that adding or clearing the keep updates the cached HTTP_INTERCEPTORS list in order.
+ * The class provider and the separately supplied instance must stay independent.
+ */
 describe('MockBuilder:cached interceptor classes', () => {
   afterEach(() => {
     ngMocks.globalWipe(FirstInterceptor);

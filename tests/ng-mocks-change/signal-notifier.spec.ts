@@ -72,6 +72,11 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * A signal input can supply the read-only stream that stops the editor's subscriptions.
+ * Check an unbound default and a parent override.
+ * Emitting on the active stream must stop input and blur after the edit commits.
+ */
 describe('ng-mocks-change:signal notifier', () => {
   beforeEach(() => {
     closed = new Subject<void>();

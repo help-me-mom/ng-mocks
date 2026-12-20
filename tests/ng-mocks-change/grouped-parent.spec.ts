@@ -70,6 +70,11 @@ class CallbackDirective
   }
 }
 
+/**
+ * A BehaviorSubject emits the input to the parent while the accessor subscribes.
+ * Check that a direct edit skips the parent's preview and a native input reaches it.
+ * The accessor must still trim the value on blur.
+ */
 describe('ng-mocks-change:grouped parent', () => {
   it('keeps the parent preview separate from the control cleanup', async () => {
     TestBed.configureTestingModule({

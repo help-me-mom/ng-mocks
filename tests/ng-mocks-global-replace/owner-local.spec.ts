@@ -26,6 +26,11 @@ class BadgePageComponent {}
 })
 class BadgeModule {}
 
+/**
+ * The source and its private replacement already share a module and selector.
+ * Both directives apply before replacement. Afterwards the element must
+ * have one private directive and no instance of the source.
+ */
 describe('ng-mocks-global-replace:local directives', () => {
   it('applies both directives in their original module', () => {
     TestBed.configureTestingModule({ imports: [BadgeModule] });

@@ -22,6 +22,11 @@ class Owner {
   public readonly value = inject(Lifetime);
 }
 
+/**
+ * An environment injector can outlive flushTestBed and pick up a later root setting.
+ * Check that each live injector retains its own declaration settings, overrides and instances.
+ * Exercise lazy creation, template replacement and both injector destruction orders.
+ */
 describe('root-providers:declaration-retained-flush', () => {
   it('does not apply a later declaration setting to an earlier kept sibling', () => {
     @Component({ standalone: true, template: '' })

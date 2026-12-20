@@ -30,6 +30,11 @@ class ApplicationLogger extends Logger {
   public flush() {}
 }
 
+/**
+ * An alias from ngMocks.guts could lose its methods outside TestBed.
+ * Check Injector.create with no parent, a local override and a target supplied only by the parent.
+ * The alias must have independent spies without constructing the real class.
+ */
 describe('abstract-methods-provider:direct injector', () => {
   beforeEach(() => {
     constructions = 0;

@@ -8,6 +8,11 @@ class PageComponent {}
 
 const resolveTitle: ResolveFn<string> = () => 'page';
 
+/**
+ * A getter for the multi flag on a ROUTES provider could be read twice or missed on a class.
+ * Check the read count and exclude title resolvers for both provider forms.
+ * The application data and source routes must remain intact.
+ */
 describe('routing-resolver:route providers', () => {
   it('uses the registered multi flag when excluding title resolvers', async () => {
     let reads = 0;

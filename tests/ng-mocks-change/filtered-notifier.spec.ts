@@ -79,6 +79,11 @@ class EditorDirective
   }
 }
 
+/**
+ * Filtering the cleanup stream can obscure which accessor owns the takeUntil subscriptions.
+ * Compare a single change with native input and blur.
+ * After destruction, neither handler may run again.
+ */
 describe('ng-mocks-change:filtered notifier', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

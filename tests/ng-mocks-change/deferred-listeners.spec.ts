@@ -126,6 +126,10 @@ class NativeEditorDirective
   }
 }
 
+/**
+ * A void view hook can schedule native or renderer listeners without returning a promise.
+ * Check that edits and touches reach the deferred handlers and that removal restores callbacks.
+ */
 describe('ng-mocks-change:deferred listeners', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

@@ -58,6 +58,10 @@ class OptionalDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * The optional keydown callback is assigned only when Angular registers the change handler.
+ * Check that calling it installs the input listener and the next edit is trimmed once.
+ */
 describe('ng-mocks-change:optional host listeners', () => {
   it('observes a host callback installed during form registration', () => {
     TestBed.configureTestingModule({

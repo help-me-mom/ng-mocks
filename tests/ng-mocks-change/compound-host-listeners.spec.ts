@@ -80,6 +80,10 @@ class SetterDirective extends InputAccessor implements OnDestroy {
   }
 }
 
+/**
+ * A keydown binding uses ||= to invoke the setter that starts editing.
+ * The next change must use the installed input listener and trim the value once.
+ */
 describe('ng-mocks-change:compound host listeners', () => {
   it('uses the listener installed by a compound host assignment', () => {
     TestBed.configureTestingModule({

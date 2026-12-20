@@ -145,6 +145,11 @@ class SiblingDirective implements DoCheck, OnDestroy {
   }
 }
 
+/**
+ * A later change detection pass can install input, change or blur listeners.
+ * Check the handlers added during directive, content and view checks.
+ * An input listener on a sibling must leave the accessor callback in use.
+ */
 describe('ng-mocks-change:check listeners', () => {
   const template =
     '<input rendererControl siblingListener [formControl]="control" />';

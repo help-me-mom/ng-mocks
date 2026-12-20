@@ -74,6 +74,11 @@ class CallbackDirective
   }
 }
 
+/**
+ * Reading an output getter during setup can run application code before Angular binds it.
+ * Leave the unbound getter unread and preserve the bound emitter's identity.
+ * The parent's input listener must stay separate from the accessor's blur handler.
+ */
 describe('ng-mocks-change:grouped getter output', () => {
   it('does not read an unbound output getter', async () => {
     TestBed.configureTestingModule({

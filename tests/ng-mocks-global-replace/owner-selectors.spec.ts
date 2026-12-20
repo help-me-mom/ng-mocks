@@ -9,6 +9,12 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * Missing a selector match can hide a replacement from the source template.
+ * A false match can also make the replacement depend on itself.
+ * Check SVG names, bindings, decoded attributes and selector alternatives.
+ * Text examples and similar element names must stay outside the match.
+ */
 describe('ng-mocks-global-replace:owner selectors', () => {
   it('matches an explicitly namespaced SVG group and an unprefixed group', async () => {
     @Component({

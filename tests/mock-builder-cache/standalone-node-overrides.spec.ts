@@ -38,6 +38,11 @@ class HostComponent {}
 @Component({ standalone: true, template: '', providers: [factory] })
 class FactoryHost {}
 
+/**
+ * A standalone component's original providers could mask TestBed changes to local factories.
+ * Check that a removed factory leaves its root dependency real and an added view factory gets a mock.
+ * Mocking a neighboring service must preserve the added local value.
+ */
 describe('MockBuilder:standalone node overrides', () => {
   afterEach(ngMocks.reset);
 

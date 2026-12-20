@@ -27,6 +27,11 @@ class SecondService {
   }
 }
 
+/**
+ * Resolving a forwarded token at first injection could select the wrong class and default mock.
+ * Check direct factory calls, copied providers, module wrappers and registration after reset.
+ * A shared reference resolves once per build and repeated multi providers retain Angular's identity.
+ */
 describe('MockProvider:registered reference', () => {
   afterEach(() => {
     ngMocks.defaultMock(FirstService);

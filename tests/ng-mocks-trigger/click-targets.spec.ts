@@ -1,5 +1,10 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * A click on a nested element can activate a command or popover button.
+ * Compare button and input activation with native clicks and check that
+ * cancelling the click prevents the default action.
+ */
 describe('ng-mocks-trigger:click targets', () => {
   it('matches a button click that opens a popover and respects cancellation', () => {
     MockRender(

@@ -21,6 +21,10 @@ class HostDirective {}
 })
 class TargetComponent {}
 
+/**
+ * A service on a globally kept host directive could bypass an explicit provider mock.
+ * Check the element injector both on the first build and after restoring an excluded host.
+ */
 describe('MockBuilder:host provider configurations', () => {
   beforeEach(() => {
     ngMocks.globalKeep(HostDirective);

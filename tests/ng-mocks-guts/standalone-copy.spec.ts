@@ -19,6 +19,11 @@ class ConsumerComponent {}
 @Component({ standalone: true, template: '' })
 class TargetComponent {}
 
+/**
+ * Copying a standalone component import could lose an exclusion for a module added by TestBed.
+ * The tests copy imports before and after the override and check that a later plain import
+ * still supplies the original provider.
+ */
 describe('ng-mocks-guts:standalone copy', () => {
   it('keeps a global exclusion on imports destructured before an override', () => {
     ngMocks.globalExclude(LABEL);

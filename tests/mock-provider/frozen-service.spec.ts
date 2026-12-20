@@ -9,6 +9,10 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+/**
+ * Caching metadata on a frozen service class could prevent MockProvider from creating a mock.
+ * Check that isNgDef and isMockOf recognize it and that MockInstance changes only the mock.
+ */
 describe('MockProvider:frozen service', () => {
   MockInstance.scope();
 

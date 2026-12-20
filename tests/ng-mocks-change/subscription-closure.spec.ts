@@ -64,6 +64,11 @@ class EditorDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * The accessor stores its subscriptions while the input stays in the constructor closure.
+ * Compare edits with native events and touch only the selected editor.
+ * Destroying the view must release both subscriptions.
+ */
 describe('ng-mocks-change:subscription closure', () => {
   it('commits a native edit through the stored subscriptions', async () => {
     TestBed.configureTestingModule({

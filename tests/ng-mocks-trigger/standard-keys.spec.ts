@@ -1,5 +1,10 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * Browser, media and input-method keys can be mistaken for custom events.
+ * Check logical names and modifier state while preserving physical codes
+ * and unrelated event names.
+ */
 describe('ng-mocks-trigger:standard keys', () => {
   it('distinguishes Clear from the physical keypad digit', () => {
     const events: KeyboardEvent[] = [];

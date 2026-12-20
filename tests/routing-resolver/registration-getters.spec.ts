@@ -17,6 +17,11 @@ class PageComponent {}
 })
 class ReplacementComponent {}
 
+/**
+ * Route getters could return the original component or an excluded provider after registration.
+ * The tests check the replacement and the filtered provider list on ROUTES while preserving
+ * the source component and provider value.
+ */
 describe('routing-resolver:registration getters', () => {
   it('replaces the component selected by a route getter', async () => {
     const page = {

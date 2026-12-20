@@ -23,6 +23,11 @@ class SlotDirective {}
 })
 class LayoutDirective {}
 
+/**
+ * A static marker can select different directives on templates and containers.
+ * Check the anchor tag, marker and output so reveal returns only the
+ * matching alternative.
+ */
 describe('ng-mocks-reveal:anchor selectors', () => {
   beforeEach(() =>
     MockBuilder(PanelDirective)

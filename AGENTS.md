@@ -856,6 +856,9 @@
 ## Test Style
 
 - Leave one blank line between adjacent `it` blocks.
+- Put a short multiline comment immediately before the first `describe` in each new or changed regression spec.
+  Explain the original failure and what the tests protect. Include relevant side effects or compatibility limits.
+  Keep existing issue links. See the [provider lookup regression](tests/ng-mocks-find-instances/directive-tokens.spec.ts).
 - Keep spec files focused and readable for humans and agents. Split distinct behaviors or fixtures into named spec
   files when a suite becomes hard to follow. Prefer explicit cases to conditional setup.
   Write separate tests for the first build and cache reuse. Avoid boolean loops that switch the setup.
@@ -1062,6 +1065,8 @@
 - PR descriptions may include detail. Commitlint line limits do not apply to them. Keep validation blocks,
   exact validation commands, logs, and local test results in internal work notes. Include them in a PR description or commit
   body only if the user requests publication.
+- For a PR that fixes multiple issues, group the fixes by affected behavior. Give each distinct issue
+  its own list item. State the symptom and correction. List unresolved decisions separately.
 
 ## Git Safety
 

@@ -20,6 +20,11 @@ class Page {}
 })
 class Editor {}
 
+/**
+ * Mocking a standalone component's local provider could hide a separate root factory.
+ * The tests distinguish component and view mocks from root instances and later root overrides.
+ * They also check that copied imports retain the mock and a plain import after reset does not.
+ */
 describe('ng-mocks-guts:standalone service', () => {
   it('uses the local value recipe without adding an empty root provider', () => {
     const label = new InjectionToken<string>('label', {

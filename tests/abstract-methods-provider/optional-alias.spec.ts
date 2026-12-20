@@ -56,6 +56,11 @@ const ivy = (
   ConsumerComponent as typeof ConsumerComponent & { ɵcmp?: object }
 ).ɵcmp;
 
+/**
+ * A provider getter can return undefined and leave another strategy active.
+ * Check which factory, alias or constructor Angular selects and when it reads each getter.
+ * Preserve the factory receiver, constructor dependencies and multi provider identity.
+ */
 describe('abstract-methods-provider:optional alias', () => {
   it('uses the factory selected on a sibling directive without reading it again', () => {
     let factories = 0;

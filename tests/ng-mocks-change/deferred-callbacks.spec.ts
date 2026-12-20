@@ -208,6 +208,11 @@ class ReboundDirective extends MixedDirective {
   }
 }
 
+/**
+ * A registration or the first write can queue a listener for the next microtask.
+ * Check delayed input with synchronous and delayed blur.
+ * An event binding can remove the old listener before or after the replacement is ready.
+ */
 describe('ng-mocks-change:deferred callbacks', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

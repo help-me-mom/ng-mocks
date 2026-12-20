@@ -51,6 +51,12 @@ class EditModule {}
 })
 class EditOwnerModule {}
 
+/**
+ * Ignoring custom interpolation delimiters could turn a bound class
+ * into a static selector match and make the replacement render itself.
+ * Check View Engine's literal match and Ivy's bound class before and
+ * after a TestBed override changes the delimiters.
+ */
 describe('ng-mocks-global-replace:owner interpolation', () => {
   // View Engine matches the literal class in the original expression.
   if (

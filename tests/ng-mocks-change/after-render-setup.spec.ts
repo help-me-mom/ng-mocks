@@ -96,6 +96,11 @@ class CvaDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * A write, input setter or callback registration can schedule listeners for the next render.
+ * Check that edits and touches use the matching listeners and stay independent
+ * when the accessor commits on blur or reports a touch on change.
+ */
 describe('ng-mocks-change:after render setup', () => {
   const template =
     '<input renderControl [touchEvent]="eventName" [formControl]="control" />';

@@ -53,6 +53,12 @@ class EditModule {}
 })
 class EditOwnerModule {}
 
+/**
+ * A template or selector override can change which views need a replacement
+ * after MockBuilder has already selected their dependencies.
+ * Check additions and removals through nested imports and re-exports,
+ * reuse of built metadata and restoration of the original scope on reset.
+ */
 describe('ng-mocks-global-replace:owner template overrides', () => {
   it('updates the containing view when a child starts using the replacement', async () => {
     @Component({

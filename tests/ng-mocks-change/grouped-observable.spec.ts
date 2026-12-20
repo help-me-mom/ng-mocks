@@ -85,6 +85,11 @@ class CallbackDirective
   }
 }
 
+/**
+ * An output observer can install an input preview while the accessor registers its own cleanup.
+ * Keep previews separate across aliases, operators, forwarded Subjects and completion handlers.
+ * Preserve observer methods, unsubscribe handles and the original output after reset.
+ */
 describe('ng-mocks-change:grouped observable output', () => {
   it('preserves unsubscribe-only handles on a read-only output', async () => {
     TestBed.configureTestingModule({

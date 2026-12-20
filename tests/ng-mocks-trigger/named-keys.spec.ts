@@ -1,5 +1,10 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * Named keys can collide with media, menu or dotted custom event names.
+ * Check function keys, locks and system keys with Angular keyboard listeners
+ * and preserve explicit custom names.
+ */
 describe('ng-mocks-trigger:named keys', () => {
   it('delivers F13 to a keydown listener and preserves dotted custom names', () => {
     const events: KeyboardEvent[] = [];

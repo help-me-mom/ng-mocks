@@ -52,6 +52,11 @@ class MenuModule {}
 })
 class OwnerModule {}
 
+/**
+ * A menu group renders a replacement item that uses the same group
+ * for a collapsed submenu. Either template could lose the other dependency.
+ * Check both groups, a late override that removes the submenu and reuse after reset.
+ */
 describe('ng-mocks-global-replace:recursive menu', () => {
   it('lets a replacement use the original exported group with a collapsed submenu', () => {
     TestBed.configureTestingModule({ imports: [OwnerModule] });

@@ -65,6 +65,10 @@ class CvaDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * Wrapping an afterNextRender phase can lose its return value.
+ * The write phase must receive the name from earlyRead and use it in the emitted edit.
+ */
 describe('ng-mocks-change:after render phases', () => {
   it('passes the name read in the first phase to the input listener', async () => {
     TestBed.configureTestingModule({

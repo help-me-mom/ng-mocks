@@ -68,6 +68,11 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * A shared takeUntil stream can obscure which editor owns each input and blur handler.
+ * Compare native edits with changes and touches on separate controls.
+ * Check that a read-only notifier also stops its listeners when it emits.
+ */
 describe('ng-mocks-change:shared notifier', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

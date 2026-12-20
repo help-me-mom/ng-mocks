@@ -14,6 +14,10 @@ class PrivateLabelComponent {}
 @NgModule({ declarations: [PrivateLabelComponent] })
 class LabelModule {}
 
+/**
+ * The exportAll option could miss private declarations inside a ModuleWithProviders wrapper.
+ * Render the private component as a mock and check that the wrapper still supplies the kept token.
+ */
 describe('export-all:module with providers', () => {
   it('exports the private mock and preserves the kept wrapper provider', async () => {
     const configured = {

@@ -8,6 +8,10 @@ import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 })
 class ActionDirective {}
 
+/**
+ * A directive with alternative ID selectors can match several elements.
+ * Reveal each element only under the ID it actually has.
+ */
 describe('ng-mocks-reveal:id selector', () => {
   beforeEach(() => MockBuilder(ActionDirective));
 

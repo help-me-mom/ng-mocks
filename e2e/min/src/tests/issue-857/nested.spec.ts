@@ -15,7 +15,12 @@ class NestedTargetComponent {
   public name = 'target';
 }
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/857
+/**
+ * Restoring a nested scope could report a still-active outer mock as stale.
+ * Check which customization survives each restore in the minified package
+ * and verify the warnings at the suite and test boundaries.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/857
+ */
 describe('issue-857:nested scopes', () => {
   let original: typeof console.warn;
   const warnings: string[] = [];

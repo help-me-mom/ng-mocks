@@ -83,6 +83,11 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * An ECMAScript private field hides the DestroyRef that owns the deferred listeners.
+ * Compare change and touch with native blur. Check that edits commit once.
+ * Preserve unrelated unregister callbacks and the parent service's own cleanup.
+ */
 describe('ng-mocks-change:private destroy', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

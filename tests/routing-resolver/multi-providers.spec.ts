@@ -18,6 +18,11 @@ import { MockBuilder, ngMocks } from 'ng-mocks';
 })
 class PageComponent {}
 
+/**
+ * A route can repeat a multi provider imported from a module and also register a separate copy.
+ * The test compares mock instances and call counts with Angular's injector. It checks all three
+ * entries and ensures that creating the mocks never runs the original factory.
+ */
 describe('routing-resolver:multi providers', () => {
   it('shares a repeated route recipe without merging separate registrations', async () => {
     const plugins = new InjectionToken<object[]>('plugins');

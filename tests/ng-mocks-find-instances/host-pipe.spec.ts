@@ -38,6 +38,10 @@ class ContainerDirective {
   public constructor(public readonly container: ViewContainerRef) {}
 }
 
+/**
+ * A pipe on a component's host can be mistaken for one inside its view.
+ * Check that lookup distinguishes the attribute pipe from the text pipe.
+ */
 describe('ng-mocks-find-instances:host pipe', () => {
   it('distinguishes an attribute pipe from a text pipe inside the component', () => {
     TestBed.configureTestingModule({

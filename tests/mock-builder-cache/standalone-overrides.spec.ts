@@ -19,6 +19,11 @@ class HostComponent {}
 @Component({ standalone: true, imports: [OwnerModule], template: '' })
 class ConsumerComponent {}
 
+/**
+ * A cached standalone build could miss a new import or inspect providers from a removed one.
+ * Check shallow mocks, explicit keeps and exclusions for static and added imports.
+ * Resetting TestBed must restore the original imports for the next build.
+ */
 describe('MockBuilder:standalone import overrides', () => {
   afterEach(ngMocks.reset);
 
@@ -101,10 +106,10 @@ describe('MockBuilder:standalone import overrides', () => {
         },
       ],
     })
-    class RemovedModule {}
+    class ClearedImportsModule {}
     @Component({
       standalone: true,
-      imports: [RemovedModule],
+      imports: [ClearedImportsModule],
       template: '',
     })
     class TargetComponent {}

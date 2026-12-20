@@ -11,6 +11,11 @@ class EditorDirective {
   @Input('change') public policy = 'default';
 }
 
+/**
+ * An event listener can share its name with a directive input.
+ * Check distinct values on both engines and the equal-default case
+ * where View Engine preserves the extra binding information.
+ */
 describe('ng-mocks-reveal:listener inputs', () => {
   it('distinguishes a bound value from a listener beside a default value', () => {
     TestBed.configureTestingModule({

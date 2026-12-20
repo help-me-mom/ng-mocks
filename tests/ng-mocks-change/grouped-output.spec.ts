@@ -69,6 +69,11 @@ class CallbackDirective
   }
 }
 
+/**
+ * An EventEmitter handler can install an input listener during the accessor's setup.
+ * Check piped outputs, parent subscriptions and native handlers.
+ * Only a real input event should run the preview. Touch must still commit on blur.
+ */
 describe('ng-mocks-change:grouped output', () => {
   it('keeps a piped EventEmitter subscription separate from the control', async () => {
     TestBed.configureTestingModule({

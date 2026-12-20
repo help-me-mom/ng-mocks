@@ -31,6 +31,11 @@ class RelayDirective {}
 })
 class NestedComponent {}
 
+/**
+ * A previous build could leave a host directive excluded or mocked in a later configuration.
+ * Check direct and nested hosts when switching between keep, mock, exclude and shallow rendering.
+ * Preserve exposed input aliases and any host that TestBed adds between configurations.
+ */
 describe('MockBuilder:host configurations', () => {
   afterEach(ngMocks.reset);
 

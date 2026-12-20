@@ -1,5 +1,10 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * The browser allows cancellation when a dialog or popover opens.
+ * Check opening and closing notifications separately and preserve ordinary
+ * custom events with the same name on other elements.
+ */
 describe('ng-mocks-trigger:beforetoggle', () => {
   it('keeps a closing dialog notification local and noncancelable', () => {
     let parents = 0;

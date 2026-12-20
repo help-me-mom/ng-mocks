@@ -6,6 +6,11 @@ import { MockBuilder, NG_MOCKS_RESOLVERS, ngMocks } from 'ng-mocks';
 @Component({ standalone: true, template: '' })
 class PageComponent {}
 
+/**
+ * A route title getter may return a resolver function or plain text.
+ * The test excludes the function from the registered route, keeps the text and checks that
+ * the original getter still returns the resolver.
+ */
 describe('routing-resolver:title getter', () => {
   it('filters the selected title resolver and keeps plain titles', async () => {
     const resolveTitle: ResolveFn<string> = () => 'page';

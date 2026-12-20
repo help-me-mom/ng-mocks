@@ -68,6 +68,11 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * DestroyRef can hold the only references to listeners installed after an await.
+ * Check one trimmed edit on blur and a touch without an edit.
+ * Unregistering a separate cleanup must leave the other callbacks intact.
+ */
 describe('ng-mocks-change:async destroy', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

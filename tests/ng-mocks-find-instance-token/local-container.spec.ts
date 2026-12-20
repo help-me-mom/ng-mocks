@@ -11,6 +11,10 @@ class ContainerHost {
   public constructor(public readonly container: ViewContainerRef) {}
 }
 
+/**
+ * A View Engine element can lack a local view container.
+ * Verify that the lookup returns the supplied fallback in that case.
+ */
 describe('ng-mocks-find-instance-token:local container', () => {
   // View Engine creates a container only on the nodes that request one.
   if (

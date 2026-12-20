@@ -85,6 +85,11 @@ class EditorSessionComponent {
   });
 }
 
+/**
+ * Two editors can use the same parent DestroyRef for their subscriptions.
+ * Check that only the second control receives its edit and blur.
+ * Parent teardown must stop both handlers on the saved input.
+ */
 describe('ng-mocks-change:shared DestroyRef', () => {
   it('commits through the second control and stops both handlers on parent teardown', async () => {
     TestBed.configureTestingModule({

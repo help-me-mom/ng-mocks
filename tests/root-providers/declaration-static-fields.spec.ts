@@ -21,6 +21,10 @@ class ConsumerComponent {
   public readonly service = inject(ModuleService);
 }
 
+/**
+ * A static useExisting field on a class could be mistaken for an alias provider.
+ * Check that the component gets the class instance and that a direct root lookup stays real.
+ */
 describe('root-providers:static fields', () => {
   it('does not turn a class provider into an alias when injecting its consumer', async () => {
     await MockBuilder(ConsumerComponent);

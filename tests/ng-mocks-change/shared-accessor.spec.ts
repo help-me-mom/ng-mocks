@@ -28,6 +28,11 @@ class SharedAccessor implements ControlValueAccessor {
   }
 }
 
+/**
+ * A shared useValue accessor can outlive the injector that first configured it.
+ * Reconnect it after module teardown and after TestBed reuses the configured module.
+ * Check the write sequence and keep the first control unchanged on the second edit.
+ */
 describe('ng-mocks-change:shared accessor', () => {
   it('uses the active injector when a shared accessor reconnects after teardown', () => {
     const shared = new SharedAccessor();

@@ -31,6 +31,11 @@ class Consumer {
   public readonly direct = inject(RootService);
 }
 
+/**
+ * Resolving a lazy alias too early or twice could give one root service two identities.
+ * Check getters and forward references through intermediate and multi aliases in both lookup orders.
+ * Preserve supplied values, implicit class providers and the scope of a declaration's local mock.
+ */
 describe('root-providers:resolved aliases', () => {
   it('uses the implicit class when a forward reference returns an unset alias', async () => {
     @Injectable()

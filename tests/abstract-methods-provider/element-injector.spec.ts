@@ -42,6 +42,11 @@ class ApplicationLogger extends Logger {
 })
 class PageComponent {}
 
+/**
+ * Dynamic components and template outlets can supply an injector outside the view hierarchy.
+ * Skipping it gave mocked aliases methods from the wrong class.
+ * Compare element, view and environment provider precedence with Angular, including nested outlets.
+ */
 describe('abstract-methods-provider:element injector', () => {
   it('uses the parent class registered during application initialization', () => {
     let reads = 0;

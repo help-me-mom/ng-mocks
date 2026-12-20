@@ -32,6 +32,11 @@ class Recipe {
 @NgModule({ providers: [SharedService, new Recipe()] })
 class TargetModule {}
 
+/**
+ * A cached module could keep the wrong provider when a useExisting getter changed.
+ * Compare class and alias precedence with Angular as either strategy becomes unavailable.
+ * Check instance identity through MockModule and ngMocks.guts with modules and provider lists.
+ */
 describe('MockModule:optional alias', () => {
   afterEach(ngMocks.reset);
 

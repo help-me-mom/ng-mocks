@@ -2,6 +2,11 @@ import { ElementRef } from '@angular/core';
 
 import { ngMocks } from 'ng-mocks';
 
+/**
+ * Comment markers and tag-like text can be literal content in HTML.
+ * Check text preservation and whitespace handling across raw text, SVG
+ * and transitions back to HTML.
+ */
 describe('ng-mocks-format-html:raw text', () => {
   it('keeps the text and the next element after a literal comment opening', () => {
     const html =

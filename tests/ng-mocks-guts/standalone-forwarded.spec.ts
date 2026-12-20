@@ -23,6 +23,11 @@ class ForwardedPage {}
 @NgModule({})
 class ExtraModule {}
 
+/**
+ * Filtering local providers could miss a forwarded token or resolve another token too soon.
+ * The cases apply local and global exclusions alongside late providers and configured imports.
+ * They check registration order at compilation and discard pending exclusions on reset.
+ */
 describe('ng-mocks-guts:forwarded local providers', () => {
   it('applies a local exclusion to a forwarded token', () => {
     TestBed.configureTestingModule(

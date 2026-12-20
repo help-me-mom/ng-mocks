@@ -82,6 +82,11 @@ class EditorDirective
   }
 }
 
+/**
+ * An accessor can add renderer cleanup functions to a Subscription after an await.
+ * Check one edit on blur, a separate touch and direct callbacks after unsubscribe.
+ * Tracking cleanup must preserve the editor state and close notifications.
+ */
 describe('ng-mocks-change:async subscriptions', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

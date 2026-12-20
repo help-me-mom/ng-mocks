@@ -29,6 +29,10 @@ class Logger implements LoggerPort {
 })
 class LoggingModule {}
 
+/**
+ * Resolving a forward reference again could change the class inside makeEnvironmentProviders.
+ * Check that the alias retains the registered class's methods without a second read or construction.
+ */
 describe('abstract-methods-provider:environment providers', () => {
   it('uses the class registered by TestBed from an environment provider', () => {
     let constructions = 0;

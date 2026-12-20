@@ -45,6 +45,12 @@ class ConfigModule {}
 @NgModule({ providers: [provider] })
 class SettingsModule {}
 
+/**
+ * A kept settings value could point to the wrong pipe when a sibling module changed or loaded later.
+ * These cases change import order and reuse cached modules with the pipe kept, mocked or absent.
+ * Shared values, multi providers and wrappers must retain their links.
+ * Remapping must leave the source intact and avoid reading getters early.
+ */
 describe('ng-mocks-guts:kept values', () => {
   it('uses the pipe from a later mocked module in a kept builder module', async () => {
     await MockBuilder().keep(SettingsModule).mock(LeafModule);

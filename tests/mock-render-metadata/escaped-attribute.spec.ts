@@ -12,6 +12,10 @@ class ItemsComponent {
   @Input() public items$ = '';
 }
 
+/**
+ * Escaped selector names could produce an invalid wrapper or an extra host.
+ * Check a bound input ending in a dollar sign and a native button component.
+ */
 describe('mock-render-metadata:escaped attribute', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

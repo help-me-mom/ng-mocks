@@ -46,6 +46,11 @@ class MiddleModule {}
 })
 class OuterModule {}
 
+/**
+ * Importing a module directly and through another dependency could register its providers twice.
+ * The cases vary import order, wrappers, overrides, replacements and exclusions. Each wrapper
+ * keeps its own providers. A private export must leave the cached module and active fixture intact.
+ */
 describe('ng-mocks-guts:shared import', () => {
   it('exposes an explicit declaration owned by a nested mock module', () => {
     TestBed.configureTestingModule(

@@ -33,6 +33,11 @@ class EditorDirective {
 })
 class PageComponent {}
 
+/**
+ * A kept directive or component could still inject its real local service despite a requested mock.
+ * The tests mock a directive service and a plain component class separately. Each local mock must
+ * differ from its root instance and leave the other provider intact.
+ */
 describe('ng-mocks-guts:local service', () => {
   it('mocks a scoped service on a kept directive', () => {
     TestBed.configureTestingModule(

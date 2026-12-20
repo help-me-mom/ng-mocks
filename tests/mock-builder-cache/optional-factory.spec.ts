@@ -38,6 +38,11 @@ class FeatureModule {}
 // View Engine compiles the class first. Ivy selects an active factory.
 const ivy = 'ɵmod' in TargetModule;
 
+/**
+ * A cached module could keep a stale provider when a useFactory getter changed.
+ * Check class and factory selection in MockModule and MockBuilder without calling the real factory.
+ * Reuse unchanged or excluded providers so repeated imports register a multi entry only once.
+ */
 describe('MockBuilder:optional factory', () => {
   let calls = 0;
 

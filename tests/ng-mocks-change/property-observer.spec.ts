@@ -67,6 +67,11 @@ class ObserverDirective {
   }
 }
 
+/**
+ * A sibling or local service can assign oninput or onblur on the accessor's host.
+ * Distinguish these observers from the selected accessor across initialization,
+ * input binding, injection and repeated views. Honor a handler replaced after setup.
+ */
 describe('ng-mocks-change:event property observer', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

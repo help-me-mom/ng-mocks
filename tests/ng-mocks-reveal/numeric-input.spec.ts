@@ -8,6 +8,10 @@ class ScoreDirective {
   @Input() public score = 0;
 }
 
+/**
+ * A failed numeric conversion produces NaN, which is unequal to itself.
+ * Check that reveal locates that input without also selecting a valid score.
+ */
 describe('ng-mocks-reveal:numeric input', () => {
   it('finds an invalid numeric value without matching a valid score', () => {
     TestBed.configureTestingModule({

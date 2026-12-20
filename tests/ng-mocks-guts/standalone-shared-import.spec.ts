@@ -17,6 +17,11 @@ class SharedModule {}
 })
 class ConsumerComponent {}
 
+/**
+ * A direct module import could register twice when a standalone component imported it too.
+ * The tests count registrations for kept and mocked components and follow imports that TestBed
+ * adds to or removes from the kept component.
+ */
 describe('ng-mocks-guts:standalone shared import', () => {
   it('registers a direct module once when a standalone mock imports it', () => {
     const imports = [SharedModule, ConsumerComponent];

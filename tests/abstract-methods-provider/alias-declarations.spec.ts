@@ -38,6 +38,11 @@ class PortDirective {
 })
 class TargetComponent {}
 
+/**
+ * An alias could pick a module provider even when the element supplied the token.
+ * Check that an implicit alias shares the real directive instance.
+ * An explicit mock must copy methods from the local or parent directive or the host component.
+ */
 describe('abstract-methods-provider:declaration aliases', () => {
   afterEach(() => ngMocks.globalWipe(PageLogger));
 

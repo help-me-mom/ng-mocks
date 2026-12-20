@@ -12,6 +12,10 @@ import './ng-mocks-global-overrides';
 })
 class TargetComponent {}
 
+/**
+ * Older TestBed implementations lack the modern teardown callbacks.
+ * Exercise the legacy reset path and check that pending overrides are restored.
+ */
 describe('ng-mocks-global-overrides:legacy cleanup', () => {
   it('restores pending overrides when Angular has no teardown methods', () => {
     // The root TestBed always has both methods. Exercise the hook with the View Engine API.

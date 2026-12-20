@@ -42,6 +42,11 @@ const menu = {
   data: { menu: pages },
 };
 
+/**
+ * Filtering shared pages for the router could also strip providers, guards or resolvers from a menu.
+ * The tests vary registration order and keep ordinary menu metadata alongside the mocked component.
+ * Within one route, its data menu and child routes must reflect the same exclusions.
+ */
 describe('routing-resolver:shared navigation', () => {
   it('leaves a list of providers in ordinary navigation data intact', async () => {
     const config = {

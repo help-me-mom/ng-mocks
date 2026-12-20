@@ -48,6 +48,11 @@ class ToggleDirective implements ControlValueAccessor {
   }
 }
 
+/**
+ * Calling the accessor directly can bypass the disabled state of a button.
+ * Check writes and touches on native and custom toggles before and after enabling them.
+ * A disabled fieldset must also prevent a touch.
+ */
 describe('ng-mocks-change:button callbacks', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

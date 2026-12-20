@@ -8,6 +8,11 @@ class Logger {
   constructor(public label: string) {}
 }
 
+/**
+ * The useClass return type left deps optional even when the caller supplied a list.
+ * Injector.create requires that list for a static class provider.
+ * Check inferred and explicit generic calls with a direct list and with deps alongside multi.
+ */
 describe('MockProvider:static class', () => {
   it('passes a dependency list to a class in a standalone injector', () => {
     const provider = MockProvider(Logger, Logger, 'useClass', [

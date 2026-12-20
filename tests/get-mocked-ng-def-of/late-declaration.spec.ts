@@ -36,6 +36,11 @@ class PipesModule {}
 })
 class Consumer {}
 
+/**
+ * TestBed can change the active declaration after the builder finishes.
+ * Check late imports, exports and overrides. Prefer the public registration
+ * and limit private lookups to declarations in the active scope.
+ */
 describe('getMockedNgDefOf:late declaration', () => {
   it('uses the active pipe in a new mock module even without a builder', () => {
     @NgModule({

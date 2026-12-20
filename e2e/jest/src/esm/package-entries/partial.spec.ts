@@ -35,6 +35,11 @@ class ImplementationModule {}
 })
 class AliasModule {}
 
+/**
+ * A builder and a mock can come from different package entry points.
+ * Check that partial overrides extend the implementation mock and that an
+ * alias keeps its own customization across CommonJS and ESM.
+ */
 describe('package entries:partial providers', () => {
   afterEach(ngMocks.reset);
 

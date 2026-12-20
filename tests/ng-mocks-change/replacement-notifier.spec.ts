@@ -77,6 +77,11 @@ class EditorDirective implements ControlValueAccessor, OnChanges {
   }
 }
 
+/**
+ * An editing session can supply or replace its cleanup stream without replacing the control.
+ * Check a late first session and a second session after the first ends.
+ * Each edit must commit once. Ending the session must release both listeners.
+ */
 describe('ng-mocks-change:replacement notifier', () => {
   it('starts the first session after the control was rendered', async () => {
     TestBed.configureTestingModule({

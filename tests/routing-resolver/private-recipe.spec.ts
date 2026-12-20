@@ -19,6 +19,11 @@ class PageComponent {}
 })
 class ReplacementComponent {}
 
+/**
+ * A copied route provider cannot read private fields through getters bound to the copy.
+ * The test replaces the component value while the original instance supplies the token and multi flag.
+ * The source provider must still point to the original component.
+ */
 describe('routing-resolver:private recipe', () => {
   it('reads the token and multi flag on the original provider instance', async () => {
     const widgets = new InjectionToken<Array<typeof PageComponent>>(

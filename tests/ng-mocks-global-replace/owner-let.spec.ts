@@ -3,6 +3,11 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * Markup in an @let string could create a false dependency on the button.
+ * The options component must display the example as text and only the
+ * page's actual button may instantiate the replacement.
+ */
 describe('ng-mocks-global-replace:owner let', () => {
   it('treats a button example inside an @let declaration as text', async () => {
     @Component({

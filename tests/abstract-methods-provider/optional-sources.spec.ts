@@ -63,6 +63,11 @@ class PageComponent {
   public flush() {}
 }
 
+/**
+ * An unset factory or alias could hide the provider that Angular actually selected.
+ * Check component and directive self aliases, multi providers and classes in viewProviders.
+ * Rebuilding must update the mock's methods when the selected class or alias changes.
+ */
 describe('abstract-methods-provider:optional sources', () => {
   it('lets Angular select both self aliases when the factories are absent', () => {
     TestBed.configureTestingModule({

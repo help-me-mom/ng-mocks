@@ -23,6 +23,11 @@ abstract class LoggerPort extends PageLogger {}
 })
 class LoggingModule {}
 
+/**
+ * TestBed's provider could hide the class that an imported alias needs in the active module.
+ * Check local registrations and parent fallback during module construction and application startup.
+ * A flush must expose the new registration without resolving unrelated provider keys.
+ */
 describe('abstract-methods-provider:imported registration', () => {
   it('uses the providers of a compiled module when TestBed already has its own injector', () => {
     @Injectable()

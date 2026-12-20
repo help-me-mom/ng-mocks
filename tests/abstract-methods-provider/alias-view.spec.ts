@@ -43,6 +43,11 @@ class PrivateLogger implements LoggerPort {
   public clear() {}
 }
 
+/**
+ * Looking up all alias targets from the requesting view could expose a private provider.
+ * Check which providers each alias can see on the same element, in parent views and in a module.
+ * TestBed overrides must take effect without reading registered getters or forward references again.
+ */
 describe('abstract-methods-provider:view aliases', () => {
   it('uses the intermediate alias resolved at the host node', () => {
     let current: typeof Logger | typeof PrivateLogger = Logger;

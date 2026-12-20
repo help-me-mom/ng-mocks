@@ -26,6 +26,11 @@ class StandalonePageSettingsModule {}
 })
 class HostComponent {}
 
+/**
+ * A settings module imported before a standalone child could retain the original child class.
+ * The test mocks the host directly and checks that the injected settings reference the selected
+ * child mock while the source object still references the original class.
+ */
 describe('ng-mocks-guts:standalone values', () => {
   afterEach(() => ngMocks.globalWipe(OPTIONS));
 

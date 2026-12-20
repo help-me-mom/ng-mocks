@@ -13,6 +13,11 @@ class RegisteredPipe implements PipeTransform {
   }
 }
 
+/**
+ * An earlier mock can survive a TestBed reset in the caller's hands.
+ * Resolve it against the current registration, including a real pipe,
+ * and preserve the supplied mock when nothing replaced it.
+ */
 describe('getMockedNgDefOf:previous registration', () => {
   it('resolves an earlier mock to the active mock after reset', () => {
     const first = MockPipe(RegisteredPipe, () => 'first');

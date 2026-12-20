@@ -80,6 +80,10 @@ class EditorDirective
   }
 }
 
+/**
+ * A Subscription created after the editor loads can already hold both renderer cleanup functions.
+ * Check that a change reaches input and blur once and a separate touch skips input.
+ */
 describe('ng-mocks-change:late subscriptions', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

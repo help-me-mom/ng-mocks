@@ -18,6 +18,11 @@ const shared = {
 @NgModule({ providers: [shared] })
 class TargetModule {}
 
+/**
+ * Merging kept providers could collapse repeated registrations or change which provider wins.
+ * The tests compare shared and distinct multi providers with Angular and repeat single providers
+ * around overrides. They also check bare class fallbacks and deferred provider keys.
+ */
 describe('ng-mocks-guts:kept providers', () => {
   it('shares a kept forwarded recipe with an unpacked module as Angular does', () => {
     TestBed.configureTestingModule({

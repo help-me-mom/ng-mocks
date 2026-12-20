@@ -99,6 +99,11 @@ class KeyboardDirective extends FocusAccessor {
   }
 }
 
+/**
+ * Focus, keydown and other host events can install or replace native and renderer listeners.
+ * Check edits and touches through shared handlers, nested events and listener replacement.
+ * Removal must restore direct callbacks. TestBed reset must leave DOM methods intact.
+ */
 describe('ng-mocks-change:keyboard setup', () => {
   it('retains the input listener installed by a constructor keydown handler', () => {
     @Directive({

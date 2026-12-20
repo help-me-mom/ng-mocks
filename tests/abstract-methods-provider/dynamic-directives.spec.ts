@@ -40,6 +40,11 @@ class PageComponent {}
 })
 class DynamicParent {}
 
+/**
+ * A parent can gain providers from directives passed to createComponent.
+ * Check that a child alias sees both an applied directive and its host directive.
+ * A forwarded class must match the registration without another lookup.
+ */
 describe('abstract-methods-provider:dynamic directives', () => {
   it('preserves host directives of an applied directive', () => {
     @Directive({

@@ -8,6 +8,11 @@ class FirstService {}
 @Injectable()
 class SecondService {}
 
+/**
+ * A shared forward reference could give parentless injectors the same service key.
+ * Check that Injector.create keeps each registration and that repeating one multi provider
+ * yields two entries for the same mock instance.
+ */
 describe('MockProvider:injector reference', () => {
   it('resolves a repeated multi recipe to the original service class', () => {
     const provider = Object.assign(

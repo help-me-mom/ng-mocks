@@ -98,6 +98,11 @@ class HostComponent {
 }
 
 // ComponentFactoryResolver is available through Angular 21.
+/**
+ * A component factory can create the editor after the host view initializes.
+ * Check that touch reaches the selected accessor and preserves the pristine state.
+ * An edit must trim the model value while retaining the original text in the input.
+ */
 describe('ng-mocks-change:dynamic listeners factory', () => {
   it('observes controls in a component created from its factory', () => {
     const host = TestBed.createComponent(HostComponent);

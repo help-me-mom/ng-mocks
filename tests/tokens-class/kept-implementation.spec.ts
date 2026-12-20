@@ -20,6 +20,11 @@ const TOKEN = new InjectionToken<Service>('service');
 })
 class FeatureModule {}
 
+/**
+ * Keeping a service could leave a token that uses the same class mocked or aliased to the service.
+ * Check that MockBuilder, MockModule and ngMocks.guts create separate real instances.
+ * Token overrides remain independent when the class policy changes or a global keep is cleared.
+ */
 describe('tokens-class:kept implementation', () => {
   afterEach(() => {
     ngMocks.globalWipe(Service);

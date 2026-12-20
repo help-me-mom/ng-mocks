@@ -27,7 +27,12 @@ class InjectService {
   }
 }
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/14899
+/**
+ * Configuring the root after selecting it could discard its dependency policy.
+ * Check that unrelated options preserve both mocked inject() dependencies
+ * and explicitly kept services.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/14899
+ */
 describe('issue-14899:root options', () => {
   beforeEach(() => {
     TargetDependency.constructed = 0;

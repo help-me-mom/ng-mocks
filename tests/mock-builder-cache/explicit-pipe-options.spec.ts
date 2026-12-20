@@ -18,6 +18,10 @@ class Options {
   }
 }
 
+/**
+ * A pipe that extends an injectable could appear in declarations despite dependency being true.
+ * Check the flag as a plain option and as an inherited getter in the third mock argument.
+ */
 describe('MockBuilder:injectable pipe options', () => {
   it('omits a dependency when the flag is a data property', () => {
     const metadata = MockBuilder()

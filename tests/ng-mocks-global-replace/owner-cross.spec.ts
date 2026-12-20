@@ -75,6 +75,11 @@ class MenuModule {}
 })
 class OwnerModule {}
 
+/**
+ * Replacing a menu item could hide its enclosing group from a replacement header.
+ * The header must retain access to the exported group. The page must render
+ * that group once with the replaced item inside it.
+ */
 describe('ng-mocks-global-replace:shared menu', () => {
   it('lets the replacement header use the group from the imported module', () => {
     TestBed.configureTestingModule({ imports: [OwnerModule] });

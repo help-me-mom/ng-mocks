@@ -71,6 +71,11 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * Two editors can add their renderer cleanup functions to one Subscription.
+ * Changing the second must leave the first untouched.
+ * Unsubscribing the group must stop input and blur on the second editor.
+ */
 describe('ng-mocks-change:shared cleanup', () => {
   it('tracks the second editor in a shared renderer cleanup group', async () => {
     TestBed.configureTestingModule({

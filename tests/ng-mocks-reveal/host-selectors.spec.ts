@@ -28,7 +28,12 @@ class TrackedDirective {
 class LockedDirective {}
 
 // View Engine merges each pair into identical records. Ivy retains template attributes.
-// @see https://github.com/help-me-mom/ng-mocks/issues/15945
+/**
+ * A directive can add the same listener or attribute as the template.
+ * Keep the actual host behavior and check template ownership when
+ * the compiler retains separate records.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/15945
+ */
 describe('ng-mocks-reveal:host selectors', () => {
   beforeEach(() =>
     MockBuilder(ActionDirective)

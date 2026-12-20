@@ -24,6 +24,11 @@ class Logger implements LoggerPort {
   }
 }
 
+/**
+ * A kept provider in a module wrapper could lose precedence over the module's implementation.
+ * Check bare classes, nested provider lists and alias chains with keys supplied by getters.
+ * Reuse the registered keys until TestBed resets the shared module.
+ */
 describe('abstract-methods-provider:kept-wrapper', () => {
   beforeEach(() => {
     ngMocks.globalMock(PageLogger);
@@ -115,12 +120,12 @@ describe('abstract-methods-provider:kept-wrapper', () => {
     @NgModule({
       providers: [{ provide: PageLogger, useExisting: LoggerPort }],
     })
-    class WrappedModule {}
+    class ImportedWrapperModule {}
 
     ngMocks.globalKeep(LoggerPort);
     let reads = 0;
     const wrapped = MockModule({
-      ngModule: WrappedModule,
+      ngModule: ImportedWrapperModule,
       providers: [
         {
           get provide() {
@@ -211,12 +216,12 @@ describe('abstract-methods-provider:kept-wrapper', () => {
         },
       ],
     })
-    class LoggingModule {}
+    class AliasChainModule {}
 
     ngMocks.globalKeep(LoggerPort);
     ngMocks.globalKeep(Logger);
     const child = createEnvironmentInjector(
-      [importProvidersFrom(MockModule(LoggingModule))],
+      [importProvidersFrom(MockModule(AliasChainModule))],
       TestBed.inject(EnvironmentInjector),
     );
     try {
@@ -246,10 +251,12 @@ describe('abstract-methods-provider:kept-wrapper', () => {
         },
       ],
     })
-    class LoggingModule {}
+    class SharedLoggingModule {}
 
     ngMocks.globalKeep(LoggerPort);
-    const shared = importProvidersFrom(MockModule(LoggingModule));
+    const shared = importProvidersFrom(
+      MockModule(SharedLoggingModule),
+    );
     const first = createEnvironmentInjector(
       [shared],
       TestBed.inject(EnvironmentInjector),
@@ -300,11 +307,11 @@ describe('abstract-methods-provider:kept-wrapper', () => {
         },
       ],
     })
-    class ParentModule {}
+    class NestedParentModule {}
 
     ngMocks.globalKeep(LoggerPort);
     const child = createEnvironmentInjector(
-      [importProvidersFrom(MockModule(ParentModule))],
+      [importProvidersFrom(MockModule(NestedParentModule))],
       TestBed.inject(EnvironmentInjector),
     );
     try {

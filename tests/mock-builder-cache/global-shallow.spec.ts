@@ -20,6 +20,11 @@ class TargetComponent {}
 @NgModule({ imports: [TargetComponent], exports: [TargetComponent] })
 class FeatureModule {}
 
+/**
+ * A kept standalone component could retain real imports after the shallow default changed.
+ * Check the rendered child for local and global keeps before and after clearing the default.
+ * An explicit deep keep or a kept child must take precedence.
+ */
 describe('MockBuilder:global shallow defaults', () => {
   afterEach(() => {
     ngMocks.globalWipe(TargetComponent);

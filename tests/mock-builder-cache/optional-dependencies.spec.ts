@@ -35,6 +35,11 @@ class TargetModule {}
 })
 class TargetComponent {}
 
+/**
+ * Competing class, factory and value fields could hide a dependency that Angular injects.
+ * Check direct, module and component providers against each engine's selected strategy.
+ * Preserve a selected value and mock required root dependencies without constructing them.
+ */
 describe('MockBuilder:optional dependencies', () => {
   beforeEach(() => {
     constructed = 0;

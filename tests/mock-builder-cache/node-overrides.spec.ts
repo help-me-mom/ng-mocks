@@ -38,6 +38,11 @@ class TargetComponent {}
 })
 class TargetDirective {}
 
+/**
+ * Reapplying cached providers could undo a TestBed override or leave a local service mocked.
+ * Check additions, replacements and removals on components, directives and viewProviders.
+ * A later keep must restore the service without changing neighboring providers.
+ */
 describe('MockBuilder:node overrides', () => {
   afterEach(ngMocks.reset);
 

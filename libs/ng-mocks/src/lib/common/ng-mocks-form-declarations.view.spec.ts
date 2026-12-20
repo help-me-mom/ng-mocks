@@ -7,6 +7,11 @@ import { NgControl } from '@angular/forms';
 import { installViewEngineAccessors } from './ng-mocks-form-declarations';
 import { hasEventProperty } from './ng-mocks-form-events';
 
+/**
+ * View Engine creates multi providers together and can delay node creation.
+ * Keep the selected accessor's handler and use the injected element to
+ * distinguish a lazy observer shared by multiple views.
+ */
 describe('ng-mocks-form-declarations:View Engine', () => {
   it('keeps an event assigned by a selected member of a multi provider', () => {
     // View Engine resolves the whole list with one factory.

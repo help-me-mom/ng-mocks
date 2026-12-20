@@ -7,6 +7,11 @@ import {
 
 import { isMockOf, MockModule, MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * A mocked FormControlDirective can leave the input enabled when its real control is disabled.
+ * Skip focus, edits and touches until the control is enabled.
+ * Check the control again if a focus handler disables it.
+ */
 describe('ng-mocks-change:disabled binding', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({

@@ -11,6 +11,11 @@ const shared = { provide: Plugin, useClass: Plugin, multi: true };
 @NgModule({ providers: [shared, { ...shared }, shared] })
 class PluginsModule {}
 
+/**
+ * Copying a repeated multi provider could create a separate instance for each registration.
+ * Compare instance sharing with Angular for direct lists, independent modules and wrappers.
+ * Include a forwarded key, a cached module and a separate copy of the same provider.
+ */
 describe('ng-mocks-guts:multi identity', () => {
   it('shares a class recipe across independent module mocks', () => {
     @NgModule({ providers: [shared] })

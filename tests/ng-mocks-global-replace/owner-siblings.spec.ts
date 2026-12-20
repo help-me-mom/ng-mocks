@@ -63,6 +63,12 @@ class PrivateOwnerModule {}
 })
 class ConfiguredModule {}
 
+/**
+ * Importing the whole module for a replacement could activate an unrelated
+ * badge directive in the source template. Check both module orders,
+ * explicit and late exports, and declarations added by TestBed.
+ * Only the replaced child should change on the page.
+ */
 describe('ng-mocks-global-replace:owner siblings', () => {
   it('keeps the directive outside the native source scope', () => {
     TestBed.configureTestingModule({ imports: [OwnerFirstModule] });

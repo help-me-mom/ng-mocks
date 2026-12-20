@@ -40,6 +40,11 @@ class Logger implements LoggerPort {
 })
 class LoggingModule {}
 
+/**
+ * An abstract alias could miss the class supplied by a standalone import or a child injector.
+ * Check import order, host visibility and parent fallback during startup and after overrides.
+ * A local value or factory must hide an inherited class without running the factory.
+ */
 describe('abstract-methods-provider:standalone', () => {
   it('continues past an empty parent injector', () => {
     @NgModule({
@@ -71,7 +76,7 @@ describe('abstract-methods-provider:standalone', () => {
     @NgModule({
       providers: [{ provide: PageLogger, useExisting: LoggerPort }],
     })
-    class AliasModule {}
+    class ViewAliasModule {}
 
     @Injectable()
     class ViewLogger extends Logger {
@@ -89,11 +94,11 @@ describe('abstract-methods-provider:standalone', () => {
 
     const host = TestBed.createComponent(HostComponent);
     const real = createNgModule(
-      AliasModule,
+      ViewAliasModule,
       host.debugElement.injector,
     );
     const mock = createNgModule(
-      MockModule(AliasModule),
+      MockModule(ViewAliasModule),
       host.debugElement.injector,
     );
     try {
@@ -114,7 +119,7 @@ describe('abstract-methods-provider:standalone', () => {
     @NgModule({
       providers: [{ provide: PageLogger, useExisting: LoggerPort }],
     })
-    class AliasModule {}
+    class HostInjectorModule {}
 
     @Component({
       standalone: true,
@@ -126,7 +131,7 @@ describe('abstract-methods-provider:standalone', () => {
 
     const host = TestBed.createComponent(HostComponent);
     const ref = createNgModule(
-      MockModule(AliasModule),
+      MockModule(HostInjectorModule),
       host.debugElement.injector,
     );
     try {

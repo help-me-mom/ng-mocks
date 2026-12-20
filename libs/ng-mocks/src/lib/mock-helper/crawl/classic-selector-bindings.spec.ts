@@ -13,6 +13,11 @@ import detectSelectorsFromNode from './detect-selectors-from-node';
 
 // The root compiler uses Ivy. The spread test in ng-mocks-reveal/output-selector
 // exercises these element definitions on View Engine.
+/**
+ * View Engine can record native properties and host bindings alongside
+ * template bindings. Check which selector actually matched the anchor,
+ * including mapped property names, outputs and embedded views.
+ */
 describe('View Engine selector bindings', () => {
   it('removes a component host property even when Angular maps the native name', () => {
     @Component({

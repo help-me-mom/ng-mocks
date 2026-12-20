@@ -16,6 +16,11 @@ import {
   resetAliases,
 } from './ng-mocks-provider-aliases';
 
+/**
+ * A dynamic host can exist before ng-mocks starts observing registrations.
+ * Check parent and forwarded view providers on that host and restore the
+ * shared renderer when two compilers use the same platform.
+ */
 describe('ng-mocks-dynamic-roots', () => {
   it('uses the parent recipe when a host was created before observation', () => {
     @Injectable()

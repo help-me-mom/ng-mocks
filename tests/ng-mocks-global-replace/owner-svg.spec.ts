@@ -50,6 +50,11 @@ class LinksModule {}
 })
 class LinksOwnerModule {}
 
+/**
+ * Two SVG anchors share a tag but use different selector attributes.
+ * Check Angular's match for xlink:href and verify that the title
+ * replacement appears only on the second anchor.
+ */
 describe('ng-mocks-global-replace:SVG links', () => {
   it('distinguishes xlink:href from title for two replacements on the same element type', async () => {
     TestBed.configureTestingModule({ imports: [LinksModule] });

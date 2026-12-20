@@ -1,5 +1,9 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * Touch and drag events must reach listeners outside a shadow root.
+ * Check propagation and cancellation for gestures, touchcancel and drops.
+ */
 describe('ng-mocks-trigger:shadow gestures', () => {
   it('delivers touch events and prevents cancellation of touchcancel', () => {
     const events: Event[] = [];

@@ -62,6 +62,11 @@ class EditorDirective implements ControlValueAccessor, AfterViewInit {
   }
 }
 
+/**
+ * Native input and blur handlers can exist only inside a single DestroyRef cleanup closure.
+ * Compare a change with native events and check a touch without an edit.
+ * Neither listener should remain active after destruction.
+ */
 describe('ng-mocks-change:native destroy', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

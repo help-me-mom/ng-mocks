@@ -86,6 +86,11 @@ class CvaDirective implements ControlValueAccessor, OnDestroy {
   }
 }
 
+/**
+ * An environment injector can schedule input and blur handlers outside the accessor's view.
+ * Check the edit after rendering and the touch through the effect.
+ * A model write that reruns an existing observer must leave it separate from the accessor.
+ */
 describe('ng-mocks-change:environment injector listeners', () => {
   const template =
     '<input environmentControl [formControl]="control" />';

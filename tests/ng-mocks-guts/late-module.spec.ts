@@ -3,6 +3,12 @@ import { TestBed } from '@angular/core/testing';
 
 import { ngMocks } from 'ng-mocks';
 
+/**
+ * A module can register a kept service through a forward reference that resolves only after configuration.
+ * A premature fallback could hide the imported value or construct the service unnecessarily.
+ * The tests combine copied imports and nested provider lists, repeat registrations around overrides
+ * and check that a missing module still leaves a usable service fallback.
+ */
 describe('ng-mocks-guts:late module providers', () => {
   it('lets Angular register the late token of a direct import', () => {
     @NgModule({

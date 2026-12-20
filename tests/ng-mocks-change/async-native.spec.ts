@@ -237,6 +237,11 @@ class EditorEventsDirective
   }
 }
 
+/**
+ * Calling the accessor directly skips native listeners installed after view initialization.
+ * Check late assignments, grouped handlers and objects that implement handleEvent.
+ * An edit must reach blur once, while a touch must leave the control pristine.
+ */
 describe('ng-mocks-change:async native', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

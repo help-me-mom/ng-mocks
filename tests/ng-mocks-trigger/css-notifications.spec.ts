@@ -1,5 +1,9 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * CSS transition and animation notifications bubble without being cancelable.
+ * Check that parent listeners receive them and cannot suppress them.
+ */
 describe('ng-mocks-trigger:CSS notifications', () => {
   it('bubbles non-cancelable transition events', () => {
     const events: string[] = [];

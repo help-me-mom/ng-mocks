@@ -45,6 +45,12 @@ class FakeModule {}
 })
 class TargetHost {}
 
+/**
+ * Switching between standalone imports and module declarations could
+ * lose a replacement's dependencies or change provider order.
+ * Check components and pipes across imports and re-exports, including
+ * late template changes and removal of the module that owns a replacement.
+ */
 describe('ng-mocks-global-replace:standalone owner', () => {
   it('keeps standalone labels available after a late page override', async () => {
     @Component({

@@ -8,6 +8,10 @@ import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 })
 class SubmitDirective {}
 
+/**
+ * A function supplied after a string token could be parsed as a lookup argument.
+ * With an explicit fixture, return the original fallback when the token is absent.
+ */
 describe('ng-mocks-find-instance-token:callable fallback', () => {
   beforeEach(() => MockBuilder(SubmitDirective));
 

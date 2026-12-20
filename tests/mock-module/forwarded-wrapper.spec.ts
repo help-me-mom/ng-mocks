@@ -4,6 +4,11 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockModule, ngMocks } from 'ng-mocks';
 
+/**
+ * A forwardRef can return a frozen ModuleWithProviders for a kept module.
+ * MockModule must resolve it once and leave the provider list in place.
+ * TestBed must still inject the original value.
+ */
 describe('MockModule:forwarded wrapper', () => {
   it('leaves the provider list of a kept module on its frozen wrapper', () => {
     const providers = [

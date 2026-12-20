@@ -1,5 +1,9 @@
 import { MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * A punctuation shortcut can use a different character on another layout.
+ * Check physical slash, bracket and zoom codes while retaining supplied text.
+ */
 describe('ng-mocks-trigger:punctuation', () => {
   it('uses the canonical physical code for the editor comment shortcut', () => {
     const events: KeyboardEvent[] = [];

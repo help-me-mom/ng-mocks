@@ -27,6 +27,11 @@ class PageResolver {
 
 const PAGES = new InjectionToken<Routes>('pages');
 
+/**
+ * Navigation getters could bypass exclusions when the router and a navigation token shared pages.
+ * The tests vary registration order and follow guards, resolvers and components into child routes.
+ * Menu getters stay lazy and a resolver map used as parent data keeps its original entries.
+ */
 describe('routing-resolver:navigation getters', () => {
   it('filters guard and resolver getters when navigation is registered first', async () => {
     const guards = [PageGuard];

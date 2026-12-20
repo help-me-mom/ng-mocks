@@ -9,6 +9,11 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
+/**
+ * Angular compilers differ in how they interpret data-bind and data-bindon.
+ * Compare selector exclusions and two-way bindings with the original page.
+ * Check the emitted change or the literal dataset value selected by Angular.
+ */
 describe('ng-mocks-global-replace:owner data bindings', () => {
   it('uses the compiler interpretation of data attributes in selector exclusions', async () => {
     @Component({
