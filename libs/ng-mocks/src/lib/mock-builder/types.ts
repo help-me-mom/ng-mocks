@@ -2,6 +2,7 @@ import { InjectionToken, PipeTransform, Provider } from '@angular/core';
 import { TestBed, TestModuleMetadata } from '@angular/core/testing';
 
 import { AnyType } from '../common/core.types';
+import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
 
 /**
  * The interface describes the type of the next value in MockBuilder().then().
@@ -189,7 +190,7 @@ export interface IMockBuilder extends Promise<IMockBuilderResult> {
    *
    * @see https://ng-mocks.sudo.eu/api/MockBuilder#mock
    */
-  mock<T>(def: AnyType<T>, config: IMockBuilderConfig): this;
+  mock<T>(def: AnyType<T> | NgModuleWithProviders<T>, config: IMockBuilderConfig): this;
 
   /**
    * .mock() for declarations which mocks all methods and properties.

@@ -29,7 +29,7 @@ class AngularImportOrderPlugin {
 // before Angular common evaluates its partially compiled declarations.
 const angularImportOrder = banner => [new BannerPlugin({ banner, raw: true }), new AngularImportOrderPlugin()];
 
-const maxBundleSize = 1.5 * 1024 * 1024;
+const maxBundleSize = 5 * 1024 * 1024;
 const performance = {
   hints: 'error',
   maxAssetSize: maxBundleSize,

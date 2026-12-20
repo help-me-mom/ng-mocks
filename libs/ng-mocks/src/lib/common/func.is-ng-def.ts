@@ -106,7 +106,7 @@ export function isNgDef(declaration: any, ngType: 't'): declaration is Injection
  * isNgDef(RealModule); // returns true
  * isNgDef(MockComponent); // returns true
  * isNgDef(ArbitraryDirective); // returns true
- * isNgDef(token); // returns true
+ * isNgDef(token); // returns false
  * isNgDef(ArbitraryClass); // returns false
  * ```
  */

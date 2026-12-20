@@ -1,0 +1,154 @@
+import { Injectable, InjectionToken, NgModule } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { MockBuilder, MockService, ngMocks } from 'ng-mocks';
+
+@NgModule({})
+class ValueModule {}
+
+describe('ngMocks.faster:inherited methods', () => {
+  ngMocks.faster();
+
+  it('mocks an inherited method added after the first injection', async () => {
+    const base: { refresh?: () => string } = {};
+    const source: typeof base = Object.create(base);
+    const api = new InjectionToken<typeof source>('api');
+    const builder = MockBuilder().mock({
+      ngModule: ValueModule,
+      providers: [{ provide: api, useValue: source }],
+    });
+    await builder;
+    const previous = ngMocks.get(api);
+    expect(previous.refresh).toBeUndefined();
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(api)).toBe(previous);
+
+    TestBed.resetTestingModule();
+    ngMocks.stubMember(base, 'refresh', () => 'real');
+    await builder;
+    const current = ngMocks.get(api);
+    expect(current).not.toBe(previous);
+    expect(current.refresh!()).toBeUndefined();
+    expect(source.refresh!()).toBe('real');
+  });
+
+  it('updates inherited aliases of a mocked class instance', async () => {
+    class BaseService {
+      public read() {
+        return 'original';
+      }
+
+      public refresh() {
+        return 'refresh';
+      }
+    }
+
+    class Service extends BaseService {}
+    const source = new Service();
+    const api = new InjectionToken<Service>('api');
+    const builder = MockBuilder().mock({
+      ngModule: ValueModule,
+      providers: [{ provide: api, useValue: source }],
+    });
+    await builder;
+    const previous = ngMocks.get(api);
+    expect(previous.refresh).not.toBe(previous.read);
+
+    TestBed.resetTestingModule();
+    ngMocks.stubMember(
+      BaseService.prototype,
+      'refresh',
+      BaseService.prototype.read,
+    );
+    await builder;
+    const current = ngMocks.get(api);
+    expect(current.refresh).toBe(current.read);
+    expect(current.refresh()).toBeUndefined();
+    expect(previous.refresh).not.toBe(previous.read);
+  });
+
+  it('refreshes aliases on an injectable class after a prototype stub', async () => {
+    @Injectable()
+    class Service {
+      public read() {
+        return 'original';
+      }
+
+      public refresh() {
+        return 'refresh';
+      }
+    }
+
+    const builder = MockBuilder().mock(Service);
+    await builder;
+    const previous = ngMocks.get(Service);
+    expect(previous.refresh).not.toBe(previous.read);
+
+    TestBed.resetTestingModule();
+    ngMocks.stubMember(
+      Service.prototype,
+      'refresh',
+      Service.prototype.read,
+    );
+    await builder;
+    const current = ngMocks.get(Service);
+    expect(current.refresh).toBe(current.read);
+    expect(current.refresh()).toBeUndefined();
+    expect(previous.refresh).not.toBe(previous.read);
+  });
+
+  it('refreshes an implementation reached through an alias', async () => {
+    @Injectable()
+    class Service {
+      public read() {
+        return 'original';
+      }
+
+      public refresh() {
+        return 'refresh';
+      }
+    }
+
+    const api = new InjectionToken<Service>('alias');
+    const builder = MockBuilder().mock({
+      ngModule: ValueModule,
+      providers: [Service, { provide: api, useExisting: Service }],
+    });
+    await builder;
+    const previous = ngMocks.get(api);
+    expect(previous.refresh).not.toBe(previous.read);
+    TestBed.resetTestingModule();
+
+    ngMocks.stubMember(
+      Service.prototype,
+      'refresh',
+      Service.prototype.read,
+    );
+    await builder;
+    const current = ngMocks.get(api);
+    expect(current.refresh).toBe(current.read);
+    expect(current.refresh()).toBeUndefined();
+    expect(previous.refresh).not.toBe(previous.read);
+  });
+
+  it('updates a factory mock when its service inherits a new method', async () => {
+    const base: { refresh?: () => string } = {};
+    const source: typeof base = Object.create(base);
+    const api = new InjectionToken<typeof source>('api');
+    const builder = MockBuilder().provide({
+      provide: api,
+      useFactory: () => MockService<typeof source>(source),
+    });
+    await builder;
+    const previous = ngMocks.get(api);
+    expect(previous.refresh).toBeUndefined();
+    TestBed.resetTestingModule();
+    ngMocks.stubMember(base, 'refresh', () => 'real');
+    await builder;
+    const current = ngMocks.get(api);
+    expect(current).not.toBe(previous);
+    expect(current.refresh!()).toBeUndefined();
+    expect(source.refresh!()).toBe('real');
+  });
+});

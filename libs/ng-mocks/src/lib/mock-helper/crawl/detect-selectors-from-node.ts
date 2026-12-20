@@ -1,59 +1,43 @@
 import funcDirectiveIoParse from '../../common/func.directive-io-parse';
-import stripSelectorExclusions, { selectorExclusion } from '../../common/func.strip-selector-exclusions';
+import matchingSelectors, { SelectorAttributes } from '../../common/func.matching-selectors';
+import stripSelectorExclusions from '../../common/func.strip-selector-exclusions';
 import { anchorInputs } from '../../mock-render/func.binding';
 import { MockedDebugNode } from '../../mock-render/types';
 import funcParseProviderTokensDirectives, { getDirectiveTokens } from '../func.parse-provider-tokens-directives';
 
+import collectClassicBindings, { ClassicElement } from './func.collect-classic-bindings';
 import funcGetPublicProviderKeys from './func.get-public-provider-keys';
 import funcParseInputsAndRequiresAttributes from './func.parse-inputs-and-requires-attributes';
 
-interface SelectorAttributes {
-  names: Set<string>;
-  values: Map<string, string>;
-  classes: Set<string>;
-  tag?: string;
-}
-
-const matchesSelector = (part: string, attrs: SelectorAttributes): boolean => {
-  let missing = false;
-  const css = part.trim().replace(/\[([^=\]]+)(?:=([^\]]*))?\]/g, (_, name: string, raw?: string) => {
-    const value = raw?.replace(/^['"]|['"]$/g, '');
-    if (!attrs.names.has(name) || (value && attrs.values.get(name)?.toLowerCase() !== value.toLowerCase())) {
-      missing = true;
-    }
-    return '';
-  });
-  const [tag, ...classes] = css.split('.');
-  const missingClass = classes.some(name => !attrs.classes.has(name.toLowerCase()));
-  return !missing && !missingClass && (!tag || tag === attrs.tag);
-};
-
-const selectAlternatives = (selector: string, attrs: SelectorAttributes): string => {
+const selectAlternatives = (selector: string, attrs: SelectorAttributes, aliases?: Set<string>): string => {
   if (selector.indexOf(',') === -1) {
     return stripSelectorExclusions(selector);
   }
 
   // Match the static declaration. A later class binding can change the DOM.
-  const matches = selector.split(/,(?![^[\]]*\])/).filter(part => {
-    let excluded = false;
-    const positive = part.replace(selectorExclusion, (_, negative: string) => {
-      excluded ||= matchesSelector(negative, attrs);
-      return '';
-    });
-    return !excluded && matchesSelector(positive, attrs);
-  });
+  let matches = matchingSelectors(selector, attrs);
+  if (matches.length === 0 && aliases) {
+    matches = matchingSelectors(selector, { ...attrs, names: aliases });
+  }
 
-  // View Engine can omit all static attributes from a template anchor.
+  // An anchor can lose static attributes. Its tag still rules out incompatible
+  // alternatives. Exclusions must match the evidence that remains.
+  if (matches.length === 0 && (attrs.tag === 'ng-template' || attrs.tag === 'ng-container')) {
+    matches = matchingSelectors(selector, attrs, 'anchor');
+  }
   return stripSelectorExclusions(matches.join(',') || selector);
 };
 
 const collectSelectors = (node: MockedDebugNode, attrs: SelectorAttributes): string[] => {
   const selectors: string[] = [];
+  const tokens = getDirectiveTokens(node);
+  const { elDef } = node.injector as AttributeInjector;
+  const aliases = elDef && collectClassicBindings(node, elDef, tokens, attrs.names);
 
-  for (const token of getDirectiveTokens(node)) {
+  for (const token of tokens) {
     const meta = funcParseProviderTokensDirectives(token);
     // Exclusions do not contribute a tag or attribute to the matched directive.
-    const selector = meta?.selector && selectAlternatives(meta.selector, attrs);
+    const selector = meta?.selector && selectAlternatives(meta.selector, attrs, aliases);
     if (selector && selectors.indexOf(selector) === -1) {
       selectors.push(selector);
     }
@@ -156,7 +140,7 @@ export const getIvyAttributeNames = (attrs: Array<string | number>, node: Mocked
   getIvyAttributes(attrs, node).bindings;
 
 interface AttributeInjector {
-  elDef?: { element: { name?: string; attrs?: Array<[unknown, string, string]> } };
+  elDef?: ClassicElement;
   _tNode?: {
     value?: string;
     tagName?: string;
@@ -182,7 +166,12 @@ const collectAttributes = (node: MockedDebugNode) => {
         }
       }
     }
-    return { inputs, names, values, classes, tag: elDef?.element.name };
+    // View Engine omits the native name on both kinds of anchor.
+    let tag = elDef?.element.name;
+    if (!tag && elDef && 'template' in elDef.element) {
+      tag = elDef.element.template ? 'ng-template' : 'ng-container';
+    }
+    return { inputs, names, values, classes, tag };
   }
 
   const { bindings, names, values, classes, templateTag } = getIvyAttributes(tNode.attrs || [], node);

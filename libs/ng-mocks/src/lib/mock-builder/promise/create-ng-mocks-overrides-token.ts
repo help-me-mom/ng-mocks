@@ -1,17 +1,25 @@
-import { Directive, NgModule, ValueProvider } from '@angular/core';
+import { Component, Directive, NgModule, ValueProvider } from '@angular/core';
 import { MetadataOverride } from '@angular/core/testing';
 
 import coreReflectMeta from '../../common/core.reflect.meta';
 import { NG_MOCKS_OVERRIDES } from '../../common/core.tokens';
 import { Type } from '../../common/core.types';
+import { isNgDef } from '../../common/func.is-ng-def';
 import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-universe';
 import { resolveHostParents } from '../../resolve/collect-declarations';
 
 import getOverrideDef from './get-override-def';
 import skipOverride from './skip-override';
+import { restoreDeclaration, withActiveDeclaration } from './with-active-declaration';
 
 type Definition = NgModule & Pick<Directive, 'hostDirectives'>;
 type Overrides = Map<Type<any>, [MetadataOverride<any>, MetadataOverride<any>]>;
+
+// Remap dependencies added by TestBed alongside the original registrations.
+const getOriginal = (source: Type<unknown>, value: Type<unknown>) => {
+  const meta = coreReflectMeta(value);
+  return source === value && (isNgDef(value, 'c') || isNgDef(value, 'd')) ? withActiveDeclaration(value, meta) : meta;
+};
 
 // Angular prepends hosts from the base class. Change them where they were
 // declared and recompile the derived definitions without adding a second copy.
@@ -26,8 +34,8 @@ const getDeclarationOverride = (
   }
 
   const { type: parent, inheritedAnnotation } = hostParent;
-  const base = { hostDirectives: coreReflectMeta(parent).hostDirectives };
-  const inherited = getDeclarationOverride(parents, base, overrides);
+  const base = { hostDirectives: hostParent.hosts };
+  const inherited = restoreDeclaration(parent, base, getDeclarationOverride(parents, base, overrides));
   if (inherited && !overrides.has(parent)) {
     overrides.set(parent, [{ set: inherited }, { set: base }]);
   }
@@ -42,6 +50,11 @@ const getDeclarationOverride = (
   return getOverrideDef(original) ?? (inherited ? {} : undefined);
 };
 
+const overrideKept = (type: Type<unknown>, original: Component & NgModule, overrides: Overrides) => {
+  const override = getDeclarationOverride(resolveHostParents(type, true), original, overrides);
+  return isNgDef(type, 'c') || isNgDef(type, 'd') ? restoreDeclaration(type, original, override) : override;
+};
+
 export default (replaceDef: Set<any>, defValue: Map<any, any>): ValueProvider => {
   const overrides: Overrides = new Map();
   // eslint-disable-next-line unicorn/no-useless-spread -- getOverrideDef can add dependencies to the touches set.
@@ -53,13 +66,13 @@ export default (replaceDef: Set<any>, defValue: Map<any, any>): ValueProvider =>
       continue;
     }
 
-    const original = coreReflectMeta(value);
+    const original = getOriginal(source, value);
     const selected = kept || getDeclarationConfig(source)?.__ngMocksMock === value;
     const override =
       selected && original
         ? ngMocksUniverse.configInstance.get(source).__ngMocksOverride
         : original && source === value
-          ? getDeclarationOverride(resolveHostParents(value), original, overrides)
+          ? overrideKept(value, original, overrides)
           : getOverrideDef(original);
     if (!override) {
       continue;

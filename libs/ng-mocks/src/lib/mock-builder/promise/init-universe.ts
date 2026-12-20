@@ -12,12 +12,13 @@ import ngMocksUniverse, { getDeclarationConfigKey } from '../../common/ng-mocks-
 import { ConfigDefaults } from '../config';
 
 import initExcludeDef from './init-exclude-def';
-import initKeepDef from './init-keep-def';
+import initKeepDef, { collectGlobalShallow } from './init-keep-def';
 import initMockDeclarations from './init-mock-declarations';
 import initModules from './init-modules';
 import initReplaceDef from './init-replace-def';
 import { createDependencyFilter } from './resolve-providers';
 import { BuilderData } from './types';
+import { withActiveDeclaration } from './with-active-declaration';
 
 const shouldKeepReplacementDependency = (dependency: any): boolean => {
   const ngType = getNgType(dependency);
@@ -58,7 +59,11 @@ const addReplacementDependencies = (data: BuilderData, dependencies: Set<any>, r
       'module',
       visited,
       (token, standaloneImport) => !standaloneImport || include(token),
-      { resolveModule: getActiveModule },
+      {
+        consumers: ngMocksUniverse.config.get('ngMocksReplacementConsumers'),
+        resolveModule: getActiveModule,
+        resolveDeclaration: withActiveDeclaration,
+      },
     );
     for (const child of children) {
       if (!dependencies.has(child)) {
@@ -143,7 +148,11 @@ export default (data: BuilderData, defaultConfigs: ConfigDefaults) => {
     ngMocksUniverse.touches.add(dependency);
   }
 
+  const consumers = new Map<unknown, Set<unknown>>();
   for (const [dependency, [resolution]] of ngMocksUniverse.getDefaults()) {
+    if (resolution === 'replace') {
+      consumers.set(dependency, new Set());
+    }
     if (resolution === 'mock' && isNgInjectionToken(dependency) && !data.providerDef.has(dependency)) {
       dependencies.add(dependency);
     }
@@ -154,8 +163,12 @@ export default (data: BuilderData, defaultConfigs: ConfigDefaults) => {
   const shouldTraverse = createDependencyFilter(configDef, excludeDef, replaceDef);
   const visited = new Set<AnyDeclaration<unknown>>();
   const standaloneModules = new Set<Type<unknown>>();
+  for (const source of replaceDef) {
+    consumers.set(source, new Set());
+  }
+  ngMocksUniverse.config.set('ngMocksReplacementConsumers', consumers);
   const deferred = new Set<Type<unknown>>();
-  const overridden = getOverriddenModules();
+  const overridden = getOverriddenModules(true);
   const mocked = overridden.size > 0 ? new Set<Type<unknown>>() : undefined;
   for (const defs of [keepDef, mockDef, deferred]) {
     for (const dependency of defs) {
@@ -166,7 +179,8 @@ export default (data: BuilderData, defaultConfigs: ConfigDefaults) => {
         continue;
       }
       funcExtractDeps(def, dependencies, true, visited, shouldTraverse, {
-        // TestBed overrides target the original module. A generated mock has its own lists.
+        consumers,
+        // TestBed overrides target the original declaration. A generated mock has its own lists.
         keepDeclaration:
           overridden.size > 0
             ? (type, inherited) => {
@@ -184,6 +198,7 @@ export default (data: BuilderData, defaultConfigs: ConfigDefaults) => {
               }
             : undefined,
         mocked,
+        resolveDeclaration: overridden.size > 0 ? withActiveDeclaration : undefined,
         resolveModule: overridden.size > 0 ? getActiveModule : undefined,
         standaloneModules,
       });
@@ -199,6 +214,7 @@ export default (data: BuilderData, defaultConfigs: ConfigDefaults) => {
     visited.add(def);
   }
   ngMocksUniverse.config.set('ngMocksVisitedDeclarations', visited);
+  collectGlobalShallow(visited, configDef, defaultConfigs);
 
   // Once the dependency graph is complete, assign the final keep/mock/exclude/replace
   // behavior for each discovered dependency and persist it into ngMocksUniverse config.

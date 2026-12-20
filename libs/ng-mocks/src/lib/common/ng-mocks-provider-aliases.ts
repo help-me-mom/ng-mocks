@@ -14,7 +14,8 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 
 import { Type } from './core.types';
 import { isForwardReference } from './func.extract-forward-ref';
-import observeScope, { IvyScope } from './ng-mocks-ivy-scope';
+import { forwardedFactories } from './func.resolve-provider';
+import observeScope, { IvyScope, observeDynamicRoots } from './ng-mocks-ivy-scope';
 import { getGlobalState } from './ng-mocks-universe';
 
 // Each occurrence of a repeated node shares its definition but has a separate view.
@@ -75,6 +76,9 @@ export const withPendingAliases = (view: object | undefined, compare: () => bool
   }
 };
 
+export const getStaticAliasTarget = (provider: object): unknown =>
+  helperExtractPropertyDescriptor(provider, 'useExisting')?.value;
+
 // Ivy checks useValue by presence, then useFactory and useExisting by value.
 export const getProviderAlias = (provider: object, resolved?: Resolution): PropertyDescriptor | undefined => {
   // Angular checks the reference before resolving it. The resulting token can be an empty string.
@@ -84,7 +88,7 @@ export const getProviderAlias = (provider: object, resolved?: Resolution): Prope
   // Consult only the pending alias being followed. Reading a getter or
   // resolving a forward reference remains Angular's responsibility.
   const original = getOriginalProvider(provider)?.provider;
-  if (lookup.current && original && helperExtractPropertyDescriptor(original, 'useExisting')?.value) {
+  if (lookup.current && original && getStaticAliasTarget(original)) {
     const alias = { value: original.useExisting };
     lookup.current.targets.set(provider, alias);
     return alias;
@@ -101,11 +105,70 @@ type AliasProvider = Partial<ExistingProvider & StaticClassProvider & FactoryPro
 // A structural parent can register an alias before it creates the instance.
 interface Registration {
   provider: AliasProvider;
+  recipe?: 'useFactory' | 'useExisting';
   token?: unknown;
+  useClass?: unknown;
+  useExisting?: unknown;
   selected?: { useExisting?: unknown };
 }
 const originals = getGlobalState('providers:originals', () => new WeakMap<object, Registration>());
 export const getOriginalProvider = (provider: unknown) => originals.get(provider as object);
+
+// Angular selects the class when it builds the factory, before the first injection.
+const observeType = <T>(registration: Registration, type: T) => {
+  if (isForwardReference(type)) {
+    return forwardRef(() => {
+      const resolved = resolveForwardRef(type);
+      registration.useClass = resolved;
+      return resolved;
+    });
+  }
+  registration.useClass = type;
+  return type;
+};
+
+// Angular selects the alias target on its first injection. Keep that selection
+// local to the injector without reading a getter or forward reference early.
+export const observeTestBedProvider = (provider: AliasProvider) => {
+  const registration: Registration = { provider };
+  const observed = {
+    get provide() {
+      return provider.provide;
+    },
+    get multi() {
+      return provider.multi;
+    },
+    get useFactory() {
+      const factory = provider.useFactory;
+      if (factory) {
+        registration.recipe = 'useFactory';
+      }
+      return factory && ((...args: unknown[]) => Function.prototype.apply.call(factory, provider, args));
+    },
+    get useExisting() {
+      if ('useExisting' in registration) {
+        return registration.useExisting;
+      }
+      const alias = provider.useExisting;
+      registration.recipe = alias ? 'useExisting' : undefined;
+      return (
+        alias &&
+        forwardRef(() => {
+          registration.useExisting = resolveForwardRef(alias);
+          return registration.useExisting;
+        })
+      );
+    },
+    get useClass() {
+      return observeType(registration, provider.useClass);
+    },
+    get deps() {
+      return provider.deps;
+    },
+  };
+  originals.set(observed, registration);
+  return observed;
+};
 
 const recordTarget = (aliases: typeof regular, token: unknown, resolution: Resolution) => {
   const { _lView, _tNode }: { _lView: object; _tNode: object } = (angularCore as any).ɵɵdirectiveInject(Injector);
@@ -121,13 +184,18 @@ const observeProvider = (provider: AliasProvider, aliases: typeof regular): Alia
   // Angular reads the key during registration and can read it again for diagnostics.
   // Keep the first resolved key without invoking a getter or reference during lookup.
   const registration: Registration = { provider };
+  let selectingClass = false;
+  let reference: unknown;
   const observedProvider: AliasProvider = {
     get provide() {
       const key = provider.provide;
       if (isForwardReference(key)) {
         return forwardRef(() => {
           const resolved = resolveForwardRef(key);
-          registration.token ??= resolved;
+          if (registration.token === undefined) {
+            registration.token = resolved;
+            reference = key;
+          }
           return resolved;
         });
       }
@@ -138,7 +206,12 @@ const observeProvider = (provider: AliasProvider, aliases: typeof regular): Alia
       return provider.multi;
     },
     get useClass() {
-      return provider.useClass;
+      // Ivy reads the class again for diagnostics and destroy hooks.
+      if (!selectingClass) {
+        return provider.useClass;
+      }
+      selectingClass = false;
+      return observeType(registration, provider.useClass);
     },
     get deps() {
       return provider.deps;
@@ -147,13 +220,18 @@ const observeProvider = (provider: AliasProvider, aliases: typeof regular): Alia
       const factory = provider.useFactory;
       // Registration selects a factory before Angular requests its instance.
       if (factory) {
+        registration.recipe = 'useFactory';
         registration.selected ??= {};
       }
       return (
         factory &&
         ((...args: unknown[]) => {
           recordTarget(aliases, registration.token, { useFactory: factory });
-          return Function.prototype.apply.call(factory, provider, args);
+          // A second node can register the same MockProvider under another key
+          // before the first node requests its instance.
+          const forwarded = forwardedFactories.get(factory);
+          const create = forwarded && forwarded.token === reference ? forwarded.resolve(registration.token) : factory;
+          return Function.prototype.apply.call(create, provider, args);
         })
       );
     },
@@ -164,7 +242,11 @@ const observeProvider = (provider: AliasProvider, aliases: typeof regular): Alia
       const alias = pending && current!.view === angularCore.ɵɵgetCurrentView() ? pending.value : provider.useExisting;
       // Ivy reads the target again at injection. Even a matching data descriptor
       // can become stale when a proxy supplies the live value.
-      registration.selected ??= alias ? observedProvider : {};
+      if (!registration.selected) {
+        selectingClass = !alias;
+        registration.recipe = alias ? 'useExisting' : undefined;
+        registration.selected = alias ? observedProvider : {};
+      }
       return (
         alias &&
         forwardRef(() => {
@@ -272,6 +354,8 @@ const observeDefinition = (definition: IvyScope) => {
     }
   }
 };
+
+export const observeRootAliases = () => observeDynamicRoots(observeDefinition, restorers);
 
 export const observeAliases = (type: Type<unknown>): void => {
   const key = Object.prototype.hasOwnProperty.call(type, 'ɵcmp') ? 'ɵcmp' : 'ɵdir';

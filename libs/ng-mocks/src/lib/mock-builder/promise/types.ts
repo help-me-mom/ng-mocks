@@ -22,6 +22,7 @@ export type BuilderData = {
 export type ResolvedBuilderData = BuilderData & { defaultConfigs: ConfigDefaults; forwardRefs: Map<unknown, unknown> };
 
 export type BuilderRequest = Omit<BuilderData, 'providerDef'> & {
+  roots?: BuilderData['configDef'];
   providers: Array<{ provider: IMockBuilderProvider } | { remove: Type<unknown> | InjectionToken<unknown> | string }>;
 };
 

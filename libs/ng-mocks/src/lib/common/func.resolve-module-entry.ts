@@ -3,9 +3,9 @@ import { AnyDeclaration, Type } from './core.types';
 import { resolveForwardRef } from './func.extract-forward-ref';
 import funcGetType from './func.get-type';
 import { NgModuleWithProviders } from './func.is-ng-module-def-with-providers';
-import { getProviderRecipeKey, readProviderAlias } from './func.resolve-provider';
+import { getProviderRecipeKey, readProviderTarget } from './func.resolve-provider';
 import type { resolveModuleOverrides } from './ng-mocks-module-overrides';
-import ngMocksUniverse from './ng-mocks-universe';
+import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
 // Cache comparisons and a fresh declaration must observe each forward reference only once.
 export const withMockResolver = <T>(resolve: () => T): T => {
@@ -29,6 +29,7 @@ export interface ProviderRegistration {
   provider: object;
   fallback: unknown;
   rawAlias?: unknown;
+  rawClass?: unknown;
 }
 
 interface HostAliases {
@@ -46,11 +47,13 @@ export interface ModuleEntry {
   module?: Type<unknown>;
   providers?: NgModuleWithProviders['providers'];
   recipe?: string;
+  selectedRecipe?: string;
   // Generated factories read this field at injection time.
   mockSource?: 'useClass' | 'useExisting' | 'useValue';
   registration?: ProviderRegistration;
   superseded?: boolean;
   rawAlias?: unknown;
+  rawClass?: unknown;
   useClass?: unknown;
   useExisting?: unknown;
   hasDeps?: boolean;
@@ -65,16 +68,21 @@ export const getHostAliases = (entry: ModuleEntry) => {
   return entry.hostAliases;
 };
 
+// The descriptor used for cache comparison cannot select between competing getters.
+export const getSelectedRecipe = (entry: ModuleEntry) => {
+  if (!('selectedRecipe' in entry)) {
+    entry.selectedRecipe = getProviderRecipeKey(entry.value, undefined, entry);
+  }
+  return entry.selectedRecipe;
+};
+
 // Check the original alias before resolving it. A forward reference can return an empty string.
 export const getProviderAlias = (entry: ModuleEntry) => {
   if (!('rawAlias' in entry)) {
     const { value } = entry;
     const hasAlias =
-      value &&
-      typeof value === 'object' &&
-      'useExisting' in value &&
-      getProviderRecipeKey(value, undefined, entry) === 'useExisting';
-    entry.rawAlias = hasAlias ? readProviderAlias(value, entry) : undefined;
+      value && typeof value === 'object' && 'useExisting' in value && getSelectedRecipe(entry) === 'useExisting';
+    entry.rawAlias = hasAlias ? readProviderTarget(value, 'useExisting', entry) : undefined;
     // An empty alias skips target resolution. A later build can replace it with a kept token.
     if (hasAlias && !entry.rawAlias) {
       entry.useExisting = entry.rawAlias;
@@ -86,8 +94,7 @@ export const getProviderAlias = (entry: ModuleEntry) => {
 // A cache comparison and the new mock must select the same target, including for inherited getters.
 export const getProviderTarget = (entry: ModuleEntry, key: 'useExisting' | 'useClass') => {
   if (!(key in entry)) {
-    const recipe: { useClass?: unknown } = entry.value;
-    const target = key === 'useExisting' ? getProviderAlias(entry) : recipe.useClass;
+    const target = key === 'useExisting' ? getProviderAlias(entry) : readProviderTarget(entry.value, key, entry);
     entry[key] = resolveForwardRef(target, ngMocksUniverse.config.get('mockNgDefResolver')?.forwardRefs);
   }
   return entry[key];
@@ -99,6 +106,17 @@ export const isMultiProvider = (entry: ModuleEntry): boolean => {
     entry.multi = !!entry.rawMulti;
   }
   return entry.multi;
+};
+
+// Independent module mocks can contain the same multi provider. Keep its
+// source so the receiving injector can use one key per original recipe.
+export const multiSources = getGlobalState('module:multiSources', () => new WeakMap<object, ModuleEntry>());
+
+export const getMultiMock = (entry: ModuleEntry, mock: object) => {
+  const provider = { ...mock, multi: true };
+  // MockBuilder can revisit a generated factory in its TestBed override pass.
+  multiSources.set(provider, multiSources.get(entry.value) ?? entry);
+  return provider;
 };
 
 // Angular can construct a class that uses inject() without @Injectable.

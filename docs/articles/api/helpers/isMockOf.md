@@ -39,7 +39,7 @@ if (isMockOf(instance, SomeClass, 'p')) {
 
 // checks whether `instance` is
 // an instance of mock `SomeClass`
-if (isMockOf(instance, SomeClass, 'p')) {
+if (isMockOf(instance, SomeClass)) {
   // yes it is
 }
 ```

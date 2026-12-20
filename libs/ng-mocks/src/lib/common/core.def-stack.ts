@@ -69,6 +69,10 @@ export default class<K, V> {
     return this.live.keys();
   }
 
+  public get size(): number {
+    return this.live.size;
+  }
+
   public has(key: K): boolean {
     return this.live.has(key);
   }

@@ -39,10 +39,12 @@ frameworkProviders.delete(undefined);
 
 // Some Angular builds inject an unexported token for the effect scheduler.
 // Ask effect for its first dependency once. Stop before Angular schedules any work.
-export const registerEffectDependency = (effect?: typeof angularCore.effect): void => {
+export const registerEffectDependency = (effect?: typeof angularCore.effect): unknown => {
   const stop = new Error('Effect dependency identified');
+  let dependency: unknown;
   const injector = {
     get: (token: unknown): never => {
+      dependency = token;
       frameworkProviders.add(token);
       throw stop;
     },
@@ -54,14 +56,17 @@ export const registerEffectDependency = (effect?: typeof angularCore.effect): vo
       throw error;
     }
   }
+  return dependency;
 };
 
 let effectChecked = false;
-export const protectEffectDependency = (): void => {
+let effectDependency: unknown;
+export const protectEffectDependency = (): unknown => {
   if (!effectChecked) {
-    registerEffectDependency(core.effect as typeof angularCore.effect | undefined);
+    effectDependency = registerEffectDependency(core.effect as typeof angularCore.effect | undefined);
     effectChecked = true;
   }
+  return effectDependency;
 };
 
 // Private managers define their own provider. View Engine injectables can also lack ɵfac.

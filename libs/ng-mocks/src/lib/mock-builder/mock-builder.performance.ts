@@ -12,7 +12,7 @@ import { originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
 import helperMockService from '../mock-service/helper.mock-service';
-import { hasChangedValues, TrackedValues } from '../mock-service/helper.replace-with-mocks';
+import { hasChangedValues, TrackedValues } from '../mock-service/helper.track-values';
 import { createSpyCache, SpyCache } from '../mock-service/spy-cache';
 
 import { buildModule, cloneBuilderData, getBuilderState, MockBuilderPromise } from './mock-builder.promise';

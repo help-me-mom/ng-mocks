@@ -6,6 +6,7 @@ import helperCreateClone from '../mock-service/helper.create-clone';
 import coreDefineProperty from './core.define-property';
 import coreInjector from './core.injector';
 import { NG_MOCKS } from './core.tokens';
+import { getSelectedDeclaration } from './func.get-registered-declaration';
 
 // Monkey-patching ViewContainerRef.createComponent to replace dynamic imports with mocked declarations.
 const patchVcrInstance = (vcrInstance: ViewContainerRef) => {
@@ -24,7 +25,10 @@ const patchVcrInstance = (vcrInstance: ViewContainerRef) => {
           const thisVrc: ViewContainerRef = this;
           const map = coreInjector(NG_MOCKS, thisVrc.injector);
 
-          return createComponent.apply(thisVrc, [map?.get(component) ?? component, ...createComponentArgs] as any);
+          return createComponent.apply(thisVrc, [
+            getSelectedDeclaration(component, map) ?? component,
+            ...createComponentArgs,
+          ] as any);
         },
       );
 

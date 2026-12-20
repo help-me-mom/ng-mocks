@@ -29,9 +29,12 @@ Create a plain Markdown checklist. Keep it up to date.
 - [ ] Complete final formatting, ESLint, and TypeScript checks, then commit and prepare the PR against `upstream/main`
 - [ ] Verify the requested CI status on the current PR commit
 - [ ] Reconcile completion evidence with the report and scope; list unverified areas and follow-ups
+- [ ] Link a GitHub issue for each unresolved maintainer decision
 ```
 
 ## Workflow
+
+Follow the [maintainer decision rules](../../../AGENTS.md#track-maintainer-decisions) for unresolved findings.
 
 1. Inspect the local repository before you change files.
    - `git status --short`

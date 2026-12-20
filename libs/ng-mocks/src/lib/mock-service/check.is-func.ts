@@ -9,7 +9,8 @@ import helperExtractPropertyDescriptor from './helper.extract-property-descripto
 const isAngularClass = (value: object): boolean => {
   for (const key of ['ɵprov', '__annotations__', '__parameters__', 'parameters']) {
     const descriptor = key in value && helperExtractPropertyDescriptor(value, key);
-    if (descriptor && (descriptor.get || descriptor.value !== undefined)) {
+    // Legacy Angular reads a parameter list. A query dictionary can belong to a callable.
+    if (descriptor && (descriptor.get || (key === 'parameters' ? Array.isArray(descriptor.value) : descriptor.value))) {
       return true;
     }
   }

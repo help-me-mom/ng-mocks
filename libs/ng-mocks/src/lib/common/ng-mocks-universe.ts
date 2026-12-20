@@ -83,7 +83,7 @@ export const getDefaultMocks = (def: unknown) => {
   return callbacks ? [...callbacks] : [];
 };
 
-const getDefaults = (def: any): [] | ['mock' | 'keep' | 'replace' | 'exclude', any?] => {
+export const getDefaultResolution = (def: any): [] | ['mock' | 'keep' | 'replace' | 'exclude', any?] => {
   {
     const defValue = ngMocksUniverse.getDefaults().get(def);
     if (defValue) {
@@ -103,7 +103,7 @@ const getDefaults = (def: any): [] | ['mock' | 'keep' | 'replace' | 'exclude', a
 
 ngMocksUniverse.getResolution = (def: any): undefined | 'mock' | 'keep' | 'replace' | 'exclude' => {
   const set = ngMocksUniverse.config.get('ngMocksDepsResolution');
-  const value = set?.has(def) ? set.get(def) : getDefaults(def)[0];
+  const value = set?.has(def) ? set.get(def) : getDefaultResolution(def)[0];
   ngMocksUniverse.config.get('ngMocksGutsDependencies')?.set(def, value);
 
   return value;
@@ -113,7 +113,7 @@ ngMocksUniverse.getBuildDeclaration = (def: any): undefined | null | any => {
   if (ngMocksUniverse.builtDeclarations.has(def)) {
     return ngMocksUniverse.builtDeclarations.get(def);
   }
-  const [mode, replacement] = getDefaults(def);
+  const [mode, replacement] = getDefaultResolution(def);
 
   if (mode === 'exclude') {
     return null;
@@ -132,7 +132,7 @@ ngMocksUniverse.hasBuildDeclaration = (def: any): boolean => {
     // but its initialization is postponed at the moment.
     return ngMocksUniverse.builtDeclarations.get(def) !== undefined;
   }
-  const [mode] = getDefaults(def);
+  const [mode] = getDefaultResolution(def);
 
   return !!mode && mode !== 'mock';
 };

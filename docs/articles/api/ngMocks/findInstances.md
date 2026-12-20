@@ -18,7 +18,7 @@ const directives1 = ngMocks.findInstances(Directive1);
 const directives2 = ngMocks.findInstances(fixture, Directive2);
 const directives3 = ngMocks.findInstances(fixture.debugElement, Directive3);
 const pipes = ngMocks.findInstances(fixture.debugElement, MyPipe);
-const services = ngMocks.findInstance(fixture, MyService);
+const services = ngMocks.findInstances(fixture, MyService);
 ```
 
 ```ts

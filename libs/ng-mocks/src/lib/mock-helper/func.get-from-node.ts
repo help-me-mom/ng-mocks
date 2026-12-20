@@ -41,9 +41,14 @@ export const isContainerProvider = (
     (node.providerTokens.indexOf(token) === -1 &&
       (getDeclaredParent(node).element === parent.nativeNode || isElementToken(token) || isNgDef(token, 'p'))));
 
-export const getFromView = <T>(result: T[], node: DebugNode & Node, proto: AnyType<T>): T[] => {
+export const getFromView = <T>(
+  result: T[],
+  node: DebugNode & Node,
+  proto: AnyType<T>,
+  emptyViews?: Set<object>,
+): T[] => {
   funcGetFromNodeStandard(result, node, proto);
-  funcGetFromNodeIvy(result, node, proto);
+  funcGetFromNodeIvy(result, node, proto, emptyViews);
   return result;
 };
 
@@ -52,6 +57,7 @@ export default <T>(
   node: DebugNode & Node,
   proto: AnyDeclaration<T>,
   mode: 'all' | 'first' = 'all',
+  emptyViews?: Set<object>,
 ): T[] => {
   // Ivy throws for a missing native TemplateRef even with a fallback. Only a
   // template anchor owns the reference. Named views also store a separate copy.
@@ -71,7 +77,7 @@ export default <T>(
     return result;
   }
   if (!isNgDef(proto, 't') && typeof proto !== 'string') {
-    getFromView(result, node, proto);
+    getFromView(result, node, proto, emptyViews);
   }
 
   return result;

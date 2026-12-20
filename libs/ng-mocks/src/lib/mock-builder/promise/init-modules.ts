@@ -8,11 +8,13 @@ import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-uni
 import { markNodeProviders } from '../../mock-module/mark-providers';
 import { MockModule } from '../../mock-module/mock-module';
 import mockNgDef from '../../mock-module/mock-ng-def';
+import { createValueLookup, withMockedDependencies } from '../../mock-module/resolve-value-declaration';
 import collectDeclarations from '../../resolve/collect-declarations';
 
 import { getMockOverrideDef } from './get-override-def';
 import tryMockDeclaration from './try-mock-declaration';
 import { BuilderData } from './types';
+import { withActiveDeclaration } from './with-active-declaration';
 
 const resolveMockMetadata = (def: Type<unknown>): void => {
   const mock = getDeclarationConfig(def).__ngMocksMock;
@@ -39,30 +41,30 @@ export default (
   standaloneModules: Set<Type<unknown>>,
 ): Map<Type<any>, BuilderData['moduleImports']> => {
   const resolver: CoreDefStack<unknown, unknown> = ngMocksUniverse.config.get('mockNgDefResolver');
+  const lookup = createValueLookup(mockDef);
   resolver.resolveDeclaration = def => {
-    if (!mockDef.has(def) || ngMocksUniverse.config.get('mockNgDefConstruction')?.has(def)) {
+    if (ngMocksUniverse.cacheDeclarations.has(def) || ngMocksUniverse.config.get('mockNgDefConstruction')?.has(def)) {
+      return undefined;
+    }
+    if (!mockDef.has(def) && !lookup(def)) {
       return undefined;
     }
 
-    // A reference in a kept module must not turn a mocked component's providers real.
-    const kept = ngMocksUniverse.flags.delete('skipMock');
-    try {
+    return withMockedDependencies(() => {
       tryMockDeclaration(def);
       return ngMocksUniverse.builtDeclarations.get(def);
-    } finally {
-      if (kept) {
-        ngMocksUniverse.flags.add('skipMock');
-      }
-    }
+    });
   };
   for (const def of [...keepDef, ...mockDef, ...replaceDef]) {
     if (replaceDef.has(def) && !isNgDef(def, 'm')) {
       continue;
     }
     const meta = collectDeclarations(def);
-    const providers = [...(meta.Component?.providers ?? []), ...(meta.Directive?.providers ?? [])];
+    const original = meta.Component ?? meta.Directive;
+    const active = original && !mockDef.has(def) ? withActiveDeclaration(def, original) : original;
+    const providers = active?.providers ?? [];
     // Mocked views are resolved with the generated declaration, after its imports.
-    const viewProviders = mockDef.has(def) ? undefined : meta.Component?.viewProviders;
+    const viewProviders = mockDef.has(def) ? undefined : active?.viewProviders;
 
     const deleteTouch = !ngMocksUniverse.touches.has(def);
     if (!mockDef.has(def)) {

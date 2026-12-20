@@ -5,6 +5,7 @@ import helperCreateClone from '../mock-service/helper.create-clone';
 import { getSpyCache, SpyCache } from '../mock-service/spy-cache';
 
 import coreDefineProperty from './core.define-property';
+import { getTestBedInjector } from './core.helpers';
 import { rememberInjectedDeclaration } from './ng-mocks-injected-declarations';
 import { getGlobalState } from './ng-mocks-universe';
 
@@ -69,10 +70,9 @@ const resolve = (request: () => unknown) => {
     return request();
   } finally {
     spies.resolving = false;
-    const bed = getTestBed() as { _testModuleRef?: { injector: Injector }; _moduleRef?: { injector: Injector } };
-    const moduleRef = bed._testModuleRef ?? bed._moduleRef;
-    if (moduleRef) {
-      observeSpyInjector(moduleRef.injector, spies);
+    const injector = getTestBedInjector();
+    if (injector) {
+      observeSpyInjector(injector, spies);
     }
   }
 };

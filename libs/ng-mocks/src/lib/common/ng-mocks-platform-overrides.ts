@@ -7,7 +7,7 @@ import { MockProvider } from '../mock-provider/mock-provider';
 
 import coreConfig from './core.config';
 import coreDefineProperty from './core.define-property';
-import { flatten, getTestBedProviders } from './core.helpers';
+import { flatten, getTestBedProviders, readField } from './core.helpers';
 import coreReflectMeta from './core.reflect.meta';
 import coreReflectProvidedIn from './core.reflect.provided-in';
 import { NG_MOCKS_TOUCHES } from './core.tokens';
@@ -24,8 +24,11 @@ import ngMocksUniverse from './ng-mocks-universe';
 const generateTouches = (moduleDef: Partial<Record<dependencyKeys, any>>, touches: Set<any>, direct = true): void => {
   for (const key of coreConfig.dependencies) {
     for (const entry of moduleDef[key] ? flatten(moduleDef[key]) : []) {
-      // TestBed resolves direct forward references when compiling the module.
-      if (direct && key === 'providers' && isForwardReference(getToken(entry))) {
+      // Local and module providers can reference a token declared after configuration.
+      if (
+        key === 'providers' &&
+        isForwardReference(direct ? getToken(entry) : entry && typeof entry === 'object' && readField(entry, 'provide'))
+      ) {
         continue;
       }
       const item = funcExtractForwardRef(entry);
@@ -45,18 +48,23 @@ const generateTouches = (moduleDef: Partial<Record<dependencyKeys, any>>, touche
         continue;
       }
 
-      if (!Object.prototype.hasOwnProperty.call(def, '__ngMocksTouches')) {
+      let local;
+      if (Object.prototype.hasOwnProperty.call(def, '__ngMocksTouches')) {
+        local = def.__ngMocksTouches;
+      } else {
         const annotation = getComponentAnnotation(def);
         const meta =
           annotation?.templateUrl || annotation?.styleUrl || annotation?.styleUrls?.length
             ? annotation
             : coreReflectMeta(def);
         // Direct dependencies stay complete when a cycle returns to a declaration still being traversed.
-        const local = meta ? flatten(coreConfig.dependencies.map(key => meta[key] || [])) : [];
-        coreDefineProperty(def, '__ngMocksTouches', local, false);
+        local = meta ? flatten(coreConfig.dependencies.map(key => meta[key] || [])) : [];
+        if (Object.isExtensible(def)) {
+          coreDefineProperty(def, '__ngMocksTouches', local, false);
+        }
       }
 
-      generateTouches({ providers: def.__ngMocksTouches }, touches, false);
+      generateTouches({ providers: local }, touches, false);
     }
   }
 };
@@ -108,12 +116,12 @@ const applyPlatformOverridesBasedOnDefaults = (
     if (!token && !isNgDef(provide, 'i')) {
       continue;
     }
-    // Explicit choices also cancel defaults from an earlier TestBed configuration.
-    if (explicit?.has(provide)) {
-      rememberTestBedProvider(provide);
+    if (fallbacks.some(provider => getToken(provider) === provide)) {
       continue;
     }
-    if (fallbacks.some(provider => getToken(provider) === provide)) {
+    // Explicit choices without their own fallback cancel earlier defaults.
+    if (explicit?.has(provide)) {
+      rememberTestBedProvider(provide);
       continue;
     }
     // MockBuilder also supplies tokens without factories. Keep a fallback while a module provides the token.

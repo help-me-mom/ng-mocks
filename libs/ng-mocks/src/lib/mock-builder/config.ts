@@ -11,6 +11,7 @@ export const configFlags = [
   'onRoot',
   'precise',
   '__ngMocksMock',
+  '__ngMocksExports',
   '__ngMocksKeepModule',
   '__ngMocksUseRecipe',
 ];

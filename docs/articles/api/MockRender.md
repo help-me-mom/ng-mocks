@@ -35,76 +35,45 @@ and **supports not only components, but also directives, services and tokens**.
 
 ### Proxy between params and fixture
 
-There are `fixture.componentInstance` and `fixture.point.componentInstance` with `MockRender` usage,
-and, it's important to know their difference: 
+Use `fixture.point.componentInstance` to read the tested component.
+Use `fixture.componentInstance` to change the bindings on its wrapper.
 
-- `fixture.point.componentInstance` is the real component instance
-- `fixture.componentInstance` correctly controls `@Inputs` and `@Outputs` of the component
+With `MockRender(Component, params)`, the wrapper proxies the initial keys in `params`.
+An input omitted from `params` keeps its default value on the component.
+Adding a key later does not create a binding.
 
-When `MockRender(Component, params)` is used then `fixture.componentInstance` is a proxy to the `params`,
-therefore, changing `fixture.componentInstance` is the same as changing `params` and vise-versa.
-
-When `MockRender(Component)` is used without params then `fixture.componentInstance` controls `@Inputs` and `@Outputs`
-of the component. That lets it trigger the correct lifecycle hooks. Signal inputs expose their binding/write type instead
-of the signal instance type.
-
-An example:
+With `MockRender(Component)`, the wrapper binds all inputs. It does not subscribe to outputs.
+Changing an input through the wrapper lets Angular run the corresponding lifecycle hooks.
+For signal inputs, assign the binding value to the wrapper.
 
 ```ts
-class Component {
-  @Input() public i1: number = 1;
-  @Input() public i2: number = 2;
+@Component({ selector: 'my-component', template: '' })
+class MyComponent {
+  @Input() public i1 = 1;
+  @Input() public i2 = 2;
 }
 
-const params = {
-  i1: 5,
-};
-
-const fixture = MockRender(Component, params);
-
-// fixture.componentInstance.i1 = 5;
-// The value is taken via a proxy from params,
-// because params have i1.
-
-// fixture.componentInstance.i2 = 2;
-// The value is take via a proxy from point,
-// because params don't have i2, and Component has.
+const params: { i1: number; i2?: number } = { i1: 5 };
+const fixture = MockRender(MyComponent, params);
 
 params.i1 = 6;
-// Now fixture.componentInstance.i1 = 6.
+expect(fixture.componentInstance.i1).toBe(6);
 
 fixture.componentInstance.i1 = 7;
-// Now params.i1 = 7.
+expect(params.i1).toBe(7);
 
+// Only i1 was bound when MockRender created the wrapper.
 params.i2 = 8;
-// It does nothing, because the proxy is based on
-// the initial keys of params,
-// and i2 isn't present there.
-
-fixture.point.componentInstance.i2 = 3;
-// Now fixture.componentInstance.i2 = 3.
-
-fixture.componentInstance.i2 = 4;
-// Now fixture.point.componentInstance.i2 = 4.
-
-fixture.point.componentInstance.i3 = 5;
-// It does nothing, because the proxy is based on
-// the initial properties in the point,
-// and i3 isn't present there.
+fixture.detectChanges();
+expect(fixture.point.componentInstance.i1).toBe(7);
+expect(fixture.point.componentInstance.i2).toBe(2);
 ```
 
-Looks too complicated, right?
-
-That's why the best way to write tests with `MockRender` is to rely on
-
-- `fixture.componentInstance` or `params` if you want to change inputs / outputs
-- `fixture.point.componentInstance` if you want to assert expectations
-
 :::tip
-As a possible solution, `params` might be spread:
+To bind the current keys on a new wrapper, pass a copy of `params` to a new render.
 
 ```ts
-const fixture = MockRender(Component, { ...params });
+const fixture = MockRender(MyComponent, { ...params });
 ```
 :::
 
@@ -206,9 +175,9 @@ await fixture.whenStable();
 expect(ngMocks.input(fixture.point, 'value')).toEqual('updated');
 ```
 
-For custom templates, `MockRender` observes the initial own enumerable params keys. `MockRenderFactory` observes its
-explicit binding list, including keys initially missing from params; without a list, it observes each fixture's
-initial own enumerable params keys. These bindings may feed component inputs or ordinary template expressions.
+For custom templates, `MockRender` observes the initial own enumerable params keys and inherited methods and accessors.
+`MockRenderFactory` observes the same keys for each fixture unless you supply an explicit binding list.
+That list can include keys initially missing from params. These bindings may feed component inputs or ordinary template expressions.
 Assignments to unselected keys and changes inside nested objects do not themselves schedule a check; use
 `fixture.detectChanges()` when the template reads those values. Adding a params key after fixture creation does
 not extend the wrapper proxy. Read-only or nonconfigurable params retain their descriptor behavior and are not
@@ -418,7 +387,7 @@ expect(fixture.componentInstance.input1).toEqual(null);
 expect(fixture.componentInstance.input2).toEqual(null);
 
 expect(fixture.point.componentInstance.input1).toEqual(null);
-expect(fixture.point.componentInstance.input1).toEqual(null);
+expect(fixture.point.componentInstance.input2).toEqual(null);
 ```
 
 If we change props of `fixture.componentInstance`, then, after `fixture.detectChanges()`,
@@ -463,7 +432,7 @@ generates a template like
 If we access the `inputs`, then we will get their default values:
 ```ts
 expect(fixture.point.componentInstance.input1).toEqual('default1');
-expect(fixture.point.componentInstance.input1).toEqual('default2');
+expect(fixture.point.componentInstance.input2).toEqual('default2');
 ```
 
 The wrapper component is useless in this case,
@@ -681,7 +650,7 @@ const fixture = MockRender(
         useValue: MockService(Document),
       },
     ],
-    providers: [MockProvider(OtherService, {
+    viewProviders: [MockProvider(OtherService, {
       serviceFlag: true,
     })],
   },

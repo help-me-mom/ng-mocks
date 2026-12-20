@@ -10,7 +10,7 @@ import {
 import { getProviderConstructor, getProviderSource, providerKeys } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import markExported from '../mock/mark-exported';
-import { trackValue } from '../mock-service/helper.replace-with-mocks';
+import { trackValue } from '../mock-service/helper.track-values';
 
 export const touchModuleToken = (token: AnyDeclaration<unknown>): void => {
   ngMocksUniverse.touches.add(token);

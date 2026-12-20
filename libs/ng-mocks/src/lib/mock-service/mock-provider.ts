@@ -1,25 +1,27 @@
-import { Provider } from '@angular/core';
+import { Injector, Provider } from '@angular/core';
 
 import { ownKeys } from '../common/core.helpers';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { isNeverMockProvider } from '../common/func.is-never-mock-provider';
 import {
   getProviderTarget,
+  getSelectedRecipe,
   isMultiProvider,
   ModuleEntry,
   resolveModuleEntry,
 } from '../common/func.resolve-module-entry';
-import { getProviderRecipeKey } from '../common/func.resolve-provider';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import { getProviderRecipeKey, readProviderTarget } from '../common/func.resolve-provider';
+import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 
 import helperDefinePropertyDescriptor from './helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
+import { createAliasLookup, providerOrigins } from './helper.provider-sources';
 import helperUseFactory from './helper.use-factory';
-import { createMockService } from './mock-service';
+import { createProviderService } from './mock-service';
 
 const applyMissingClassProperties = (instance: any, useClass: unknown) => {
   const existing = ownKeys(instance);
-  const child = createMockService(useClass);
+  const child = createProviderService(useClass);
   const keys = ownKeys(child);
   for (let index = 0; index < keys.length; index += 1) {
     const name = keys[index];
@@ -34,32 +36,64 @@ const applyMissingClassProperties = (instance: any, useClass: unknown) => {
 type PartialOverride = (instance: unknown) => unknown;
 
 // Only non-precise builder stubs extend the mock selected by an imported recipe.
-export const providerPartials = new WeakMap<object, PartialOverride>();
+export const providerPartials = getGlobalState(
+  'builder:providerPartials',
+  () => new WeakMap<object, PartialOverride>(),
+);
 
-export const createClassMock = (entry: ModuleEntry, override?: PartialOverride) => {
+// Read the implementation at injection time. An alias can precede its target
+// and must get its own spies without instantiating the target.
+const applyImplementations = (instance: unknown, entry: ModuleEntry, view: boolean, injector?: Injector) => {
+  let current: ModuleEntry | undefined = entry;
+  let lookup: ReturnType<typeof createAliasLookup> | undefined;
+  const seen = new Set<object>();
+  while (current && current.token !== current.value && !seen.has(current.value)) {
+    seen.add(current.value);
+    const source: string | undefined =
+      current.mockSource ?? current.selectedRecipe ?? current.recipe ?? getProviderRecipeKey(current.value);
+    if (source !== 'useClass' && source !== 'useExisting') {
+      return;
+    }
+    const implementation: unknown =
+      source in current
+        ? current[source]
+        : funcExtractForwardRef(readProviderTarget(current.value, source, current, false));
+    if (typeof implementation === 'function') {
+      applyMissingClassProperties(instance, implementation);
+    }
+    if (source !== 'useExisting') {
+      return;
+    }
+    lookup ??= createAliasLookup(view, injector);
+    current = lookup(implementation);
+  }
+};
+
+export const createClassMock = (entry: ModuleEntry, override: PartialOverride | undefined, view: boolean) => {
   const { value: provider, token: provide } = entry;
-  const key = provider === provide ? undefined : getProviderRecipeKey(provider);
+  const key = provider === provide ? undefined : getSelectedRecipe(entry);
   if (key === 'useClass') {
     entry.mockSource = 'useClass';
   } else if (key === 'useExisting' && !('useExisting' in entry)) {
     entry.mockSource = 'useExisting';
   }
-  return helperUseFactory(
+  const hasImplementation = key === 'useClass' || key === 'useExisting';
+  const mock = helperUseFactory(
     provide,
-    () => {
-      const instance = createMockService(provide);
-      // The alias keeps its own mock. Only the implementation has the abstract methods at runtime.
-      const source = entry.mockSource;
-      const recipe: { useClass?: unknown; useExisting?: unknown; useValue?: unknown } = provider;
-      const implementation = source ? funcExtractForwardRef(recipe[source]) : entry.useExisting;
-      if (typeof implementation === 'function') {
-        applyMissingClassProperties(instance, implementation);
+    injector => {
+      const instance = createProviderService(provide);
+      if (hasImplementation) {
+        applyImplementations(instance, entry, view, injector);
       }
 
       return instance;
     },
     override,
   );
+  if (hasImplementation) {
+    providerOrigins.set(mock.useFactory, entry);
+  }
+  return mock;
 };
 
 const normalizePrimitivesMap: Array<[(value: any) => boolean, any]> = [
@@ -84,24 +118,39 @@ const createValueProvider = (provider: any, provide: any) =>
   helperUseFactory(provide, () => {
     const value = provider.useValue;
     if (value && typeof value === 'object') {
-      const current = ngMocksUniverse.global.get('builder:config');
-      return createMockService(value, undefined, undefined, current?.instanceValues);
+      return createProviderService(value);
     }
     return normalizePrimitives(value);
   });
 
-const createClassProvider = (entry: ModuleEntry) => {
-  const useClass = getProviderTarget(entry, 'useClass')!;
-  return ngMocksUniverse.builtProviders.has(useClass) && ngMocksUniverse.builtProviders.get(useClass) === useClass
-    ? entry.value
-    : helperUseFactory(entry.token, () => createMockService(useClass));
+export const isKeptImplementation = (useClass: unknown) => {
+  // The token and its implementation can have separate provider policies.
+  ngMocksUniverse.config.get('ngMocksProviderDependencies')?.add(useClass);
+  const built = ngMocksUniverse.builtProviders;
+  return (
+    ngMocksUniverse.getResolution(useClass) === 'keep' || (built.has(useClass) && built.get(useClass) === useClass)
+  );
 };
 
-const createMockProvider = (entry: ModuleEntry, cacheProviders?: Map<any, any>): Provider | undefined => {
+const createClassProvider = (entry: ModuleEntry) => {
+  const useClass = getProviderTarget(entry, 'useClass')!;
+  if (ngMocksUniverse.getResolution(entry.token) !== 'mock' && isKeptImplementation(useClass)) {
+    return entry.value;
+  }
+  const mock = helperUseFactory(entry.token, () => createProviderService(useClass));
+  providerOrigins.set(mock.useFactory, entry);
+  return mock;
+};
+
+const createMockProvider = (
+  entry: ModuleEntry,
+  cacheProviders: Map<any, any> | undefined,
+  view: boolean,
+): Provider | undefined => {
   const { value: provider, token: provide } = entry;
   let mockProvider: Provider | undefined;
   if (typeof provide === 'function') {
-    mockProvider = createClassMock(entry);
+    mockProvider = createClassMock(entry, undefined, view);
   }
   if (provide === provider && mockProvider && cacheProviders) {
     cacheProviders.set(provide, mockProvider);
@@ -126,7 +175,7 @@ const handleProvider = (entry: ModuleEntry, useFactory: boolean) => {
   }
 
   let mockProvider: any;
-  const key = getProviderRecipeKey(provider);
+  const key = getSelectedRecipe(entry);
   // istanbul ignore else
   if (key === 'useValue') {
     entry.mockSource = 'useValue';
@@ -144,7 +193,7 @@ const handleProvider = (entry: ModuleEntry, useFactory: boolean) => {
   return mockProvider;
 };
 
-export default (provider: any, useFactory = false): Provider | undefined => {
+export default (provider: any, useFactory = false, view = false): Provider | undefined => {
   const entry = resolveModuleEntry(provider);
   const { token: provide } = entry;
 
@@ -161,5 +210,5 @@ export default (provider: any, useFactory = false): Provider | undefined => {
     return cacheProviders.get(provide);
   }
 
-  return createMockProvider(entry, cacheProviders) || handleProvider(entry, useFactory);
+  return createMockProvider(entry, cacheProviders, view) || handleProvider(entry, useFactory);
 };

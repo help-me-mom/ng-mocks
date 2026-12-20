@@ -18,6 +18,7 @@ import { resetOutputValue } from '../mock-render/func.output-binding';
 
 import helperExtractPropertyDescriptor from './helper.extract-property-descriptor';
 import { getGeneratedAccessor } from './helper.mock-accessor';
+import { getGeneratedSpyFactory } from './helper.mock-function';
 import helperMockService from './helper.mock-service';
 import { getSpyCache, registerSpyInstance } from './spy-cache';
 import { MockedFunction } from './types';
@@ -212,7 +213,8 @@ export const isStub = (value: unknown): value is object =>
   typeof value === 'function' &&
   (Object.getOwnPropertyDescriptor(value, '__ngMocks')?.value === true ||
     Object.getOwnPropertyDescriptor(value, '_isMockFunction')?.value === true ||
-    isJasmineSpy(value));
+    isJasmineSpy(value) ||
+    !!getGeneratedSpyFactory(value));
 
 export const stubMember = <T>(instance: object, name: string | symbol, accessType?: 'get' | 'set'): T => {
   const own = Object.getOwnPropertyDescriptor(instance, name);

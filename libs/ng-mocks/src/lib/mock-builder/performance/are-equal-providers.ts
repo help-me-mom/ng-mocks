@@ -72,7 +72,8 @@ interface WrapperSelection {
 
 // Root discovery reads the active dependency getter. Rebuild when its result cannot be compared safely.
 const readDependencies = (provider: object) => {
-  if ('deps' in provider && !('useValue' in provider) && getProviderRecipeKey(provider, 'data') !== 'useExisting') {
+  const key = getProviderRecipeKey(provider, 'data');
+  if ('deps' in provider && key !== 'useValue' && key !== 'useExisting') {
     return readData(originalProvider(provider), 'deps');
   }
   return undefined;

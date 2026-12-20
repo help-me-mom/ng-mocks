@@ -2,7 +2,7 @@ import { extractDependency } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { resolveForwardRef } from '../../common/func.extract-forward-ref';
 import { getProviderTarget, ModuleEntry } from '../../common/func.resolve-module-entry';
-import { getProviderRecipeKey, readProviderAlias } from '../../common/func.resolve-provider';
+import { getProviderRecipeKey, readProviderTarget } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { ProviderRecipes } from '../../mock-module/mark-providers';
 
@@ -40,18 +40,21 @@ export default (mockRoots: boolean) => {
         continue;
       }
       const deps = key !== 'useExisting' && 'deps' in provider && provider.deps;
-      const recipe: { useClass?: unknown } = provider;
       if (Array.isArray(deps)) {
         // Multi providers can combine recipes from a kept module and the test.
         const keep = !mockRoots && moduleProviders && keptRecipes.has(registration);
         extractDependency(deps, keep ? moduleDependencies : dependencies, references);
       } else if (key === 'useClass' || (!key && fallback)) {
-        const target = key && (entry ? getProviderTarget(entry, key) : resolveForwardRef(recipe.useClass, references));
+        const target =
+          key &&
+          (entry
+            ? getProviderTarget(entry, key)
+            : resolveForwardRef(readProviderTarget(provider, key, registration), references));
         targets.set(target || fallback, moduleProviders && supplied.has(registration));
       } else if (mockRoots && key === 'useExisting') {
         const target = entry
           ? getProviderTarget(entry, key)
-          : resolveForwardRef(readProviderAlias(provider, registration), references);
+          : resolveForwardRef(readProviderTarget(provider, 'useExisting', registration), references);
         if (coreReflectProvidedIn(target) === 'root') {
           dependencies.add(target);
         }

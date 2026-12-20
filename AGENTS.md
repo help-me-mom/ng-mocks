@@ -104,6 +104,9 @@
 
 - If a compatibility result conflicts with the source or a focused reproducer, inspect
   `e2e/a<major>/node_modules/ng-mocks`. Clear the target cache. Rerun the wrapper before changing the source or weakening the test.
+- Angular 13 can reuse a stale webpack bundle but has no `ng cache clean` command.
+  Get approval to move only the isolated worktree's ignored `e2e/a13/.angular/cache` aside.
+  Keep the old cache available. Rerun `sh test.sh a13` with the same project name.
 
 ## Local npm / nvm Flows
 
@@ -128,7 +131,8 @@
   Node.js image with `sh test.sh a5es5` and `sh test.sh a5es2015`.
   Check [the Angular 5 ES5 polyfills](e2e/a5es5/src/polyfills.ts) before adding a runtime dependency.
   Use `WeakMap` for weak membership. The [package import test](e2e/jest/src/esm/package-entries/legacy.spec.ts)
-  loads the library without `WeakSet`.
+  loads the library without `WeakSet`. Check [deferred setup](e2e/jest/src/esm/package-entries/legacy-forms.spec.ts)
+  after import as well.
 - In the library, use the data and APIs available on the declaration, injector, or fixture.
   Avoid Angular version checks and substitute version flags. Keep test compatibility gates in `test-spread.conf`.
 - When enabling recommended lint rules, keep fixes compatible with all supported Angular, Node.js, and ES targets.
@@ -141,15 +145,21 @@
 - List each Angular major separately for search visibility. Do not use version ranges. If space is limited, omit older versions
   from the description. Keep the documented support range.
 
+## Track maintainer decisions
+
+- Fix a confirmed defect when the documentation and implementation establish the expected behavior.
+  If the behavior is unclear or the fix requires a choice, track the decision in a GitHub issue.
+  Search open and closed issues in the upstream repository. Check prior decisions first.
+- Reuse an existing issue that covers the decision. Otherwise, open one issue per independent decision.
+  Include a minimal public reproduction, the affected version, observed behavior and supporting evidence.
+  State what remains undecided. Explain the effect of each option on existing callers.
+- Link each issue in the work notes and final report. If filing is unavailable, report the blocker.
+  Keep confirmed defects and release blockers open in the review until resolved and verified.
+
 ## Fix Scope Review
 
-- For a release audit, reproduce each finding through the public API. Return each fix and its regression
-  tests to the reviewer who reported it. Repeat until all current reviewers clear their findings.
-  Then give fresh reviewers the current checkout without earlier findings. Repeat until a fresh round
-  finds no confirmed issues before opening a PR.
-  Use the [package exports](libs/ng-mocks/src/index.ts) and [ngMocks methods](libs/ng-mocks/src/lib/mock-helper/mock-helper.ts)
-  as the checklist. Trace each overload, argument and option to its implementation and public tests.
-  Compare omitted arguments with explicit `undefined` when the distinction affects the result.
+- For a release audit, follow the [release audit skill](.agents/skills/audit-release/SKILL.md).
+  It covers the public API, verification by the original reviewers and independent reviews before a PR.
 - Read the original report separately from later comments. Identify the observed failure and the reporter's proposed
   cause. Compare the reported revision with prior fixes and current `upstream/main`. A related fix or a passing
   adjacent case leaves an unreproduced report unverified.
@@ -208,6 +218,10 @@
   Check [alias overrides](tests/mock-builder-cache/selected-aliases.spec.ts) at the module and component injectors.
   A [mocked class alias](examples/TestProviderWithUseExisting/test.spec.ts) has its own spies and customizations.
   Check [abstract methods](tests/abstract-methods-provider/alias.spec.ts) separately from a kept alias that shares its target.
+  Follow [alias targets](tests/abstract-methods-provider/alias-target.spec.ts) through imported modules and cached overrides.
+  Check [wrapper order](tests/abstract-methods-provider/environment-wrappers.spec.ts) in child injectors.
+  Count [provider key reads](tests/abstract-methods-provider/kept-wrapper.spec.ts) before and after TestBed reset.
+  Check that resolving the alias does not construct its target or call a target factory.
   Use documented Angular provider forms or cite an application that uses the reported combination.
   Keep separate registrations for different strategies unless the report demonstrates a need to combine them.
   For [kept module dependencies](tests/mock-builder-cache/kept-dependencies.spec.ts), combine a module factory
@@ -239,10 +253,12 @@
   With [teardown disabled](tests/root-providers/declaration-flush.spec.ts), create a component after a flush.
   Destroy the [previous injector](e2e/jest/src/esm/package-entries/runtime-inject.spec.ts) after the replacement starts.
 - For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
-  service. Compare identity before calling `expect` when the assertion library could read a getter.
+  service.
   Distinguish a copied partial from a callback that returns the live instance.
   With `ngMocks.faster()`, compare a [flush](tests/ng-mocks-faster/flush-overrides.spec.ts) with a reset
   that keeps the injector alive. Count compilations across [scoped overrides](tests/ng-mocks-faster/scoped-instances.spec.ts).
+  Check [inherited methods](tests/ng-mocks-faster/inherited-methods.spec.ts) after a prototype change.
+  Verify that a cached mock cannot call the new real method.
   Change the [spy factory](tests/auto-spy/faster.spec.ts) before and after the first injection.
   Count static property visits when [rendering a declaration](tests/auto-spy/declarations.spec.ts).
   Return the rendered mock from a token callback. Keep its Angular view out of the spy scan.
@@ -377,12 +393,35 @@
   Test [separate accessor providers](tests/ng-mocks-change/renderer-provider.spec.ts) with both `useClass` and `useFactory`.
   Check a private accessor and an unrelated listener from `viewProviders` on View Engine.
   When a factory returns an existing accessor and hides its cleanup, preserve DOM dispatch.
+  Apply the same rule to [overlapping async registrations](tests/ng-mocks-change/async-registration.spec.ts)
+  when the listener cannot be attributed to one operation. Keep the event filter for a single registration.
   Test explicit change and touch callbacks separately.
   Check that an edit reaches only the selected control in a repeated view.
   Include class fields, a forwarded token or recipe, a provider getter and a TestBed override.
   Register the accessor directly through a constructor parameter and [inject](tests/ng-mocks-change/renderer-inject.spec.ts).
   Repeat the field case with [signal forms](tests/ng-mocks-change/signal-renderer.spec.ts).
   Check a listener installed in `ngAfterViewInit`.
+  Replace a listener through a [bound input setter](tests/ng-mocks-change/input-listeners.spec.ts). Check normalization and blur.
+  For [deferred replacements](tests/ng-mocks-change/deferred-callbacks.spec.ts), remove the old listener before and after the wait.
+  For [RxJS subscriptions](tests/ng-mocks-change/async-from-event.spec.ts), check direct storage, grouped cleanup,
+  operator chains, independent parent subscriptions and restoration after TestBed reset.
+  For [outputs](tests/ng-mocks-change/grouped-observable.spec.ts), check positional callbacks, observers and subscribers.
+  Compare the [callback context](tests/ng-mocks-change/observer-context.spec.ts) with native RxJS.
+  Check delivery on completion and [EventEmitter](tests/ng-mocks-change/grouped-output.spec.ts) binding during subscription.
+  Repeat with [a void hook](tests/ng-mocks-change/deferred-subscriptions.spec.ts) that stores subscriptions later.
+  Create the group after an async step. Compare [constructor cleanup](tests/ng-mocks-change/initial-teardown.spec.ts)
+  with [grouped subscriptions](tests/ng-mocks-change/late-from-event.spec.ts).
+  Share [a notifier](tests/ng-mocks-change/shared-notifier.spec.ts), [a cleanup group](tests/ng-mocks-change/shared-cleanup.spec.ts)
+  or [a parent DestroyRef](tests/ng-mocks-change/shared-destroy-ref.spec.ts) between two controls.
+  Verify that each control receives only its own events.
+  Keep the element in a [constructor closure](tests/ng-mocks-change/subscription-closure.spec.ts).
+  Check [repeated local providers](tests/ng-mocks-change/lazy-closure.spec.ts) and a
+  [signal form accessor](tests/ng-mocks-change/signal-closure.spec.ts).
+  Replace [a cleanup stream](tests/ng-mocks-change/replacement-notifier.spec.ts) without replacing the form.
+  Compare [filtered cleanup](tests/ng-mocks-change/filtered-notifier.spec.ts) with a
+  [parent preview](tests/ng-mocks-change/parent-stream.spec.ts) in both subscription orders.
+  Compare [effects](tests/ng-mocks-change/effect-listeners.spec.ts) and [render callbacks](tests/ng-mocks-change/after-render-listeners.spec.ts)
+  with native edits. Keep sibling listeners separate. Repeat with an empty outlet injector.
   Check registration method identity after a control replacement or a rename inside and outside a form.
   Queue two renames before waiting for the form to stabilize.
   Inject a listener on the same element. Check that the selected accessor still receives the edit.
@@ -403,6 +442,9 @@
   Read `instance` or `target` only after identifying the form proxy.
   Run the [disabled fieldset cases](tests/ng-mocks-change/native.spec.ts) with `sh test.sh a5es5`.
   Its browser and Jest runners disagree on `:disabled`. Check the first legend and re-enabling the fieldset.
+  Check disabled [inner editors](tests/ng-mocks-change/disabled-component.spec.ts) and controls disabled during focus.
+  Check the real control on a [mocked binding](tests/ng-mocks-change/disabled-binding.spec.ts).
+  Distinguish a [bound disabled input](tests/ng-mocks-change/disabled-model.spec.ts) from an HTML attribute.
 - Check [symbol parameters](tests/mock-render-factory/property-keys.spec.ts) with explicit and inferred bindings.
   Write an [aliased input](tests/mock-render-metadata/input-mirrors.spec.ts) by field name and through
   `ngMocks.stubMember`. Check lifecycle hooks. Supply a separate parameter named after the
@@ -467,6 +509,8 @@
 - For provider defaults, compare omitted values, explicit `undefined`, and automatic mocks with the same
   [registered default](tests/mock-builder-cache/providers.spec.ts). Check direct tokens and
   [forward references](tests/mock-provider/forward-reference.spec.ts), including a class declared after its provider.
+  Check the [registered key](tests/mock-provider/registered-reference.spec.ts) when the reference changes
+  between injector creation and the first request. Reuse the recipe in a child injector.
   Include an [empty string token](tests/mock-builder-cache/string-tokens.spec.ts). Check that
   [ngMocks.guts](tests/ng-mocks-guts/string-tokens.spec.ts) keeps the recipe without adding a bare token.
   Repeat with a token named after an internal setting. Check direct and mixed TestBed configurations.
@@ -505,6 +549,9 @@
 - When a parent reuses a generated import, check its re-exports and bare class providers against the imported declaration.
   For a [classic replacement of a standalone import](tests/ng-mocks-global-replace/standalone.spec.ts),
   test the child before and after the parent. Check for duplicate declarations and providers from an earlier owner.
+  For [template overrides](tests/ng-mocks-global-replace/owner-overrides.spec.ts), check the first
+  `TestBed.createComponent` and render the selector directly. A second TestBed configuration or
+  a generated host can hide a missing declaration. Reuse the same metadata after reset.
   Test the active fixture and reuse after reset. Inject component and directive mocks before rendering.
   Do not supply view dependencies to the module injector. See the [module and view provider cases](tests/issue-15764).
   Count [forwarded node aliases](tests/mock-builder-cache/node-aliases.spec.ts) before configuring TestBed.
@@ -524,6 +571,14 @@
 - For [multi providers](tests/issue-15001/test.spec.ts), keep the cases with and without explicit view dependencies.
 - For [ngMocks.guts](tests/issue-15000/guts.spec.ts), test the same wrapper alone and with a real import.
   Copy only the [kept wrapper](tests/ng-mocks-guts/wrapper-replacement.spec.ts) into a new imports array.
+  Repeat with a [bare module](tests/ng-mocks-guts/copied-imports.spec.ts) and a
+  [standalone component](tests/ng-mocks-guts/standalone-copy.spec.ts). Compare copying the imports with passing
+  the original metadata. Verify that a later native TestBed can use the same class without the request's choices.
+  Check [local providers](tests/ng-mocks-guts/local-copy.spec.ts) after adding a declaration. Remove a sibling of
+  [a standalone component](tests/ng-mocks-guts/standalone-local-copy.spec.ts). Add a
+  [forwarded key](tests/ng-mocks-guts/standalone-forwarded.spec.ts) after the first exclusion.
+  For [late module tokens](tests/ng-mocks-guts/late-module.spec.ts), check the fallback class order and an imported
+  value whose class needs constructor arguments. Keep ordinary wrapper getters lazy during discovery.
   Check local and global choices, then reuse the original wrapper in a separate TestBed.
   Count [wrapper getter reads](tests/ng-mocks-guts/wrapper-providers.spec.ts) before configuring TestBed.
   Switch the [forwarded wrapper or its module](tests/mock-module/cached-wrapper-targets.spec.ts) during cache reuse.
@@ -572,15 +627,27 @@
   and class sentinels must preserve module recipes unless a concrete provider override applies. Preserve normal
   declaration-reference remapping inside kept value recipes. See the [provider recipes](tests/ng-mocks-global-keep/provider-recipes.spec.ts)
   and [injectable declaration cases](tests/ng-mocks-global-keep/injectable-declaration.spec.ts).
+  Compare [competing provider fields](tests/mock-builder-cache/competing-values.spec.ts) with native Angular on both engines.
+  View Engine can emit `ɵinj`. Use the [compiler's module metadata](libs/ng-mocks/src/lib/common/core.compiler-module.ts).
+  Check [constructor dependencies](tests/mock-builder-cache/optional-dependencies.spec.ts) and [cache reuse](tests/mock-builder-cache/optional-factory.spec.ts).
 - For [route resolvers](tests/routing-resolver/title.spec.ts), check the route injector and TestBed separately.
   Use the same pages in a navigation provider and in `RouterModule.forChild`. Check both registration orders.
   Check [child routes and menu data](tests/routing-resolver/navigation.spec.ts) separately.
+  Preserve shared references within one registration. Isolate [separate registrations](tests/routing-resolver/shared-navigation.spec.ts)
+  and [sibling route providers](tests/routing-resolver/alias-target.spec.ts).
+  Check [page aliases](tests/routing-resolver/alias-page.spec.ts) with a route provider that hides a parent implementation.
   Keep guard filtering for [independent route lists](libs/ng-mocks/src/lib/mock-service/guards.spec.ts).
 - Compare references inside kept values with the selected class from `getMockedNgDefOf`. For an injected mock,
   use `isMockOf`. Mock instances use the original prototype, so `instanceof` the generated class can fail.
   See [retained imports](tests/issue-15764/test.spec.ts).
   Check [symbol keys and accessors](tests/mock-builder-cache/kept-values.spec.ts) during remapping and cache reuse.
-  Verify that neither operation runs getters.
+  Keep application getters idle during both operations.
+  For [registered routes](tests/routing-resolver/route-getters.spec.ts), check the fields Angular reads
+  for guards, resolvers, children, components and providers. Keep unrelated route data lazy.
+  Put [the module that declares the class](tests/ng-mocks-guts/kept-values.spec.ts) before and after the provider.
+  Include [direct and nested host directives](tests/ng-mocks-guts/host-values.spec.ts) on a standalone component.
+  Add or remove the module on reuse. Repeat with a shared intermediate module and verify unchanged parent identity.
+  Compare [an explicit sibling mock](tests/ng-mocks-guts/declaration-values.spec.ts) with a cached child of another module.
   Change [a decorated provider and its nested list](tests/mock-builder-cache/declaration-values.spec.ts)
   independently. Check that [replaced getters and forward references](tests/mock-builder-cache/recipe-reuse.spec.ts)
   stay idle during cache comparison.
@@ -599,14 +666,23 @@
   When testing a declaration's root policy, let a [local provider](tests/root-providers/declaration-node-providers.spec.ts)
   request the root first. Check the declaration's direct request separately.
   Compare [alias-first and direct injection](tests/root-providers/declaration-builder-alias.spec.ts).
+  Check [late and multi aliases](tests/root-providers/declaration-multi-alias-scopes.spec.ts) in both orders.
+  Verify that [early direct lookups](tests/root-providers/declaration-early-lookup.spec.ts) leave field policies intact.
   Check [late class and factory providers](tests/root-providers/module-overrides.spec.ts) in
   `beforeCompileComponents` and a later TestBed configuration. Include a builder with no initial providers.
   For classic declarations, distinguish [one-argument builders](tests/issue-14560/test.spec.ts) from
   [strict builders](tests/issue-14899/default.spec.ts). A strict builder keeps roots discovered only by
   a field initializer unless the test [requests mocks](tests/root-providers/declaration-classic.spec.ts).
+  Compare [strict and flex mode](tests/issue-2647/config-flags.spec.ts) with and without unrelated options.
+  Check declaration defaults before and after a local override. Clear defaults between builds.
+  Reconfigure an [initial standalone root](tests/mock-builder-cache/root-flags.spec.ts), a mocked module
+  and a [kept service](tests/issue-14899/root-options.spec.ts).
   Check the final import order, including [standalone imports](tests/mock-builder-cache/standalone.spec.ts)
   and [replacements](tests/mock-builder-cache/replacement-providers.spec.ts). Check the original module
   alongside a generated sibling. Count forward references per build before Angular compiles the module.
+  Apply [standalone import overrides](tests/mock-builder-cache/standalone-overrides.spec.ts) before and after a build.
+  Check [kept and replacement parents](tests/mock-builder-cache/standalone-parent-overrides.spec.ts).
+  Removed imports must not read provider getters or [select root mocks](tests/mock-builder-cache/standalone-factories.spec.ts).
   Distinguish the [native class factory](tests/mock-builder-cache/native-factories.spec.ts) from a custom factory
   when the compiler exposes both.
   Check explicit dependencies and replaced recipes. Reverse the setup order when a
@@ -645,6 +721,13 @@
   Include a component host that also injects `ViewContainerRef`.
   Compare a text binding with a parent property binding and a sibling `ng-container`.
   For [selector alternatives](tests/ng-mocks-reveal/compound-selectors.spec.ts), put different matches in one fixture.
+  Check [template and container anchors](tests/ng-mocks-reveal/anchor-selectors.spec.ts) on both engines.
+  Compare [template properties and output bindings](tests/ng-mocks-reveal/output-selector.spec.ts) with host metadata.
+  View Engine can merge [host and template entries](tests/ng-mocks-reveal/host-selectors.spec.ts).
+  Compare [ID selectors](tests/mock-render-metadata/id-selector.spec.ts) with a literal host on Angular 9 and later.
+  For [data-prefixed bindings](tests/ng-mocks-global-replace/owner-data-bindings.spec.ts), compare a native template
+  and a replacement. Check [literal data attributes](tests/ng-mocks-global-replace/owner-data-attributes.spec.ts)
+  after a template override.
   Distinguish the static selector from classes added by a binding.
   Give [class selectors](tests/ng-mocks-find/class-selectors.spec.ts) a static `injector` or `nativeElement`.
   Run `sh test.sh a10` for [tag matches](tests/ng-mocks-reveal-all/317.spec.ts).
@@ -793,6 +876,9 @@
 - Never add test helper functions. Write setup, actions, and assertions inline. Repeat short blocks when needed
   to make the regression clear across spread targets.
 - Keep spread specs compatible with Jasmine, Jest, and Vitest. Use assertions that all three support.
+  If a matcher changes what the assertion measures, isolate the comparison, even in a released spec.
+  Keep the original setup, action, expected result and side-effect checks. For [getter read counts](tests/mock-builder-cache/recipe-reuse.spec.ts),
+  use `expect(actual === expected).toBe(true)`. Formatting both objects can invoke the getter even on success.
   Prefer inline counters, captured arguments, or ng-mocks helpers over runner-specific spies in all specs,
   including root unit tests. For exact errors, use
   `toThrow(new Error(message))`. Jest 30 removed `toThrowError`.

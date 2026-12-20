@@ -10,5 +10,5 @@ description: Documentation about getSourceOfMock from ng-mocks library
 const OriginalClass1 = getSourceOfMock(MockClass);
 
 // returns the same class if OriginalClass2 is not a mock
-const OriginalClass2 = getSourceOfMock(OriginalClass2);
+const source = getSourceOfMock(OriginalClass2);
 ```

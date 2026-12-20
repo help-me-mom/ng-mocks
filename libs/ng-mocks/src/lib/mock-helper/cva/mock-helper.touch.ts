@@ -60,11 +60,11 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
     throw new Error(`Cannot find an element via ngMocks.touch(${funcParseFindArgsName(sel)})`);
   }
 
-  if (isDisabledControl(el)) {
+  let valueAccessor = funcGetVca(el, true, '__simulateTouch');
+  if (isDisabledControl(el, valueAccessor)) {
     return;
   }
 
-  let valueAccessor = funcGetVca(el, true, '__simulateTouch');
   const mockField = funcGetMockFormField(el, valueAccessor, methodName);
   if (mockField) {
     mockField.touch();
@@ -97,7 +97,7 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
   }
   if (touch || useListener || nativeControl) {
     mockHelperTrigger(el, 'focus');
-    if (!isDisabledControl(el)) {
+    if (!isDisabledControl(el, valueAccessor)) {
       if (touch) {
         touch();
       }

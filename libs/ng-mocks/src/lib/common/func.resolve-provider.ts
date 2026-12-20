@@ -3,7 +3,9 @@ import { FactoryProvider, NgModule, Provider } from '@angular/core';
 import helperCreateClone from '../mock-service/helper.create-clone';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
+import { trackValue } from '../mock-service/helper.track-values';
 
+import compilerModule from './core.compiler-module';
 import { resolveForwardRef } from './func.extract-forward-ref';
 import type { ModuleEntry } from './func.resolve-module-entry';
 import { getGlobalState } from './ng-mocks-universe';
@@ -69,40 +71,67 @@ export const hasCompetingRecipes = (provider: object): boolean =>
   ('useFactory' in provider && ('useExisting' in provider || 'useClass' in provider)) ||
   ('useExisting' in provider && ('useClass' in provider || 'deps' in provider));
 
-// A forward reference can return an empty string. Preserve the alias before resolving it.
-export const readProviderAlias = (provider: object, selection?: { rawAlias?: unknown }) => {
-  if (selection && 'rawAlias' in selection) {
-    return selection.rawAlias;
+// A forward reference can return an empty string. Preserve the field before resolving it.
+interface Selection {
+  rawAlias?: unknown;
+  rawClass?: unknown;
+}
+
+export const readProviderTarget = (
+  provider: object,
+  key: 'useExisting' | 'useClass',
+  selection?: Selection,
+  remember = true,
+) => {
+  const field = key === 'useExisting' ? 'rawAlias' : 'rawClass';
+  if (selection && field in selection) {
+    return selection[field];
   }
-  const recipe: { useExisting?: unknown } = provider;
-  const alias = recipe.useExisting;
-  if (selection) {
-    selection.rawAlias = alias;
+  const recipe: { useExisting?: unknown; useClass?: unknown } = provider;
+  const target = recipe[key];
+  if (selection && remember) {
+    selection[field] = target;
   }
-  return alias;
+  return target;
 };
 
-export const getProviderRecipeKey = (
-  provider: object,
-  mode?: 'data' | 'constructor',
-  selection?: { rawAlias?: unknown },
-) => {
-  if ('useValue' in provider) {
+export const getProviderRecipeKey = (provider: object, mode?: 'data' | 'constructor', selection?: Selection) => {
+  // Ivy checks for a value first. View Engine selects class, factory, alias, then value.
+  const value = 'useValue' in provider;
+  if (value && 'ɵmod' in compilerModule) {
     return 'useValue';
+  }
+  const competing = value || mode === 'constructor' || hasCompetingRecipes(provider);
+  // istanbul ignore if: View Engine compatibility suites
+  if (
+    'useClass' in provider &&
+    !('ɵmod' in compilerModule) &&
+    (!competing || mode === 'data' || readProviderTarget(provider, 'useClass', selection))
+  ) {
+    return 'useClass';
+  }
+  // Only an active choice between strategies depends on the factory getter.
+  if (mode !== 'data' && competing && 'useFactory' in provider) {
+    trackValue(originalProvider(provider), ['useFactory']);
   }
   if (
     'useFactory' in provider &&
-    ((mode !== 'constructor' && !hasCompetingRecipes(provider)) ||
-      (mode === 'data' ? readData(originalProvider(provider), 'useFactory') : provider.useFactory))
+    (!competing || (mode === 'data' ? readData(originalProvider(provider), 'useFactory') : provider.useFactory))
   ) {
     return 'useFactory';
   }
   if (
     'useExisting' in provider &&
-    ((mode !== 'constructor' && !('useClass' in provider || 'deps' in provider)) ||
-      (mode === 'data' ? readData(originalProvider(provider), 'useExisting') : readProviderAlias(provider, selection)))
+    ((!value && mode !== 'constructor' && !('useClass' in provider || 'deps' in provider)) ||
+      (mode === 'data'
+        ? readData(originalProvider(provider), 'useExisting')
+        : readProviderTarget(provider, 'useExisting', selection)))
   ) {
     return 'useExisting';
+  }
+  // istanbul ignore if: View Engine compatibility suites
+  if (value) {
+    return 'useValue';
   }
   return 'useClass' in provider ? 'useClass' : undefined;
 };
@@ -110,7 +139,8 @@ export const getProviderRecipeKey = (
 export const snapshotRecipe = (provider: { provide: unknown }, entry?: ModuleEntry) => {
   const snapshot: Record<string, unknown> = { provide: provider.provide };
   const source = originalProvider(provider);
-  const keys = 'useValue' in source ? ['multi', 'useValue'] : providerKeys;
+  const keys =
+    'useValue' in source && getProviderRecipeKey(source, 'data') === 'useValue' ? ['multi', 'useValue'] : providerKeys;
   const competing = hasCompetingRecipes(source) || getProviderConstructor(snapshot.provide);
   for (let index = 0; index < keys.length; index += 1) {
     const key = keys[index];

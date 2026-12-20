@@ -137,7 +137,8 @@ describe('MockBuilder:recipe reuse', () => {
     reads = 0;
 
     const second = builder.build();
-    expect(second.providers![0]).toBe(first.providers![0]);
+    // Formatting either provider can read the dependency getter again.
+    expect(second.providers![0] === first.providers![0]).toBe(true);
     expect(reads).toBe(1);
   });
 });

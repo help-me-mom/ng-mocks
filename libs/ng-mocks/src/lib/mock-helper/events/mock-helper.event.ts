@@ -1,13 +1,16 @@
 import coreDefineProperty from '../../common/core.define-property';
-import { callNative } from '../func.read-native';
+import { getNativePrototype } from '../../common/core.helpers';
+import { callNative, isForm } from '../func.read-native';
 import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
+
+import { customShortcutKeys, getCode, getKey } from './func.parse-key';
 
 /**
  * @see https://developer.mozilla.org/de/docs/Web/Events
  */
 // A bubbling error can reach the test runner's global error handler.
 const preventBubble = new Set(['error', 'load', 'unload']);
-// Focus, keyboard, mouse and pointer events cross a shadow boundary.
+// User interactions cross a shadow boundary.
 // The enter and leave notifications belong to the local target.
 const composedEvents = new Set([
   'blur',
@@ -17,6 +20,20 @@ const composedEvents = new Set([
   'keydown',
   'keypress',
   'keyup',
+  'copy',
+  'cut',
+  'paste',
+  'touchstart',
+  'touchmove',
+  'touchend',
+  'touchcancel',
+  'dragstart',
+  'drag',
+  'dragenter',
+  'dragleave',
+  'dragover',
+  'drop',
+  'dragend',
   'auxclick',
   'click',
   'contextmenu',
@@ -48,8 +65,20 @@ const localEvents = new Set([
   'scrollend',
 ]);
 const resourceElements = new Set(['EMBED', 'IFRAME', 'IMG', 'LINK', 'OBJECT', 'SCRIPT', 'STYLE', 'TRACK']);
-// Focus changes and pointer notifications can reach a parent without allowing cancellation.
+const editingEvents = new Set(['beforeinput', 'compositionstart', 'compositionupdate', 'compositionend']);
+// Some notifications can reach a parent without allowing cancellation.
 const nonCancelable = new Set([
+  'animationstart',
+  'animationiteration',
+  'animationend',
+  'animationcancel',
+  'transitionrun',
+  'transitionstart',
+  'transitionend',
+  'transitioncancel',
+  'touchcancel',
+  'dragleave',
+  'dragend',
   'focusin',
   'focusout',
   'pointercancel',
@@ -102,6 +131,21 @@ const isNotification = (name: string, target: HTMLElement, tag: string): boolean
     case 'close': {
       return tag === 'DIALOG';
     }
+    case 'formdata': {
+      return isForm(target);
+    }
+    case 'slotchange': {
+      return tag === 'SLOT';
+    }
+    case 'select':
+    case 'selectionchange': {
+      // Only inputs that support select() can send a text selection notification.
+      return (
+        tag === 'TEXTAREA' ||
+        (tag === 'INPUT' &&
+          !/^(?:hidden|range|checkbox|radio|submit|image|reset|button)$/.test((target as HTMLInputElement).type))
+      );
+    }
     case 'toggle': {
       return tag === 'DIALOG' || tag === 'DETAILS' || callNative(target, 'hasAttribute', 'popover');
     }
@@ -117,18 +161,34 @@ const isNotification = (name: string, target: HTMLElement, tag: string): boolean
 
 const eventDefaults = (name: string, target?: HTMLElement): CustomEventInit => {
   const tag = target ? target.tagName : '';
-  if (localEvents.has(name) || ((tag === 'AUDIO' || tag === 'VIDEO') && mediaEvents.has(name))) {
+  if (
+    localEvents.has(name) ||
+    ((tag === 'AUDIO' || tag === 'VIDEO') && mediaEvents.has(name)) ||
+    (tag === 'VIDEO' && name === 'resize') ||
+    (tag === 'TRACK' && name === 'cuechange')
+  ) {
     return { bubbles: false, cancelable: false, composed: composedEvents.has(name) };
+  }
+  if (name === 'beforetoggle' && target && (tag === 'DIALOG' || callNative(target, 'hasAttribute', 'popover'))) {
+    // Only an opening transition can be canceled.
+    const open =
+      (tag === 'DIALOG' && callNative(target, 'hasAttribute', 'open')) ||
+      ('showPopover' in target && callNative(target, 'matches', ':popover-open'));
+    return { bubbles: false, cancelable: !open };
   }
   const dialog = tag === 'DIALOG' && (name === 'close' || name === 'cancel');
   const notification = target && isNotification(name, target, tag);
+  const editing = target && editingEvents.has(name) && (tag === 'INPUT' || tag === 'TEXTAREA' || isEditable(target));
   // Custom events can share a name with notifications from a different element.
   const toggle = name === 'toggle' && notification;
   const invalid = name === 'invalid' && target && 'willValidate' in target;
   return {
     bubbles: !dialog && !toggle && !invalid && !preventBubble.has(name),
-    cancelable: !nonCancelable.has(name) && !notification,
-    composed: composedEvents.has(name) || (name === 'input' && notification),
+    cancelable:
+      !nonCancelable.has(name) &&
+      !notification &&
+      !(editing && (name === 'compositionupdate' || name === 'compositionend')),
+    composed: composedEvents.has(name) || editing || (name === 'input' && notification),
   };
 };
 
@@ -142,18 +202,8 @@ const customEvent = (event: string, params: CustomEventInit) => {
 
 const hasEventConstructor = typeof Event === 'function';
 
-const isNativeEvent = (source: object): boolean => {
-  if (hasEventConstructor && source instanceof Event) {
-    return true;
-  }
-  // Events from another window have their own Event prototype. Avoid reading payload getters.
-  for (let proto = Object.getPrototypeOf(source); proto; proto = Object.getPrototypeOf(proto)) {
-    if (Object.getOwnPropertyDescriptor(proto, Symbol.toStringTag)?.value === 'Event') {
-      return true;
-    }
-  }
-  return false;
-};
+const isNativeEvent = (source: object): boolean =>
+  (hasEventConstructor && source instanceof Event) || !!getNativePrototype(source, 'Event');
 
 const activatesControl = (target: HTMLElement): boolean => {
   // Label and summary content can activate the parent. Interactive descendants handle their own clicks.
@@ -172,6 +222,13 @@ const activatesControl = (target: HTMLElement): boolean => {
   if (control?.tagName === 'INPUT' && (control.type === 'checkbox' || control.type === 'radio')) {
     return true;
   }
+  // Popovers and commands can be activated outside a form.
+  if (control?.tagName === 'BUTTON' && (control.hasAttribute('commandfor') || control.hasAttribute('popovertarget'))) {
+    return true;
+  }
+  if (control?.tagName === 'INPUT' && control.type === 'button' && control.hasAttribute('popovertarget')) {
+    return true;
+  }
 
   return !!control?.form && (control.type === 'submit' || control.type === 'image' || control.type === 'reset');
 };
@@ -188,98 +245,6 @@ const eventCtor = (event: string, init: CustomEventInit, target?: HTMLElement): 
   }
 
   return hasEventConstructor ? new CustomEvent(event, init) : /* istanbul ignore next */ customEvent(event, init);
-};
-
-const standardKey = (key: string, which: number, code = key) => ({ code, key, location: 0, which });
-
-const keyMap: Record<string, ReturnType<typeof standardKey> & Partial<KeyboardEvent>> = {
-  alt: {
-    altKey: true,
-    code: 'AltLeft',
-    key: 'Alt',
-    location: 1,
-    which: 18,
-  },
-  arrowdown: standardKey('ArrowDown', 40),
-  arrowleft: standardKey('ArrowLeft', 37),
-  arrowright: standardKey('ArrowRight', 39),
-  arrowup: standardKey('ArrowUp', 38),
-  backspace: standardKey('Backspace', 8),
-  control: {
-    code: 'ControlLeft',
-    ctrlKey: true,
-    key: 'Control',
-    location: 1,
-    which: 17,
-  },
-  delete: standardKey('Delete', 46),
-  dot: standardKey('.', 190, 'Period'),
-  end: standardKey('End', 35),
-  enter: standardKey('Enter', 13),
-  esc: standardKey('Escape', 27),
-  home: standardKey('Home', 36),
-  insert: standardKey('Insert', 45),
-  meta: {
-    code: 'MetaLeft',
-    key: 'Meta',
-    location: 1,
-    metaKey: true,
-    which: 91,
-  },
-  pagedown: standardKey('PageDown', 34),
-  pageup: standardKey('PageUp', 33),
-  shift: {
-    code: 'ShiftLeft',
-    key: 'Shift',
-    location: 1,
-    shiftKey: true,
-    which: 16,
-  },
-  space: standardKey(' ', 32, 'Space'),
-  tab: standardKey('Tab', 9),
-};
-keyMap.escape = keyMap.esc;
-for (let f = 1; f <= 12; f += 1) {
-  keyMap[`f${f}`] = standardKey(`F${f}`, f + 111);
-}
-
-const getKey = (key: string) => {
-  // Angular matches named shortcuts case-insensitively. A single character keeps its case.
-  const name = key.toLowerCase();
-  if (Object.prototype.hasOwnProperty.call(keyMap, name)) {
-    return keyMap[name];
-  }
-  if (key.length !== 1) {
-    throw new Error(`Unknown event part ${key}`);
-  }
-  // The final key replaces the modifier's location and key number.
-  const upper = key.toUpperCase();
-  const code = /[a-z]/i.test(key) ? `Key${upper}` : /[0-9]/.test(key) ? `Digit${key}` : 'Unknown';
-  return { code, key, location: 0, which: code === 'Unknown' ? 0 : upper.codePointAt(0) };
-};
-
-// Angular's code modifier matches the physical key independently of the keyboard layout.
-const codes = new Map<string, ReturnType<typeof standardKey>>();
-codes.set('esc', keyMap.esc);
-codes.set('numpadenter', { ...keyMap.enter, code: 'NumpadEnter', location: 3 });
-for (let digit = 0; digit <= 9; digit += 1) {
-  codes.set('numpad' + digit, { code: 'Numpad' + digit, key: String(digit), location: 3, which: 96 + digit });
-}
-for (const name of Object.keys(keyMap)) {
-  const { code, key, location, which } = keyMap[name];
-  codes.set(code.toLowerCase(), { code, key, location, which });
-  if (location === 1) {
-    codes.set(name + 'right', { code: key + 'Right', key, location: 2, which });
-  }
-}
-
-const getCode = (code: string) => {
-  const name = code.toLowerCase();
-  if (/^(key[a-z]|digit[0-9])$/.test(name)) {
-    return getKey(name.slice(-1));
-  }
-  // The caller can supply a layout-specific key through the event payload.
-  return codes.get(name) ?? standardKey('Unidentified', 0, code);
 };
 
 const applyPayload = (event: Event, payload?: string): void => {
@@ -320,7 +285,7 @@ const isShortcut = (event: string, dot: number, init?: CustomEventInit, override
   if (key.length === 1) {
     return parts.length > 0 || !((init && 'detail' in init) || (overrides && 'detail' in overrides));
   }
-  return Object.prototype.hasOwnProperty.call(keyMap, key);
+  return customShortcutKeys.has(key);
 };
 
 const createEvent = (event: string, init?: CustomEventInit, overrides?: EventInit, target?: HTMLElement): Event => {

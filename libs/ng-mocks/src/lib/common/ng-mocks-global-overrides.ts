@@ -1,10 +1,12 @@
 import { DebugElement, Provider } from '@angular/core';
 import { getTestBed, MetadataOverride, TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
+import { hasDeferredGutsProvider } from '../mock/check-guts-cache';
 import funcExtractTokens from '../mock-builder/func.extract-tokens';
 import { ngMocks } from '../mock-helper/mock-helper';
 import mockHelperFasterInstall from '../mock-helper/mock-helper.faster-install';
 import mockHelperFlushTestBed from '../mock-helper/mock-helper.flush-test-bed';
+import { activateReplacementTemplates, refreshReplacementTemplates } from '../mock-module/replacement-templates';
 
 import coreDefineProperty from './core.define-property';
 import { flatten } from './core.helpers';
@@ -18,12 +20,15 @@ import { resetDeclarationFactories } from './ng-mocks-declaration-factories';
 import { installViewEngineAccessors } from './ng-mocks-form-declarations';
 import { installFormListeners } from './ng-mocks-form-listeners';
 import { rememberMockDeclarations, resetInjectedDeclarations } from './ng-mocks-injected-declarations';
+import { getModuleResolutionScope } from './ng-mocks-module-resolutions';
+import { refreshPipeWrappers } from './ng-mocks-pipe-wrappers';
 import { applyPlatformOverrides, defineTouches } from './ng-mocks-platform-overrides';
 import { resetRuntimeInject } from './ng-mocks-runtime-inject';
 import {
+  deferConfiguration,
   installTemplateOverrides,
-  refreshPipeWrappers,
   refreshProviderDefaults,
+  registered,
   rememberTemplateDeclaration,
   replayPendingModules,
   resetTemplateOverrides,
@@ -37,7 +42,11 @@ import {
   resetProviderDefaults,
   withMetadata,
 } from './ng-mocks-test-bed-providers';
-import { rememberTestModuleOptions, resetTestModuleOptions } from './ng-mocks-test-module-metadata';
+import {
+  getTestModuleOptions,
+  rememberTestModuleOptions,
+  resetTestModuleOptions,
+} from './ng-mocks-test-module-metadata';
 import ngMocksUniverse from './ng-mocks-universe';
 import { installViewContainer } from './ng-mocks-view-container';
 
@@ -68,16 +77,35 @@ const applyOverrides = (overrides: Map<AnyType<any>, [MetadataOverride<any>, Met
   }
 };
 
+// Angular destroys active fixtures on reset even when it retains their module.
+// The preliminary flush below would otherwise detach the injector first.
+const flushOverrides = (errors: unknown[]) => {
+  const instance = getTestBed() as unknown as {
+    destroyActiveFixtures?: () => void;
+    shouldTearDownTestingModule?: () => boolean;
+  };
+  try {
+    if (!instance.shouldTearDownTestingModule?.()) {
+      instance.destroyActiveFixtures?.();
+    }
+  } catch (error) {
+    errors.push(error);
+  }
+  try {
+    ngMocks.flushTestBed();
+  } catch (error) {
+    errors.push(error);
+  }
+  // Restoring the original metadata must not replay the outgoing mock selections.
+  resetInjectedDeclarations();
+};
+
 // Thanks Ivy and its TestBed.override - it does not clean up leftovers.
 const applyNgMocksOverrides = (testBed: TestBedStatic & { ngMocksOverrides?: Map<any, any> }): void => {
   const errors: unknown[] = [];
   try {
     if (testBed.ngMocksOverrides?.size) {
-      try {
-        ngMocks.flushTestBed();
-      } catch (error) {
-        errors.push(error);
-      }
+      flushOverrides(errors);
       // eslint-disable-next-line unicorn/no-useless-spread -- TestBed override calls can update the shared registry.
       for (const [def, original] of [...testBed.ngMocksOverrides]) {
         try {
@@ -117,6 +145,7 @@ const collectMockDeclarations = (moduleDef: TestModuleMetadata, mocks?: Map<any,
     for (const declaration of flatten(moduleDef[key] || [])) {
       const def = funcGetType(declaration);
       rememberTemplateDeclaration(def);
+      activateReplacementTemplates(def);
       if (isMockNgDef(def)) {
         const source = getSourceOfMock(def);
         if (result?.get(source) === def) {
@@ -137,7 +166,7 @@ const collectMockDeclarations = (moduleDef: TestModuleMetadata, mocks?: Map<any,
 const prepareTestModule = (moduleDef: TestModuleMetadata) =>
   withMockResolver(() => {
     const fallbacks: Provider[] = [];
-    const resolved = resolveTestBedModule(moduleDef);
+    const resolved = resolveTestBedModule(moduleDef, fallbacks);
     if (!resolved) {
       return;
     }
@@ -157,9 +186,11 @@ const prepareTestModule = (moduleDef: TestModuleMetadata) =>
 
     if (mocks) {
       mockHelperFlushTestBed();
+      registered.mocks = mocks;
     }
 
     // Keep direct module selections across configurations as well as the injectable declarations.
+    registered.scope = getModuleResolutionScope(ngMocksUniverse.cacheDeclarations);
     rememberMockDeclarations(collectMockDeclarations(finalModuleDef, mocks));
     replayPendingModules(testBed);
 
@@ -174,9 +205,36 @@ const prepareTestModule = (moduleDef: TestModuleMetadata) =>
     }
 
     const configured = applyProviderDefaults(finalModuleDef, fallbacks);
+    if (touches) {
+      activateReplacementTemplates(touches);
+      // An existing MockModule can be nested in a shared testing module.
+      // Reuse the registrations already visited by the builder or TestBed.
+      for (const declaration of touches) {
+        activateReplacementTemplates(declaration);
+      }
+    }
     refreshProviderDefaults();
     return configured;
   });
+
+const hasDeferredProvider = (metadata: TestModuleMetadata) => {
+  if (!metadata || !ngMocksUniverse.config.has('ngMocksGutsChoices')) {
+    return false;
+  }
+  const seen = new Set<object>();
+  for (const list of [metadata.imports, metadata.declarations, metadata.providers]) {
+    if (hasDeferredGutsProvider(list, seen)) {
+      return true;
+    }
+  }
+  // A copied array carries its choices on the generated imports.
+  for (const entry of flatten(metadata.imports)) {
+    if (hasDeferredGutsProvider(entry, seen)) {
+      return true;
+    }
+  }
+  return false;
+};
 
 const configureTestingModule =
   (
@@ -185,12 +243,22 @@ const configureTestingModule =
   ): TestBedStatic['configureTestingModule'] =>
   (moduleDef: TestModuleMetadata) => {
     initTestBed();
+    if (
+      deferConfiguration(
+        () => hasDeferredProvider(moduleDef),
+        () => getTestBed().configureTestingModule(moduleDef),
+      )
+    ) {
+      rememberTestModuleOptions(moduleDef);
+      return original.call(instance, getTestModuleOptions());
+    }
     const finalModuleDef = prepareTestModule(moduleDef);
     if (!finalModuleDef) {
       return original.call(instance, moduleDef);
     }
 
     const result = original.call(instance, finalModuleDef);
+    refreshReplacementTemplates(getTestBed());
     refreshPipeWrappers(getTestBed());
     rememberTestModuleOptions(finalModuleDef);
 
@@ -204,7 +272,6 @@ const resetTestingModule =
     resetProviderDefaults();
     resetTestModuleOptions();
     (TestBed as any).ngMocksSelectors = undefined;
-    resetInjectedDeclarations();
     const errors: unknown[] = [];
     try {
       applyNgMocksOverrides(TestBed);
@@ -219,6 +286,7 @@ const resetTestingModule =
       errors.push(error);
     } finally {
       // Fixture destroy callbacks can still request runtime mocks from the environment injector.
+      resetInjectedDeclarations();
       resetSpyInjectors();
       resetRuntimeInject();
       // Older Ivy TestBed versions restore directive definitions but leave recompiled factories behind.
@@ -240,6 +308,15 @@ const install = () => {
     installViewEngineAccessors(DebugElement.prototype);
     installFormListeners();
     initTestBed();
+
+    // The first test can inject directly after the runner creates the compiler.
+    const bed = getTestBed();
+    const initialize = bed.initTestEnvironment;
+    coreDefineProperty(bed, 'initTestEnvironment', (...args: Parameters<typeof initialize>) => {
+      const result = initialize.apply(bed, args);
+      installTemplateOverrides(bed);
+      return result;
+    });
 
     // istanbul ignore else
     if (hooks.before.indexOf(configureTestingModule) === -1) {

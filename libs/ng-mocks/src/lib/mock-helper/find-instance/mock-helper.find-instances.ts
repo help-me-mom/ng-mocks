@@ -3,6 +3,7 @@ import { getTestBed } from '@angular/core/testing';
 
 import { Type } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
+import { isNgDef } from '../../common/func.is-ng-def';
 import mockHelperCrawl from '../crawl/mock-helper.crawl';
 import mockHelperFindAll from '../find/mock-helper.find-all';
 import funcGetFromNode, { isContainerProvider } from '../func.get-from-node';
@@ -20,6 +21,8 @@ export default <T>(...args: any[]): T[] => {
   const declaration: Type<T> = getSourceOfMock(sel);
   const result: T[] = [];
   const scanned = new Set<any>();
+  // Many elements can share a view. Only reuse a scan when the view contained no candidate at all.
+  const emptyViews = isNgDef(declaration, 'd') || isNgDef(declaration, 'c') ? new Set<object>() : undefined;
   const traversed = new Set<DebugNode>();
   const fixture = funcGetLastFixture();
   if (fixture || scoped) {
@@ -34,11 +37,11 @@ export default <T>(...args: any[]): T[] => {
           // Parent fallback probes do not traverse the parent's subtree.
           traversed.add(node);
           if (!scanned.has(node)) {
-            funcGetFromNode(result, node, declaration);
+            funcGetFromNode(result, node, declaration, 'all', emptyViews);
             scanned.add(node);
           }
           if (isContainerProvider(node, parent, declaration) && !scanned.has(parent)) {
-            funcGetFromNode(result, parent, declaration);
+            funcGetFromNode(result, parent, declaration, 'all', emptyViews);
             scanned.add(parent);
           }
         },

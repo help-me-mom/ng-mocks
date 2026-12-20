@@ -8,12 +8,11 @@ import { AnyDeclaration, AnyType, DirectiveIo, Type } from '../common/core.types
 import funcDirectiveIoBuild from '../common/func.directive-io-build';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcReflectComponentType, { isComponentPending } from '../common/func.reflect-component-type';
+import { getCallerHosts, resolveQueuedBindings, resolveQueuedValue } from '../common/ng-mocks-override-queue';
 import {
   getBindingOverrides,
   hasBindingOverrides,
   hasInheritedBindingOverrides,
-  resolveQueuedBindings,
-  resolveQueuedValue,
   resolveTemplateOverride,
 } from '../common/ng-mocks-template-overrides';
 
@@ -811,7 +810,7 @@ const parse = (def: any): any => {
   };
 
   // Angular can already have recompiled the definition with temporary aliases.
-  if (pending || overridden || inheritedOverride) {
+  if (pending || overridden || inheritedOverride || !Object.isExtensible(def)) {
     return ngMocksDeclarations;
   }
 
@@ -832,7 +831,7 @@ type HostOwner = AnyType<unknown> & {
   ɵdir?: { hostDirectives?: unknown[] };
 };
 
-export const resolveHostParents = (type: HostOwner, declaration: Declaration = parse(type)) => {
+export const resolveHostParents = (type: HostOwner, caller: boolean, declaration: Declaration = parse(type)) => {
   const firstParent = Object.getPrototypeOf(type);
   if (firstParent === Function.prototype) {
     return [];
@@ -842,9 +841,11 @@ export const resolveHostParents = (type: HostOwner, declaration: Declaration = p
   if (!declaration.hostParent) {
     const component = !!declaration.Component;
     const compiled = resolveTemplateOverride(type, component, true);
-    const inherits = compiled
-      ? inheritsHostDirectives(type.ɵcmp ?? type.ɵdir, compiled.hostDirectives)
-      : resolveTemplateOverride(type, component) && supportsHostInheritance();
+    // A previous compilation can have excluded every inherited host.
+    const inherits =
+      compiled && !caller
+        ? inheritsHostDirectives(type.ɵcmp ?? type.ɵdir, compiled.hostDirectives)
+        : resolveTemplateOverride(type, component) && supportsHostInheritance();
     if (!inherits) {
       return [];
     }
@@ -856,8 +857,10 @@ export const resolveHostParents = (type: HostOwner, declaration: Declaration = p
   for (let parent = firstParent; parent && parent !== Function.prototype; parent = Object.getPrototypeOf(parent)) {
     const base: Declaration = parse(parent);
     const current = resolveTemplateOverride(parent, !!base.Component);
-    const metadata: Directive | null = current === undefined ? base.Component || base.Directive : current;
-    const local = (metadata && metadata.hostDirectives) ?? [];
+    const original = base.Component || base.Directive;
+    const metadata: Directive | null = current === undefined ? original : current;
+    const local =
+      (metadata && (caller && original ? getCallerHosts(parent, original, metadata) : metadata.hostDirectives)) ?? [];
     const inherited = base.hostParent?.inheritedAnnotation;
     const hosts = inherited ? local.filter(host => inherited.indexOf(host) === -1) : local;
     if (hosts.length > 0 || child.hostParent) {

@@ -141,8 +141,8 @@ class TargetModule {}
 describe('TestHttpInterceptor', () => {
   // Because we want to test the interceptor, we pass it as the first
   // parameter of MockBuilder. To correctly satisfy its dependencies
-  // we need to pass its module as the second parameter. Also we
-  // should to pass HTTP_INTERCEPTORS into `.mock` and replace
+  // we need to pass its module as the second parameter.
+  // Keep HTTP_INTERCEPTORS and replace
   // HttpClientModule with HttpClientTestingModule.
   beforeEach(() =>
     MockBuilder(TargetInterceptor, TargetModule)

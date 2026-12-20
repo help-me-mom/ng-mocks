@@ -1,3 +1,4 @@
+import type { Injector } from '@angular/core';
 import { getTestBed, TestBed } from '@angular/core/testing';
 
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
@@ -5,7 +6,7 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 import coreDefineProperty from './core.define-property';
 import coreReflectParametersResolve from './core.reflect.parameters-resolve';
 import { AnyDeclaration, AnyType, Type } from './core.types';
-import { resolveForwardRef } from './func.extract-forward-ref';
+import { isForwardReference, resolveForwardRef } from './func.extract-forward-ref';
 import funcGetName from './func.get-name';
 import ngMocksUniverse from './ng-mocks-universe';
 
@@ -18,10 +19,52 @@ export const isReference = (value: unknown): value is object =>
 export const readField = (target: object, key: keyof any): unknown =>
   Object.getOwnPropertyDescriptor(target, key)?.value;
 
+// Read the input node without calling an application function or reading
+// a required input before Angular has supplied its value.
+export const getInputSignalNode = (value: unknown) => {
+  if (typeof value === 'function') {
+    for (const symbol of Object.getOwnPropertySymbols(value)) {
+      const node = readField(value, symbol);
+      if (
+        node &&
+        typeof node === 'object' &&
+        typeof helperExtractPropertyDescriptor(node, 'applyValueToInputSignal')?.value === 'function' &&
+        'transformFn' in node
+      ) {
+        return node as { transformFn?: (value: unknown) => unknown };
+      }
+    }
+  }
+
+  return undefined;
+};
+
+// Looking for a late token must not invoke application getters.
+export const forwardedProvider = (entry: unknown) => {
+  const token = entry && typeof entry === 'object' ? readField(entry, 'provide') : entry;
+  return isForwardReference(token) ? token : undefined;
+};
+
+// Browser objects from another window have their own constructors.
+// Check the prototype without reading getters on the object.
+export const getNativePrototype = (source: object, tag: string): object | undefined => {
+  for (let proto = Object.getPrototypeOf(source); proto; proto = Object.getPrototypeOf(proto)) {
+    if (readField(proto, Symbol.toStringTag) === tag) {
+      return proto;
+    }
+  }
+  return undefined;
+};
+
 export const ownKeys = (value: object) => [
   ...Object.getOwnPropertyNames(value),
   ...Object.getOwnPropertySymbols(value),
 ];
+
+export const getTestBedInjector = () => {
+  const bed = getTestBed() as { _testModuleRef?: { injector: Injector }; _moduleRef?: { injector: Injector } };
+  return (bed._testModuleRef ?? bed._moduleRef)?.injector;
+};
 
 export const getTestBedProviders = (testBed: TestBed = getTestBed()): unknown[] | undefined => {
   const instance = testBed as TestBed & { _providers?: unknown[]; _compiler?: { providers: unknown[] } };

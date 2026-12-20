@@ -11,6 +11,7 @@ import { Mock } from '../common/mock';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import returnCachedMock from '../mock/return-cached-mock';
 import helperMockService from '../mock-service/helper.mock-service';
+import { trackValue } from '../mock-service/helper.track-values';
 
 import { MockedPipe } from './types';
 
@@ -33,8 +34,11 @@ export function MockPipes(...pipes: Array<Type<PipeTransform>>): Array<Type<Pipe
 }
 
 const getMockClass = (pipe: Type<any>, transformValue?: PipeTransform['transform']): Type<any> => {
-  const config = ngMocksUniverse.config.get(pipe);
-  const transform = transformValue ?? config?.defValue?.transform;
+  const stub = transformValue ? undefined : ngMocksUniverse.config.get(pipe)?.defValue;
+  if (stub && typeof stub === 'object') {
+    trackValue(stub, ['transform']);
+  }
+  const transform = transformValue ?? stub?.transform;
   const mock = extendClass(Mock);
   Pipe(coreReflectPipeResolve(pipe))(mock);
   decorateMock(mock, pipe, {
@@ -43,6 +47,7 @@ const getMockClass = (pipe: Type<any>, transformValue?: PipeTransform['transform
         helperMockService.mock(instance, 'transform', `${funcGetName(instance)}.transform`);
       }
     },
+    stub,
     transform,
   });
 
@@ -78,9 +83,9 @@ export function MockPipe<TPipe extends PipeTransform>(
     return pipe;
   }
 
-  // istanbul ignore next
-  if (ngMocksUniverse.flags.has('cachePipe') && ngMocksUniverse.cacheDeclarations.has(pipe)) {
-    return returnCachedMock(pipe);
+  const cached = ngMocksUniverse.flags.has('cachePipe') && returnCachedMock(pipe);
+  if (cached) {
+    return cached;
   }
 
   const mock = getMockClass(pipe, transform);

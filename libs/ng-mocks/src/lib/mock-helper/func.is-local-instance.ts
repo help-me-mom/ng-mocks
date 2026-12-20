@@ -14,8 +14,9 @@ import { resolveTemplateOverride } from '../common/ng-mocks-template-overrides';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import funcParseProviderTokensDirectives, {
-  getDirectiveTokens,
+  getDirectiveStart,
   getIvyDirectives,
+  NodeInjector,
 } from './func.parse-provider-tokens-directives';
 
 // Providers and user-supplied references can expose getters for the same fields.
@@ -30,7 +31,7 @@ const createsInstance = (provider: unknown, primitive: boolean): boolean =>
     !getProviderAlias(provider) &&
     (primitive || !('useFactory' in provider || 'useValue' in provider)));
 
-const getRecipes = (directives: unknown[], template: object, start: number, end: number) => {
+export const getRecipes = (directives: unknown[], template: object, start: number, end: number) => {
   const providers: unknown[] = [];
   const viewProviders: unknown[] = [];
   let observed = directives.length > 0;
@@ -159,11 +160,17 @@ const getProviders = (
 };
 
 // An alias can leave this node and still target a provider on its structural parent.
-export default (node: DebugNode, token: unknown, instance: unknown): boolean | { target: unknown } => {
-  const elDef = getElementDefinition(node.injector);
+export default (
+  node: DebugNode,
+  token: unknown,
+  instance: unknown,
+  all: unknown[],
+  injector: NodeInjector,
+): boolean | { target: unknown } => {
+  const elDef = getElementDefinition(injector);
   if (elDef) {
     // View Engine stores the resolved target of a TypeUseExistingProvider.
-    const remaining = new Set(node.providerTokens);
+    const remaining = new Set(all);
     let includePrivate = true;
     while (remaining.delete(token)) {
       const entry = getViewEngineProvider(elDef, token, includePrivate);
@@ -176,18 +183,19 @@ export default (node: DebugNode, token: unknown, instance: unknown): boolean | {
     }
     return { target: token };
   }
-  const primitive = !isReference(instance);
-  const ivy = getIvyDirectives(node);
-  if (!ivy) {
-    return primitive;
+  if (!injector._tNode) {
+    return !isReference(instance);
   }
-  const directives = getDirectiveTokens(node);
-  const all = node.providerTokens;
-  const tokens = all.slice(0, all.length - directives.length);
-  let slot = tokens.indexOf(token);
-  if (token !== undefined && slot === -1) {
+  const boundary = getDirectiveStart(injector._tNode, all.length);
+  let slot = all.indexOf(token);
+  // A directive is local unless an earlier provider uses the same token.
+  if (token !== undefined && (slot === -1 || slot >= boundary)) {
     return true;
   }
+  const primitive = !isReference(instance);
+  const ivy = getIvyDirectives(node)!;
+  const directives = all.slice(boundary);
+  const tokens = all.slice(0, boundary);
   // Ivy registers view providers first. Public and private registrations can each own the same token.
   const end = ivy.node.directiveStart;
   const start = end - tokens.length;

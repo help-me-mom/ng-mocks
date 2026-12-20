@@ -56,10 +56,11 @@ MockInstance(Service, 'propName', jest.fn(), 'get')
 
 If we pass a callback as the second parameter to **MockInstance**,
 then we have access to the instance and to the related injector.
+The following examples use `injector!` because Angular creates these providers.
 
 ```ts
 MockInstance(Service, (instance, injector) => {
-  instance.prop1 = injector.get(SOME_TOKEN);
+  instance.prop1 = injector!.get(SOME_TOKEN);
   instance.method1 = jasmine.createSpy().and.returnValue(5);
   instance.method2 = value => (instance.prop2 = value);
 });
@@ -73,7 +74,7 @@ then the returned value will be applied to the instance.
 ```ts
 // with injector and spies
 MockInstance(Service, (instance, injector) => ({
-  prop1: injector.get(SOME_TOKEN),
+  prop1: injector!.get(SOME_TOKEN),
   method1: jasmine.createSpy().and.returnValue(5),
   method2: value => (instance.prop2 = value),
 }));
@@ -92,7 +93,7 @@ In case of tokens, a callback should return the token value.
 
 ```ts
 MockInstance(TOKEN, (instance, injector) => {
-  return injector.get(SOME_OTHER_TOKEN);
+  return injector!.get(SOME_OTHER_TOKEN);
 });
 MockInstance(TOKEN, () => true);
 ```
@@ -116,7 +117,7 @@ In such a case, [`MockInstance.remember()`](#remember) and [`MockInstance.restor
 ### Restore
 
 `MockInstance.restore()` discards mock customizations starting from the last known checkpoint.
-The operation can be repeated unless there is a checkpoint.
+Each call restores one checkpoint. A call without a checkpoint has no effect.
 
 ### Example
 
@@ -188,15 +189,18 @@ afterEach(() => MockReset());
 
 ## Overriding customization
 
-Every call of `MockInstance` overrides the previous callback.
+Callbacks run in the order you register them.
+A later callback can override a member set by an earlier callback.
+For an injection token, each callback receives the value from the previous callback.
+
 `MockInstance` can be called anywhere,
 whereas the **suggested usage** is to use [`MockInstance.scope`](#scope)
 and to call `MockInstance` in `beforeEach` or in `it`,
 then the callback has its effect only during the current spec.
 
 ```ts
-// Defining the scope for this suite.
-MockInstance.scope();
+// Restore the suite default after each test and remove it after the suite.
+MockInstance.scope('all');
 
 // Defining default customization for a token.
 beforeAll(() => MockInstance(TOKEN, () => true));
