@@ -159,7 +159,8 @@
 ## Fix Scope Review
 
 - For a release audit, follow the [release audit skill](.agents/skills/audit-release/SKILL.md).
-  It covers the public API, verification by the original reviewers and independent reviews before a PR.
+  Keep the original reviewers for rechecks. Start a fresh round only after they clear the candidate.
+  Honor an explicit checkpoint or stop request. Report any remaining review gaps.
 - Read the original report separately from later comments. Identify the observed failure and the reporter's proposed
   cause. Compare the reported revision with prior fixes and current `upstream/main`. A related fix or a passing
   adjacent case leaves an unreproduced report unverified.
@@ -868,9 +869,12 @@
   `sh test.sh a5es5`.
 - Similar component, directive, service, or module definitions in separate specs provide isolation. Do not combine
   files or share fixtures solely to remove these definitions.
-- Before adding or removing a case, compare its setup, action, assertions, and relevant state with existing tests.
-  Remove duplicate or subsumed cases, or expand an existing focused case when it covers the same contract.
-  Preserve distinct API, lifecycle, cache, side-effect, and compatibility checks.
+- Compare the setup, action, assertions and state with existing tests on upstream and in the latest release.
+  Check renamed or moved cases. Preserve existing specs and add separate regressions.
+  Get maintainer approval before changing an existing case, except for matcher interference below.
+- You can correct or combine cases you added in the current change. Preserve each distinct API, lifecycle,
+  cache, side-effect and compatibility check. Verify that the corrected regression still catches the original
+  defect. Run it in isolation and in the full suite. Explain why the correction was necessary.
 - Reduce repeated coverage. Keep independent cases out of a single assertion-heavy `it`. Use a short comment for
   non-obvious coverage when helpful. Keep the executable assertions.
 - Never add test helper functions. Write setup, actions, and assertions inline. Repeat short blocks when needed
@@ -963,6 +967,8 @@
 - You may skip tests for docs-only or agent-guidance-only changes. State this in the final summary if you skip them.
 - Report CI status for the current PR head. If the task requires green CI, wait for all required jobs.
   Resolve failures within scope or report the specific blocker. Local results and earlier commits cannot confirm the current status.
+- For timing discrepancies and runner failures, use the [release validation procedure](.agents/skills/audit-release/references/validation.md).
+  Report local and CI results separately. Identify the affected profile and build.
 - While CI runs, inspect security-tool findings, including `Code scanning results / CodeQL`. Check comments from
   the verified GitHub Advanced Security app (`github-advanced-security[bot]`). Fix valid findings.
   Confirm resolution on the current PR head, even when checks are green.

@@ -1,0 +1,80 @@
+# Validate a release candidate
+
+## Select checks from the change
+
+Use the [Docker rules](../../../../AGENTS.md#docker-only-execution) and
+[validation requirements](../../../../AGENTS.md#validation-expectations). Replace `ngmocks_audit_example`
+with the worktree's unique project name. Install dependencies through `sh compose.sh <target>`.
+Serialize installations across worktrees. Run wrappers that rebuild or copy `dist/libs/ng-mocks`
+one at a time in each worktree. A different Compose project name does not isolate a shared directory.
+
+1. Run the focused public reproduction before and after the change. Include the closest working case
+   and check side effects. Keep the failing evidence. Run the full affected suites after a focused pass.
+2. Select targets from [spread rules](../../../../test-spread.conf) and
+   [app rules](../../../../test-spread-app.conf). Check the first supported compiler, feature boundaries,
+   engine transitions and latest supported profiles. Use the [test requirements](../../../../AGENTS.md#test-style).
+   Root transpilation alone can miss compiler errors. Confirm that compiled profiles actually ran the case.
+3. Follow the [cache procedure](../../../../AGENTS.md#angular-cli-cache) before final compatibility runs.
+   If a result contradicts the source, verify the package copied into that target. Check the Angular 13
+   exception before moving a cache. Keep results from different candidates separate.
+
+Examples for affected targets follow. Use `root` for root changes and `coverage` for core behavior.
+Use `jest` for package entry points. Run `e2e` for affected integrations or mixed TestBed benchmarks.
+
+```sh
+COMPOSE_PROJECT_NAME=ngmocks_audit_example sh test.sh root
+COMPOSE_PROJECT_NAME=ngmocks_audit_example sh test.sh coverage
+COMPOSE_PROJECT_NAME=ngmocks_audit_example sh test.sh a5es5
+COMPOSE_PROJECT_NAME=ngmocks_audit_example sh test.sh a11
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm a22 npm run ng -- cache clean
+COMPOSE_PROJECT_NAME=ngmocks_audit_example sh test.sh a22
+COMPOSE_PROJECT_NAME=ngmocks_audit_example sh test.sh jest
+COMPOSE_PROJECT_NAME=ngmocks_audit_example sh test.sh e2e
+```
+
+Check the current coverage summary and `test-reports/coverage/lcov.info` before using individual HTML
+reports. Old pages for removed files can remain. Keep workloads, timeouts and thresholds unchanged.
+
+## Compare performance
+
+Run [benchmarks](../../../../CONTRIBUTING.md#runtime-performance) without concurrent builds or test runs.
+Repeat a failure on the unchanged base and
+candidate in isolated worktrees with the same configuration. Record the workload, times and ratios.
+For a suspected repeated operation, add a deterministic regression in the functional suite, as in
+[directive token reads](../../../../tests/ng-mocks-find-instances/directive-tokens.spec.ts).
+
+The [performance job](../../../../.circleci/config.yml) starts a separate test run for each suite.
+Check its current commands. Run them separately to reproduce CI.
+
+```sh
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUITE=tests-performance/test.spec.ts ng-mocks npm run test
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUITE=tests-performance/test-bed.spec.ts ng-mocks npm run test
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUITE=tests-performance/mock-builder.spec.ts ng-mocks npm run test
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUITE=tests-performance/mock-render.spec.ts ng-mocks npm run test
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUITE=tests-performance/lookup.spec.ts ng-mocks npm run test
+```
+
+The [combined run](../../../../karma.conf.ts) shares one browser across suites.
+Record its result separately. Investigate discrepancies, including order effects and shared state.
+Do not infer a cause from timing alone.
+
+```sh
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUITE=perf ng-mocks npm run test
+```
+
+## Investigate a failure and finish
+
+- Identify the first failing step, profile, runtime and artifact. Separate assertion and compiler
+  failures from stale output, resource exhaustion or a blocked downstream job.
+  [Local spread runs](../../../../test.sh) use `build:dev`. Check the production build and job split
+  in CI before comparing them. For an Angular 8 Jest heap failure, record the ES target and whether
+  the runner completed. Passing Jasmine tests cannot verify an interrupted Jest run.
+- Report the failed command and remaining checks. Discuss a workaround before changing a runner,
+  heap setting or cache. Continue independent checks. Rerun the affected wrapper after a correction.
+- Run [quality checks](../../../../AGENTS.md#code-quality-commands) after functional validation.
+  Keep normal hooks enabled. Follow [PR guidance](../../../../AGENTS.md#pull-request-quality).
+  Keep exact commands and results in work notes.
+- Record the PR head and its workflow after each push. Inspect the jobs behind the aggregate
+  `Testing` check. If a prerequisite fails, inspect it first. Check CodeQL findings and verified
+  GitHub Advanced Security comments even when the status is green. Confirm fixes on the current head.
+  Wait for all required jobs when green CI is requested. Recheck the head before reporting results.
