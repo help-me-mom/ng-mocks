@@ -29,13 +29,11 @@ class Owner {
  */
 describe('root-providers:declaration-retained-flush', () => {
   it('does not apply a later declaration setting to an earlier kept sibling', () => {
-    @Component({
-      standalone: true,
-      host: { 'data-provider': 'retained-sibling' },
-      template: '',
-    })
+    @Component({ standalone: true, template: '' })
     class Sibling {
       public readonly value = inject(Lifetime);
+
+      public siblingRetainedProviders() {}
     }
 
     TestBed.configureTestingModule({

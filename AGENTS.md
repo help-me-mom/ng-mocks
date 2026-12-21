@@ -872,6 +872,9 @@
   `sh test.sh a5es5`.
 - Similar component, directive, service, or module definitions in separate specs provide isolation. Do not combine
   files or share fixtures solely to remove these definitions.
+- For an Angular component ID collision (NG0912) in a spec, add a uniquely named empty public method to
+  the fixture. Include the class and scenario in its name. Preserve the selector, host attributes and bindings.
+  Follow the [global replacement specs](tests/ng-mocks-global-replace/test.component.spec.ts).
 - Compare the setup, action, assertions and state with existing tests on upstream and in the latest release.
   Check renamed or moved cases. Preserve existing specs and add separate regressions.
   Get maintainer approval before changing an existing case, except for matcher interference below.

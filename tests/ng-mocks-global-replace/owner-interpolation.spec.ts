@@ -23,10 +23,11 @@ class EditOptionsComponent {
 @Component({
   selector: 'button[edit],button.action',
   ['standalone' as never]: false,
-  host: { 'data-replacement': 'custom-interpolation' },
   template: '<edit-options></edit-options>',
 })
-class EditReplacementComponent {}
+class EditReplacementComponent {
+  public editReplacementComponentCustomInterpolation() {}
+}
 
 @Component({
   selector: 'edit-page',

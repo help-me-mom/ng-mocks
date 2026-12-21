@@ -10,12 +10,13 @@ import { isMockOf, MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 class ChildComponent {}
 
 @Component({
-  host: { 'data-cache': 'shallow-defaults' },
   imports: [ChildComponent],
   standalone: true,
   template: '<cache-child></cache-child>',
 })
-class TargetComponent {}
+class TargetComponent {
+  public targetComponentShallowDefaults() {}
+}
 
 /**
  * An undefined shallow option must follow the current default.

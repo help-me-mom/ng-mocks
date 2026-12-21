@@ -22,7 +22,7 @@ class TargetService {
 
 /**
  * A spy can reach a token through a callback, a wrapper or a collection.
- * Only changes to a captured spy should invalidate the cached module.
+ * When the spy factory changes, rebuild for captured spies and results that cannot be inspected.
  */
 describe('auto-spy:callbacks', () => {
   ngMocks.ignoreOnConsole('warn');

@@ -86,10 +86,15 @@ describe('issue-15719:builder reuse with ngMocks.faster', () => {
 
     it('keeps the original build result for the next caller', async () => {
       const builder = MockBuilder(null, TargetModule);
-      const first = await builder.then(() => 'mapped');
+      let original: object | undefined;
+      const first = await builder.then(value => {
+        original = value;
+        return 'mapped';
+      });
       expect(first).toBe('mapped');
 
       const result = await builder;
+      expect(result === original).toBe(true);
       expect(typeof result).toBe('object');
       expect(result.testBed).toBeDefined();
     });

@@ -2,6 +2,7 @@ import {
   Component,
   Injectable,
   InjectionToken,
+  Injector,
   NgModule,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -27,18 +28,20 @@ class Source {}
 @Component({
   selector: 'issue-15719-cache-source',
   ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-  host: { 'data-replacement': 'first' },
   template: 'first',
 })
-class First {}
+class First {
+  public firstGlobalCache() {}
+}
 
 @Component({
   selector: 'issue-15719-cache-source',
   ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-  host: { 'data-replacement': 'second' },
   template: 'second',
 })
-class Second {}
+class Second {
+  public secondGlobalCache() {}
+}
 
 @NgModule({ declarations: [Source], exports: [Source] })
 class SourceModule {}
@@ -254,6 +257,12 @@ describe('issue-15719:effective global policies', () => {
           ),
         ),
       ).toBe('second');
+      expect(ngMocks.get(Source)).toBe(supplied);
+
+      const injector = ngMocks.get(Injector);
+      TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(Injector) === injector).toBe(true);
       expect(ngMocks.get(Source)).toBe(supplied);
     });
   });

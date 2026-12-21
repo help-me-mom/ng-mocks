@@ -417,10 +417,11 @@ describe('ng-mocks-global-replace:classic owner', () => {
     @Component({
       selector: 'page-item',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'page-item' },
       template: 'replacement',
     })
-    class PageItemReplacementComponent {}
+    class PageItemReplacementComponent {
+      public pageItemReplacementComponentClassicOwner() {}
+    }
     @Component({
       selector: 'source-list',
       ['standalone' as never]: false,
@@ -535,10 +536,11 @@ describe('ng-mocks-global-replace:classic owner', () => {
     @Component({
       selector: 'order-row',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'classic-order-row' },
       template: '<price-badge></price-badge>',
     })
-    class OrderReplacementComponent {}
+    class OrderReplacementComponent {
+      public orderReplacementComponentClassicOwner() {}
+    }
     @NgModule({
       declarations: [OrderRowComponent, PriceBadgeComponent],
       exports: [OrderRowComponent, PriceBadgeComponent],
@@ -651,10 +653,11 @@ describe('ng-mocks-global-replace:classic owner', () => {
     @Component({
       selector: 'plugin-row',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'plugin-row' },
       template: 'replacement',
     })
-    class PluginRowReplacementComponent {}
+    class PluginRowReplacementComponent {
+      public pluginRowReplacementComponentPluginOwner() {}
+    }
     @NgModule({
       declarations: [PluginRowComponent],
       exports: [PluginRowComponent],
@@ -1471,17 +1474,19 @@ describe('ng-mocks-global-replace:classic owner', () => {
     @Component({
       selector: 'page-header',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'page-header' },
       template: 'top',
     })
-    class TopComponent {}
+    class TopComponent {
+      public topComponentPageHeader() {}
+    }
     @Component({
       selector: 'page-footer',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'page-footer' },
       template: 'bottom',
     })
-    class BottomComponent {}
+    class BottomComponent {
+      public bottomComponentPageFooter() {}
+    }
     @NgModule({
       declarations: [HeaderComponent],
       exports: [HeaderComponent],

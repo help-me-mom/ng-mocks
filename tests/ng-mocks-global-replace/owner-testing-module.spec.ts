@@ -28,10 +28,11 @@ class ContentReplacementComponent {}
 @Component({
   selector: 'private-label',
   ['standalone' as never]: false,
-  host: { 'data-owner': 'testing-module-scope' },
   template: 'owner',
 })
-class LabelComponent {}
+class LabelComponent {
+  public labelComponentTestingModule() {}
+}
 
 @Component({
   selector: 'test-label',

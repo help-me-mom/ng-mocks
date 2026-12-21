@@ -50,12 +50,13 @@ describe('routing-resolver:page aliases', () => {
 
     @Component({
       standalone: true,
-      host: { 'data-route': 'alias-shell' },
       imports: [RouterOutlet],
       template: '<router-outlet></router-outlet>',
       providers: [{ provide: LoggerPort, useClass: LoggerService }],
     })
-    class ShellComponent {}
+    class ShellComponent {
+      public shellComponentPageAliases() {}
+    }
 
     TestBed.configureTestingModule({
       imports: [ShellComponent],

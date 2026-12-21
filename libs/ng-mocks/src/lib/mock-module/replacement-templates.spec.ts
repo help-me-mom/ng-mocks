@@ -28,10 +28,11 @@ describe('replacement templates', () => {
     @Component({
       selector: 'page-item',
       standalone: false,
-      host: { 'data-replacement': 'pending-template' },
       template: 'replacement',
     })
-    class ReplacementComponent {}
+    class ReplacementComponent {
+      public replacementComponentPendingTemplate() {}
+    }
     @Component({
       selector: 'app-page',
       standalone: false,

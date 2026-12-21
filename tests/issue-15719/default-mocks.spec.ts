@@ -1,4 +1,4 @@
-import { InjectionToken } from '@angular/core';
+import { InjectionToken, Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
@@ -65,11 +65,13 @@ describe('issue-15719:default mocks', () => {
         });
       ngMocks.defaultMock(TOKEN, () => 'current');
       await builder;
+      const injector = ngMocks.get(Injector);
       expect(ngMocks.get(TOKEN)).toBe('current');
       TestBed.resetTestingModule();
 
       ngMocks.defaultMock(UNUSED, () => 'unused');
       await builder;
+      expect(ngMocks.get(Injector) === injector).toBe(true);
       expect(ngMocks.get(TOKEN)).toBe('current');
       expect(compilations).toBe(1);
     });

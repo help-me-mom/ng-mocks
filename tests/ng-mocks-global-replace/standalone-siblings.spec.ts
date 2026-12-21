@@ -16,10 +16,11 @@ class ChildComponent {}
 @Component({
   selector: 'test-child',
   standalone: false,
-  host: { 'data-replacement': 'standalone-sibling' },
   template: 'replacement',
 })
-class ReplacementComponent {}
+class ReplacementComponent {
+  public replacementComponentStandaloneSibling() {}
+}
 
 @Component({
   selector: 'test-page',

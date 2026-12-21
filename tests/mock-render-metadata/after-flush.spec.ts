@@ -3,12 +3,10 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockRender, ngMocks } from 'ng-mocks';
 
-@Component({
-  standalone: true,
-  host: { 'data-page': 'after-flush' },
-  template: 'page',
-})
-class PageComponent {}
+@Component({ standalone: true, template: 'page' })
+class PageComponent {
+  public pageComponentAfterFlush() {}
+}
 
 /**
  * A previous TestBed root could affect the next selectorless render.

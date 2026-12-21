@@ -25,10 +25,11 @@ class EditOptionsComponent {}
 @Component({
   selector: 'button[edit]',
   ['standalone' as never]: false,
-  host: { 'data-replacement': 'template-override' },
   template: '<edit-options></edit-options>',
 })
-class EditReplacementComponent {}
+class EditReplacementComponent {
+  public editReplacementComponentTemplateOverride() {}
+}
 
 @Component({
   selector: 'edit-page',

@@ -26,10 +26,11 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     @Component({
       selector: 'g[chartLegend]',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'chart-legend' },
       template: '<svg:text>Replacement</svg:text>',
     })
-    class LegendReplacementComponent {}
+    class LegendReplacementComponent {
+      public legendReplacementComponentChartLegend() {}
+    }
     @Component({
       selector: 'chart-page',
       ['standalone' as never]: false,
@@ -96,10 +97,11 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     @Component({
       selector: 'a[href]',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'chart-link' },
       template: '<svg:text>Replacement</svg:text>',
     })
-    class LinkReplacementComponent {}
+    class LinkReplacementComponent {
+      public linkReplacementComponentChartLink() {}
+    }
     @Component({
       selector: 'link-page',
       ['standalone' as never]: false,
@@ -151,12 +153,13 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     @Component({
       selector: 'button[activeChange]',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'toggle-output' },
       template: 'replacement',
     })
     class ToggleReplacementComponent {
       @Input() public active = false;
       @Output() public activeChange = new EventEmitter<boolean>();
+
+      public toggleReplacementComponentToggleOutput() {}
     }
     @Component({
       selector: 'toggle-page',
@@ -215,10 +218,11 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     @Component({
       selector: 'button[title="Save & close"]',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'decoded-title' },
       template: '<edit-options></edit-options>',
     })
-    class EditReplacementComponent {}
+    class EditReplacementComponent {
+      public editReplacementComponentDecodedTitle() {}
+    }
     @Component({
       selector: 'edit-page',
       ['standalone' as never]: false,
@@ -276,10 +280,11 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     @Component({
       selector: 'button[edit]',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'textarea' },
       template: '<edit-options></edit-options>',
     })
-    class EditReplacementComponent {}
+    class EditReplacementComponent {
+      public editReplacementComponentTextarea() {}
+    }
     @Component({
       selector: 'edit-page',
       ['standalone' as never]: false,
@@ -346,10 +351,11 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     @Component({
       selector: 'button[edit]',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'non-bindable' },
       template: '<edit-options></edit-options>',
     })
-    class EditReplacementComponent {}
+    class EditReplacementComponent {
+      public editReplacementComponentNonBindable() {}
+    }
     @Component({
       selector: 'edit-page',
       ['standalone' as never]: false,
@@ -410,11 +416,12 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     @Component({
       selector: 'button[uploaded]',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'upload-output' },
       template: 'replacement',
     })
     class UploadButtonReplacementComponent {
       @Output() public uploaded = new EventEmitter<void>();
+
+      public uploadButtonReplacementComponentUploadOutput() {}
     }
     @Component({
       selector: 'upload-host',
@@ -469,10 +476,11 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     @Component({
       selector: 'file-item',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'file-item' },
       template: '<file-icon></file-icon>',
     })
-    class FileReplacementComponent {}
+    class FileReplacementComponent {
+      public fileReplacementComponentFileItem() {}
+    }
     @NgModule({
       declarations: [FileItemComponent, FileIconComponent],
       exports: [FileItemComponent, FileIconComponent],
@@ -505,10 +513,11 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     class PageTitleComponent {}
     @Component({
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'selectorless-page' },
       template: '<page-title></page-title>',
     })
-    class PageReplacementComponent {}
+    class PageReplacementComponent {
+      public pageReplacementComponentSelectorlessPage() {}
+    }
     @NgModule({
       declarations: [PageComponent, PageTitleComponent],
       exports: [PageComponent, PageTitleComponent],
@@ -672,10 +681,11 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     @Component({
       selector: 'order-row',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'row-prefix' },
       template: '<price-badge></price-badge>',
     })
-    class OrderReplacementComponent {}
+    class OrderReplacementComponent {
+      public orderReplacementComponentRowPrefix() {}
+    }
     @NgModule({
       declarations: [
         OrderRowComponent,
@@ -724,10 +734,11 @@ describe('ng-mocks-global-replace:owner selectors', () => {
     @Component({
       selector: 'button[yt-upload]',
       ['standalone' as never]: false,
-      host: { 'data-replacement': 'upload-attribute' },
       template: '<upload-options></upload-options>',
     })
-    class UploadReplacementComponent {}
+    class UploadReplacementComponent {
+      public uploadReplacementComponentUploadAttribute() {}
+    }
     @Component({
       selector: 'upload-page',
       ['standalone' as never]: false,

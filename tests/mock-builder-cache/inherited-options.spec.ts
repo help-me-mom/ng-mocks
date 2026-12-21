@@ -14,13 +14,14 @@ class RootService {}
 class ChildComponent {}
 
 @Component({
-  host: { 'data-cache': 'inherited-options' },
   imports: [ChildComponent],
   standalone: true,
   template: '<options-child></options-child>',
 })
 class TargetComponent {
   public constructor(public readonly service: RootService) {}
+
+  public targetComponentInheritedOptions() {}
 }
 
 class Options {

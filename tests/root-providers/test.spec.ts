@@ -171,6 +171,7 @@ describe('root-providers', () => {
 
   describe('mock', () => {
     ngMocks.faster();
+    ngMocks.throwOnConsole('warn');
 
     beforeEach(() =>
       MockBuilder(TargetComponent, TargetModule).keep(
@@ -207,6 +208,7 @@ describe('root-providers', () => {
 
   describe('mock as dependency', () => {
     ngMocks.faster();
+    ngMocks.throwOnConsole('warn');
 
     beforeEach(() =>
       MockBuilder(TargetComponent, TargetModule).mock(
@@ -229,6 +231,14 @@ describe('root-providers', () => {
         '"provided:"',
       );
       expect(fixture.nativeElement.innerHTML).toContain('"token:"');
+    });
+
+    it('shares the root mock across constructor and injector lookups', () => {
+      const target =
+        MockRender(TargetComponent).point.componentInstance;
+      const service = ngMocks.get(TargetService);
+      expect(target.service).toBe(service);
+      expect(target.injected).toBe(service);
     });
   });
 

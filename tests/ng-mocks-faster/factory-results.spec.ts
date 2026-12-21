@@ -508,6 +508,14 @@ describe('ngMocks.faster:factory results', () => {
       expect(ngMocks.get(TargetService) === service).toBe(true);
       expect(ngMocks.get(TargetService).read()).toBe('fixed');
       expect(console.warn).not.toHaveBeenCalled();
+
+      // The cache cannot inspect the proxy, so the next run must rebuild with the same precise service.
+      TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(TargetService) === service).toBe(true);
+      expect(ngMocks.get(TargetService).read()).toBe('fixed');
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 

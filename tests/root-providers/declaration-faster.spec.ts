@@ -26,7 +26,7 @@ class BrokenModule {
 
 /**
  * A failed module or a retained injector can affect a later declaration mock.
- * Check failed creation and both teardown policies in independent TestBed scopes.
+ * Isolate failed creation. Reuse the compiled owner across both injector teardown policies.
  */
 describe('root-providers:declaration faster:failed module creation', () => {
   ngMocks.faster();
@@ -40,12 +40,12 @@ describe('root-providers:declaration faster:failed module creation', () => {
   });
 });
 
-describe('root-providers:declaration faster:retained injector', () => {
+describe('root-providers:declaration faster:owner teardown', () => {
   ngMocks.faster();
   ngMocks.throwOnConsole('warn');
 
   it('keeps the previous runtime mock available when the old injector is retained', async () => {
-    await MockBuilder(Owner);
+    const compiled = await MockBuilder(Owner);
     TestBed.configureTestingModule({
       teardown: { destroyAfterEach: false },
     });
@@ -57,21 +57,20 @@ describe('root-providers:declaration faster:retained injector', () => {
       ngMocks.flushTestBed();
       const next =
         TestBed.createComponent(Owner).componentInstance.value;
+      expect(isMockOf(next, Lifetime)).toBe(true);
       expect(next).not.toBe(mock);
       expect(injector.get(Lifetime)).toBe(mock);
       expect(TestBed.inject(Lifetime)).toBe(next);
+
+      TestBed.resetTestingModule();
+      expect((await MockBuilder(Owner)) === compiled).toBe(true);
     } finally {
       injector.destroy();
     }
   });
-});
-
-describe('root-providers:declaration faster:destroyed injector', () => {
-  ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('leaves the old injector destroyed after flushing a cached module', async () => {
-    await MockBuilder(Owner);
+    const compiled = await MockBuilder(Owner);
     TestBed.configureTestingModule({
       teardown: { destroyAfterEach: true },
     });
@@ -87,5 +86,8 @@ describe('root-providers:declaration faster:destroyed injector', () => {
       TestBed.createComponent(Owner).componentInstance.value;
     expect(isMockOf(next, Lifetime)).toBe(true);
     expect(next).not.toBe(mock);
+
+    TestBed.resetTestingModule();
+    expect((await MockBuilder(Owner)) === compiled).toBe(true);
   });
 });
