@@ -8,6 +8,9 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
+
 @Injectable()
 class TargetService {
   public read(): string {
@@ -45,7 +48,7 @@ const GROUP = new InjectionToken<{ group: ClientGroup }>('group');
  * Check that relevant changes rebuild the module without reading unrelated getters.
  */
 describe('ngMocks.faster:factory results', () => {
-  ngMocks.throwOnConsole('warn');
+  ngMocks.ignoreOnConsole('warn');
 
   beforeEach(() => ngMocks.autoSpy('default'));
   afterEach(() => {
@@ -75,12 +78,15 @@ describe('ngMocks.faster:factory results', () => {
 
       await builder;
       expect(ngMocks.get(TargetService)).toBe(initial);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       shape.read = () => 'second';
       await builder;
       expect(ngMocks.get(TargetService).read()).toBe('second');
       expect(initial.read()).toBe('first');
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -104,11 +110,14 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(TargetService)).toBe(previous);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       shape.read = () => 'second';
       await builder;
       expect(ngMocks.get(TargetService).read()).toBe('second');
       expect(previous.read()).toBe('first');
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -129,12 +138,15 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(api)).toBe(previous);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       source.refresh = () => 'real';
       await builder;
       expect(ngMocks.get(api).refresh!()).toBeUndefined();
       expect(previous.refresh).toBeUndefined();
       expect(source.refresh()).toBe('real');
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -151,6 +163,7 @@ describe('ngMocks.faster:factory results', () => {
 
       await builder;
       expect(ngMocks.get(GROUP)).toBe(previous);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -163,6 +176,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -184,6 +199,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(CLIENT).getClient()).toBe(previous);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -193,6 +209,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -217,6 +235,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(FACTORY)).toBe(initial);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -228,6 +247,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -247,6 +268,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(await ngMocks.get(PENDING)).toBe(previous);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -257,6 +279,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -283,6 +307,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(ClientFactory)).toBe(initial);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -294,6 +319,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -313,6 +340,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(TargetService)).toBe(initial);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -322,6 +350,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -341,6 +371,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(TargetService)).toBe(initial);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -350,6 +381,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -369,6 +402,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(TargetService)).toBe(initial);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -378,6 +412,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -397,6 +433,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(TargetService)).toBe(initial);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -406,6 +443,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -428,6 +467,7 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -451,6 +491,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(TargetService)).toBe(initial);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -460,6 +501,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -486,6 +529,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get('count')).toBe(0);
       expect(compilations).toBe(1);
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -508,12 +552,15 @@ describe('ngMocks.faster:factory results', () => {
       expect((await builder) === compiled).toBe(true);
       expect(ngMocks.get(TargetService) === service).toBe(true);
       expect(ngMocks.get(TargetService).read()).toBe('fixed');
+      expect(console.warn).not.toHaveBeenCalled();
 
       // The cache cannot inspect the proxy, so the next run must rebuild with the same precise service.
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(false);
       expect(ngMocks.get(TargetService) === service).toBe(true);
       expect(ngMocks.get(TargetService).read()).toBe('fixed');
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -541,6 +588,7 @@ describe('ngMocks.faster:factory results', () => {
       // Formatting either object in the matcher would read the getter.
       expect(ngMocks.get(API) === initial).toBe(true);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -552,6 +600,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -571,6 +621,7 @@ describe('ngMocks.faster:factory results', () => {
       await builder;
       expect(ngMocks.get(CLIENT)).toBe(initial);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -581,6 +632,8 @@ describe('ngMocks.faster:factory results', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 });

@@ -8,6 +8,9 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
+
 class TargetService {
   public read(): string {
     return 'original';
@@ -31,7 +34,7 @@ const API = new InjectionToken<{ client: Client }>('api');
  * Check that a factory change invalidates the cached client even through a nested provider.
  */
 describe('ngMocks.faster:private client', () => {
-  ngMocks.throwOnConsole('warn');
+  ngMocks.ignoreOnConsole('warn');
 
   beforeEach(() => ngMocks.autoSpy('default'));
   afterEach(() => {
@@ -53,6 +56,7 @@ describe('ngMocks.faster:private client', () => {
       await builder;
       expect(ngMocks.get(CLIENT).getClient()).toBe(previous);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -62,6 +66,8 @@ describe('ngMocks.faster:private client', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -81,6 +87,7 @@ describe('ngMocks.faster:private client', () => {
       await builder;
       expect(ngMocks.get(CLIENT)).toBe(previous);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -92,6 +99,8 @@ describe('ngMocks.faster:private client', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -108,6 +117,7 @@ describe('ngMocks.faster:private client', () => {
       await builder;
       expect(ngMocks.get(API).client.getClient()).toBe(previous);
 
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -119,6 +129,8 @@ describe('ngMocks.faster:private client', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 });

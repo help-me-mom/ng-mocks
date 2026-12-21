@@ -2,7 +2,7 @@ import { ComponentFixture, getTestBed, TestBed } from '@angular/core/testing';
 
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
-import mockHelperFasterInstall, { trackModuleUse } from './mock-helper.faster-install';
+import mockHelperFasterInstall from './mock-helper.faster-install';
 import mockHelperFlushTestBed from './mock-helper.flush-test-bed';
 
 const resetFixtures = (id: never) => {
@@ -57,14 +57,14 @@ const idRemove = (id: any) => {
 export default () => {
   mockHelperFasterInstall();
 
-  const idAll = { reused: false };
+  const idAll = {};
   const idEach = {};
 
   beforeAll(() => {
     if (ngMocksUniverse.global.has('bullet:customized')) {
       TestBed.resetTestingModule();
     }
-    ngMocksUniverse.global.set('bullet', idAll);
+    ngMocksUniverse.global.set('bullet', true);
     idAdd(idAll);
   });
 
@@ -72,7 +72,6 @@ export default () => {
     idAdd(idEach);
   });
   afterEach(() => {
-    trackModuleUse(idAll);
     idRemove(idEach);
   });
 
@@ -84,10 +83,7 @@ export default () => {
       errors.push(error);
     }
     // A completed inner suite must leave its outer suite's fixture and module alive.
-    const active = ngMocksUniverse.global.get('bullet:stack:id');
-    if (active) {
-      ngMocksUniverse.global.set('bullet', active);
-    } else {
+    if (!ngMocksUniverse.global.has('bullet:stack:id')) {
       ngMocksUniverse.global.delete('bullet');
       // Native overrides can change the compiler without calling configureTestingModule.
       try {

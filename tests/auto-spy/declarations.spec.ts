@@ -54,7 +54,7 @@ class TargetCard {
  * Check that changing the factory only rebuilds a module that retains an affected spy.
  */
 describe('auto-spy:declarations', () => {
-  ngMocks.throwOnConsole('warn');
+  ngMocks.ignoreOnConsole('warn');
   MockInstance.scope();
 
   beforeEach(() => ngMocks.autoSpy('default'));
@@ -76,6 +76,7 @@ describe('auto-spy:declarations', () => {
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
       expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -98,6 +99,7 @@ describe('auto-spy:declarations', () => {
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
       expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -121,6 +123,7 @@ describe('auto-spy:declarations', () => {
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
       expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -144,6 +147,7 @@ describe('auto-spy:declarations', () => {
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
       expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -169,6 +173,7 @@ describe('auto-spy:declarations', () => {
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
       expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -199,6 +204,7 @@ describe('auto-spy:declarations', () => {
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
       expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -218,6 +224,7 @@ describe('auto-spy:declarations', () => {
       expect(ngMocks.get(token).__ngMocksCtor()).toBeUndefined();
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -227,6 +234,10 @@ describe('auto-spy:declarations', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(
+        'ngMocks.faster has zero effect due to changes in testing module between runs',
+      );
     });
   });
 });

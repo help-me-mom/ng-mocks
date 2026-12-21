@@ -3,6 +3,9 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
+
 const LABEL = new InjectionToken<string>('label');
 
 /**
@@ -12,7 +15,7 @@ const LABEL = new InjectionToken<string>('label');
  */
 describe('MockBuilder:factory receiver:prototype helper change', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
+  ngMocks.ignoreOnConsole('warn');
 
   it('uses the current helper on the factory prototype', async () => {
     class LabelProvider {
@@ -36,6 +39,7 @@ describe('MockBuilder:factory receiver:prototype helper change', () => {
     TestBed.resetTestingModule();
 
     expect((await builder) === compiled).toBe(true);
+    expect(console.warn).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
 
     ngMocks.stubMember(
@@ -48,12 +52,14 @@ describe('MockBuilder:factory receiver:prototype helper change', () => {
     expect(ngMocks.get(LABEL)).toBe(
       initial === 'initial' ? 'current' : 'unbound',
     );
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('MockBuilder:factory receiver:inherited helper change', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
+  ngMocks.ignoreOnConsole('warn');
 
   it('updates inherited helpers on a kept factory without reading unrelated getters', async () => {
     let reads = 0;
@@ -86,6 +92,7 @@ describe('MockBuilder:factory receiver:inherited helper change', () => {
     TestBed.resetTestingModule();
 
     expect((await builder) === compiled).toBe(true);
+    expect(console.warn).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
 
     ngMocks.stubMember(Labels.prototype, 'label', () => 'current');
@@ -94,12 +101,14 @@ describe('MockBuilder:factory receiver:inherited helper change', () => {
       initial === 'initial' ? 'current' : 'unbound',
     );
     expect(reads).toBe(0);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('MockBuilder:factory receiver:replaced factory method', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
+  ngMocks.ignoreOnConsole('warn');
 
   it('updates the factory method on a kept provider', async () => {
     class LabelProvider {
@@ -118,6 +127,7 @@ describe('MockBuilder:factory receiver:replaced factory method', () => {
     TestBed.resetTestingModule();
 
     expect((await builder) === compiled).toBe(true);
+    expect(console.warn).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
 
     ngMocks.stubMember(
@@ -127,6 +137,8 @@ describe('MockBuilder:factory receiver:replaced factory method', () => {
     );
     await builder;
     expect(ngMocks.get(LABEL)).toBe('updated');
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
@@ -149,6 +161,7 @@ describe('MockBuilder:factory receiver:inherited factory getter', () => {
     const builder = MockBuilder().keep(FactoryGetterModule);
     const compiled = await builder;
     expect(ngMocks.get(LABEL)).toBe('original');
+    expect(console.warn).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
 
     // The getter can change without a new provider, so reuse would be unsafe.
@@ -156,9 +169,7 @@ describe('MockBuilder:factory receiver:inherited factory getter', () => {
     expect((await builder) === compiled).toBe(false);
     expect(ngMocks.get(LABEL)).toBe('updated');
     expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(
-      'ngMocks.faster has zero effect due to changes in testing module between runs',
-    );
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 

@@ -349,10 +349,13 @@ describe('mock-helper.faster', () => {
     mockHelperFaster();
     beforeAllSpy.calls.first().args[0]();
     beforeAllSpy.calls.mostRecent().args[0]();
-    const active = ngMocksUniverse.global.get('bullet');
+    const active = ngMocksUniverse.global.get('bullet:stack:id');
 
     afterAllSpy.calls.first().args[0]();
-    expect(ngMocksUniverse.global.get('bullet')).toBe(active);
+    expect(ngMocksUniverse.global.has('bullet')).toBe(true);
+    expect(ngMocksUniverse.global.get('bullet:stack:id')).toBe(
+      active,
+    );
     afterAllSpy.calls.mostRecent().args[0]();
     expect(ngMocksUniverse.global.has('bullet')).toBe(false);
     expect(ngMocksUniverse.global.get('bullet:stack')).toEqual([]);
@@ -379,7 +382,6 @@ describe('mock-helper.faster', () => {
     afterAllSpy.calls.mostRecent().args[0]();
 
     expect(ngMocksUniverse.global.has('bullet')).toBe(true);
-    expect(ngMocksUniverse.global.get('bullet')).toBe(idAll);
     expect(ngMocksUniverse.global.get('bullet:stack')).toEqual([
       idAll,
     ]);

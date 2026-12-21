@@ -9,6 +9,9 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
+
 @Injectable()
 class TargetService {
   public read(): string {
@@ -38,7 +41,7 @@ const CLIENT = new InjectionToken<{ client: Client }>('client');
  * Check that a factory change refreshes the mock without an extra subscription.
  */
 describe('ngMocks.faster:observable', () => {
-  ngMocks.throwOnConsole('warn');
+  ngMocks.ignoreOnConsole('warn');
 
   beforeEach(() => ngMocks.autoSpy('default'));
   afterEach(() => {
@@ -62,6 +65,7 @@ describe('ngMocks.faster:observable', () => {
       TestBed.resetTestingModule();
       await builder;
       expect(ngMocks.get(API)).toBe(initial);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -73,6 +77,8 @@ describe('ngMocks.faster:observable', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -92,6 +98,7 @@ describe('ngMocks.faster:observable', () => {
       TestBed.resetTestingModule();
       await builder;
       expect(ngMocks.get(CLIENT).client).toBe(initial);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -107,6 +114,8 @@ describe('ngMocks.faster:observable', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 });

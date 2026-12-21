@@ -651,106 +651,129 @@ describe('MockBuilder:faster forwarded providers:resolved factory reuse', () => 
 
 describe('MockBuilder:faster forwarded providers:factory configuration changes', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes a factory when its own configuration changes', async () => {
-    let calls = 0;
-    const recipe = {
-      provide: FIRST,
-      label: 'initial',
-      useFactory(): string {
-        calls += 1;
-        // View Engine can invoke the factory without a receiver.
-        return this ? this.label : 'unbound';
-      },
-    };
-    const native = { ...recipe, label: 'current' };
-    TestBed.configureTestingModule({ providers: [native] });
-    const expected = ngMocks.get(FIRST);
-    TestBed.resetTestingModule();
-    calls = 0;
+    const warnings: string[][] = [];
+    const warn = console.warn;
+    try {
+      console.warn = (...args: string[]) => {
+        warnings.push(args);
+      };
+      let calls = 0;
+      const recipe = {
+        provide: FIRST,
+        label: 'initial',
+        useFactory(): string {
+          calls += 1;
+          // View Engine can invoke the factory without a receiver.
+          return this ? this.label : 'unbound';
+        },
+      };
+      const native = { ...recipe, label: 'current' };
+      TestBed.configureTestingModule({ providers: [native] });
+      const expected = ngMocks.get(FIRST);
+      TestBed.resetTestingModule();
+      calls = 0;
 
-    // Only the switch from native TestBed to MockBuilder precedes reuse.
-    const builder = MockBuilder().provide(recipe);
-    await builder;
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
-    const initial = ngMocks.get(FIRST);
-    expect(initial).toBe(
-      expected === 'current' ? 'initial' : expected,
-    );
-    TestBed.resetTestingModule();
+      const builder = MockBuilder().provide(recipe);
+      await builder;
+      expect(warnings).toEqual([[fasterWarning]]);
+      const initial = ngMocks.get(FIRST);
+      expect(initial).toBe(
+        expected === 'current' ? 'initial' : expected,
+      );
+      TestBed.resetTestingModule();
 
-    await builder;
-    expect(ngMocks.get(FIRST)).toBe(initial);
-    expect(calls).toBe(1);
-    TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(FIRST)).toBe(initial);
+      expect(calls).toBe(1);
+      expect(warnings).toEqual([[fasterWarning]]);
+      TestBed.resetTestingModule();
 
-    recipe.label = 'current';
-    await builder;
-    expect(ngMocks.get(FIRST)).toBe(expected);
-    expect(calls).toBe(2);
-    TestBed.resetTestingModule();
+      recipe.label = 'current';
+      await builder;
+      expect(ngMocks.get(FIRST)).toBe(expected);
+      expect(calls).toBe(2);
+      expect(warnings).toEqual([[fasterWarning], [fasterWarning]]);
+      TestBed.resetTestingModule();
 
-    const fresh = { ...recipe, label: 'initial' };
-    await MockBuilder().provide(fresh);
-    expect(ngMocks.get(FIRST)).toBe(initial);
-    expect(calls).toBe(3);
-    expect(console.warn).toHaveBeenCalledTimes(1);
+      const fresh = { ...recipe, label: 'initial' };
+      await MockBuilder().provide(fresh);
+      expect(ngMocks.get(FIRST)).toBe(initial);
+      expect(calls).toBe(3);
+    } finally {
+      console.warn = warn;
+    }
+    // Switching from native TestBed to the builder and changing each recipe require separate rebuilds.
+    expect(warnings).toEqual([
+      [fasterWarning],
+      [fasterWarning],
+      [fasterWarning],
+    ]);
   });
 });
 
 describe('MockBuilder:faster forwarded providers:symbol property changes', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes a forwarded factory when its symbol property changes', async () => {
-    const label = Symbol('label');
-    let calls = 0;
-    const recipe = {
-      provide: forwardRef(() => FIRST),
-      useFactory(): string {
-        calls += 1;
-        const field =
-          this && Object.getOwnPropertyDescriptor(this, label);
-        return field ? field.value : 'unbound';
-      },
-    };
-    const native = Object.assign(
-      { ...recipe },
-      { [label]: 'current' },
-    );
-    TestBed.configureTestingModule({ providers: [native] });
-    const expected = ngMocks.get(FIRST);
-    TestBed.resetTestingModule();
-    calls = 0;
+    const warnings: string[][] = [];
+    const warn = console.warn;
+    try {
+      console.warn = (...args: string[]) => {
+        warnings.push(args);
+      };
+      const label = Symbol('label');
+      let calls = 0;
+      const recipe = {
+        provide: forwardRef(() => FIRST),
+        useFactory(): string {
+          calls += 1;
+          const field =
+            this && Object.getOwnPropertyDescriptor(this, label);
+          return field ? field.value : 'unbound';
+        },
+      };
+      const native = Object.assign(
+        { ...recipe },
+        { [label]: 'current' },
+      );
+      TestBed.configureTestingModule({ providers: [native] });
+      const expected = ngMocks.get(FIRST);
+      TestBed.resetTestingModule();
+      calls = 0;
 
-    // Only the switch from native TestBed to MockBuilder precedes reuse.
-    Object.assign(recipe, { [label]: 'initial' });
-    const builder = MockBuilder().provide(recipe);
-    await builder;
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
-    const initial = ngMocks.get(FIRST);
-    expect(initial).toBe(
-      expected === 'current' ? 'initial' : expected,
-    );
-    TestBed.resetTestingModule();
+      Object.assign(recipe, { [label]: 'initial' });
+      const builder = MockBuilder().provide(recipe);
+      await builder;
+      expect(warnings).toEqual([[fasterWarning]]);
+      const initial = ngMocks.get(FIRST);
+      expect(initial).toBe(
+        expected === 'current' ? 'initial' : expected,
+      );
+      TestBed.resetTestingModule();
 
-    await builder;
-    expect(ngMocks.get(FIRST)).toBe(initial);
-    expect(calls).toBe(1);
-    TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(FIRST)).toBe(initial);
+      expect(calls).toBe(1);
+      expect(warnings).toEqual([[fasterWarning]]);
+      TestBed.resetTestingModule();
 
-    Object.assign(recipe, { [label]: 'current' });
-    await builder;
-    expect(ngMocks.get(FIRST)).toBe(expected);
-    expect(calls).toBe(2);
-    expect(console.warn).toHaveBeenCalledTimes(1);
+      Object.assign(recipe, { [label]: 'current' });
+      await builder;
+      expect(ngMocks.get(FIRST)).toBe(expected);
+      expect(calls).toBe(2);
+    } finally {
+      console.warn = warn;
+    }
+    // Switching from native TestBed to the builder and changing each recipe require separate rebuilds.
+    expect(warnings).toEqual([[fasterWarning], [fasterWarning]]);
   });
 });
 
 describe('MockBuilder:faster forwarded providers:class recipe token forwarding', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
+  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes a class recipe when its token becomes a forward reference', async () => {
     let calls = 0;
@@ -774,18 +797,21 @@ describe('MockBuilder:faster forwarded providers:class recipe token forwarding',
     await builder;
     expect(ngMocks.get(FIRST)).toBe(initial);
     expect(calls).toBe(1);
+    expect(console.warn).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
 
     recipe.provide = forwardRef(() => FIRST);
     await builder;
     expect(ngMocks.get(FIRST)).toBe('forwarded');
     expect(calls).toBe(2);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('MockBuilder:faster forwarded providers:object recipe token forwarding', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
+  ngMocks.ignoreOnConsole('warn');
 
   it('reuses an unchanged factory and refreshes it when the same recipe starts forwarding its token', async () => {
     let calls = 0;
@@ -807,11 +833,14 @@ describe('MockBuilder:faster forwarded providers:object recipe token forwarding'
     await builder;
     expect(ngMocks.get(FIRST)).toBe(initial);
     expect(calls).toBe(1);
+    expect(console.warn).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
 
     recipe.provide = forwardRef(() => FIRST);
     await builder;
     expect(ngMocks.get(FIRST)).toBe('forwarded');
     expect(calls).toBe(2);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

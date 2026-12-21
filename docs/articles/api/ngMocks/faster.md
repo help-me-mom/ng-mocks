@@ -32,10 +32,8 @@ describe('performance:correct', () => {
 });
 ```
 
-Creating new spies in `beforeEach` can force `MockBuilder` to recompile the testing module.
-`ngMocks.faster` warns when a change forces a rebuild before the suite has reused its setup.
-Reuse includes using the same `beforeAll` module in several tests or compiling once for matching
-`MockBuilder` calls. After the first reuse, later changes still rebuild the module without that warning.
+If a test creates spies in `beforeEach` then this should be tuned,
+because `ngMocks.faster` will detect this difference and display a notice.
 
 A possible solution is usage of [MockInstance](/api/MockInstance.md) instead of manual declaration,
 or to move creation of spies outside of `beforeEach`.

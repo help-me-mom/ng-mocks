@@ -1,20 +1,7 @@
 import { getTestBed, TestBed, TestBedStatic, TestModuleMetadata } from '@angular/core/testing';
 
 import coreDefineProperty from '../common/core.define-property';
-import { getTestBedInjector } from '../common/core.helpers';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-
-export type FasterScope = { previousModule?: object; reused: boolean };
-
-// A beforeAll setup can serve several tests without another builder call.
-// Check for a live injector before a change or teardown clears it.
-export const trackModuleUse = (scope: FasterScope) => {
-  const current = ngMocksUniverse.global.get('bullet:customized');
-  if (!scope.reused && current && getTestBedInjector()) {
-    scope.reused = scope.previousModule === current;
-    scope.previousModule = current;
-  }
-};
 
 const hooks: {
   after: Array<
@@ -69,8 +56,7 @@ const configureTestingModule = (
       return original.call(instance, moduleDef);
     }
 
-    // Identify this configuration without retaining the module's providers.
-    ngMocksUniverse.global.set('bullet:customized', {});
+    ngMocksUniverse.global.set('bullet:customized', true);
 
     const final = applyHooks();
 

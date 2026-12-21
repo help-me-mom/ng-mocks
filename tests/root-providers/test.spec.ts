@@ -335,7 +335,7 @@ describe('root-providers', () => {
 
     describe('reused TestBed', () => {
       ngMocks.faster();
-      ngMocks.throwOnConsole('warn');
+      ngMocks.ignoreOnConsole('warn');
 
       it('applies a new global mock to a root service outside the module graph', async () => {
         const builder = MockBuilder();
@@ -346,11 +346,16 @@ describe('root-providers', () => {
 
         await builder;
         expect(ngMocks.get(FakeService)).toBe(original);
+        expect(console.warn).not.toHaveBeenCalled();
         TestBed.resetTestingModule();
 
         ngMocks.globalMock(FakeService);
         await builder;
         expect(ngMocks.get(FakeService).name).toBeUndefined();
+        expect(console.warn).toHaveBeenCalledTimes(1);
+        expect(console.warn).toHaveBeenCalledWith(
+          'ngMocks.faster has zero effect due to changes in testing module between runs',
+        );
       });
     });
 

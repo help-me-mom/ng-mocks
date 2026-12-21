@@ -9,6 +9,9 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
+
 @Injectable()
 class TargetService {
   public label = 'real';
@@ -24,7 +27,7 @@ class TargetService {
  * When the spy factory changes, rebuild for captured spies and results that cannot be inspected.
  */
 describe('auto-spy:callbacks', () => {
-  ngMocks.throwOnConsole('warn');
+  ngMocks.ignoreOnConsole('warn');
   MockInstance.scope();
 
   beforeEach(() => ngMocks.autoSpy('default'));
@@ -60,6 +63,7 @@ describe('auto-spy:callbacks', () => {
       expect(read()).toBeUndefined();
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -70,6 +74,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -96,6 +102,7 @@ describe('auto-spy:callbacks', () => {
       expect(ngMocks.get(token).label).toBeUndefined();
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -105,6 +112,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -132,6 +141,7 @@ describe('auto-spy:callbacks', () => {
       ngMocks.get(token).label = 'previous';
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => (value: string) => writes.push(value));
@@ -142,6 +152,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -163,6 +175,7 @@ describe('auto-spy:callbacks', () => {
       expect(previous.action.read()).toBeUndefined();
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -174,6 +187,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -202,10 +217,13 @@ describe('auto-spy:callbacks', () => {
       const previous = ngMocks.get(token);
       expect(previous.read()).toBe('once');
       expect(previous()).toBeUndefined();
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       expect((await builder) === compiled).toBe(false);
       expect(ngMocks.get(token).read()).toBeUndefined();
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -245,6 +263,7 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -265,6 +284,7 @@ describe('auto-spy:callbacks', () => {
       TestBed.resetTestingModule();
       await builder;
       expect(ngMocks.get(token) === previous).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -276,6 +296,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -297,6 +319,7 @@ describe('auto-spy:callbacks', () => {
       TestBed.resetTestingModule();
       await builder;
       expect(ngMocks.get(token)).toBe(previous);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -308,6 +331,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -329,6 +354,7 @@ describe('auto-spy:callbacks', () => {
       ).toBeUndefined();
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -341,6 +367,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -362,6 +390,7 @@ describe('auto-spy:callbacks', () => {
       ).toBeUndefined();
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -373,6 +402,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -393,6 +424,7 @@ describe('auto-spy:callbacks', () => {
       TestBed.resetTestingModule();
       await builder;
       expect(ngMocks.get(token) === previous).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -402,6 +434,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -426,6 +460,7 @@ describe('auto-spy:callbacks', () => {
 
       expect(ngMocks.get(token) === previous).toBe(true);
       expect(calls).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -465,6 +500,7 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -497,6 +533,7 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -522,6 +559,7 @@ describe('auto-spy:callbacks', () => {
 
       const previous = ngMocks.get(token);
       expect(previous.nested === nested).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -533,6 +571,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -568,6 +608,7 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -590,6 +631,7 @@ describe('auto-spy:callbacks', () => {
       TestBed.resetTestingModule();
       await builder;
       expect(ngMocks.get(token) === previous).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -600,6 +642,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -616,6 +660,7 @@ describe('auto-spy:callbacks', () => {
       expect(ngMocks.get(TargetService).read()).toBeUndefined();
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -627,6 +672,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -645,6 +692,7 @@ describe('auto-spy:callbacks', () => {
       expect(ngMocks.get(token).nested.read()).toBeUndefined();
       TestBed.resetTestingModule();
       expect((await builder) === compiled).toBe(true);
+      expect(console.warn).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -654,6 +702,8 @@ describe('auto-spy:callbacks', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 });
