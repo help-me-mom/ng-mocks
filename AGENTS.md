@@ -924,8 +924,9 @@
   Check injector identity, callback registration, and real, kept, and mocked behavior independently.
 - For spread tests that require Zone.js, set `environments=zoned` in `test-spread.conf`. This separates zoned
   and zoneless cases without project-specific exclusions.
-- Name CI-facing root test scripts `test:<project>[:<es>]:<profile>`. Use the same profile suffixes for project
-  scripts and configuration files. Generic `test` scripts should run every supported profile.
+- Name root profile scripts `test:<project>[:<es>]:<profile>`. Use the same profile suffixes for project
+  scripts and configuration files. Keep the [CircleCI matrix](.circleci/config.yml) and each project's
+  aggregate `test` script in sync. Follow the [runner and profile conventions](CONTRIBUTING.md).
 
 ## Code Quality Commands
 

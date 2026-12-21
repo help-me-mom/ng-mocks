@@ -128,21 +128,12 @@ commands:
       dir:
         description: Directory in /e2e/
         type: string
-      runner:
-        description: Run one project test runner in its own job
+      script:
+        description: Project test script
         type: string
-        default: ''
-      es:
-        description: ES Version
+      profile-suffix:
+        description: Shared suffix for the spread and test scripts
         type: string
-        default: ''
-      profile:
-        description: Angular compatibility profile
-        type: enum
-        enum:
-          - view-engine-zoned
-          - ivy-zoned
-          - ivy-zoneless
     steps:
       - checkout
       - attach_workspace:
@@ -154,35 +145,14 @@ commands:
           command: npm run s:<< parameters.dir >>
       - run:
           name: Spreading Files
-          command: |
-            spread_script="s:files:<< parameters.dir >>"
-            case "<< parameters.dir >>" in
-              a20|a21|a22)
-                spread_script="$spread_script:<< parameters.profile >>"
-                ;;
-            esac
-            npm run "$spread_script"
-      - when:
-          condition: << parameters.runner >>
-          steps:
-            - run:
-                name: Unit Tests
-                working_directory: e2e/<< parameters.dir >>
-                command: npm run test:<< parameters.runner >>:<< parameters.es >>:<< parameters.profile >>
-      - unless:
-          condition: << parameters.runner >>
-          steps:
-            - run:
-                name: Unit Tests
-                environment:
-                  VITEST_MAX_FORKS: '1'
-                  VITEST_MAX_WORKERS: '1'
-                command: |
-                  test_script="test:<< parameters.dir >>"
-                  if [ -n "<< parameters.es >>" ]; then
-                    test_script="$test_script:<< parameters.es >>"
-                  fi
-                  npm run "$test_script:<< parameters.profile >>"
+          command: npm run s:files:<< parameters.dir >><< parameters.profile-suffix >>
+      - run:
+          name: Unit Tests
+          working_directory: e2e/<< parameters.dir >>
+          environment:
+            VITEST_MAX_FORKS: '1'
+            VITEST_MAX_WORKERS: '1'
+          command: npm run << parameters.script >><< parameters.profile-suffix >>
   lib:
     parameters:
       dir:
@@ -233,7 +203,7 @@ jobs:
           command: npx commitlint -V --from=origin/main
       - run:
           name: Lint code style
-          command: npm run lint -- --ignore-pattern e2e/
+          command: npm run lint
       - run:
           name: Lint typescript
           command: npm run ts:check
@@ -282,12 +252,12 @@ jobs:
       - run:
           name: Collecting https://codecov.io/gh/help-me-mom/ng-mocks
           command: ./codecov upload-process -C "$CIRCLE_SHA1" -f test-reports/coverage/lcov.info --disable-search --plugin noop -Z
-  E2E:
+  Integration Install:
     executor: core
     steps:
       - run: date
       - when:
-          condition:
+          condition: &run-integrations
             not:
               or:
                 - matches:
@@ -298,9 +268,7 @@ jobs:
                     value: << pipeline.git.branch >>
           steps:
             - checkout
-            - attach_workspace:
-                at: dist
-            - restore_cache:
+            - restore_cache: &restore-integrations
                 key: tests-e2e-<< pipeline.parameters.lockindex >>-{{ checksum "tests-e2e/package.json" }}-{{ checksum "tests-e2e/package-lock.json" }}
             - run:
                 name: NPM Install
@@ -316,15 +284,33 @@ jobs:
                 paths:
                   - ./tests-e2e/node_modules
                   - ~/.cache/puppeteer
+  E2E:
+    parameters:
+      runner:
+        type: enum
+        enum:
+          - jasmine
+          - vitest
+    executor: core
+    steps:
+      - run: date
+      - when:
+          condition: *run-integrations
+          steps:
+            - checkout
+            - attach_workspace:
+                at: dist
+            - restore_cache: *restore-integrations
             - run:
                 name: Spreading Build
                 command: npm run s:tests-e2e
             - run:
                 name: E2E
+                working_directory: tests-e2e
                 environment:
                   VITEST_MAX_FORKS: '1'
                   VITEST_MAX_WORKERS: '1'
-                command: npm run e2e
+                command: npm run test:<< parameters.runner >>
   Docs:
     executor: core
     steps:
@@ -518,30 +504,20 @@ jobs:
       node:
         type: executor
         default: core
-      runner:
-        type: enum
-        enum:
-          - ''
-          - jasmine
-          - jest
-        default: ''
+      script:
+        type: string
+        default: test
       dir:
         type: string
       branch:
         type: string
-      es:
+      profile-suffix:
         type: enum
         enum:
           - ''
-          - es5
-          - es2015
+          - ':ivy-zoned'
+          - ':ivy-zoneless'
         default: ''
-      profile:
-        type: enum
-        enum:
-          - view-engine-zoned
-          - ivy-zoned
-          - ivy-zoneless
     executor: << parameters.node >>
     steps:
       - run: date
@@ -565,9 +541,8 @@ jobs:
           steps:
             - test:
                 dir: << parameters.dir >>
-                runner: << parameters.runner >>
-                es: << parameters.es >>
-                profile: << parameters.profile >>
+                script: << parameters.script >>
+                profile-suffix: << parameters.profile-suffix >>
   Lib Build:
     parameters:
       node:
@@ -610,10 +585,18 @@ workflows:
           filters:
             tags:
               only: /.*/
+      - Integration Install:
+          name: core:e2e:install
       - E2E:
-          name: core:e2e
+          name: core:e2e:<< matrix.runner >>
           requires:
+            - core:e2e:install
             - core
+          matrix:
+            parameters:
+              runner:
+                - jasmine
+                - vitest
       #      - IE:
       #          name: core:ie
       #          requires:
@@ -655,7 +638,6 @@ workflows:
           name: << matrix.dir >>:test:ivy-zoned
           dir: << matrix.dir >>
           branch: << matrix.dir >>
-          profile: ivy-zoned
           requires:
             - << matrix.dir >>:install
             - core
@@ -663,10 +645,34 @@ workflows:
             parameters:
               dir:
                 - jasmine
-                - jest
                 - vitest
-                - min
                 - nx
+
+      - E2E Test:
+          name: jest:<< matrix.script >>
+          dir: jest
+          branch: jest
+          requires:
+            - jest:install
+            - core
+          matrix:
+            parameters:
+              script:
+                - test:jest
+                - test:jest:esm:ivy-zoned
+
+      - E2E Test:
+          name: min:<< matrix.script >>:ivy-zoned
+          dir: min
+          branch: min
+          requires:
+            - min:install
+            - core
+          matrix:
+            parameters:
+              script:
+                - test:jasmine
+                - test:jest
 
       # installing a5 (exceptional)
       - E2E Install:
@@ -709,11 +715,10 @@ workflows:
 
       # testing a5 (exceptional)
       - E2E Test:
-          name: << matrix.dir >>:test:view-engine-zoned
+          name: << matrix.dir >>:<< matrix.script >>:view-engine-zoned
           node: a5
           dir: << matrix.dir >>
           branch: a5
-          profile: view-engine-zoned
           requires:
             - << matrix.dir >>:install
             - core
@@ -722,16 +727,16 @@ workflows:
               dir:
                 - a5es5
                 - a5es2015
+              script:
+                - test:jasmine
+                - test:jest
 
-      # Run each legacy test runner on its own executor.
+      # testing View Engine
       - E2E Test:
-          name: << matrix.dir >>:test:<< matrix.runner >>:<< matrix.es >>:view-engine-zoned
+          name: << matrix.dir >>:<< matrix.script >>
           node: << matrix.dir >>
           dir: << matrix.dir >>
           branch: << matrix.dir >>
-          runner: << matrix.runner >>
-          es: << matrix.es >>
-          profile: view-engine-zoned
           requires:
             - << matrix.dir >>:install
             - core
@@ -741,42 +746,21 @@ workflows:
                 - a6
                 - a7
                 - a8
-              runner:
-                - jasmine
-                - jest
-              es:
-                - es5
-                - es2015
-
-      # testing View Engine alongside Ivy
-      - E2E Test:
-          name: << matrix.dir >>:test:<< matrix.es >>:view-engine-zoned
-          node: << matrix.dir >>
-          dir: << matrix.dir >>
-          branch: << matrix.dir >>
-          es: << matrix.es >>
-          profile: view-engine-zoned
-          requires:
-            - << matrix.dir >>:install
-            - core
-          matrix:
-            parameters:
-              dir:
                 - a9
                 - a10
                 - a11
-              es:
-                - es5
-                - es2015
+              script:
+                - test:jasmine:es5:view-engine-zoned
+                - test:jest:es5:view-engine-zoned
+                - test:jasmine:es2015:view-engine-zoned
+                - test:jest:es2015:view-engine-zoned
 
-      # testing Ivy in the zoned environment
+      # testing Ivy with both ES targets
       - E2E Test:
-          name: << matrix.dir >>:test:<< matrix.es >>:ivy-zoned
+          name: << matrix.dir >>:<< matrix.script >>
           node: << matrix.dir >>
           dir: << matrix.dir >>
           branch: << matrix.dir >>
-          es: << matrix.es >>
-          profile: ivy-zoned
           requires:
             - << matrix.dir >>:install
             - core
@@ -789,17 +773,18 @@ workflows:
                 - a12
                 - a13
                 - a14
-              es:
-                - es5
-                - es2015
+              script:
+                - test:jasmine:es5:ivy-zoned
+                - test:jest:es5:ivy-zoned
+                - test:jasmine:es2015:ivy-zoned
+                - test:jest:es2015:ivy-zoned
 
       # testing Ivy in the zoned environment
       - E2E Test:
-          name: << matrix.dir >>:test:ivy-zoned
+          name: << matrix.dir >>:<< matrix.script >>:ivy-zoned
           node: << matrix.dir >>
           dir: << matrix.dir >>
           branch: << matrix.dir >>
-          profile: ivy-zoned
           requires:
             - << matrix.dir >>:install
             - core
@@ -811,14 +796,16 @@ workflows:
                 - a17
                 - a18
                 - a19
+              script:
+                - test:jasmine
+                - test:jest
 
-      # testing Ivy in zoned and zoneless environments
+      # Angular 20 supports Vitest only in the zoneless environment.
       - E2E Test:
-          name: << matrix.dir >>:test:<< matrix.profile >>
+          name: << matrix.dir >>:<< matrix.script >><< matrix.profile-suffix >>
           node: << matrix.dir >>
           dir: << matrix.dir >>
           branch: << matrix.dir >>
-          profile: << matrix.profile >>
           requires:
             - << matrix.dir >>:install
             - core
@@ -828,9 +815,17 @@ workflows:
                 - a20
                 - a21
                 - a22
-              profile:
-                - ivy-zoned
-                - ivy-zoneless
+              script:
+                - test:jasmine
+                - test:jest
+                - test:vitest
+              profile-suffix:
+                - ':ivy-zoned'
+                - ':ivy-zoneless'
+            exclude:
+              - dir: a20
+                script: test:vitest
+                profile-suffix: ':ivy-zoned'
 
       # testing lib build
       - Lib Build:

@@ -71,7 +71,8 @@ COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUIT
   failures from stale output, resource exhaustion or a blocked downstream job.
   [Local spread runs](../../../../test.sh) use `build:dev`. Check the production build and job split
   in CI before comparing them. For legacy Jest heap failures, record the ES target, Node heap limit,
-  completed suites and elapsed time. Check [both runners](../../../../CONTRIBUTING.md) separately.
+  completed suites and elapsed time. Compare each [runner and profile](../../../../CONTRIBUTING.md)
+  with its own CircleCI job. Include both CommonJS and ESM in the Jest project.
   Keep type checks, test isolation and all profiles when comparing memory use.
 - For an `ngMocks.faster` warning, compare the previous setup with the current one. Check whether
   compilation succeeded and whether the same module was reusable. Verify a retry and a real change

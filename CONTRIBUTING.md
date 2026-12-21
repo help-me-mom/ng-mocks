@@ -147,11 +147,19 @@ CircleCI represents the supported engine and environment combinations with one c
 - Angular 12-19: `ivy-zoned`
 - Angular 20-22: `ivy-zoned` and `ivy-zoneless`
 
-The root CI-facing scripts follow `test:<project>[:<es>]:<profile>`. Each project keeps a generic `test` script that
-runs all profiles it supports. CircleCI builds the root script name directly from its matrix parameters, so adding a
-profile does not require a separate routing helper. For Angular 6 through 8, CircleCI runs Jasmine and Jest in
-separate jobs. Each job calls the project's `test:<runner>:<es>:view-engine-zoned` script. The local wrapper
-still runs both runners for both ES targets.
+The root profile scripts follow `test:<project>[:<es>]:<profile>`. The local wrapper calls each project's
+`test` script to run all supported runners and profiles.
+
+[CircleCI](.circleci/config.yml) calls the project scripts directly. Each runner, ES target and profile has
+its own job. The Jest project also runs CommonJS and ESM in separate jobs. Keep the matrix in sync with
+the project's `test` script. Reuse its install job across runners.
+
+Jest runs with one worker and a 3072 MiB limit for Node's old space. The default heap on older Node
+versions can fill before Jest finishes a profile. Nx sets the limit on its `test-unit` target.
+
+ESLint checks the shared suites at their source. [The e2e lint project](tsconfig.eslint.e2e.json) includes
+the runner configurations and project-specific tests. Keep generated copies out of this project and
+[ESLint's file list](eslint.config.mjs). Each test job still compiles its own copies.
 
 Projects with separate environment corpora use `s:files:<project>:<profile>` for CI spreading. Their generic
 `s:files:<project>` script still spreads every supported corpus for local and library workflows.

@@ -8,12 +8,12 @@
     "start": "ng serve",
     "build": "ng build",
     "build:lib": "ng-packagr",
-    "test": "npm run test:jasmine -- --progress=false && npm run test:jest",
+    "test": "npm run test:jasmine && npm run test:jest",
     "test:debug": "npm run test:jasmine -- --browsers=Chrome --watch --single-run=false",
-    "test:jasmine": "ng test",
+    "test:jasmine": "ng test --progress=false",
     "test:jasmine:debug": "ng test -- --watch --browsers Chrome",
-    "test:jest": "jest -i",
-    "test:jest:debug": "jest -i --watch"
+    "test:jest": "node --max-old-space-size=3072 ./node_modules/jest/bin/jest.js -i",
+    "test:jest:debug": "node --max-old-space-size=3072 ./node_modules/jest/bin/jest.js -i --watch"
   },
   "private": true,
   "dependencies": {

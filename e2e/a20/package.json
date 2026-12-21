@@ -14,9 +14,9 @@
     "test:jasmine:ivy-zoned": "ng test --configuration ivy-zoned --progress=false --no-watch",
     "test:jasmine:ivy-zoneless": "ng test --configuration ivy-zoneless --progress=false --no-watch",
     "test:jasmine:debug": "npm run test:jasmine:ivy-zoned -- --watch --browsers Chrome",
-    "test:jest:ivy-zoned": "jest --config jest.config.ivy-zoned.ts",
-    "test:jest:ivy-zoneless": "jest --config jest.config.ivy-zoneless.ts",
-    "test:jest:debug": "jest -i --watch",
+    "test:jest:ivy-zoned": "node --max-old-space-size=3072 ./node_modules/jest/bin/jest.js --config jest.config.ivy-zoned.ts",
+    "test:jest:ivy-zoneless": "node --max-old-space-size=3072 ./node_modules/jest/bin/jest.js --config jest.config.ivy-zoneless.ts",
+    "test:jest:debug": "node --max-old-space-size=3072 ./node_modules/jest/bin/jest.js -i --watch",
     "test:vitest:ivy-zoneless": "ng run a20:test-vitest:ivy-zoneless --include=src/app/app.component.spec.ts"
   },
   "private": true,
