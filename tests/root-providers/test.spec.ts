@@ -20,8 +20,6 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
-import { fasterWarning } from '../ng-mocks-faster/warning';
-
 // Thanks A5.
 const TOKEN = new (InjectionToken as any)('TOKEN', {
   factory: () => 'token',
@@ -348,7 +346,9 @@ describe('root-providers', () => {
         await builder;
         expect(ngMocks.get(FakeService).name).toBeUndefined();
         expect(console.warn).toHaveBeenCalledTimes(1);
-        expect(console.warn).toHaveBeenCalledWith(fasterWarning);
+        expect(console.warn).toHaveBeenCalledWith(
+          'ngMocks.faster has zero effect due to changes in testing module between runs',
+        );
       });
     });
 

@@ -3,7 +3,8 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
-import { fasterWarning } from '../ng-mocks-faster/warning';
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
 
 const LABEL = new InjectionToken<string>('label');
 

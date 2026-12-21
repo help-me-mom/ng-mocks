@@ -13,7 +13,8 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
-import { fasterWarning } from '../ng-mocks-faster/warning';
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
 
 const TOKEN = new InjectionToken<string>('customized');
 const UNUSED = new InjectionToken<string>('unused');

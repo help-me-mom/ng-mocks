@@ -3,8 +3,6 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
-import { fasterWarning } from '../ng-mocks-faster/warning';
-
 const TOKEN = new InjectionToken<string>('defaults');
 const UNUSED = new InjectionToken<string>('unused');
 
@@ -48,7 +46,9 @@ describe('issue-15719:default mocks', () => {
       await builder;
       expect(ngMocks.get(TOKEN)).toBe('second');
       expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
+      expect(console.warn).toHaveBeenCalledWith(
+        'ngMocks.faster has zero effect due to changes in testing module between runs',
+      );
     });
   });
 

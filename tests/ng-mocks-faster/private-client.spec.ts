@@ -8,7 +8,8 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
-import { fasterWarning } from './warning';
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
 
 class TargetService {
   public read(): string {

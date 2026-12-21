@@ -9,7 +9,8 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
-import { fasterWarning } from '../ng-mocks-faster/warning';
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
 
 @Injectable()
 class TargetService {
@@ -22,6 +23,7 @@ class TargetService {
 
 /**
  * A spy can reach a token through a callback, a wrapper or a collection.
+ * Check reuse with a stable spy factory before changing it. A one-shot spy is already stale on reset.
  * When the spy factory changes, rebuild for captured spies and results that cannot be inspected.
  */
 describe('auto-spy:callbacks', () => {
@@ -46,7 +48,7 @@ describe('auto-spy:callbacks', () => {
         return copy;
       });
       const builder = MockBuilder().mock(token);
-      await builder;
+      const compiled = await builder;
       const render = MockRenderFactory('', [], {
         valueKeys: ['read', 'removed'],
       });
@@ -59,6 +61,8 @@ describe('auto-spy:callbacks', () => {
       expect(previous.removed).toBeUndefined();
       expect(read).toBe(params.read);
       expect(read()).toBeUndefined();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -91,10 +95,12 @@ describe('auto-spy:callbacks', () => {
         return copy;
       });
       const builder = MockBuilder().mock(token);
-      await builder;
+      const compiled = await builder;
       const fixture = MockRenderFactory('', [])(params);
       ngMocks.stub(copy, fixture.componentInstance);
       expect(ngMocks.get(token).label).toBeUndefined();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -127,10 +133,12 @@ describe('auto-spy:callbacks', () => {
         return copy;
       });
       const builder = MockBuilder().mock(token);
-      await builder;
+      const compiled = await builder;
       const fixture = MockRenderFactory('', [])(params);
       ngMocks.stub(copy, fixture.componentInstance);
       ngMocks.get(token).label = 'previous';
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => (value: string) => writes.push(value));
@@ -159,9 +167,11 @@ describe('auto-spy:callbacks', () => {
         }),
       }));
       const builder = MockBuilder().mock(token);
-      await builder;
+      const compiled = await builder;
       const previous = ngMocks.get(token);
       expect(previous.action.read()).toBeUndefined();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -191,7 +201,11 @@ describe('auto-spy:callbacks', () => {
         return Object.assign(action, { read });
       });
       const builder = MockBuilder().mock(token);
-      await builder;
+      const compiled = await builder;
+      // The factory has not run yet, so the module is still reusable.
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
+
       ngMocks.autoSpy(() => {
         ngMocks.autoSpy('reset');
         return () => 'once';
@@ -201,7 +215,7 @@ describe('auto-spy:callbacks', () => {
       expect(previous()).toBeUndefined();
       TestBed.resetTestingModule();
 
-      await builder;
+      expect((await builder) === compiled).toBe(false);
       expect(ngMocks.get(token).read()).toBeUndefined();
       expect(console.warn).toHaveBeenCalledTimes(1);
       expect(console.warn).toHaveBeenCalledWith(fasterWarning);
@@ -326,11 +340,13 @@ describe('auto-spy:callbacks', () => {
         byService: new Map([[MockService(TargetService), 'label']]),
       }));
       const builder = MockBuilder().mock(token);
-      await builder;
+      const compiled = await builder;
       const previous = ngMocks.get(token);
       expect(
         previous.byService.keys().next().value!.read(),
       ).toBeUndefined();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -359,11 +375,13 @@ describe('auto-spy:callbacks', () => {
         services: new Set([MockService(TargetService)]),
       }));
       const builder = MockBuilder().mock(token);
-      await builder;
+      const compiled = await builder;
       const previous = ngMocks.get(token);
       expect(
         previous.services.values().next().value!.read(),
       ).toBeUndefined();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -524,14 +542,18 @@ describe('auto-spy:callbacks', () => {
       const token = new InjectionToken<{ nested: object }>('opaque');
       MockInstance(token, () => ({ nested }));
       const builder = MockBuilder().mock(token);
-      await builder;
+      const compiled = await builder;
+      // Resolving the token introduces the opaque value.
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
+
       const previous = ngMocks.get(token);
       expect(previous.nested === nested).toBe(true);
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
       try {
-        await builder;
+        expect((await builder) === compiled).toBe(false);
         const current = ngMocks.get(token);
         expect(current === previous).toBe(false);
         expect(current.nested === nested).toBe(true);
@@ -622,8 +644,10 @@ describe('auto-spy:callbacks', () => {
       });
       MockInstance(TargetService, () => partial);
       const builder = MockBuilder().mock(TargetService);
-      await builder;
+      const compiled = await builder;
       expect(ngMocks.get(TargetService).read()).toBeUndefined();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -651,8 +675,10 @@ describe('auto-spy:callbacks', () => {
         nested: MockService(TargetService),
       }));
       const builder = MockBuilder().mock(token);
-      await builder;
+      const compiled = await builder;
       expect(ngMocks.get(token).nested.read()).toBeUndefined();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');

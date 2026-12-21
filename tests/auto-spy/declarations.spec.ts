@@ -15,8 +15,6 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
-import { fasterWarning } from '../ng-mocks-faster/warning';
-
 let reads = 0;
 
 @Directive({
@@ -210,7 +208,9 @@ describe('auto-spy:declarations', () => {
         ngMocks.autoSpy('reset');
       }
       expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
+      expect(console.warn).toHaveBeenCalledWith(
+        'ngMocks.faster has zero effect due to changes in testing module between runs',
+      );
     });
   });
 });

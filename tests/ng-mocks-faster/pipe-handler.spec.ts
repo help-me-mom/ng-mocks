@@ -3,8 +3,6 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
-import { fasterWarning } from './warning';
-
 @Pipe({
   name: 'target',
   ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
@@ -58,6 +56,8 @@ describe('ngMocks.faster:pipe handler:changed pipe handler', () => {
     const second = MockRender("{{ 'value' | target }}");
     expect(ngMocks.formatText(second)).toBe('second:value');
     expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
+    expect(console.warn).toHaveBeenCalledWith(
+      'ngMocks.faster has zero effect due to changes in testing module between runs',
+    );
   });
 });

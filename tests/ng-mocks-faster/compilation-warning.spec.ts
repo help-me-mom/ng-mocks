@@ -5,7 +5,8 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
-import { fasterWarning as warning } from './warning';
+const warning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
 
 /**
  * A rejected compilation leaves no module to reuse. Retrying the same
