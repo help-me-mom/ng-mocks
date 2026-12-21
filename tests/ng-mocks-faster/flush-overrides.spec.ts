@@ -3,9 +3,6 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
-const fasterWarning =
-  'ngMocks.faster has zero effect due to changes in testing module between runs';
-
 @Injectable()
 class TargetService {
   public value = 'real';
@@ -21,7 +18,7 @@ class TargetService {
  */
 describe('ngMocks.faster:flush overrides:partial after flush', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('copies the current partial after a flush without recompiling', async () => {
     let compilations = 0;
@@ -48,14 +45,12 @@ describe('ngMocks.faster:flush overrides:partial after flush', () => {
     await builder;
     expect(ngMocks.get(TargetService).value).toBe('third');
     expect(compilations).toBe(2);
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('ngMocks.faster:flush overrides:spy after flush', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('uses the current spy factory after a flush without recompiling', async () => {
     let compilations = 0;
@@ -81,7 +76,5 @@ describe('ngMocks.faster:flush overrides:spy after flush', () => {
     await builder;
     expect(ngMocks.get(TargetService).read()).toBeUndefined();
     expect(compilations).toBe(2);
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

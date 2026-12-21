@@ -13,9 +13,6 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
-const fasterWarning =
-  'ngMocks.faster has zero effect due to changes in testing module between runs';
-
 const TOKEN = new InjectionToken<string>('customized');
 const UNUSED = new InjectionToken<string>('unused');
 
@@ -74,45 +71,47 @@ describe('MockBuilder:instance overrides', () => {
 
   describe('faster:later token customization', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('applies a later token customization after reset', async () => {
       const builder = MockBuilder().mock(TOKEN);
       MockInstance(TOKEN, () => 'first');
-      await builder;
+      const compiled = await builder;
       expect(ngMocks.get(TOKEN)).toBe('first');
+      TestBed.resetTestingModule();
+
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       MockInstance(TOKEN, () => 'second');
       await builder;
       expect(ngMocks.get(TOKEN)).toBe('second');
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
   describe('faster:removed token customization', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('discards a removed customization after reset', async () => {
       const builder = MockBuilder().mock(TOKEN, 'base');
       MockInstance(TOKEN, () => 'custom');
-      await builder;
+      const compiled = await builder;
       expect(ngMocks.get(TOKEN)).toBe('custom');
+      TestBed.resetTestingModule();
+
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       MockInstance(TOKEN);
       await builder;
       expect(ngMocks.get(TOKEN)).toBe('base');
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
   describe('faster:changed service partial', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('copies changed service overrides after reset', async () => {
       const partial = { value: 'first' };
@@ -122,18 +121,20 @@ describe('MockBuilder:instance overrides', () => {
       expect(previous.value).toBe('first');
       TestBed.resetTestingModule();
 
+      await builder;
+      expect(ngMocks.get(TargetService)).toBe(previous);
+      TestBed.resetTestingModule();
+
       partial.value = 'second';
       await builder;
       expect(ngMocks.get(TargetService).value).toBe('second');
       expect(previous.value).toBe('first');
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
   describe('faster:generated accessor value', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('refreshes copied generated accessors only when their value changes', async () => {
       const partial = { value: '' };
@@ -155,14 +156,12 @@ describe('MockBuilder:instance overrides', () => {
       await builder;
       expect(ngMocks.get(TargetService).value).toBe('second');
       expect(previous.value).toBe('first');
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
   describe('faster:callable partial properties', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('refreshes copied properties on a callable MockInstance partial', async () => {
       const partial = Object.assign(() => 'called', {
@@ -176,18 +175,20 @@ describe('MockBuilder:instance overrides', () => {
       expect(previous.value).toBe('first');
       TestBed.resetTestingModule();
 
+      await builder;
+      expect(ngMocks.get(TargetService)).toBe(previous);
+      TestBed.resetTestingModule();
+
       partial.value = 'second';
       await builder;
       expect(ngMocks.get(TargetService).value).toBe('second');
       expect(previous.value).toBe('first');
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
   describe('faster:MockInstance callback partial', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('copies a changed partial returned by the same MockInstance callback', async () => {
       const partial = { value: 'first' };
@@ -198,18 +199,20 @@ describe('MockBuilder:instance overrides', () => {
       expect(previous.value).toBe('first');
       TestBed.resetTestingModule();
 
+      await builder;
+      expect(ngMocks.get(TargetService)).toBe(previous);
+      TestBed.resetTestingModule();
+
       partial.value = 'second';
       await builder;
       expect(ngMocks.get(TargetService).value).toBe('second');
       expect(previous.value).toBe('first');
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
   describe('faster:defaultMock callback partial', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('copies a changed partial returned by the same defaultMock callback', async () => {
       const partial = { value: 'first' };
@@ -221,6 +224,10 @@ describe('MockBuilder:instance overrides', () => {
         expect(previous.value).toBe('first');
         TestBed.resetTestingModule();
 
+        await builder;
+        expect(ngMocks.get(TargetService)).toBe(previous);
+        TestBed.resetTestingModule();
+
         partial.value = 'second';
         await builder;
         expect(ngMocks.get(TargetService).value).toBe('second');
@@ -228,14 +235,12 @@ describe('MockBuilder:instance overrides', () => {
       } finally {
         ngMocks.defaultMock(TargetService);
       }
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
   describe('faster:injected component partial', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('refreshes the partial copied onto an injected component', async () => {
       const partial = { value: 'first' };
@@ -247,12 +252,14 @@ describe('MockBuilder:instance overrides', () => {
       expect(previous.value).toBe('first');
       TestBed.resetTestingModule();
 
+      await builder;
+      expect(ngMocks.get(TargetComponent)).toBe(previous);
+      TestBed.resetTestingModule();
+
       partial.value = 'second';
       await builder;
       expect(ngMocks.get(TargetComponent).value).toBe('second');
       expect(previous.value).toBe('first');
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -281,7 +288,7 @@ describe('MockBuilder:instance overrides', () => {
 
   describe('faster:MockProvider recipe partial', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('copies changed overrides from the same MockProvider recipe', async () => {
       const partial = { value: 'first' };
@@ -293,18 +300,20 @@ describe('MockBuilder:instance overrides', () => {
       expect(previous.value).toBe('first');
       TestBed.resetTestingModule();
 
+      await builder;
+      expect(ngMocks.get(TargetService)).toBe(previous);
+      TestBed.resetTestingModule();
+
       partial.value = 'second';
       await builder;
       expect(ngMocks.get(TargetService).value).toBe('second');
       expect(previous.value).toBe('first');
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
   describe('faster:multi provider partials', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('tracks both partials when the same class supplies two multi entries', async () => {
       const all = new InjectionToken<TargetService[]>('all');
@@ -322,10 +331,15 @@ describe('MockBuilder:instance overrides', () => {
         },
       ]);
       await builder;
-      expect(ngMocks.get(all).map(service => service.value)).toEqual([
+      const previous = ngMocks.get(all);
+      expect(previous.map(service => service.value)).toEqual([
         'first',
         'other',
       ]);
+      TestBed.resetTestingModule();
+
+      await builder;
+      expect(ngMocks.get(all)).toBe(previous);
       TestBed.resetTestingModule();
 
       first.value = 'second';
@@ -334,8 +348,6 @@ describe('MockBuilder:instance overrides', () => {
         'second',
         'other',
       ]);
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -364,21 +376,24 @@ describe('MockBuilder:instance overrides', () => {
 
   describe('faster:replacement member override', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('applies a replacement member with the same number of overrides', async () => {
       const builder = MockBuilder().mock(TargetService);
       MockInstance(TargetService, 'value', 'first');
       await builder;
-      expect(ngMocks.get(TargetService).value).toBe('first');
+      const previous = ngMocks.get(TargetService);
+      expect(previous.value).toBe('first');
+      TestBed.resetTestingModule();
+
+      await builder;
+      expect(ngMocks.get(TargetService)).toBe(previous);
       TestBed.resetTestingModule();
 
       MockInstance(TargetService);
       MockInstance(TargetService, 'value', 'second');
       await builder;
       expect(ngMocks.get(TargetService).value).toBe('second');
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 

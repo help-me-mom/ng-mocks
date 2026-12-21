@@ -80,8 +80,11 @@ COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUIT
   Keep compatible cases together. Give unrelated setups separate `ngMocks.faster()` scopes.
   In a single-case scope, identify the reuse, invalidation or spy tracking that needs it.
   Prove reuse with compilation counts or object identity independently of warning checks.
-  For intentional invalidation, assert the exact warning and count. Keep the expected string
-  in the spec. Fail on unexpected warnings during reuse.
+  Check both [documented patterns](../../../../docs/articles/api/ngMocks/faster.md). Several tests
+  can share a `beforeAll` module without another builder call. A stable `beforeEach` can reuse
+  a compilation. A later rebuild in either case must not emit a zero-effect warning.
+  Fail on unexpected warnings. In tests of failed reuse before the first cache hit, check
+  the exact warning and count. Keep the expected string in the spec.
 - Read the test output even when a job passes. Fix warning causes. Keep runner diagnostics enabled.
   For NG0912, follow [Test Style](../../../../AGENTS.md#test-style). Check both shared browser runs
   and isolated Jest runs. Angular Router can introduce a collision in a selectorless fixture.

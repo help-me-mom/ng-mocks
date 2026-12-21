@@ -69,7 +69,7 @@ describe('abstract-methods-provider:cached forward references', () => {
 
   describe('faster', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('updates a resolved alias when its forward reference changes', async () => {
       const first = new First();
@@ -82,17 +82,17 @@ describe('abstract-methods-provider:cached forward references', () => {
           provide: TARGET,
           useExisting: forwardRef(() => current),
         });
-      await builder;
+      const compiled = await builder;
+      expect(ngMocks.get(TARGET)).toBe(first);
+      TestBed.resetTestingModule();
+
+      expect((await builder) === compiled).toBe(true);
       expect(ngMocks.get(TARGET)).toBe(first);
       TestBed.resetTestingModule();
 
       current = Second;
       await builder;
       expect(ngMocks.get(TARGET)).toBe(second);
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(
-        'ngMocks.faster has zero effect due to changes in testing module between runs',
-      );
     });
   });
 });

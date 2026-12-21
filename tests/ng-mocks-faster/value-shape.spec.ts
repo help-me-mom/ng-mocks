@@ -8,9 +8,6 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
-const fasterWarning =
-  'ngMocks.faster has zero effect due to changes in testing module between runs';
-
 @NgModule({})
 class SupportModule {}
 
@@ -20,7 +17,7 @@ class SupportModule {}
  */
 describe('ngMocks.faster:mocked values:wrapped token method', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('updates a method wrapped by an injection token customization', async () => {
     const source = { nested: { read: () => 'real' } };
@@ -37,6 +34,10 @@ describe('ngMocks.faster:mocked values:wrapped token method', () => {
       const first = ngMocks.get(api);
       expect(first.nested.read()).toBe('fallback');
       TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(api)).toBe(first);
+
+      TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
         await builder;
@@ -48,8 +49,6 @@ describe('ngMocks.faster:mocked values:wrapped token method', () => {
     } finally {
       MockInstance(api);
     }
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
@@ -114,7 +113,7 @@ describe('ngMocks.faster:mocked values:fresh value injector', () => {
 
 describe('ngMocks.faster:mocked values:removed callable method', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('removes a method that a callable service no longer exposes', async () => {
     const lookup: { (key: string): string; clear?: () => string } = (
@@ -138,14 +137,12 @@ describe('ngMocks.faster:mocked values:removed callable method', () => {
     await builder;
     expect(ngMocks.get(api).lookup.clear).toBeUndefined();
     expect(previous.clear).toBeDefined();
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('ngMocks.faster:mocked values:non-enumerable method', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('refreshes non-enumerable methods copied from the provider', async () => {
     const source: { refresh?: () => string } = {};
@@ -157,20 +154,21 @@ describe('ngMocks.faster:mocked values:non-enumerable method', () => {
     await builder;
     const previous = ngMocks.get(api);
     expect(previous.refresh).toBeUndefined();
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(api)).toBe(previous);
 
     TestBed.resetTestingModule();
     Object.defineProperty(source, 'refresh', { value: () => 'real' });
     await builder;
     expect(ngMocks.get(api).refresh!()).toBeUndefined();
     expect(previous.refresh).toBeUndefined();
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('ngMocks.faster:mocked values:added value method', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('refreshes a value mock after its source gains a method', async () => {
     const source: { refresh?: () => string } = {};
@@ -194,14 +192,12 @@ describe('ngMocks.faster:mocked values:added value method', () => {
     expect(current.refresh!()).toBeUndefined();
     expect(previous.refresh).toBeUndefined();
     expect(source.refresh()).toBe('real');
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('ngMocks.faster:mocked values:shared nested callback', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('updates a shared callback when the nested value changes', async () => {
     const source = {
@@ -216,14 +212,15 @@ describe('ngMocks.faster:mocked values:shared nested callback', () => {
     const previous = ngMocks.get(api).actions;
     expect(previous.clear).not.toBe(previous.reset);
     TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(api).actions).toBe(previous);
 
+    TestBed.resetTestingModule();
     source.actions.clear = source.actions.reset;
     await builder;
     const current = ngMocks.get(api).actions;
     expect(current.clear).toBe(current.reset);
     expect(current.clear()).toBeUndefined();
     expect(previous.clear).not.toBe(previous.reset);
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

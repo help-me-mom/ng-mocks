@@ -8,9 +8,6 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
-const fasterWarning =
-  'ngMocks.faster has zero effect due to changes in testing module between runs';
-
 class TargetService {
   public read(): string {
     return 'original';
@@ -34,7 +31,7 @@ const API = new InjectionToken<{ client: Client }>('api');
  * Check that a factory change invalidates the cached client even through a nested provider.
  */
 describe('ngMocks.faster:private client', () => {
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   beforeEach(() => ngMocks.autoSpy('default'));
   afterEach(() => {
@@ -53,6 +50,10 @@ describe('ngMocks.faster:private client', () => {
       const previous = ngMocks.get(CLIENT).getClient();
       expect(previous.read()).toBeUndefined();
       TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(CLIENT).getClient()).toBe(previous);
+
+      TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
         await builder;
@@ -61,8 +62,6 @@ describe('ngMocks.faster:private client', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -79,6 +78,10 @@ describe('ngMocks.faster:private client', () => {
       expect(previous.label).toBe('stub');
       expect(previous.getClient().read()).toBeUndefined();
       TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(CLIENT)).toBe(previous);
+
+      TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
         await builder;
@@ -89,8 +92,6 @@ describe('ngMocks.faster:private client', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -104,6 +105,10 @@ describe('ngMocks.faster:private client', () => {
       const previous = ngMocks.get(API).client.getClient();
       expect(previous.read()).toBeUndefined();
       TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(API).client.getClient()).toBe(previous);
+
+      TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
         await builder;
@@ -114,8 +119,6 @@ describe('ngMocks.faster:private client', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 });

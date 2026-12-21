@@ -17,9 +17,6 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
-const fasterWarning =
-  'ngMocks.faster has zero effect due to changes in testing module between runs';
-
 const CONTROL = new InjectionToken<TargetComponent>('control');
 
 @Component({
@@ -211,23 +208,25 @@ describe('ngMocks.faster:node alias:explicitly kept alias', () => {
     builder.build();
     builder.build();
     expect(reads).toBe(0);
-    await builder;
+    const compiled = await builder;
     const initial = reads;
     TestBed.resetTestingModule();
     reads = 0;
     // Only Angular may resolve this alias, so the builder must recompile.
-    await builder;
+    expect((await builder) === compiled).toBe(false);
     expect(reads).toBe(initial);
     const point = MockRender(KeptComponent).point;
     expect(ngMocks.get(point, alias)).toBe(point.componentInstance);
     expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
+    expect(console.warn).toHaveBeenCalledWith(
+      'ngMocks.faster has zero effect due to changes in testing module between runs',
+    );
   });
 });
 
 describe('ngMocks.faster:node alias:changed alias target', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('rebuilds when the forwarded alias selects a different provider', async () => {
     const first = new InjectionToken<string>('first');
@@ -258,13 +257,15 @@ describe('ngMocks.faster:node alias:changed alias target', () => {
     );
     TestBed.resetTestingModule();
 
+    await builder;
+    expect(compilations).toBe(1);
+    TestBed.resetTestingModule();
+
     target = second;
     await builder;
     expect(compilations).toBe(2);
     expect(ngMocks.get(MockRender(LabelComponent).point, label)).toBe(
       'updated',
     );
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

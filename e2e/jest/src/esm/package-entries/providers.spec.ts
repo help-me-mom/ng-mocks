@@ -6,8 +6,6 @@ import { MockBuilder, ngMocks } from 'ng-mocks';
 const commonJs =
   jest.requireActual<typeof import('ng-mocks')>('ng-mocks');
 const TARGET = new InjectionToken<string>('target');
-const fasterWarning =
-  'ngMocks.faster has zero effect due to changes in testing module between runs';
 
 @Injectable()
 class TargetService {
@@ -78,7 +76,7 @@ describe('package entries:faster provider cache:same runner', () => {
 
 describe('package entries:faster provider cache:shared accessor', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('updates a spy stored through accessors from both package entries', async () => {
     const token = new InjectionToken<{ read: () => string }>(
@@ -114,14 +112,12 @@ describe('package entries:faster provider cache:shared accessor', () => {
       ngMocks.autoSpy('reset');
       commonJs.MockInstance.restore();
     }
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('package entries:faster provider cache:nested accessor', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('tracks a nested CommonJS accessor configured before the ESM build', async () => {
     class Client {
@@ -144,6 +140,10 @@ describe('package entries:faster provider cache:nested accessor', () => {
       expect(previous.read()).toBeUndefined();
       TestBed.resetTestingModule();
 
+      await commonJs.MockBuilder().mock(token);
+      expect(TestBed.inject(token).client.service).toBe(previous);
+      TestBed.resetTestingModule();
+
       ngMocks.autoSpy(() => () => 'updated');
       try {
         await commonJs.MockBuilder().mock(token);
@@ -158,14 +158,12 @@ describe('package entries:faster provider cache:nested accessor', () => {
       ngMocks.autoSpy('reset');
       commonJs.MockInstance.restore();
     }
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('package entries:faster provider cache:factory receiver', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('refreshes a CommonJS factory when its receiver loses a field', async () => {
     const recipe = {
@@ -175,14 +173,17 @@ describe('package entries:faster provider cache:factory receiver', () => {
         return this.value ?? 'default';
       },
     };
-    await commonJs.MockBuilder().provide(recipe);
+    const compiled = await commonJs.MockBuilder().provide(recipe);
     expect(TestBed.inject(TARGET)).toBe('initial');
+    TestBed.resetTestingModule();
+
+    expect((await MockBuilder().provide(recipe)) === compiled).toBe(
+      true,
+    );
     TestBed.resetTestingModule();
 
     Reflect.deleteProperty(recipe, 'value');
     await MockBuilder().provide(recipe);
     expect(TestBed.inject(TARGET)).toBe('default');
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

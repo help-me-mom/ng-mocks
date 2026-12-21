@@ -10,6 +10,7 @@ import funcGetType from '../common/func.get-type';
 import { ModuleEntry } from '../common/func.resolve-module-entry';
 import { originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import { FasterScope, trackModuleUse } from '../mock-helper/mock-helper.faster-install';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
 import helperMockService from '../mock-service/helper.mock-service';
 import { hasChangedValues, TrackedValues } from '../mock-service/helper.track-values';
@@ -309,31 +310,43 @@ const build = (
   return requiredMetadata(built.ngModule);
 };
 
+const resetTestingModule = (scope: FasterScope, cached?: CachedConfig) => {
+  trackModuleUse(scope);
+  // Only a rejected compilation clears an assigned promise. A plain build never sets one.
+  const failed = cached && 'promise' in cached && !cached.promise;
+  if (!scope.reused && !failed) {
+    console.warn('ngMocks.faster has zero effect due to changes in testing module between runs');
+  }
+  const global = ngMocksUniverse.global;
+  global.delete('bullet');
+  try {
+    TestBed.resetTestingModule();
+  } finally {
+    global.set('bullet', scope);
+  }
+};
+
 const compileTestBed = async (builder: MockBuilderPromise): Promise<IMockBuilderResult> => {
   const { request, beforeCC } = getBuilderState(builder);
   const data = resolveProviders(request);
   const global = ngMocksUniverse.global;
   const cached: CachedConfig | undefined = global.get('builder:config');
-  if (global.has('bullet') && cached?.promise && matchesConfig(data, beforeCC, cached)) {
-    return cached.promise;
+  const scope: FasterScope | undefined = global.get('bullet');
+  if (scope && cached?.promise && matchesConfig(data, beforeCC, cached)) {
+    // A later rebuild cannot undo the compilation saved by this scope.
+    const result = await cached.promise;
+    scope.reused = true;
+    return result;
   }
 
-  // we need to reset testing module in case if we are in bullet mode but current module does not match.
-  if (global.has('bullet') && global.has('bullet:reset')) {
-    // Only a rejected compilation clears an assigned promise. A plain build never sets one.
-    const failed = cached && 'promise' in cached && !cached.promise;
-    if (!failed) {
-      console.warn('ngMocks.faster has zero effect due to changes in testing module between runs');
-    }
-    global.delete('bullet');
-    TestBed.resetTestingModule();
-    global.set('bullet', true);
+  if (scope && global.has('bullet:reset')) {
+    resetTestingModule(scope, cached);
   }
 
   // A compilation callback can build another module. Only the current build owns this promise.
   const ngModule = build(data, beforeCC);
   const current: CachedConfig = global.get('builder:config');
-  if (global.has('bullet')) {
+  if (scope) {
     current.resetInstances = () => {
       const instances = new Map<unknown, CachedInstance | undefined>();
       current.instances = instances;

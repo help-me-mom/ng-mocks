@@ -54,7 +54,7 @@ class TargetCard {
  * Check that changing the factory only rebuilds a module that retains an affected spy.
  */
 describe('auto-spy:declarations', () => {
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
   MockInstance.scope();
 
   beforeEach(() => ngMocks.autoSpy('default'));
@@ -64,7 +64,8 @@ describe('auto-spy:declarations', () => {
     ngMocks.faster();
 
     it('tracks instance methods without inspecting static declaration data', async () => {
-      await MockBuilder().mock(TargetDirective);
+      const builder = MockBuilder().mock(TargetDirective);
+      const compiled = await builder;
       reads = 0;
       MockRender('<div target></div>');
 
@@ -72,7 +73,9 @@ describe('auto-spy:declarations', () => {
         ngMocks.findInstance(TargetDirective).read(),
       ).toBeUndefined();
       expect(reads).toBe(0);
-      expect(console.warn).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
+      expect(reads).toBe(0);
     });
   });
 
@@ -84,14 +87,17 @@ describe('auto-spy:declarations', () => {
       MockInstance(token, () =>
         ngMocks.findInstance(TargetDirective),
       );
-      await MockBuilder().mock(TargetDirective).mock(token);
+      const builder = MockBuilder().mock(TargetDirective).mock(token);
+      const compiled = await builder;
       MockRender('<div target></div>');
       const directive = ngMocks.findInstance(TargetDirective);
 
       reads = 0;
       expect(ngMocks.get(token)).toBe(directive);
       expect(reads).toBe(0);
-      expect(console.warn).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
+      expect(reads).toBe(0);
     });
   });
 
@@ -102,7 +108,8 @@ describe('auto-spy:declarations', () => {
       const token = new InjectionToken<TemplateRef<object>>('header');
       // The token is resolved after the template becomes available.
       MockInstance(token, () => header);
-      await MockBuilder().mock(TargetDirective).mock(token);
+      const builder = MockBuilder().mock(TargetDirective).mock(token);
+      const compiled = await builder;
       MockRender(
         '<div target></div><ng-template #header>title</ng-template>',
       );
@@ -111,7 +118,9 @@ describe('auto-spy:declarations', () => {
       reads = 0;
       expect(ngMocks.get(token)).toBe(header);
       expect(reads).toBe(0);
-      expect(console.warn).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
+      expect(reads).toBe(0);
     });
   });
 
@@ -121,7 +130,8 @@ describe('auto-spy:declarations', () => {
     it('leaves projected templates alone when a token returns a mock component', async () => {
       const token = new InjectionToken<TargetCard>('card');
       MockInstance(token, () => ngMocks.findInstance(TargetCard));
-      await MockBuilder().mock(TargetCard).mock(token);
+      const builder = MockBuilder().mock(TargetCard).mock(token);
+      const compiled = await builder;
       MockRender(
         '<target-card><ng-template #header>title</ng-template></target-card>',
       );
@@ -131,7 +141,9 @@ describe('auto-spy:declarations', () => {
       reads = 0;
       expect(ngMocks.get(token)).toBe(card);
       expect(reads).toBe(0);
-      expect(console.warn).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
+      expect(reads).toBe(0);
     });
   });
 
@@ -141,9 +153,10 @@ describe('auto-spy:declarations', () => {
     it('leaves rendered views alone when a token returns a mock component', async () => {
       const token = new InjectionToken<TargetCard>('card');
       MockInstance(token, () => ngMocks.findInstance(TargetCard));
-      await MockBuilder()
+      const builder = MockBuilder()
         .mock(TargetCard, { render: { header: true } })
         .mock(token);
+      const compiled = await builder;
       const fixture = MockRender(
         '<target-card><ng-template #header>title</ng-template></target-card>',
       );
@@ -153,7 +166,9 @@ describe('auto-spy:declarations', () => {
       reads = 0;
       expect(ngMocks.get(token)).toBe(card);
       expect(reads).toBe(0);
-      expect(console.warn).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
+      expect(reads).toBe(0);
     });
   });
 
@@ -174,13 +189,16 @@ describe('auto-spy:declarations', () => {
       })(PendingComponent);
       TestBed.resetTestingModule();
 
-      await MockBuilder().mock(PendingComponent);
+      const builder = MockBuilder().mock(PendingComponent);
+      const compiled = await builder;
       reads = 0;
       MockRender('<pending-auto-spy></pending-auto-spy>');
 
       expect(ngMocks.findInstance(PendingComponent)).toBeDefined();
       expect(reads).toBe(0);
-      expect(console.warn).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
+      expect(reads).toBe(0);
     });
   });
 
@@ -196,8 +214,10 @@ describe('auto-spy:declarations', () => {
       );
       const builder = MockBuilder().mock(token);
 
-      await builder;
+      const compiled = await builder;
       expect(ngMocks.get(token).__ngMocksCtor()).toBeUndefined();
+      TestBed.resetTestingModule();
+      expect((await builder) === compiled).toBe(true);
       TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
@@ -207,10 +227,6 @@ describe('auto-spy:declarations', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(
-        'ngMocks.faster has zero effect due to changes in testing module between runs',
-      );
     });
   });
 });

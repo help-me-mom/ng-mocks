@@ -8,9 +8,6 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
-const fasterWarning =
-  'ngMocks.faster has zero effect due to changes in testing module between runs';
-
 class TargetService {
   public read(): string {
     return 'real';
@@ -22,7 +19,7 @@ class TargetService {
  * Check that visible spies refresh and a shadowed spy does not invalidate the cache.
  */
 describe('auto-spy:inherited', () => {
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
   MockInstance.scope();
 
   beforeEach(() => ngMocks.autoSpy('default'));
@@ -56,8 +53,6 @@ describe('auto-spy:inherited', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -86,6 +81,9 @@ describe('auto-spy:inherited', () => {
       const previous = ngMocks.get(token);
       expect(previous.service[label]).toBeUndefined();
       TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(token) === previous).toBe(true);
+      TestBed.resetTestingModule();
 
       let reads = 0;
       ngMocks.autoSpy(() => () => {
@@ -102,8 +100,6 @@ describe('auto-spy:inherited', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -125,6 +121,9 @@ describe('auto-spy:inherited', () => {
       const previous = ngMocks.get(token);
       expect(previous.service.read()).toBeUndefined();
       TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(token)).toBe(previous);
+      TestBed.resetTestingModule();
 
       ngMocks.autoSpy(() => () => 'custom');
       try {
@@ -134,8 +133,6 @@ describe('auto-spy:inherited', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -169,8 +166,6 @@ describe('auto-spy:inherited', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 
@@ -200,7 +195,6 @@ describe('auto-spy:inherited', () => {
       } finally {
         ngMocks.autoSpy('reset');
       }
-      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 });

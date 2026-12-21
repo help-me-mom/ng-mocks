@@ -11,7 +11,7 @@ const warning =
 /**
  * A rejected compilation leaves no module to reuse. Retrying the same
  * setup must not report a configuration change. A different provider
- * after a successful compilation must still rebuild and warn.
+ * must rebuild. Warn only if the scope has not reused a compilation.
  */
 describe('ngMocks.faster:compilation warning', () => {
   describe('retry', () => {
@@ -38,6 +38,100 @@ describe('ngMocks.faster:compilation warning', () => {
       TestBed.resetTestingModule();
       await builder;
       expect(attempts).toBe(2);
+    });
+  });
+
+  describe('reuse before a change', () => {
+    ngMocks.faster();
+    ngMocks.throwOnConsole('warn');
+
+    it('rebuilds changed modules without warning after a successful reuse', async () => {
+      const token = new InjectionToken<string>('mode');
+      let compilations = 0;
+      const first = MockBuilder()
+        .provide({ provide: token, useValue: 'first' })
+        .beforeCompileComponents(() => {
+          compilations += 1;
+        });
+      await first;
+      expect(ngMocks.get(token)).toBe('first');
+      TestBed.resetTestingModule();
+
+      await first;
+      expect(compilations).toBe(1);
+      TestBed.resetTestingModule();
+
+      const next = MockBuilder().provide({
+        provide: token,
+        useValue: 'second',
+      });
+      next.build();
+      await next;
+      expect(ngMocks.get(token)).toBe('second');
+      TestBed.resetTestingModule();
+
+      await first;
+      expect(ngMocks.get(token)).toBe('first');
+      expect(compilations).toBe(2);
+    });
+  });
+
+  // Run in order. The first two tests share a module without calling the builder again.
+  describe('shared beforeAll setup', () => {
+    const token = new InjectionToken<string>('mode');
+    let compilations = 0;
+
+    ngMocks.faster();
+    ngMocks.throwOnConsole('warn');
+
+    beforeAll(() =>
+      MockBuilder()
+        .provide({ provide: token, useValue: 'shared' })
+        .beforeCompileComponents(() => {
+          compilations += 1;
+        }),
+    );
+
+    it('uses the setup from beforeAll', () => {
+      expect(ngMocks.get(token)).toBe('shared');
+    });
+
+    it('uses the same setup in another test', () => {
+      expect(ngMocks.get(token)).toBe('shared');
+      expect(compilations).toBe(1);
+    });
+
+    it('allows a later change without reporting zero effect', async () => {
+      TestBed.resetTestingModule();
+      await MockBuilder().provide({
+        provide: token,
+        useValue: 'changed',
+      });
+      expect(ngMocks.get(token)).toBe('changed');
+    });
+  });
+
+  describe('change during the second test', () => {
+    const token = new InjectionToken<string>('mode');
+    ngMocks.faster();
+    ngMocks.throwOnConsole('warn');
+
+    beforeAll(() =>
+      MockBuilder().provide({ provide: token, useValue: 'shared' }),
+    );
+
+    it('reads the original provider', () => {
+      expect(ngMocks.get(token)).toBe('shared');
+    });
+
+    it('uses the shared module before replacing it', async () => {
+      expect(ngMocks.get(token)).toBe('shared');
+      TestBed.resetTestingModule();
+      await MockBuilder().provide({
+        provide: token,
+        useValue: 'changed',
+      });
+      expect(ngMocks.get(token)).toBe('changed');
     });
   });
 

@@ -7,9 +7,6 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockProvider, ngMocks } from 'ng-mocks';
 
-const fasterWarning =
-  'ngMocks.faster has zero effect due to changes in testing module between runs';
-
 @Injectable()
 class Service {}
 
@@ -24,7 +21,7 @@ const ALIAS = new InjectionToken<Service>('alias');
  */
 describe('MockBuilder:forwarded overrides:forwarded alias target', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('reuses a forwarded MockProvider alias until its target changes', async () => {
     let target = Service;
@@ -51,14 +48,12 @@ describe('MockBuilder:forwarded overrides:forwarded alias target', () => {
     await builder;
     expect(ngMocks.get(ALIAS)).toBe(ngMocks.get(Replacement));
     expect(ngMocks.get(ALIAS)).not.toBe(first);
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('MockBuilder:forwarded overrides:forwarded class target', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('reuses a forwarded class with an unset factory until the class changes', async () => {
     let target = Service;
@@ -79,7 +74,5 @@ describe('MockBuilder:forwarded overrides:forwarded class target', () => {
     target = Replacement;
     await builder;
     expect(ngMocks.get(ALIAS) instanceof Replacement).toBe(true);
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

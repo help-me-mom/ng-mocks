@@ -32,12 +32,16 @@ describe('issue-15719:default mocks', () => {
 
   describe('faster:instantiated default', () => {
     ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
+    ngMocks.throwOnConsole('warn');
 
     it('replaces an instantiated default after reset', async () => {
       const builder = MockBuilder().mock(TOKEN);
       ngMocks.defaultMock(TOKEN, () => 'first');
-      await builder;
+      const compiled = await builder;
+      expect(ngMocks.get(TOKEN)).toBe('first');
+      TestBed.resetTestingModule();
+
+      expect((await builder) === compiled).toBe(true);
       expect(ngMocks.get(TOKEN)).toBe('first');
       TestBed.resetTestingModule();
 
@@ -45,10 +49,6 @@ describe('issue-15719:default mocks', () => {
       ngMocks.defaultMock(TOKEN, () => 'second');
       await builder;
       expect(ngMocks.get(TOKEN)).toBe('second');
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(
-        'ngMocks.faster has zero effect due to changes in testing module between runs',
-      );
     });
   });
 

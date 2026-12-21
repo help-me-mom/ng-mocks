@@ -3,9 +3,6 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockService, ngMocks } from 'ng-mocks';
 
-const fasterWarning =
-  'ngMocks.faster has zero effect due to changes in testing module between runs';
-
 @NgModule({})
 class ValueModule {}
 
@@ -16,7 +13,7 @@ class ValueModule {}
  */
 describe('ngMocks.faster:inherited methods:added inherited method', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('mocks an inherited method added after the first injection', async () => {
     const base: { refresh?: () => string } = {};
@@ -40,14 +37,12 @@ describe('ngMocks.faster:inherited methods:added inherited method', () => {
     expect(current).not.toBe(previous);
     expect(current.refresh!()).toBeUndefined();
     expect(source.refresh!()).toBe('real');
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('ngMocks.faster:inherited methods:inherited instance aliases', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('updates inherited aliases of a mocked class instance', async () => {
     class BaseService {
@@ -70,6 +65,9 @@ describe('ngMocks.faster:inherited methods:inherited instance aliases', () => {
     await builder;
     const previous = ngMocks.get(api);
     expect(previous.refresh).not.toBe(previous.read);
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(api)).toBe(previous);
 
     TestBed.resetTestingModule();
     ngMocks.stubMember(
@@ -82,14 +80,12 @@ describe('ngMocks.faster:inherited methods:inherited instance aliases', () => {
     expect(current.refresh).toBe(current.read);
     expect(current.refresh()).toBeUndefined();
     expect(previous.refresh).not.toBe(previous.read);
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('ngMocks.faster:inherited methods:injectable prototype stub', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('refreshes aliases on an injectable class after a prototype stub', async () => {
     @Injectable()
@@ -107,6 +103,9 @@ describe('ngMocks.faster:inherited methods:injectable prototype stub', () => {
     await builder;
     const previous = ngMocks.get(Service);
     expect(previous.refresh).not.toBe(previous.read);
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(Service)).toBe(previous);
 
     TestBed.resetTestingModule();
     ngMocks.stubMember(
@@ -119,14 +118,12 @@ describe('ngMocks.faster:inherited methods:injectable prototype stub', () => {
     expect(current.refresh).toBe(current.read);
     expect(current.refresh()).toBeUndefined();
     expect(previous.refresh).not.toBe(previous.read);
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('ngMocks.faster:inherited methods:aliased implementation', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('refreshes an implementation reached through an alias', async () => {
     @Injectable()
@@ -149,7 +146,10 @@ describe('ngMocks.faster:inherited methods:aliased implementation', () => {
     const previous = ngMocks.get(api);
     expect(previous.refresh).not.toBe(previous.read);
     TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(api)).toBe(previous);
 
+    TestBed.resetTestingModule();
     ngMocks.stubMember(
       Service.prototype,
       'refresh',
@@ -160,14 +160,12 @@ describe('ngMocks.faster:inherited methods:aliased implementation', () => {
     expect(current.refresh).toBe(current.read);
     expect(current.refresh()).toBeUndefined();
     expect(previous.refresh).not.toBe(previous.read);
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });
 
 describe('ngMocks.faster:inherited methods:factory inheritance', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('updates a factory mock when its service inherits a new method', async () => {
     const base: { refresh?: () => string } = {};
@@ -181,13 +179,15 @@ describe('ngMocks.faster:inherited methods:factory inheritance', () => {
     const previous = ngMocks.get(api);
     expect(previous.refresh).toBeUndefined();
     TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(api)).toBe(previous);
+
+    TestBed.resetTestingModule();
     ngMocks.stubMember(base, 'refresh', () => 'real');
     await builder;
     const current = ngMocks.get(api);
     expect(current).not.toBe(previous);
     expect(current.refresh!()).toBeUndefined();
     expect(source.refresh!()).toBe('real');
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

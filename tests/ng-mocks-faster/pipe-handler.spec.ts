@@ -44,20 +44,23 @@ describe('ngMocks.faster:pipe handler:stable pipe handler', () => {
 
 describe('ngMocks.faster:pipe handler:changed pipe handler', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('renders the new result when the pipe handler changes', async () => {
-    await MockBuilder().mock(TargetPipe, value => `first:${value}`);
+    const builder = MockBuilder().mock(
+      TargetPipe,
+      value => `first:${value}`,
+    );
+    const compiled = await builder;
     const first = MockRender("{{ 'value' | target }}");
     expect(ngMocks.formatText(first)).toBe('first:value');
+    TestBed.resetTestingModule();
+
+    expect((await builder) === compiled).toBe(true);
     TestBed.resetTestingModule();
 
     await MockBuilder().mock(TargetPipe, value => `second:${value}`);
     const second = MockRender("{{ 'value' | target }}");
     expect(ngMocks.formatText(second)).toBe('second:value');
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(
-      'ngMocks.faster has zero effect due to changes in testing module between runs',
-    );
   });
 });

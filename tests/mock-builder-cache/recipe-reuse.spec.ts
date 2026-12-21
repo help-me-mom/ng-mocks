@@ -150,7 +150,7 @@ describe('MockBuilder:recipe reuse', () => {
 
 describe('MockBuilder:faster recipe reuse', () => {
   ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
+  ngMocks.throwOnConsole('warn');
 
   it('refreshes a factory after replacing its receiver prototype', async () => {
     const recipe = {
@@ -161,18 +161,17 @@ describe('MockBuilder:faster recipe reuse', () => {
     };
     Object.setPrototypeOf(recipe, { label: 'initial' });
     const builder = MockBuilder().provide(recipe);
-    await builder;
+    const compiled = await builder;
     const initial = ngMocks.get(FIRST);
     TestBed.resetTestingModule();
 
+    expect((await builder) === compiled).toBe(true);
+    TestBed.resetTestingModule();
+
     Object.setPrototypeOf(recipe, { label: 'current' });
-    await builder;
+    expect((await builder) === compiled).toBe(false);
     expect(ngMocks.get(FIRST)).toBe(
       initial === 'initial' ? 'current' : 'unbound',
-    );
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(
-      'ngMocks.faster has zero effect due to changes in testing module between runs',
     );
   });
 });
