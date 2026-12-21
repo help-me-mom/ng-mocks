@@ -16,11 +16,6 @@
       "inputs": ["production", "^production"]
     },
     "test-unit": {
-      "options": {
-        "env": {
-          "NODE_OPTIONS": "--max-old-space-size=3072"
-        }
-      },
       "cache": true,
       "inputs": ["default", "^production", "{workspaceRoot}/jest.preset.js"]
     }

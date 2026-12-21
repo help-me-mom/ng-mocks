@@ -154,8 +154,9 @@ The root profile scripts follow `test:<project>[:<es>]:<profile>`. The local wra
 its own job. The Jest project also runs CommonJS and ESM in separate jobs. Keep the matrix in sync with
 the project's `test` script. Reuse its install job across runners.
 
-Jest runs with one worker and a 3072 MiB limit for Node's old space. The default heap on older Node
-versions can fill before Jest finishes a profile. Nx sets the limit on its `test-unit` target.
+CircleCI appends a 3072 MiB old-space limit to `NODE_OPTIONS` for Jest jobs, including Nx. The default
+heap on older Node versions can fill before Jest finishes a profile. [Compose](compose.yml) sets the
+same limit for Angular 7 and 8. Keep the heap setting out of the npm scripts.
 
 ESLint checks the shared suites at their source. [The e2e lint project](tsconfig.eslint.e2e.json) includes
 the runner configurations and project-specific tests. Keep generated copies out of this project and

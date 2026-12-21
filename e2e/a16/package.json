@@ -11,8 +11,8 @@
     "test:debug": "npm run test:jasmine:debug",
     "test:jasmine": "ng test --ts-config ./tsconfig.json --progress=false --no-watch",
     "test:jasmine:debug": "npm run test:jasmine -- --watch --browsers Chrome",
-    "test:jest": "node --max-old-space-size=3072 ./node_modules/jest/bin/jest.js --config jest.config.ts",
-    "test:jest:debug": "node --max-old-space-size=3072 ./node_modules/jest/bin/jest.js -i --watch"
+    "test:jest": "jest --config jest.config.ts",
+    "test:jest:debug": "jest -i --watch"
   },
   "private": true,
   "dependencies": {

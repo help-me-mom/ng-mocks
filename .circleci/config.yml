@@ -146,13 +146,28 @@ commands:
       - run:
           name: Spreading Files
           command: npm run s:files:<< parameters.dir >><< parameters.profile-suffix >>
-      - run:
-          name: Unit Tests
-          working_directory: e2e/<< parameters.dir >>
-          environment:
-            VITEST_MAX_FORKS: '1'
-            VITEST_MAX_WORKERS: '1'
-          command: npm run << parameters.script >><< parameters.profile-suffix >>
+      - when:
+          condition: &uses-jest
+            or:
+              - matches:
+                  pattern: 'test:jest(:.*)?'
+                  value: << parameters.script >>
+              - equal: [nx, << parameters.dir >>]
+          steps:
+            - run:
+                name: Unit Tests
+                working_directory: e2e/<< parameters.dir >>
+                command: NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=3072" npm run << parameters.script >><< parameters.profile-suffix >>
+      - unless:
+          condition: *uses-jest
+          steps:
+            - run:
+                name: Unit Tests
+                working_directory: e2e/<< parameters.dir >>
+                environment:
+                  VITEST_MAX_FORKS: '1'
+                  VITEST_MAX_WORKERS: '1'
+                command: npm run << parameters.script >><< parameters.profile-suffix >>
   lib:
     parameters:
       dir:

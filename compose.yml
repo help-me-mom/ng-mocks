@@ -119,6 +119,8 @@ services:
     image: satantime/puppeteer-node:8.17.0
     platform: linux/amd64
     working_dir: /app
+    environment:
+      - NODE_OPTIONS=--max-old-space-size=3072
     volumes:
       - ./e2e/a7:/app
       - cache:/root/.cache
@@ -135,6 +137,7 @@ services:
     platform: linux/amd64
     working_dir: /app
     environment:
+      - NODE_OPTIONS=--max-old-space-size=3072
       # Isolate the revision expected by Puppeteer 5.5.0 from legacy installer cleanup.
       - PUPPETEER_DOWNLOAD_PATH=/root/.cache/puppeteer/legacy-818858
     volumes:
