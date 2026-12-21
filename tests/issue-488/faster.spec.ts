@@ -37,7 +37,11 @@ class TargetComponent implements OnInit {
 })
 class ItsModule {}
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/488
+/**
+ * The lifetime of a rendered fixture depends on where the suite creates it.
+ * Check that a render in beforeEach starts fresh and a render in beforeAll retains state.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/488
+ */
 describe('issue-488:faster', () => {
   let fixture: MockedComponentFixture<TargetComponent>;
 

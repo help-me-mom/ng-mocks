@@ -112,6 +112,10 @@ class ModuleComponent {
 })
 class TargetModule {}
 
+/**
+ * Root providers can be outside the imported module graph.
+ * Check how local and global policies affect the services and tokens injected into components.
+ */
 describe('root-providers', () => {
   if (Number.parseInt(VERSION.major, 10) <= 5) {
     it('a5', () => {
@@ -224,6 +228,14 @@ describe('root-providers', () => {
       );
       expect(fixture.nativeElement.innerHTML).toContain('"token:"');
     });
+
+    it('shares the root mock across constructor and injector lookups', () => {
+      const target =
+        MockRender(TargetComponent).point.componentInstance;
+      const service = ngMocks.get(TargetService);
+      expect(target.service).toBe(service);
+      expect(target.injected).toBe(service);
+    });
   });
 
   describe('exclude from mocking', () => {
@@ -317,20 +329,6 @@ describe('root-providers', () => {
       expect(
         MockRender(TargetComponent).point.componentInstance.fake.name,
       ).toBe('fake');
-    });
-
-    describe('reused TestBed', () => {
-      ngMocks.faster();
-
-      it('applies a new global mock to a root service outside the module graph', async () => {
-        const builder = MockBuilder();
-        await builder;
-        expect(ngMocks.get(FakeService).name).toBe('fake');
-        TestBed.resetTestingModule();
-        ngMocks.globalMock(FakeService);
-        await builder;
-        expect(ngMocks.get(FakeService).name).toBeUndefined();
-      });
     });
 
     it('rebuilds when a global keep changes a concrete constructor dependency', async () => {

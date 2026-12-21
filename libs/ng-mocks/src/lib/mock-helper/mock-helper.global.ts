@@ -9,6 +9,7 @@ import mockHelperDefaultMock from './mock-helper.default-mock';
 
 const clearCaches = () => {
   ngMocksUniverse.cacheDeclarations.clear();
+  ngMocksUniverse.config.delete('ngMocksFixtureCaches');
   getModuleResolutionStore().scoped.delete(ngMocksUniverse.cacheDeclarations);
   ngMocksUniverse.config.get('ngMocksDepsSkip')?.clear();
 };

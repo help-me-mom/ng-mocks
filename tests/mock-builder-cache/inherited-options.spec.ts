@@ -20,6 +20,8 @@ class ChildComponent {}
 })
 class TargetComponent {
   public constructor(public readonly service: RootService) {}
+
+  public targetComponentInheritedOptions() {}
 }
 
 class Options {
@@ -28,6 +30,10 @@ class Options {
   }
 }
 
+/**
+ * An inherited option could affect the built module without changing its cache key.
+ * Check that each build reads the current options once for both decisions.
+ */
 describe('MockBuilder:inherited options', () => {
   afterEach(() => {
     ngMocks.defaultConfig(TargetComponent);

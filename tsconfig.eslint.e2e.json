@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2022", "dom"],
+    "noEmit": true
+  },
+  "files": [],
+  "include": ["e2e/**/*"],
+  "exclude": [
+    "e2e/*/node_modules",
+    "e2e/*/dist",
+    "e2e/*/.angular",
+    "e2e/*/src/app",
+    "e2e/*/src/test",
+    "e2e/*/src/test-zoneless"
+  ]
+}

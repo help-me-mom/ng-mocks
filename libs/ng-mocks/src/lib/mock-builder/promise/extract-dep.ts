@@ -10,10 +10,10 @@ export default (decorators?: any[]): any => {
 
   let provide: any;
   for (const decorator of decorators) {
-    if (decorator && typeof decorator === 'object' && decorator.token) {
+    if (decorator && typeof decorator === 'object' && 'token' in decorator) {
       provide = decorator.token;
     }
-    if (!provide && decorator && (typeof decorator !== 'object' || !decorator.ngMetadataName)) {
+    if (provide === undefined && decorator && (typeof decorator !== 'object' || !decorator.ngMetadataName)) {
       provide = decorator;
     }
   }

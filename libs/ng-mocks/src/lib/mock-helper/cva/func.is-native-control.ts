@@ -1,26 +1,45 @@
 import { DebugElement } from '@angular/core';
 
 import coreForm from '../../common/core.form';
+import funcIsMock from '../../common/func.is-mock';
 import { isNgDef } from '../../common/func.is-ng-def';
+import { hasEventProperty } from '../../common/ng-mocks-form-events';
 import {
   formEvents,
   hasRendererListener,
   isLockedRegistration,
   isRendererEvent,
 } from '../../common/ng-mocks-form-listeners';
-import { resolveQueuedValue } from '../../common/ng-mocks-template-overrides';
+import { resolveQueuedValue } from '../../common/ng-mocks-override-queue';
 import { getInstanceConstructor } from '../../mock-service/helper.extract-property-descriptor';
 import collectDeclarations from '../../resolve/collect-declarations';
 import { getBoundInputs } from '../crawl/detect-selectors-from-node';
 import isDisabled from '../events/func.is-disabled';
 import { getIvyDirectives } from '../func.parse-provider-tokens-directives';
 
-import funcGetVca, { getMockAccessor, getNgControl } from './func.get-vca';
+import funcGetVca, { getMockAccessor, getNgControl, getNgModel } from './func.get-vca';
 import funcHasNativeFormField, { isNativeFormElement } from './func.has-native-form-field';
 
 const formInputs = ['ngModel', 'formControl', 'formControlName', 'formField'];
 
-export const isDisabledControl = (el: DebugElement): boolean => isNativeFormElement(el) && isDisabled(el.nativeElement);
+// A custom accessor can disable an inner editor without changing its host.
+export const isDisabledControl = (el: DebugElement, accessor?: unknown): boolean => {
+  if (el.nativeElement && isDisabled(el.nativeElement)) {
+    return true;
+  }
+  // With mocked form directives, the selected binding supplies its own state.
+  if (coreForm && accessor instanceof coreForm.AbstractControl) {
+    return accessor.disabled;
+  }
+  const control = getNgControl(el);
+  if (control && control.disabled === true) {
+    return true;
+  }
+  // Mocked NgModel emits changes, but touch still uses focus and blur.
+  const model = getNgModel(el);
+  const disabled: unknown = funcIsMock(model) && model.isDisabled;
+  return disabled === '' || (!!disabled && disabled !== 'false');
+};
 
 const getAccessorType = (accessor: object, ivy: ReturnType<typeof getIvyDirectives>) => {
   if (ivy) {
@@ -48,7 +67,7 @@ const hasAccessorListener = (el: DebugElement, accessor: object, events: string[
   }
   // Browsers can install an event property without calling addEventListener.
   for (const name of events) {
-    if (el.nativeElement && typeof el.nativeElement[`on${name}`] === 'function') {
+    if (el.nativeElement && hasEventProperty(el.nativeElement, name, accessor)) {
       return true;
     }
   }

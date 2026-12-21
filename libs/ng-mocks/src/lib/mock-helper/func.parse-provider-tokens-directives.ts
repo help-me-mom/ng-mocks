@@ -23,7 +23,7 @@ interface BindingNode {
   hostDirectiveOutputs?: BindingTable;
 }
 
-interface NodeInjector extends Injector {
+export interface NodeInjector extends Injector {
   _tNode?: BindingNode;
   _lView?: Record<number, Record<string, unknown>> & {
     1: {
@@ -102,13 +102,17 @@ export const getIvyBindingTargets = (entries: NonNullable<ReturnType<typeof getI
   return targets;
 };
 
+// Ivy appends the local directives after the node's ordinary providers.
+export const getDirectiveStart = (node: BindingNode, count: number) =>
+  count - (node.directiveEnd - node.directiveStart);
+
 // A directive class can also be a DI token without being attached to the element.
 export const getDirectiveTokens = (node: MockedDebugNode | null | undefined): unknown[] => {
   if (!node) {
     return [];
   }
   const { _tNode, elDef } = node.injector as {
-    _tNode?: { directiveStart: number; directiveEnd: number };
+    _tNode?: BindingNode;
     elDef?: { element: { publicProviders: Record<string, { flags: number; provider: { token: unknown } }> } };
   };
   if (elDef) {
@@ -119,9 +123,8 @@ export const getDirectiveTokens = (node: MockedDebugNode | null | undefined): un
       .map(key => providers[key].provider.token);
   }
 
-  // Ivy lists providers first, followed by the directives on this node.
   const tokens = node.providerTokens;
-  return _tNode ? tokens.slice(tokens.length - (_tNode.directiveEnd - _tNode.directiveStart)) : tokens;
+  return _tNode ? tokens.slice(getDirectiveStart(_tNode, tokens.length)) : tokens;
 };
 
 export default (token: unknown): Directive | undefined => {

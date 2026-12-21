@@ -1,40 +1,28 @@
+import { ElementRef } from '@angular/core';
 import type { ControlValueAccessor } from '@angular/forms';
 
-import helperCreateClone from '../mock-service/helper.create-clone';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
-import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import coreDefineProperty from './core.define-property';
 import coreForm from './core.form';
-import { isReference } from './core.helpers';
+import { isReference, readField } from './core.helpers';
 import { Type } from './core.types';
 import { readMockOf } from './func.get-source-of-mock';
+import { hasFormHooks, isAccessor, observeBindings, observeInit, observePrototype } from './ng-mocks-form-bindings';
+import { FormEffect, observeEffects } from './ng-mocks-form-effects';
+import { observeEventProperties } from './ng-mocks-form-events';
 import {
+  accessorEffects,
   observeAccessor,
-  observeCreation,
-  observeInitialization,
+  observeCreation as observeFactory,
   observeViewFactory,
   rememberAccessors,
   resetFormWrites,
   withViewAccessors,
 } from './ng-mocks-form-listeners';
+import { originals, replaceMethod } from './ng-mocks-form-overrides';
 import { getPendingFactories, getProviderStart } from './ng-mocks-runtime-inject-declaration';
 import { getGlobalState } from './ng-mocks-universe';
-
-const originals = getGlobalState(
-  'forms:originals',
-  () => new Map<object, Map<string, PropertyDescriptor | undefined>>(),
-);
-
-const replaceMethod = (target: object, key: string, method: unknown) => {
-  const methods = originals.get(target) ?? new Map();
-  const descriptor = Object.getOwnPropertyDescriptor(target, key);
-  if (!methods.has(key) && (descriptor ? descriptor.configurable : Object.isExtensible(target))) {
-    methods.set(key, descriptor);
-    originals.set(target, methods);
-    coreDefineProperty(target, key, method, descriptor?.enumerable);
-  }
-};
 
 interface SignalHost {
   hasPassThrough: boolean;
@@ -57,8 +45,6 @@ interface Definition {
   factory?: Factory;
 }
 
-const isAccessor = (target: object) => 'registerOnChange' in target && 'writeValue' in target;
-const hasFormHooks = (target: object) => isAccessor(target) || 'valueAccessor' in target;
 const isControlField = (target: object): target is SignalField =>
   'ɵngControlCreate' in target && ('controlValueAccessor' in target || target instanceof coreForm.NgControl);
 
@@ -86,6 +72,61 @@ export const mayHaveFormControl = (scope: Array<{ type: Type<unknown>; providers
     }
   }
   return false;
+};
+
+// A dependency's factory can finish inside the accessor's constructor.
+// Only the innermost factory owns the effect.
+const assigned = new WeakMap<FormEffect, true>();
+const observeEffect = (owner: object, effect: FormEffect, events?: string[]) => {
+  if (assigned.has(effect)) {
+    return;
+  }
+  assigned.set(effect, true);
+  if (!isReference(owner) || !isAccessor(owner)) {
+    return;
+  }
+  if ('hooks' in effect) {
+    // Angular passes each phase's result into the following phase.
+    for (const phase of Object.keys(effect.hooks)) {
+      observeInit(effect.hooks, phase, owner, events);
+    }
+  } else {
+    const key = 'run' in effect ? 'run' : /* istanbul ignore next: Angular 16 and 17 */ 'invoke';
+    observeInit(effect, key, owner, events);
+  }
+};
+
+const observeCreation = (create: () => object, location?: Parameters<typeof getPendingFactories>) => {
+  const run = () => observeFactory(create, location);
+  if (!location) {
+    return run();
+  }
+  // An accessor provider can be constructed inside an outer control directive.
+  const [view, node] = location;
+  const owner = createOnHost(view[node.index], () => observeEffects(location, run, observeEffect));
+  if (isReference(owner) && isAccessor(owner) && !accessorEffects.active.has(owner)) {
+    accessorEffects.active.set(owner, (setup, events) =>
+      observeEffects(location, setup, (_, effect) => observeEffect(owner, effect, events)),
+    );
+  }
+  return owner;
+};
+
+// Use the control's host. A lazy provider definition can be shared by
+// repeated views, and a factory can keep its own element in a closure.
+const createOnHost = (host: unknown, create: () => object) => {
+  // A component or container can wrap the host in one or more views.
+  while (Array.isArray(host)) {
+    host = host[0];
+  }
+  if (typeof HTMLElement === 'undefined' || !(host instanceof HTMLElement)) {
+    return create();
+  }
+  const instance = observeEventProperties(host, create);
+  if (isReference(instance)) {
+    accessorEffects.elements.set(instance, host);
+  }
+  return instance;
 };
 
 // An accessor supplied by useClass or useFactory has no directive factory.
@@ -134,34 +175,6 @@ const observeControlProviders = (...[view, node]: Parameters<typeof getPendingFa
   return control;
 };
 
-const observeInit = (owner: object, key: string) => {
-  const init = helperExtractPropertyDescriptor(owner, key)?.value;
-  if (typeof init === 'function' && !originals.get(owner)?.has(key)) {
-    replaceMethod(
-      owner,
-      key,
-      helperCreateClone(init, undefined, undefined, function (this: object, ...args: unknown[]) {
-        return isReference(this) && hasFormHooks(this)
-          ? observeInitialization(this, () => init.apply(this, args))
-          : init.apply(this, args);
-      }),
-    );
-  }
-};
-
-const observePrototype = (prototype: object) => {
-  if (
-    prototype !== coreForm.FormControlDirective.prototype &&
-    prototype !== coreForm.FormControlName.prototype &&
-    prototype !== coreForm.NgModel.prototype
-  ) {
-    observeInit(prototype, 'ngOnChanges');
-  }
-  observeInit(prototype, 'ngOnInit');
-  observeInit(prototype, 'ngAfterContentInit');
-  observeInit(prototype, 'ngAfterViewInit');
-};
-
 // Ivy instantiates the accessor before NgControl receives it. A listener can
 // outlive several control registrations on the same directive.
 export const observeFormDeclaration = (type: Type<unknown>, resolved?: Definition, forms = false) => {
@@ -186,7 +199,7 @@ export const observeFormDeclaration = (type: Type<unknown>, resolved?: Definitio
         };
         return create.call(this, observed);
       }
-      return observeAccessor(accessor, () => create.call(this, host));
+      return observeAccessor(accessor, () => create.call(this, host), false, this);
     });
   }
   const known = isAccessor(prototype);
@@ -199,6 +212,7 @@ export const observeFormDeclaration = (type: Type<unknown>, resolved?: Definitio
     ɵcmp: Definition;
   };
   const definition = resolved ?? declaration.ɵcmp ?? declaration.ɵdir!;
+  const captured = 'onInit' in definition;
   let factory = definition.factory;
   replaceMethod(definition, 'factory', function (this: unknown, ...args: unknown[]) {
     // Ivy compiles the factory only when a view first matches this declaration.
@@ -211,19 +225,24 @@ export const observeFormDeclaration = (type: Type<unknown>, resolved?: Definitio
     if (known || isAccessor(instance)) {
       rememberAccessors(instance);
     }
-    // Field-based accessors become identifiable only after construction.
-    if (!known && hasFormHooks(instance)) {
-      observePrototype(prototype);
+    observeBindings(type, instance);
+    // Include sibling directives on this control and field-based accessors.
+    if (!known) {
+      observePrototype(prototype, captured);
     }
     return instance;
   });
-  // Early Ivy snapshots the hook on the definition. Later compilers read it from the prototype.
-  if ('onInit' in definition) {
+  // Early Ivy captures the hooks except ngOnChanges, which still calls the instance.
+  if (known) {
+    observePrototype(prototype, captured);
+  }
+  if (captured) {
     observeInit(definition, 'onInit');
+    observeInit(definition, 'doCheck');
     observeInit(definition, 'afterContentInit');
+    observeInit(definition, 'afterContentChecked');
     observeInit(definition, 'afterViewInit');
-  } else if (known) {
-    observePrototype(prototype);
+    observeInit(definition, 'afterViewChecked');
   }
 };
 
@@ -237,6 +256,7 @@ interface ViewDefinition {
   element: { publicProviders: ViewProviders; allProviders?: ViewProviders };
 }
 interface ViewElement {
+  nativeElement: unknown;
   _debugContext?: { elDef: ViewDefinition };
 }
 
@@ -268,6 +288,16 @@ const restoreEagerProvider = (entry: ViewProvider, create: ViewProvider['provide
   }
 };
 
+// A lazy service definition can serve several views. Use its own injected host.
+const viewProviderHost = (args: unknown[]) => {
+  for (const arg of args) {
+    if (arg instanceof ElementRef) {
+      return readField(arg, 'nativeElement');
+    }
+  }
+  return undefined;
+};
+
 const observeViewAccessors = (node: ViewElement) => {
   const definition = node._debugContext?.elDef;
   if (!definition) {
@@ -286,7 +316,9 @@ const observeViewAccessors = (node: ViewElement) => {
       const create = provider.value as Factory;
       replaceMethod(provider, 'value', (...args: unknown[]) => {
         restoreEagerProvider(entry, create);
-        const result = withViewAccessors(args, () => observeViewFactory(create, args));
+        const result = createOnHost(viewProviderHost(args), () =>
+          withViewAccessors(args, () => observeViewFactory(create, args)),
+        );
         if (provider.token === coreForm.NG_VALUE_ACCESSOR) {
           rememberAccessors(result);
         }
@@ -305,11 +337,16 @@ const observeViewAccessors = (node: ViewElement) => {
       class {
         public constructor(...args: unknown[]) {
           restoreEagerProvider(entry, type);
-          const instance = withViewAccessors(args, () => observeCreation(() => new type(...args)));
+          const instance = createOnHost(directive ? node.nativeElement : viewProviderHost(args), () =>
+            withViewAccessors(args, () => observeCreation(() => new type(...args))),
+          );
           if (isAccessor(instance)) {
             rememberAccessors(instance);
           }
-          if (hasFormHooks(instance)) {
+          if (directive) {
+            observeBindings(type, instance);
+          }
+          if (directive || hasFormHooks(instance)) {
             observePrototype(type.prototype);
           }
           return instance;
@@ -333,7 +370,11 @@ export const installViewEngineAccessors = (prototype: object) => {
 export const resetFormDeclarations = () => {
   resetFormWrites();
   for (const [target, methods] of originals) {
-    for (const [key, descriptor] of methods) {
+    for (const [key, { descriptor, installed }] of methods) {
+      // Angular can replace an observed field during registration or cleanup.
+      if (readField(target, key) !== installed) {
+        continue;
+      }
       if (descriptor) {
         Object.defineProperty(target, key, descriptor);
       } else {

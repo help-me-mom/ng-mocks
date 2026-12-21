@@ -36,6 +36,7 @@ const buildConfig = (
     get config() {
       return { ...snapshotConfig(ngMocksUniverse.getConfigMock().get(source)), ...config };
     },
+    stub: config?.defValue,
     inputs: meta.inputs,
     outputs: meta.outputs,
     queryScanKeys: [],
@@ -110,7 +111,7 @@ export default <T extends Component & Directive>(
       }
     }
 
-    const hosts = resolveHostDirectives(source);
+    const hosts = resolveHostDirectives(source, true);
     if (hosts) {
       const [, { hostDirectives }] = mockNgDef({ hostDirectives: hosts, skipExports: true });
       if (hostDirectives?.length) {

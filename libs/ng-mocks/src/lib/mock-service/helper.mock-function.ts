@@ -14,7 +14,10 @@ export const getGeneratedSpyFactory = (original: object) => factories.get(origin
 const createSpy = (name: string, factory?: CustomMockFunction): MockedFunction => {
   const active = mockFunction.customMockFunction;
   const func = factory ? Function.prototype.call.call(factory, mockFunction, name) : (value: unknown) => void value;
-  coreDefineProperty(func, '__ngMocks', true);
+  // A custom factory can return a frozen function. The factory map also tracks its identity.
+  if (!factory || Object.isExtensible(func)) {
+    coreDefineProperty(func, '__ngMocks', true);
+  }
   // A one-shot factory can restore the old factory. Calling it again changes unrelated mocks.
   factories.set(func, active === mockFunction.customMockFunction ? () => createSpy(name, factory) : () => func);
   // A caller can configure matches directly on a MockService method.

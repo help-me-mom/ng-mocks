@@ -11,31 +11,25 @@ import funcImportExists from '../common/func.import-exists';
 import { isMockNgDef } from '../common/func.is-mock-ng-def';
 import { isNgDef } from '../common/func.is-ng-def';
 import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
-import {
-  getModuleProviders,
-  ModuleEntry,
-  resolveModuleEntry,
-  withMockResolver,
-} from '../common/func.resolve-module-entry';
+import { getModuleProviders, ModuleEntry, resolveModuleEntry } from '../common/func.resolve-module-entry';
 import { Mock } from '../common/mock';
+import { cacheDeclaration } from '../common/ng-mocks-declaration-cache';
 import { restoreModuleProviders, sameModuleLists } from '../common/ng-mocks-module-overrides';
 import { appliedModuleOverrides } from '../common/ng-mocks-module-registration';
+import { generatedEntries } from '../common/ng-mocks-module-registrations';
 import { getModuleResolutionScope, getModuleResolutionStore } from '../common/ng-mocks-module-resolutions';
 import { getRetainedModule } from '../common/ng-mocks-template-overrides';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import checkGutsCache, {
-  generatedEntries,
-  rememberKeptModule,
-  reuseGutsSelection,
-  wasKept,
-} from '../mock/check-guts-cache';
+import checkGutsCache, { rememberKeptModule, reuseGutsSelection, usesFixture, wasKept } from '../mock/check-guts-cache';
 import { rememberProviderList } from '../mock/clone-providers';
-import { reuseExplicitMock, reuseImports } from '../mock/return-cached-mock';
-import { trackDependencyList, trackValue } from '../mock-service/helper.replace-with-mocks';
+import returnCachedMock, { reuseExplicitMock, reuseImports } from '../mock/return-cached-mock';
+import { trackDependencyList, trackValue } from '../mock-service/helper.track-values';
 
-import { removedReplacementOwner } from './get-replacement-module';
+import { isReplacementOwner, removedReplacementOwner } from './get-replacement-module';
 import markProviders from './mark-providers';
 import mockNgDef from './mock-ng-def';
+import { rememberReplacementTemplates } from './replacement-templates';
+import { withDeclarationResolver } from './resolve-value-declaration';
 
 const frameworkModules = new Set<unknown>([ApplicationModule, CommonModule, BrowserModule]);
 
@@ -79,8 +73,9 @@ const getExistingMockModule = (ngModule: Type<any>, isRootModule: boolean): Type
 
   // Every module should be replaced with its mock copy only once to avoid errors like:
   // Failed: Type ...Component is part of the declarations of 2 modules: ...Module and ...Module...
-  if (ngMocksUniverse.flags.has('cacheModule') && ngMocksUniverse.cacheDeclarations.has(ngModule)) {
-    return reuseImports(ngModule);
+  const cached = ngMocksUniverse.flags.has('cacheModule') && returnCachedMock(ngModule);
+  if (cached) {
+    return reuseImports(ngModule, cached);
   }
 
   // Now we check if we need to keep the original module or to replace it with some other.
@@ -91,7 +86,8 @@ const getExistingMockModule = (ngModule: Type<any>, isRootModule: boolean): Type
   if (ngMocksUniverse.hasBuildDeclaration(ngModule)) {
     const instance = ngMocksUniverse.getBuildDeclaration(ngModule);
     if (isNgDef(instance, 'm') && instance !== ngModule) {
-      return reuseImports(ngModule, instance);
+      // Resolve an owner once with its selected declarations in place.
+      return isReplacementOwner(instance) ? resolveMockModule(instance) : reuseImports(ngModule, instance);
     }
   }
 
@@ -172,6 +168,7 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>, previous?
       getModuleResolutionStore().generated.set(selected, resolutions);
     }
   }
+  rememberReplacementTemplates(selected, ngModule);
   if (keep) {
     rememberKeptModule(ngModule, selected);
   }
@@ -244,7 +241,7 @@ export const resolveMockModule = (input: unknown, wrapperResolver?: CoreDefStack
     const providers = getModuleProviders(entry);
     // istanbul ignore else
     if (ngMocksUniverse.flags.has('cacheModule')) {
-      ngMocksUniverse.cacheDeclarations.set(ngModule, mockModule);
+      cacheDeclaration(ngModule, mockModule, usesFixture(mockModule));
     }
     if (ngMocksUniverse.flags.has('skipMock')) {
       ngMocksUniverse.config.get('ngMocksDepsSkip')?.add(mockModule);
@@ -295,5 +292,5 @@ export function MockModule<T>(ngModule: Type<T>): Type<T>;
 export function MockModule<T>(ngModule: NgModuleWithProviders<T>): NgModuleWithProviders<T>;
 
 export function MockModule(def: any): any {
-  return withMockResolver(() => resolveMockModule(def));
+  return withDeclarationResolver(def, () => resolveMockModule(def));
 }

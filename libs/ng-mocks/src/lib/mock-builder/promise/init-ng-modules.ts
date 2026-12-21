@@ -9,7 +9,7 @@ import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-w
 import { isStandalone } from '../../common/func.is-standalone';
 import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-universe';
 import markExported from '../../mock/mark-exported';
-import getReplacementModule from '../../mock-module/get-replacement-module';
+import getReplacementModule, { findReplacementOwner } from '../../mock-module/get-replacement-module';
 import markProviders, { touchProvider } from '../../mock-module/mark-providers';
 
 import getRootProviderKeepProvider from './get-root-provider-keep-provider';
@@ -46,8 +46,13 @@ const handleDef = (
     const selected = ngMocksUniverse.getBuildDeclaration(def);
     if (isStandalone(selected)) {
       imports.push(selected);
-    } else if (ngMocksUniverse.getResolution(def) === 'replace' && isStandalone(def)) {
-      imports.push(getReplacementModule(selected));
+    } else if (ngMocksUniverse.getResolution(def) === 'replace') {
+      const owner = isStandalone(def) ? getReplacementModule(selected) : findReplacementOwner(selected);
+      if (!owner) {
+        declarations.push(selected);
+      } else if (imports.indexOf(owner) === -1) {
+        imports.push(owner);
+      }
     } else {
       declarations.push(selected);
     }

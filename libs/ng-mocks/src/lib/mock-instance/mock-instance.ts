@@ -6,7 +6,7 @@ import funcImportExists from '../common/func.import-exists';
 import ngMocksStack from '../common/ng-mocks-stack';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 
-import mockInstanceForgotReset from './mock-instance-forgot-reset';
+import mockInstanceForgotReset, { PendingOverride } from './mock-instance-forgot-reset';
 
 const restoreScope = () => {
   for (const declaration of ngMocksStack.pop() ?? []) {
@@ -67,7 +67,7 @@ const parseMockInstanceArgs = (args: any[]): MockInstanceArgs => {
 };
 
 const checks = getGlobalState('mock-instance:checks', () => {
-  const pending: Array<[unknown, unknown, unknown[] | undefined]> = [];
+  const pending: PendingOverride[] = [];
   const state = { collect: false, pending };
 
   // istanbul ignore else: maybe a different runner is used
@@ -90,7 +90,8 @@ const mockInstanceConfig = <T>(
 ) => {
   const config = ngMocksUniverse.configInstance.has(declaration) ? ngMocksUniverse.configInstance.get(declaration) : {};
   const overloads = config.overloads || [];
-  overloads.push([name, stub, encapsulation]);
+  const overload = [name, stub, encapsulation];
+  overloads.push(overload);
   config.overloads = overloads;
   ngMocksUniverse.configInstance.set(declaration, {
     ...config,
@@ -99,7 +100,7 @@ const mockInstanceConfig = <T>(
   scope?.push(declaration);
 
   if (checks.collect) {
-    checks.pending.push([declaration, ngMocksUniverse.configInstance.get(declaration), scope]);
+    checks.pending.push({ declaration, index: overloads.length - 1, overload });
   }
 
   return stub;
@@ -247,14 +248,6 @@ export function MockInstance<T>(input: AnyDeclaration<T>, ...args: any[]) {
     ...config,
     overloads: [],
   });
-
-  // When we are calling MockInstance without a config we need to reset it from the checks too.
-  const scope = ngMocksStack[ngMocksStack.length - 1];
-  for (let i = checks.pending.length - 1; i >= 0; i -= 1) {
-    if (checks.pending[i][0] === declaration && checks.pending[i][2] === scope) {
-      checks.pending.splice(i, 1);
-    }
-  }
 }
 
 /**

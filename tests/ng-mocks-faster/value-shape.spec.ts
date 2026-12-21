@@ -8,11 +8,19 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
+
 @NgModule({})
 class SupportModule {}
 
-describe('ngMocks.faster:mocked values', () => {
+/**
+ * A changed method can invalidate a previously mocked value.
+ * Check which value changes require a rebuild and when a fresh injector is sufficient.
+ */
+describe('ngMocks.faster:mocked values:wrapped token method', () => {
   ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('updates a method wrapped by an injection token customization', async () => {
     const source = { nested: { read: () => 'real' } };
@@ -29,6 +37,11 @@ describe('ngMocks.faster:mocked values', () => {
       const first = ngMocks.get(api);
       expect(first.nested.read()).toBe('fallback');
       TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(api)).toBe(first);
+
+      expect(console.warn).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
       ngMocks.autoSpy(() => () => 'custom');
       try {
         await builder;
@@ -40,7 +53,13 @@ describe('ngMocks.faster:mocked values', () => {
     } finally {
       MockInstance(api);
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:mocked values:flushed multi providers', () => {
+  ngMocks.faster();
 
   it('discards factory snapshots on flush without duplicating multi providers', async () => {
     let compilations = 0;
@@ -68,6 +87,10 @@ describe('ngMocks.faster:mocked values', () => {
     expect(ngMocks.get(labels)).toEqual(['once']);
     expect(compilations).toBe(1);
   });
+});
+
+describe('ngMocks.faster:mocked values:fresh value injector', () => {
+  ngMocks.faster();
 
   it('reads the current value provider in a fresh injector without recompiling', async () => {
     let compilations = 0;
@@ -90,6 +113,11 @@ describe('ngMocks.faster:mocked values', () => {
     expect(ngMocks.get(api).refresh!()).toBeUndefined();
     expect(compilations).toBe(1);
   });
+});
+
+describe('ngMocks.faster:mocked values:removed callable method', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('removes a method that a callable service no longer exposes', async () => {
     const lookup: { (key: string): string; clear?: () => string } = (
@@ -108,12 +136,20 @@ describe('ngMocks.faster:mocked values', () => {
     await builder;
     expect(ngMocks.get(api).lookup).toBe(previous);
 
+    expect(console.warn).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
     delete lookup.clear;
     await builder;
     expect(ngMocks.get(api).lookup.clear).toBeUndefined();
     expect(previous.clear).toBeDefined();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:mocked values:non-enumerable method', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes non-enumerable methods copied from the provider', async () => {
     const source: { refresh?: () => string } = {};
@@ -125,13 +161,24 @@ describe('ngMocks.faster:mocked values', () => {
     await builder;
     const previous = ngMocks.get(api);
     expect(previous.refresh).toBeUndefined();
+    TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(api)).toBe(previous);
 
+    expect(console.warn).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
     Object.defineProperty(source, 'refresh', { value: () => 'real' });
     await builder;
     expect(ngMocks.get(api).refresh!()).toBeUndefined();
     expect(previous.refresh).toBeUndefined();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:mocked values:added value method', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes a value mock after its source gains a method', async () => {
     const source: { refresh?: () => string } = {};
@@ -147,6 +194,7 @@ describe('ngMocks.faster:mocked values', () => {
     await builder;
     expect(ngMocks.get(api)).toBe(previous);
 
+    expect(console.warn).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
     source.refresh = () => 'real';
     await builder;
@@ -155,7 +203,14 @@ describe('ngMocks.faster:mocked values', () => {
     expect(current.refresh!()).toBeUndefined();
     expect(previous.refresh).toBeUndefined();
     expect(source.refresh()).toBe('real');
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:mocked values:shared nested callback', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('updates a shared callback when the nested value changes', async () => {
     const source = {
@@ -170,12 +225,18 @@ describe('ngMocks.faster:mocked values', () => {
     const previous = ngMocks.get(api).actions;
     expect(previous.clear).not.toBe(previous.reset);
     TestBed.resetTestingModule();
+    await builder;
+    expect(ngMocks.get(api).actions).toBe(previous);
 
+    expect(console.warn).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
     source.actions.clear = source.actions.reset;
     await builder;
     const current = ngMocks.get(api).actions;
     expect(current.clear).toBe(current.reset);
     expect(current.clear()).toBeUndefined();
     expect(previous.clear).not.toBe(previous.reset);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

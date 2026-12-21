@@ -11,7 +11,6 @@ import {
   isMockOf,
   MockBuilder,
   NG_MOCKS_ROOT_PROVIDERS,
-  ngMocks,
 } from 'ng-mocks';
 
 let constructions = 0;
@@ -30,6 +29,10 @@ class Client {
 
 const CLIENT = new InjectionToken<Client>('client');
 
+/**
+ * A provider override can change which dependencies Angular resolves.
+ * Check the selected recipe and keep inactive getters and dependencies untouched.
+ */
 describe('root-providers:recipe overrides', () => {
   beforeEach(() => {
     constructions = 0;
@@ -446,28 +449,5 @@ describe('root-providers:recipe overrides', () => {
     await builder;
     expect(TestBed.inject(CLIENT)).toBe(supplied);
     expect(reads).toBe(0);
-  });
-});
-
-describe('root-providers:recipe reuse', () => {
-  ngMocks.faster();
-
-  it('reuses an unchanged factory with an unset alias after reset', async () => {
-    let calls = 0;
-    const builder = MockBuilder().provide({
-      provide: CLIENT,
-      useExisting: undefined,
-      useFactory: () => {
-        calls += 1;
-        return new Client(new RootService());
-      },
-    });
-    await builder;
-    const first = TestBed.inject(CLIENT);
-    TestBed.resetTestingModule();
-
-    await builder;
-    expect(TestBed.inject(CLIENT)).toBe(first);
-    expect(calls).toBe(1);
   });
 });

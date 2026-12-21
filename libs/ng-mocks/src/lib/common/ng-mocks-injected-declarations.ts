@@ -16,6 +16,7 @@ import { snapshotSpyDefault, spyChanged } from '../mock-service/helper.spy-chang
 
 import coreDefineProperty from './core.define-property';
 import { hasDeclarationMetadata } from './func.get-ng-type';
+import { getRegisteredDeclaration } from './func.get-registered-declaration';
 import { getSourceOfMock, readRegisteredSource } from './func.get-source-of-mock';
 import funcIsMock from './func.is-mock';
 import { isNgDef } from './func.is-ng-def';
@@ -43,7 +44,8 @@ const getTrackedDeclaration = (token: any): any => {
   }
 
   const source = getSourceOfMock(token);
-  const declaration = getNgMocksTestBed().ngMocksMockDeclarations?.get(source);
+  const active = hasDeclarationMetadata(source) ? getRegisteredDeclaration(source) : undefined;
+  const declaration = active ?? getNgMocksTestBed().ngMocksMockDeclarations?.get(source);
   // A registered mock can carry just the source field. A kept class can have its own mockOf.
   return declaration !== source &&
     readRegisteredSource(declaration) === source &&
@@ -228,11 +230,8 @@ export const beforeDeclarationOverrides = (source: unknown, instance: unknown) =
   };
 };
 
-const resolveTrackedDeclaration = (source: any, result: any): any => {
-  if (!source || !hasTrackableInstance(result)) {
-    return result;
-  }
-
+// The mock constructor already supplies its source. Only explicit injection records a seed.
+export const resolveMockDeclaration = <T extends object>(source: unknown, result: T): T => {
   const entry = getNgMocksTestBed().ngMocksInjectedDeclarations?.get(source);
   if (!entry || result === entry.seed || result === entry.resolved) {
     return result;
@@ -289,6 +288,3 @@ export const rememberInjectedDeclaration = (token: any, result: any): any => {
   // replayed instance instead of the original seed object.
   return entry.resolved ?? entry.seed;
 };
-
-export const resolveMockDeclaration = (declaration: any, result: any): any =>
-  resolveTrackedDeclaration(getTrackedDeclaration(declaration), result);

@@ -48,19 +48,33 @@ const detectContext = (node: DebugNode): any => {
 
 const contextToNodes = (context: any): any => (Array.isArray(context) ? context : context?.lView);
 
-export default <T>(result: T[], node: (DebugNode & Node) | null | undefined, proto: AnyType<T>): void => {
+export default <T>(
+  result: T[],
+  node: (DebugNode & Node) | null | undefined,
+  proto: AnyType<T>,
+  emptyViews?: Set<object>,
+): void => {
   if (!node || node._debugContext) {
     return;
   }
 
-  funcGetFromNodeScan(
+  const nodes = contextToNodes(detectContext(node)) || [];
+  if (emptyViews?.has(nodes)) {
+    return;
+  }
+  const found = funcGetFromNodeScan(
     {
       el: node,
-      nodes: contextToNodes(detectContext(node)) || [],
+      nodes,
       normalize: item => item,
       proto,
       result,
     },
     true,
+    undefined,
+    !!emptyViews,
   );
+  if (!found) {
+    emptyViews?.add(nodes);
+  }
 };

@@ -31,7 +31,7 @@ export const getProviderStart = (node: Node) => {
 };
 
 // Angular passes the view and node as the last two arguments to an Ivy factory.
-export const getPendingFactories = (view: View, node: Node, end = node.directiveEnd) => {
+export const getPendingFactories = (view: View, node: Node & { index: number }, end = node.directiveEnd) => {
   const pending: NodeFactory[] = [];
   // Only another factory on the owner's own node can start a different request at the same location.
   for (let index = getProviderStart(node); index < end; index += 1) {
@@ -46,9 +46,15 @@ export const getPendingFactories = (view: View, node: Node, end = node.directive
 
 // Angular's node injector delegates a request to the environment injector in its current view.
 // Capture that request before a child environment injector can construct a provider of its own.
-export default (factory: () => any, resolve: (token: unknown, get: () => any) => any): any => {
-  const view = (angularCore as any).ɵɵgetCurrentView();
-  const node = (angularCore as any).ɵɵdirectiveInject(Injector)._tNode;
+export default (
+  factory: () => any,
+  resolve: (token: unknown, get: () => any, fallback: unknown) => any,
+  captured?: Parameters<typeof getPendingFactories>,
+): any => {
+  // Angular 17 and 18 can request the effect scheduler in a later hook or write.
+  // Reuse the factory location there because directive injection needs a factory.
+  const active = (angularCore as any).ɵɵgetCurrentView();
+  const [view, node] = captured || [active, (angularCore as any).ɵɵdirectiveInject(Injector)._tNode];
   const pending = getPendingFactories(view, node);
   const restorers: Array<() => void> = [];
   let resolving = false;
@@ -61,13 +67,13 @@ export default (factory: () => any, resolve: (token: unknown, get: () => any) =>
       'get',
       (token: unknown, ...args: unknown[]) => {
         const forward = () => get(token, ...args);
-        if (resolving || (angularCore as any).ɵɵgetCurrentView() !== view) {
+        if (resolving || (angularCore as any).ɵɵgetCurrentView() !== active) {
           return forward();
         }
         resolving = true;
         try {
-          const current = (angularCore as any).ɵɵdirectiveInject(Injector)._tNode;
-          return current !== node || pending.some(entry => entry.resolving) ? forward() : resolve(token, forward);
+          const otherNode = !captured && (angularCore as any).ɵɵdirectiveInject(Injector)._tNode !== node;
+          return otherNode || pending.some(entry => entry.resolving) ? forward() : resolve(token, forward, args[0]);
         } finally {
           resolving = false;
         }

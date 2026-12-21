@@ -1,9 +1,11 @@
 import { NgModule, Optional } from '@angular/core';
 import * as angularCore from '@angular/core';
 
+import compilerModule from '../../common/core.compiler-module';
 import coreDefineProperty from '../../common/core.define-property';
 import { extendClass } from '../../common/core.helpers';
 import { NG_MOCKS } from '../../common/core.tokens';
+import { getSelectedDeclaration } from '../../common/func.get-registered-declaration';
 import { isNgDef } from '../../common/func.is-ng-def';
 import helperCreateClone from '../../mock-service/helper.create-clone';
 
@@ -31,7 +33,7 @@ export class EntryComponentsModule {
 
     const originCFR = componentFactoryResolver.resolveComponentFactory;
     const patchedResolveComponentFactory: ComponentFactoryResolver['resolveComponentFactory'] = component =>
-      originCFR.call(componentFactoryResolver, map.get(component) ?? component);
+      originCFR.call(componentFactoryResolver, getSelectedDeclaration(component, map) ?? component);
     componentFactoryResolver.resolveComponentFactory = helperCreateClone(
       originCFR,
       undefined,
@@ -67,10 +69,6 @@ export const createEntryComponentsModuleParameters = (
 const parameters = createEntryComponentsModuleParameters(angularCore, 'ComponentFactoryResolver' in angularCore);
 coreDefineProperty(EntryComponentsModule, 'parameters', parameters);
 
-class IvyModule {}
-NgModule()(IvyModule);
-const ivyModule: typeof IvyModule & { ɵmod?: unknown } = IvyModule;
-
 export default (ngModule: NgMeta): void => {
   const entryComponents: EntryComponent[] = [];
   for (const declaration of ngModule.declarations) {
@@ -84,7 +82,7 @@ export default (ngModule: NgMeta): void => {
     // Ivy knows how to make any component an entry point,
     // but we still would like to patch resolveComponentFactory in order to provide mocks.
     // ɵmod is added only if Ivy has been enabled.
-    entryComponents: ivyModule.ɵmod ? [] : /* istanbul ignore next */ entryComponents,
+    entryComponents: compilerModule.ɵmod ? [] : /* istanbul ignore next */ entryComponents,
   } as never)(entryModule);
   ngModule.imports.push(entryModule);
 };

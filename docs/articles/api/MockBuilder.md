@@ -84,7 +84,7 @@ Let's assume you want to test `TargetComponent` and it has 3 dependencies:
 
 - `CurrencyPipe` should be a mock
 - `TimeService` should be a mock
-- `ReactiveFormModule` should stay as it is
+- `ReactiveFormsModule` should stay as it is
 
 For this case, `MockBuilder` can be called like that:
 
@@ -101,12 +101,12 @@ beforeEach(() => {
     .mock(TimeService)
 
     // It will be imported as it is in the TestBed.
-    .keep(ReactiveFormModule);
+    .keep(ReactiveFormsModule);
 });
 ```
 
 This approach is good, however the problem is that dependencies are provided explicitly,
-and if someone has removed `ReactiveFormModule` from the module where `TargetComponent` has been declared,
+and if someone has removed `ReactiveFormsModule` from the module where `TargetComponent` has been declared,
 the test won't fail, whereas the app will.
 
 There is where the [strict mode](#strict-mode) shines.
@@ -127,16 +127,20 @@ beforeEach(() => {
   // all imports and declarations of TargetModule should be mocked
   return MockBuilder(TargetComponent, TargetModule)
     
-    // It marks ReactiveFormModule to be kept as it is in TargetModule
+    // It marks ReactiveFormsModule to be kept as it is in TargetModule
     // and throw an error if TargetModule or its imports don't import it.
-    .keep(ReactiveFormModule);
+    .keep(ReactiveFormsModule);
 });
 ```
 
 All dependencies of `TargetComponent` are in `TargetModule`, and if any of them have been deleted, tests will fail.
 
-Also, if someone has deleted `ReactiveFormModule` from `TargetModule`, tests will fail too,
-because `MockBuilder` will throw an error about missing `ReactiveFormModule` which should be kept.
+Also, if someone has deleted `ReactiveFormsModule` from `TargetModule`, tests will fail too,
+because `MockBuilder` will throw an error about missing `ReactiveFormsModule` which should be kept.
+
+Options such as [`precise`](#precise-flag) and [`render`](#render-flag) keep this check active.
+If a service comes from outside the module, include it in the first or second argument.
+For example, use `MockBuilder(TargetComponent, [TargetModule, ExternalService])` to provide a mock of `ExternalService`.
 
 However, what if more than 1 module is requires? For example, for lazy modules.
 In the case of lazy loaded modules, you need to import more than 1 module in TestBed.
@@ -588,7 +592,8 @@ then all interceptors will be excluded except the explicitly configured ones.
 ```ts
 beforeEach(() => {
   return MockBuilder(MyInterceptor, MyModule)
-    .exclude(NG_MOCKS_INTERCEPTORS);
+    .exclude(NG_MOCKS_INTERCEPTORS)
+    .keep(HTTP_INTERCEPTORS);
 });
 ```
 
@@ -623,6 +628,9 @@ A builder can override this default with `.keep(NG_MOCKS_ROOT_PROVIDERS)` or `.m
 Individual services can still be kept or mocked explicitly.
 
 By default, `MockBuilder` keeps root providers for kept modules and mocks root providers for declarations of mocked modules.
+In [strict mode](#strict-mode), a kept non-standalone component can still receive a real root service
+if it requests that service only through `inject()` during construction.
+Use `.mock(Service)` to mock that dependency explicitly.
 On Angular 14 and later, a kept declaration can choose a different setting for its direct root dependencies
 with the [`rootDependencies` option](#rootdependencies-flag).
 

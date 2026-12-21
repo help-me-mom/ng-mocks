@@ -16,7 +16,7 @@ import ymlPlugin from 'eslint-plugin-yml';
 import globals from 'globals';
 import * as espree from 'espree';
 
-const projects = [
+const importProjects = [
   './tsconfig.eslint.json',
   './tests-e2e/tsconfig.json',
   './e2e/a5es5/tsconfig.json',
@@ -281,7 +281,7 @@ export default defineConfig([
       'import-x/resolver': {
         typescript: {
           noWarnOnMultipleProjects: true,
-          project: projects,
+          project: importProjects,
         },
       },
       'es-x': {
@@ -290,11 +290,15 @@ export default defineConfig([
     },
     rules: tsJsRules,
   },
+  /*
+   * Resolve imports with the project's configuration. Build lint programs from the source
+   * files only. Each Angular test configuration also includes a copy of the shared suites.
+   */
   {
     files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'],
     languageOptions: {
       parserOptions: {
-        project: projects,
+        project: ['./tsconfig.eslint.json', './tsconfig.eslint.e2e.json'],
       },
     },
     rules: tsEslintPlugin.configs['eslint-recommended'].overrides[0].rules,

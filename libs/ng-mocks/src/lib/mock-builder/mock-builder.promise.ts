@@ -17,7 +17,8 @@ import { originalProvider, providerKeys } from '../common/func.resolve-provider'
 import resolveReplacement from '../common/func.resolve-replacement';
 import { builderDefaults } from '../common/ng-mocks-test-bed-providers';
 import ngMocksUniverse from '../common/ng-mocks-universe';
-import { TrackedValues, trackValue } from '../mock-service/helper.replace-with-mocks';
+import { rememberReplacementTemplates } from '../mock-module/replacement-templates';
+import { TrackedValues, trackValue } from '../mock-service/helper.track-values';
 
 import { mockBuilderProvider } from './mock-builder';
 import { MockBuilderStash } from './mock-builder-stash';
@@ -99,7 +100,8 @@ const setConfigDef = (
   config?: IMockBuilderConfig,
 ): void => {
   if (config || !data.configDef.has(def)) {
-    data.configDef.set(def, config ?? data.configDefault);
+    // Apply mode defaults only after reading the declaration's defaults at build time.
+    data.configDef.set(def, config ?? {});
   }
 };
 
@@ -254,6 +256,7 @@ export const buildModule = (
     }
 
     const touches = createNgMocksTouchesToken(ngMocksUniverse.touches, params);
+    rememberReplacementTemplates(touches.useValue);
     builderDefaults.set(touches.useValue, { explicit: data.configDef, providers: defaults });
     ngModule.providers.push(
       createNgMocksToken(),

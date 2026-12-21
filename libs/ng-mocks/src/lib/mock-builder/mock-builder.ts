@@ -5,15 +5,19 @@ import { AnyDeclaration } from '../common/core.types';
 import funcExtractForwardRef from '../common/func.extract-forward-ref';
 import { NgModuleWithProviders } from '../common/func.is-ng-module-def-with-providers';
 import { isStandalone } from '../common/func.is-standalone';
-import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
+import { getGlobalState } from '../common/ng-mocks-universe';
 import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import { MockBuilderPerformance } from './mock-builder.performance';
+import { getBuilderState } from './mock-builder.promise';
 import { defaultMock } from './promise/parse-mock-arguments';
 import { IMockBuilder, IMockBuilderExtended } from './types';
 
 export type MockBuilderParam = string | AnyDeclaration<any> | NgModuleWithProviders;
 type BuilderArgs = Array<MockBuilderParam | MockBuilderParam[] | null | undefined>;
+
+// Extensions belong to the public builder chain and survive a cache reset.
+const extensions = getGlobalState('builder:extensions', () => new Map());
 
 /**
  * MockBuilder provides reach and simple interfaces of chain functions
@@ -34,8 +38,7 @@ export function createMockBuilder(args: BuilderArgs, discovery?: CoreDefStack<un
   const [keep, mock] = args;
 
   const instance = new MockBuilderPerformance(args.length < 2 ? { export: true } : { dependency: true }, discovery);
-  const extensions: Map<any, any> = ngMocksUniverse.config.get('MockBuilderExtensions');
-  for (const func of extensions ? extensions.keys() : []) {
+  for (const func of extensions.keys()) {
     if (helperExtractPropertyDescriptor(instance, func)) {
       throw new Error(`MockBuilder.${func} is a base method and cannot be customized, please use a different name.`);
     }
@@ -59,6 +62,11 @@ export function createMockBuilder(args: BuilderArgs, discovery?: CoreDefStack<un
     });
   }
 
+  // Chained options can customize an explicit root without turning it into a dependency.
+  const { request } = getBuilderState(instance);
+  if (request.configDef.size > 0) {
+    request.roots = new Map(request.configDef);
+  }
   return instance;
 }
 
@@ -69,10 +77,8 @@ function mockBuilderExtend<K extends keyof IMockBuilderExtended & string>(
   func: K,
   callback?: (builder: IMockBuilderExtended, parameters: never) => void,
 ): void {
-  const extensions: Map<string, typeof callback> = ngMocksUniverse.config.get('MockBuilderExtensions') ?? new Map();
   if (callback) {
     extensions.set(func, callback);
-    ngMocksUniverse.config.set('MockBuilderExtensions', extensions);
   } else {
     extensions.delete(func);
   }

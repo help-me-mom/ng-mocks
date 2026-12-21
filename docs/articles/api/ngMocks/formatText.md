@@ -61,14 +61,14 @@ const div = ngMocks.find('div');
 const block1 = ngMocks.reveal(div, ['block1']);
 const block2 = ngMocks.reveal(div, ['block2']);
 
-ngMocks.format(div);
+ngMocks.formatText(div);
 // returns
 // < 1 & 2 >
 
-ngMocks.formatHtml(block1);
+ngMocks.formatText(block1);
 // returns
 // 1
-ngMocks.formatHtml(block2);
+ngMocks.formatText(block2);
 // returns
 // 2
 ```

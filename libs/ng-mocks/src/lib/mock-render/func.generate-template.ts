@@ -1,5 +1,5 @@
 // Angular rejects closing tags for HTML void elements.
-const voidElement = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
+export const voidElement = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
 
 type TemplateBindings = {
   aliases: ReadonlyMap<string, unknown>;

@@ -15,7 +15,9 @@ const matchesInput = (
 ): boolean => {
   try {
     const input = instance?.[name];
-    return expected === (isSignal && typeof input === 'function' ? input() : input);
+    const value = isSignal && typeof input === 'function' ? input() : input;
+    // A numeric input transform can return NaN. Keep signed zeros equal.
+    return expected === value || Object.is(expected, value);
   } catch {
     // A getter or required signal can be unreadable before the first binding.
     // Another directive can expose the same alias.

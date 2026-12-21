@@ -1,12 +1,7 @@
 import { NgModule } from '@angular/core';
 import { MetadataOverride, TestBedStatic } from '@angular/core/testing';
 
-import {
-  generatedEntries,
-  getKeptModules,
-  invalidateModuleSelections,
-  sameRegistrations,
-} from '../mock/check-guts-cache';
+import { getKeptModules, invalidateModuleSelections } from '../mock/check-guts-cache';
 import { getConstructorPrototype } from '../mock-service/check.is-object-prototype';
 
 import coreDefineProperty from './core.define-property';
@@ -27,7 +22,8 @@ import {
   Replay,
   selectedList,
 } from './ng-mocks-module-lists';
-import { matchRemoval } from './ng-mocks-module-removal';
+import { generatedEntries, sameRegistrations } from './ng-mocks-module-registrations';
+import { queuedEntries } from './ng-mocks-override-queue';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
 // Older Angular versions also register entry components on the module.
@@ -72,12 +68,16 @@ export const sameModuleLists = (type: Type<unknown>, current: ModuleMetadata, pe
   return true;
 };
 
-export const invalidateModule = (source: Type<unknown>) => {
-  invalidateModuleSelections(source);
+export const invalidateBuild = (source: Type<unknown>, declaration = true) => {
   const cached = ngMocksUniverse.global.get('builder:config');
-  if (cached?.nativeModules.has(source)) {
+  if (cached && (cached.nativeModules.has(source) || (declaration && cached.buildConfig.has(source)))) {
     ngMocksUniverse.global.delete('builder:config');
   }
+};
+
+export const invalidateModule = (source: Type<unknown>) => {
+  invalidateModuleSelections(source);
+  invalidateBuild(source, false);
 };
 
 // Two different wrappers can become equal after a provider is excluded.
@@ -181,36 +181,6 @@ const moduleListChange = (queue: Queue, field: ModuleList) => {
 
 export const isModuleList = (field: string): field is ModuleList =>
   (moduleLists as readonly string[]).indexOf(field) !== -1;
-
-// View Engine and repeated configurations need the caller's queue.
-const queuedEntries = (
-  metadata: ModuleMetadata,
-  queue: Queue,
-  field: ModuleList,
-  comparison: 'values' | 'references' = 'references',
-) => {
-  let entries: unknown[] = metadata[field] ?? [];
-  for (const [, { set, remove, add }] of queue) {
-    if (set && field in set) {
-      entries = set[field] ?? [];
-    }
-    const removed = matchRemoval(remove?.[field], comparison);
-    if (removed) {
-      const retained = [];
-      for (const entry of entries) {
-        if (!removed(entry)) {
-          retained.push(entry);
-        }
-      }
-      entries = retained;
-    }
-    const additions = add?.[field];
-    if (additions) {
-      entries = [...entries, ...additions];
-    }
-  }
-  return entries;
-};
 
 // Angular appends entries. Match additions from the end in case the same object was removed and added again.
 const countOriginalEntries = (active: unknown[], queue: Queue, field: ModuleList, entries?: ModuleEntries) => {

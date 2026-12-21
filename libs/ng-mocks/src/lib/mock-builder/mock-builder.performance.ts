@@ -12,7 +12,7 @@ import { originalProvider } from '../common/func.resolve-provider';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
 import helperMockService from '../mock-service/helper.mock-service';
-import { hasChangedValues, TrackedValues } from '../mock-service/helper.replace-with-mocks';
+import { hasChangedValues, TrackedValues } from '../mock-service/helper.track-values';
 import { createSpyCache, SpyCache } from '../mock-service/spy-cache';
 
 import { buildModule, cloneBuilderData, getBuilderState, MockBuilderPromise } from './mock-builder.promise';
@@ -309,27 +309,39 @@ const build = (
   return requiredMetadata(built.ngModule);
 };
 
+const resetTestingModule = (retry: boolean) => {
+  if (!retry) {
+    console.warn('ngMocks.faster has zero effect due to changes in testing module between runs');
+  }
+  const global = ngMocksUniverse.global;
+  global.delete('bullet');
+  try {
+    TestBed.resetTestingModule();
+  } finally {
+    global.set('bullet', true);
+  }
+};
+
 const compileTestBed = async (builder: MockBuilderPromise): Promise<IMockBuilderResult> => {
   const { request, beforeCC } = getBuilderState(builder);
   const data = resolveProviders(request);
   const global = ngMocksUniverse.global;
   const cached: CachedConfig | undefined = global.get('builder:config');
-  if (global.has('bullet') && cached?.promise && matchesConfig(data, beforeCC, cached)) {
+  const faster = global.has('bullet');
+  // A rejected compilation clears its promise. A plain build never assigns one.
+  const sameSetup = faster && cached && 'promise' in cached && matchesConfig(data, beforeCC, cached);
+  if (sameSetup && cached.promise) {
     return cached.promise;
   }
 
-  // we need to reset testing module in case if we are in bullet mode but current module does not match.
-  if (global.has('bullet') && global.has('bullet:reset')) {
-    console.warn('ngMocks.faster has zero effect due to changes in testing module between runs');
-    global.delete('bullet');
-    TestBed.resetTestingModule();
-    global.set('bullet', true);
+  if (faster && global.has('bullet:reset')) {
+    resetTestingModule(!!sameSetup);
   }
 
   // A compilation callback can build another module. Only the current build owns this promise.
   const ngModule = build(data, beforeCC);
   const current: CachedConfig = global.get('builder:config');
-  if (global.has('bullet')) {
+  if (faster) {
     current.resetInstances = () => {
       const instances = new Map<unknown, CachedInstance | undefined>();
       current.instances = instances;

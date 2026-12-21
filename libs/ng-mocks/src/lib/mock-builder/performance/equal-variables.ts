@@ -1,26 +1,27 @@
-const objectsDiffer = (prototype: any, source: any): boolean => {
-  const prototypeKeys = Object.keys(prototype);
-  const sourceKeys = Object.keys(source);
-  if (prototypeKeys.length !== sourceKeys.length) {
-    return true;
-  }
-  for (const key of prototypeKeys) {
-    if (!Object.prototype.hasOwnProperty.call(source, key) || !Object.is(prototype[key], source[key])) {
-      return true;
-    }
-  }
+type Fields = Record<string, unknown>;
+export type CompareField = (previous: Fields, current: Fields, key: string) => boolean;
 
-  return false;
-};
+export const isObject = (value: unknown): value is Fields => !!value && typeof value === 'object';
 
-export default (prototype: any, source: any): boolean => {
-  if (prototype === source) {
+const equalValue: CompareField = (previous, current, key) => Object.is(previous[key], current[key]);
+
+export default (previous: unknown, current: unknown, compare = equalValue): boolean => {
+  if (Object.is(previous, current)) {
     return true;
   }
   // A component can have a disabled template block named "variables".
-  if (!prototype || !source || typeof prototype !== 'object' || typeof source !== 'object') {
+  if (!isObject(previous) || !isObject(current)) {
     return false;
   }
 
-  return !objectsDiffer(prototype, source);
+  const keys = Object.keys(previous);
+  if (keys.length !== Object.keys(current).length) {
+    return false;
+  }
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(current, key) || !compare(previous, current, key)) {
+      return false;
+    }
+  }
+  return true;
 };

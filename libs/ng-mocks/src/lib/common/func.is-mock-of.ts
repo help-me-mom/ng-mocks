@@ -7,11 +7,11 @@ import { MockedPipe } from '../mock-pipe/types';
 import { getConstructorPrototype } from '../mock-service/check.is-object-prototype';
 import { getInstanceConstructor } from '../mock-service/helper.extract-property-descriptor';
 
-import { Type } from './core.types';
+import { AnyType, Type } from './core.types';
 import funcIsMock, { callableMocks } from './func.is-mock';
 import { isNgDef } from './func.is-ng-def';
 
-const matchesDeclaration = (instance: object, declaration: Type<unknown>) => {
+const matchesDeclaration = (instance: object, declaration: AnyType<unknown>) => {
   const constructor = getInstanceConstructor(instance);
   // An application callback can replace the constructor on the prototype itself.
   return constructor
@@ -81,7 +81,7 @@ export function isMockOf<T extends PipeTransform>(
  * isMockOf(serviceInstance, ArbitraryClass, 'i'); // returns false
  * ```
  */
-export function isMockOf<T>(instance: any, declaration: Type<T>, ngType: 'i'): instance is T;
+export function isMockOf<T>(instance: any, declaration: AnyType<T>, ngType: 'i'): instance is T;
 
 /**
  * Checks whether the instance derives from a mock type.
@@ -94,9 +94,9 @@ export function isMockOf<T>(instance: any, declaration: Type<T>, ngType: 'i'): i
  * isMockOf(pipeInstance, ArbitraryClass); // returns false
  * ```
  */
-export function isMockOf<T>(instance: any, declaration: Type<T>): instance is T;
+export function isMockOf<T>(instance: any, declaration: AnyType<T>): instance is T;
 
-export function isMockOf<T>(instance: any, declaration: Type<T>, ngType?: any): instance is T {
+export function isMockOf<T>(instance: any, declaration: AnyType<T>, ngType?: any): instance is T {
   if (typeof instance === 'function') {
     instance = callableMocks.get(instance);
   }

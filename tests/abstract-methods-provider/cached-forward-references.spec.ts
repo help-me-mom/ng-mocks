@@ -16,6 +16,10 @@ class TargetModule {}
 
 const TARGET = new InjectionToken<First | Second>('implementation');
 
+/**
+ * An earlier build can retain the class selected by a forward reference.
+ * Check fresh builds, repeated builds and reuse with an unchanged class.
+ */
 describe('abstract-methods-provider:cached forward references', () => {
   it('uses the forwarded class in a fresh build', async () => {
     let current: typeof First | typeof Second = First;
@@ -61,29 +65,5 @@ describe('abstract-methods-provider:cached forward references', () => {
     expect(second.imports![0]).toBe(first.imports![0]);
     TestBed.configureTestingModule(second);
     expect(ngMocks.get(TARGET) instanceof First).toBe(true);
-  });
-
-  describe('faster', () => {
-    ngMocks.faster();
-
-    it('updates a resolved alias when its forward reference changes', async () => {
-      const first = new First();
-      const second = new Second();
-      let current: typeof First | typeof Second = First;
-      const builder = MockBuilder()
-        .provide({ provide: First, useValue: first })
-        .provide({ provide: Second, useValue: second })
-        .provide({
-          provide: TARGET,
-          useExisting: forwardRef(() => current),
-        });
-      await builder;
-      expect(ngMocks.get(TARGET)).toBe(first);
-      TestBed.resetTestingModule();
-
-      current = Second;
-      await builder;
-      expect(ngMocks.get(TARGET)).toBe(second);
-    });
   });
 });

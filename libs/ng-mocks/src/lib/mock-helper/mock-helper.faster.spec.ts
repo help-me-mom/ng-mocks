@@ -6,6 +6,10 @@ import ngMocksUniverse from '../common/ng-mocks-universe';
 
 import mockHelperFaster from './mock-helper.faster';
 
+/**
+ * Suite hooks can finish in different orders, and fixture cleanup can fail.
+ * Run the captured callbacks directly to check the active scope and TestBed after each teardown.
+ */
 describe('mock-helper.faster', () => {
   const globalKeys = [
     'bullet',
@@ -339,6 +343,22 @@ describe('mock-helper.faster', () => {
       });
       expect(TestBed.inject(token)).toEqual('recovered');
     }).not.toThrow();
+  });
+
+  it('removes two registrations in declaration order without restoring a finished scope', () => {
+    mockHelperFaster();
+    beforeAllSpy.calls.first().args[0]();
+    beforeAllSpy.calls.mostRecent().args[0]();
+    const active = ngMocksUniverse.global.get('bullet:stack:id');
+
+    afterAllSpy.calls.first().args[0]();
+    expect(ngMocksUniverse.global.has('bullet')).toBe(true);
+    expect(ngMocksUniverse.global.get('bullet:stack:id')).toBe(
+      active,
+    );
+    afterAllSpy.calls.mostRecent().args[0]();
+    expect(ngMocksUniverse.global.has('bullet')).toBe(false);
+    expect(ngMocksUniverse.global.get('bullet:stack')).toEqual([]);
   });
 
   it('preserves the outer faster scope when an inner scope finishes', () => {

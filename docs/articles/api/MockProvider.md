@@ -11,6 +11,12 @@ and values for tokens, otherwise the token's value will be `undefined`.
 The real service constructor is never called.
 Because own properties only exist after construction, include their shape explicitly when they are needed.
 
+When upgrading tests that pass an optional override, check calls that pass `undefined`.
+Previously, `MockProvider(Service, undefined)` generated a mock. It now provides `undefined` and skips member stubs.
+Use `MockProvider(Service)` to generate the mock. A supplied object still sets the specified members.
+For a token, `MockProvider(TOKEN)` uses its registered default, if any.
+`MockProvider(TOKEN, undefined)` overrides that default. A `MockInstance` callback can still replace the value.
+
 ```ts
 TestBed.configureTestingModule({
   providers: [
@@ -167,7 +173,7 @@ TestBed.configureTestingModule({
     //   multi: true,
     // }
 
-    MockProvider(Service, () => new MockService(), 'useFactory', [DbService]),
+    MockProvider(Service, (db: DbService) => new MockService(db), 'useFactory', [DbService]),
     // generates
     // {
     //   provide: Service,
@@ -175,7 +181,7 @@ TestBed.configureTestingModule({
     //   deps: [DbService],
     // }
     
-    MockProvider(Service, MockService, 'useFactory', {
+    MockProvider(Service, (db: DbService) => new MockService(db), 'useFactory', {
       multi: true,
       deps: [DbService],
     }),

@@ -145,6 +145,12 @@ export function MockProvider<I>(
  * });
  * ```
  */
+export function MockProvider<I, D extends any[] = any[]>(
+  provider: AnyDeclaration<I>,
+  value: ClassProvider['useClass'],
+  style: 'useClass',
+  multiDeps: D | { multi?: ClassProvider['multi']; deps: D },
+): ClassProvider & { deps: D };
 export function MockProvider<I>(
   provider: AnyDeclaration<I>,
   value: ClassProvider['useClass'],

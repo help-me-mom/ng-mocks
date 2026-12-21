@@ -106,12 +106,11 @@ export default (selector: Type<any> | DebugNodeSelector, value: any, methodName?
     throw new Error(`Cannot find an element via ngMocks.change(${funcParseFindArgsName(selector)})`);
   }
 
-  // Disabled native controls receive no events. Leave their DOM value in sync with the model.
-  if (isDisabledControl(el)) {
+  let valueAccessor = funcGetVca(el, true, '__simulateChange');
+  if (isDisabledControl(el, valueAccessor)) {
     return;
   }
 
-  let valueAccessor = funcGetVca(el, true, '__simulateChange');
   const mockField = funcGetMockFormField(el, valueAccessor, methodName);
   if (mockField) {
     mockField.change(value);

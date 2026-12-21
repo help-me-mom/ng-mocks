@@ -3,6 +3,7 @@ import { DebugElement, NgZone } from '@angular/core';
 import coreDefineProperty from '../../common/core.define-property';
 import coreForm from '../../common/core.form';
 import helperDefinePropertyDescriptor from '../../mock-service/helper.define-property-descriptor';
+import helperExtractPropertyDescriptor from '../../mock-service/helper.extract-property-descriptor';
 import mockHelperTrigger from '../events/mock-helper.trigger';
 import mockHelperStubMember from '../mock-helper.stub-member';
 
@@ -156,14 +157,17 @@ const exposeSelectValue = (element: HTMLSelectElement, raw: unknown) => {
   return restore;
 };
 
+const inheritedSetter = (element: HTMLElement) =>
+  helperExtractPropertyDescriptor(Object.getPrototypeOf(element), 'value')?.set;
+
 const restoreValue = (element: any, descriptor?: PropertyDescriptor): void => {
   if (descriptor) {
     const updatedValue = element.value;
     helperDefinePropertyDescriptor(element, 'value', descriptor);
     element.value = updatedValue;
-  } else if ((element.tagName === 'INPUT' && element.type !== 'file') || element.tagName === 'TEXTAREA') {
+  } else if (element.tagName === 'INPUT' ? element.type !== 'file' : inheritedSetter(element)) {
     // File inputs keep their synthetic value because their native setter rejects nonempty strings.
-    // Remove the temporary own property so later browser and Angular writes use the DOM setter.
+    // Let later writes reach the inherited setter on native and custom elements.
     const updatedValue = element.value;
     delete element.value;
     element.value = updatedValue;
@@ -179,6 +183,19 @@ const exposeValue = (element: any, value: unknown, descriptor?: PropertyDescript
   return () => restoreValue(element, descriptor);
 };
 
+const usesNativeSetter = (element: HTMLElement, value: unknown) => {
+  if (element.tagName.indexOf('-') !== -1) {
+    // A custom element can define its value setter on each instance.
+    return !!helperExtractPropertyDescriptor(element, 'value')?.set;
+  }
+  return (
+    typeof value === 'string' &&
+    !Object.prototype.hasOwnProperty.call(element, 'value') &&
+    (element.tagName === 'TEXTAREA' ||
+      (element.tagName === 'INPUT' && stringInputs.indexOf((element as HTMLInputElement).type) !== -1))
+  );
+};
+
 export default (el: DebugElement, value: any, valueAccessor?: any, change?: (current: unknown) => void): void => {
   const element = el.nativeElement;
   if (!element && change) {
@@ -187,20 +204,17 @@ export default (el: DebugElement, value: any, valueAccessor?: any, change?: (cur
   }
   mockHelperTrigger(el, 'focus');
   // A focus listener can disable the control before the first input event.
-  if (isDisabledControl(el)) {
+  if (isDisabledControl(el, valueAccessor)) {
     return;
   }
-  // Both mock bindings and native input listeners need the browser's normalized string.
-  const nativeString =
-    typeof value === 'string' &&
-    !Object.prototype.hasOwnProperty.call(element, 'value') &&
-    (element.tagName === 'TEXTAREA' || (element.tagName === 'INPUT' && stringInputs.indexOf(element.type) !== -1));
-  if (nativeString) {
+  // Both mock bindings and native input listeners need the value returned by the control.
+  const nativeSetter = usesNativeSetter(element, value);
+  if (nativeSetter) {
     element.value = value;
   }
-  change?.(nativeString ? element.value : value);
+  change?.(nativeSetter ? element.value : value);
   const descriptor = Object.getOwnPropertyDescriptor(element, 'value');
-  const nativeValue = nativeString || setNativeValue(element, value, valueAccessor);
+  const nativeValue = nativeSetter || setNativeValue(element, value, valueAccessor);
   const restore = nativeValue ? undefined : exposeValue(element, value, descriptor);
   let restored = false;
   try {

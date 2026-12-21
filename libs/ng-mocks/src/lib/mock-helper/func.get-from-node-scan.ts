@@ -22,6 +22,10 @@ const detectGatherFlag = (
   if (!el || !nodeType || !(node instanceof nodeType)) {
     return gather;
   }
+  // Only a text node can contribute an instance to a different selected element.
+  if (node !== el.nativeNode && node.nodeType !== 3) {
+    return false;
+  }
   const nodeName = node.nodeName;
   if (nodeName === '#text') {
     // A selected text node can share its DOM parent with other Angular containers.
@@ -52,14 +56,21 @@ const scan = <T>(
   },
   gatherDefault: boolean,
   scanned: Set<any> = new Set(),
-): void => {
+  checkAll = false,
+): boolean => {
+  let found = false;
   scanned.add(nodes);
   const nodeType = (el?.nativeNode?.ownerDocument?.defaultView ?? funcGetGlobal()).Node;
   let gather = gatherDefault;
 
   let nodesLength = nodes.length;
+  let children: Array<{ nodes: unknown[]; gather: boolean }> | undefined;
   if (nodes.length > 1 && nodes[1] && typeof nodes[1] === 'object' && nodes[1].bindingStartIndex) {
     nodesLength = nodes[1].bindingStartIndex;
+    // Ivy stores the child view before the pipe on its host attribute.
+    if (isNgDef(proto, 'p')) {
+      children = [];
+    }
   }
 
   for (let index = 0; index < nodesLength; index += 1) {
@@ -69,18 +80,29 @@ const scan = <T>(
     }
 
     if (shouldBeScanned(scanned, node)) {
-      scan({ result, el, nodes: node, normalize, proto }, gather, scanned);
+      if (children) {
+        children.push({ nodes: node, gather });
+      } else {
+        found = scan({ result, el, nodes: node, normalize, proto }, gather, scanned, checkAll) || found;
+      }
     }
 
     gather = detectGatherFlag(gather, el, node, nodeType, proto);
-    if (!gather) {
-      continue;
-    }
-
-    if (result.indexOf(node) === -1 && node instanceof proto) {
-      result.push(node);
+    if ((gather || checkAll) && node instanceof proto) {
+      found = true;
+      if (gather && result.indexOf(node) === -1) {
+        result.push(node);
+      }
     }
   }
+  if (children) {
+    for (const child of children) {
+      if (!scanned.has(child.nodes)) {
+        found = scan({ result, el, nodes: child.nodes, normalize, proto }, child.gather, scanned, checkAll) || found;
+      }
+    }
+  }
+  return found;
 };
 
 export default (() => scan)();

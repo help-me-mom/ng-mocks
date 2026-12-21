@@ -2,7 +2,7 @@ import { EventEmitter, Injector, Optional, PipeTransform, Self } from '@angular/
 import * as angularCore from '@angular/core';
 
 import { IMockBuilderConfig } from '../mock-builder/types';
-import { applyPartialMock } from '../mock-helper/mock-helper.stub';
+import { applyPartialMock, applyStubOverrides } from '../mock-helper/mock-helper.stub';
 import mockInstanceApply from '../mock-instance/mock-instance-apply';
 import helperMockService from '../mock-service/helper.mock-service';
 import { rememberBinding, rememberConstructed, snapshotMembers } from '../mock-service/helper.replay-instance';
@@ -107,10 +107,17 @@ const applyOverrides = (instance: any, mockOf: any, injector?: Injector): void =
   if (partial || callbacks.length > 0 || customizations.length > 0) {
     snapshotMembers(instance, mockOf);
   }
-  const { transform } = instance.__ngMocksConfig;
-  if (transform) {
+  const { stub, transform } = instance.__ngMocksConfig;
+  if (stub || transform) {
     callbacks.push(() => {
-      instance.transform = transform;
+      if (stub && !partial?.record) {
+        // Apply declaration fields after defaults and before MockInstance. An injected partial
+        // has its own replay step. The build already read a pipe's transform getter.
+        applyStubOverrides(instance, stub, transform ? ['transform'] : []);
+      }
+      if (transform) {
+        instance.transform = transform;
+      }
     });
   }
   const provider = partial && applyInjectedPartial(instance, partial, customizations.length > 0);

@@ -9,6 +9,9 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+const fasterWarning =
+  'ngMocks.faster has zero effect due to changes in testing module between runs';
+
 @Injectable()
 class TargetService {
   public read(): string {
@@ -33,8 +36,12 @@ class Client {
 
 const CLIENT = new InjectionToken<{ client: Client }>('client');
 
+/**
+ * An observable can retain a mock created by the previous spy factory.
+ * Check that a factory change refreshes the mock without an extra subscription.
+ */
 describe('ngMocks.faster:observable', () => {
-  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   beforeEach(() => ngMocks.autoSpy('default'));
   afterEach(() => {
@@ -43,53 +50,72 @@ describe('ngMocks.faster:observable', () => {
     ngMocks.autoSpy('reset');
   });
 
-  it('updates a mock emitted by a token callback after a spy factory change', async () => {
-    MockInstance(API, () => of(MockService(TargetService)));
-    const builder = MockBuilder().mock(API);
-    const results: Array<string | undefined> = [];
-    await builder;
-    const initial = ngMocks.get(API);
-    initial.subscribe(service => results.push(service.read()));
-    expect(results).toEqual([undefined]);
+  describe('token emission', () => {
+    ngMocks.faster();
 
-    TestBed.resetTestingModule();
-    await builder;
-    expect(ngMocks.get(API)).toBe(initial);
-    TestBed.resetTestingModule();
-    ngMocks.autoSpy(() => () => 'custom');
-    try {
+    it('updates a mock emitted by a token callback after a spy factory change', async () => {
+      MockInstance(API, () => of(MockService(TargetService)));
+      const builder = MockBuilder().mock(API);
+      const results: Array<string | undefined> = [];
       await builder;
-      ngMocks
-        .get(API)
-        .subscribe(service => results.push(service.read()));
-      expect(results).toEqual([undefined, 'custom']);
-    } finally {
-      ngMocks.autoSpy('reset');
-    }
+      const initial = ngMocks.get(API);
+      initial.subscribe(service => results.push(service.read()));
+      expect(results).toEqual([undefined]);
+
+      TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(API)).toBe(initial);
+      expect(console.warn).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      ngMocks.autoSpy(() => () => 'custom');
+      try {
+        await builder;
+        ngMocks
+          .get(API)
+          .subscribe(service => results.push(service.read()));
+        expect(results).toEqual([undefined, 'custom']);
+      } finally {
+        ngMocks.autoSpy('reset');
+      }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
+    });
   });
 
-  it('updates a mock emitted by a nested client without subscribing during discovery', async () => {
-    MockInstance(CLIENT, () => ({ client: new Client() }));
-    const builder = MockBuilder().mock(CLIENT);
-    const results: Array<string | undefined> = [];
-    await builder;
-    const initial = ngMocks.get(CLIENT).client;
-    expect(initial.subscriptions).toBe(0);
-    initial.api$.subscribe(service => results.push(service.read()));
-    expect(results).toEqual([undefined]);
+  describe('deferred client emission', () => {
+    ngMocks.faster();
 
-    TestBed.resetTestingModule();
-    ngMocks.autoSpy(() => () => 'custom');
-    try {
+    it('updates a mock emitted by a nested client without subscribing during discovery', async () => {
+      MockInstance(CLIENT, () => ({ client: new Client() }));
+      const builder = MockBuilder().mock(CLIENT);
+      const results: Array<string | undefined> = [];
       await builder;
-      const current = ngMocks.get(CLIENT).client;
-      expect(current.subscriptions).toBe(0);
-      current.api$.subscribe(service => results.push(service.read()));
-      expect(initial.subscriptions).toBe(1);
-      expect(current.subscriptions).toBe(1);
-      expect(results).toEqual([undefined, 'custom']);
-    } finally {
-      ngMocks.autoSpy('reset');
-    }
+      const initial = ngMocks.get(CLIENT).client;
+      expect(initial.subscriptions).toBe(0);
+      initial.api$.subscribe(service => results.push(service.read()));
+      expect(results).toEqual([undefined]);
+
+      TestBed.resetTestingModule();
+      await builder;
+      expect(ngMocks.get(CLIENT).client).toBe(initial);
+      expect(console.warn).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      ngMocks.autoSpy(() => () => 'custom');
+      try {
+        await builder;
+        const current = ngMocks.get(CLIENT).client;
+        expect(current.subscriptions).toBe(0);
+        current.api$.subscribe(service =>
+          results.push(service.read()),
+        );
+        expect(initial.subscriptions).toBe(1);
+        expect(current.subscriptions).toBe(1);
+        expect(results).toEqual([undefined, 'custom']);
+      } finally {
+        ngMocks.autoSpy('reset');
+      }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
+    });
   });
 });

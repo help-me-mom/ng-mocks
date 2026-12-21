@@ -4,6 +4,8 @@ import { getGlobalState } from './ng-mocks-universe';
 type Registration = Parameters<HTMLElement['addEventListener']>;
 export interface Observation {
   accepted: boolean;
+  filter?: string[] | (() => boolean);
+  owner: object;
   forget: () => void;
   listen: Observer;
 }
@@ -121,34 +123,43 @@ const observeReplacements = (element: HTMLElement, event: Event, dispatch: Dispa
 };
 
 // Leave the actual callback in the browser so a saved removeEventListener still matches.
-// Watch registrations on its element only while the one-time callback runs.
-const observeOnce = (
+// Observe new listeners on this element only while the callback runs.
+const observeCallback = (
   element: HTMLElement,
   args: Registration,
   add: HTMLElement['addEventListener'],
   record: RegistrationRecord,
   reset: Set<() => void>,
+  once: boolean,
 ) => {
   const { name, capture } = record;
-  let running: Event | undefined;
-  let release: (() => void) | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const finish = (event?: Event) => {
+  const pending = new Map<Event, () => void>();
+  let removed = false;
+  const end = (event: Event) => {
     // A nested dispatch must leave the outer registration observer in place.
-    if (event && event !== running) {
-      return;
+    pending.get(event)?.();
+  };
+  const cleanup = () => {
+    if (removed && pending.size === 0) {
+      Element.prototype.removeEventListener.call(element, name, end, capture);
     }
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-    element.removeEventListener(name, finish, capture);
-    reset.delete(finish);
-    release?.();
   };
   const start = (event: Event) => {
-    running = event;
-    record.forget();
-    release = observeReplacements(element, event, { observation: record.observation, finish, reset });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      pending.delete(event);
+      cleanup();
+      reset.delete(finish);
+      release();
+    };
+    pending.set(event, finish);
+    if (once) {
+      record.forget();
+    }
+    const release = observeReplacements(element, event, { observation: record.observation, finish, reset });
     reset.add(finish);
     // A stopped event can skip finish. Only defer to a timer if Zone.js
     // drains microtasks while the native dispatch is still in progress.
@@ -163,14 +174,14 @@ const observeOnce = (
       }
     });
   };
-  add.call(element, name, start, capture);
+  // Only the application callback should pass through a custom element method.
+  Element.prototype.addEventListener.call(element, name, start, capture);
   add.apply(element, args);
-  add.call(element, name, finish, capture);
+  Element.prototype.addEventListener.call(element, name, end, capture);
   return () => {
-    element.removeEventListener(name, start, capture);
-    if (!running) {
-      finish();
-    }
+    Element.prototype.removeEventListener.call(element, name, start, capture);
+    removed = true;
+    cleanup();
   };
 };
 
@@ -188,22 +199,27 @@ const track = (
   const { active, find, release } = registrations.get(element) ?? observeRemoval(element);
   const existing = find(args);
   if (existing) {
-    if (!existing.observation.accepted && observation.accepted) {
+    const previous = existing.observation;
+    if (!previous.accepted && observation.accepted) {
       existing.observation = observation;
     } else {
       observation.forget();
+    }
+    // Both registration methods on one accessor can use the same DOM callback.
+    // The browser runs it once. It can install both edit and touch listeners.
+    if (previous.owner === observation.owner && previous.filter !== observation.filter) {
+      existing.observation.filter = undefined;
     }
     // A saved DOM method can remove a listener without notifying the observer.
     // Let the browser decide whether this registration is a duplicate.
     return add.apply(element, args);
   }
-  let cancel: (() => void) | undefined;
   const dispose = () => {
     record.observation.forget();
     active.delete(record);
     reset.delete(dispose);
     signal?.removeEventListener('abort', dispose);
-    cancel?.();
+    cancel();
     if (active.size === 0) {
       registrations.delete(element);
       release();
@@ -213,11 +229,7 @@ const track = (
   active.add(record);
   reset.add(dispose);
   signal?.addEventListener('abort', dispose);
-  if (settings?.once) {
-    cancel = observeOnce(element, args, add, record, reset);
-  } else {
-    add.apply(element, args);
-  }
+  const cancel = observeCallback(element, args, add, record, reset, !!settings?.once);
 };
 
 const register = (
@@ -235,6 +247,24 @@ const register = (
     }
   }
   return add.apply(element, args);
+};
+
+// Only track native callbacks that belong to an accessor with pending setup.
+export const observeAsyncNative = (
+  ownerOf: (element: HTMLElement, callback: Registration[1], options: Registration[2]) => Observer | undefined,
+  reset: Set<() => void>,
+) => {
+  const prototype = HTMLElement.prototype;
+  // Do not leave an observer in place of a read-only application method.
+  if (Object.getOwnPropertyDescriptor(prototype, 'addEventListener')?.writable === false) {
+    return;
+  }
+  const add = prototype.addEventListener;
+  const observe = function (this: HTMLElement, ...args: Registration) {
+    const listen = prototype.addEventListener === observe && ownerOf(this, args[1], args[2]);
+    return listen ? register(this, args, add, listen, reset) : add.apply(this, args);
+  };
+  reset.add(replace(prototype, 'addEventListener', observe));
 };
 
 export const observeNative = <T>(run: () => T, listen: Observer, reset: Set<() => void>): T => {

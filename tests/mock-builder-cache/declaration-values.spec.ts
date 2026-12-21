@@ -11,6 +11,7 @@ import {
   MockBuilder,
   MockComponent,
   MockRender,
+  MockRenderFactory,
   ngMocks,
 } from 'ng-mocks';
 
@@ -32,6 +33,11 @@ class Options {
 
 const OPTIONS = new InjectionToken<Options>('options');
 
+/**
+ * Cached provider values could retain an earlier component when declarations or providers changed.
+ * Check that module, wrapper and view providers reference the current mock and preserve shared values.
+ * A kept module's reference must leave the page's local dependencies mocked.
+ */
 describe('MockBuilder:declaration values', () => {
   it('remaps a kept value after its component is added to declarations', async () => {
     const declarations: Array<typeof PageComponent> = [];
@@ -147,11 +153,16 @@ describe('MockBuilder:declaration values', () => {
     await MockBuilder()
       .keep(LocalPageModule)
       .mock(LocalPageComponent);
-    expect(ngMocks.get(OPTIONS).page).toBe(
+    const render = MockRenderFactory(LocalPageComponent);
+    render.configureTestBed();
+    const options = ngMocks.get(OPTIONS);
+    expect(options.page).toBe(
       getMockedNgDefOf(LocalPageComponent, 'c'),
     );
-    const el = MockRender(LocalPageComponent).point;
+    const fixture = render();
+    const el = fixture.point;
     expect(el.injector.get(LocalService).read()).toBeUndefined();
+    expect(fixture.debugElement.injector.get(OPTIONS)).toBe(options);
   });
 
   it('refreshes a remapped value after replacing a provider list entry', async () => {

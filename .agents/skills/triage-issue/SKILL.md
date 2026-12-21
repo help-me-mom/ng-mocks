@@ -24,14 +24,17 @@ Create a plain Markdown checklist. Keep it up to date.
 - [ ] Trace shared data producers, readers, and callers; review related behavior and coverage gaps
 - [ ] Reproduce the reported and related failures, and add missing preservation tests
 - [ ] Fix the reported and all confirmed same-cause failures in scope without weakening reproducers
-- [ ] Clear affected Angular CLI caches and run coverage and e2e validation
+- [ ] Clear supported Angular CLI caches and run the applicable validation targets
 - [ ] Assess whether docs add useful reader guidance; update and verify examples only when needed
 - [ ] Complete final formatting, ESLint, and TypeScript checks, then commit and prepare the PR against `upstream/main`
 - [ ] Verify the requested CI status on the current PR commit
 - [ ] Reconcile completion evidence with the report and scope; list unverified areas and follow-ups
+- [ ] Link a GitHub issue for each unresolved maintainer decision
 ```
 
 ## Workflow
+
+Follow the [maintainer decision rules](../../../AGENTS.md#track-maintainer-decisions) for unresolved findings.
 
 1. Inspect the local repository before you change files.
    - `git status --short`
@@ -98,52 +101,8 @@ Create a plain Markdown checklist. Keep it up to date.
      Do not claim full coverage from a single reproducer.
    - For form-control, accessor, or binding reports, read the [forms investigation checklist](references/forms.md).
      It covers real and mocked registration contracts. These regressions do not require an external UI library.
-   - For root-provider failures, check for incorrect provider selection and for unconfigured mock return values separately.
-     Compare the [documented policy](../../../docs/articles/api/MockBuilder.md#ng_mocks_root_providers-token)
-     with constructor and `inject()` behavior. Check both with and without auto-spies.
-     Earlier tests can pass when dependency discovery misses a provider.
-     Verify existing provider keeps or mock customizations before you change defaults or earlier regression expectations.
-     For declaration-level root policies, test a shared service in both construction orders.
-     Check Angular provider overrides, shared instances, and teardown. Compare direct requests with requests
-     from [node providers](../../../tests/root-providers/declaration-node-providers.spec.ts) and
-     [child environment injectors](../../../tests/root-providers/declaration-environment.spec.ts).
-     Check [alias identity](../../../tests/root-providers/declaration-aliases.spec.ts) with the declaration and TestBed as the first reader.
-     Verify that matching mock policies share a root instance. Check opposing policies separately.
-   - For declarations that also have `@Injectable`, check declaration lookup and DI recipes separately.
-     Preserve class selection and provider behavior. Compare mock classes with builder metadata.
-     Mock instances expose the source prototype. Their `.constructor` does not identify the generated mock class.
-     See [the injectable declaration regressions](../../../tests/get-mocked-ng-def-of/injectable-declarations.spec.ts).
-   - For Angular 22+ `@Service` regressions, distinguish the injectable category from raw `Service` provider metadata.
-     See [the Service regressions](../../../tests/issue-15434) and
-     [inherited factory cases](../../../tests/root-providers/service-inheritance.spec.ts).
-     Angular's compiler requires `inject()` for these services. It rejects constructor DI.
-     It also rejects a second Angular decorator on the same `@Service` class.
-     Use valid declaration subclasses to check category precedence.
-   - Preserve whether an earlier spec instantiated TestBed when reproducing duplicate module declarations.
-     An extra injection or render can hide the error. Check whether a mocked dependency's real constructor ran.
-     See the [module replacement regressions](../../../tests/issue-15749).
-   - When changing global builder policies, test repeated builds on one builder and on equivalent fresh builders.
-     Verify whether the same token controls a declaration, a provider, or both. Preserve the injector when an explicit provider masks a global decision.
-     Check local providers, multi providers, alias targets, and references inside kept values before treating a global decision as masked.
-     A nested `build()` in `beforeCompileComponents` must not reuse the outer compilation result.
-     See the [effective policy cases](../../../tests/issue-15719/global-cache.spec.ts), the [builder reuse regression](../../../tests/issue-15719/builder-reuse.spec.ts) and the [root provider cases](../../../tests/root-providers/test.spec.ts).
-   - For cached re-exports, warm a shared import through an earlier sibling. Verify that a repeated
-     `ModuleWithProviders` import retains its provider choices and that the bare module excludes those choices.
-     Compare [bare providers and explicit `useClass` recipes](../../../tests/issue-15764/declarations.spec.ts) with and without `deps`.
-     Compare cold and warm imports with native Angular provider order. See the [wrapper regression](../../../tests/mock-module/cached-wrapper-resolutions.spec.ts)
-     and the [import order cases](../../../tests/mock-module/cache-order.spec.ts).
-   - When the package entries share a cached declaration, exercise both entries in one process.
-     See the [CommonJS and ESM cases](../../../e2e/jest/src/esm/issue-15749/test.spec.ts).
-   - In tests with mixed real and mock TestBed configurations, assert the identity of supplied mocks through injector tokens.
-     Assert that the current dependency, provider, and export policies apply.
-     Assert that nested and entry-component metadata are consistent.
-     Assert native-only reuse after reset. Class reuse must not retain an earlier resolution.
-     Before you expand the scope, check related native-override failures on unchanged upstream.
-     Class regeneration and removal of rewritten metadata have distinct causes.
-     A new remapping safeguard does not establish that an identity fix requires general remapping.
-     When you retain nested mocks, check visibility from a host declared directly in TestBed.
-     Compare [private imports, re-exports and explicit root imports](../../../tests/mock-module/private-imports.spec.ts).
-     Check that each retained class keeps its original scope.
+   - For provider selection, declaration identity or module reuse, follow the
+     [provider and module investigation checklist](references/providers.md).
 5. Reproduce the failure before you fix it.
    - Add the smallest local test that fails on the current implementation and passes only after the actual fix.
    - Test the reported behavior. Keep the test independent of the implementation of the fix.
@@ -205,8 +164,8 @@ Run the required repository wrappers in the dedicated issue worktree.
 Use a unique `COMPOSE_PROJECT_NAME` if another worktree or automation session might be active.
 
 Select checks from [Validation Expectations](../../../AGENTS.md#validation-expectations).
-Use the following commands for source fixes. For changes to documentation or guidance only,
-you can skip wrapper tests. State this in the final summary.
+Select the commands for the affected files. Run `root` tests only for root changes.
+For changes to documentation or guidance only, you can skip wrapper tests. State this in the final summary.
 
 ```bash
 COMPOSE_PROJECT_NAME=ngmocks_issue<issue-number>_<timestamp> sh compose.sh root
@@ -329,7 +288,8 @@ Use these rules for PRs.
   A defensive guard, a no-throw assertion, or passing tests and coverage cannot replace this work.
 - Create or reuse a dedicated worktree based on `upstream/main` before you triage a fix.
   Do not use the original checkout for this work.
-- After you fix the source, change the reproducer only for mechanical compatibility corrections that preserve the original failure.
+- Follow [test style](../../../AGENTS.md#test-style) for existing specs, new reproducers and matcher side effects.
+  Verify that any corrected reproducer still fails for the original reason before the fix.
 - Do not delete or regenerate lockfiles for ordinary issue fixes.
   If you must refresh dependencies, use the `update-package-locks` skill.
 - Follow the Docker-only rule in `AGENTS.md`. For installs, builds, tests, and checks, use existing wrappers

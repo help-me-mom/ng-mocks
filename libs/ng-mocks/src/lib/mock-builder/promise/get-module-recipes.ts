@@ -19,10 +19,11 @@ import {
   touchModuleToken,
 } from '../../mock-module/mark-providers';
 import helperExtractPropertyDescriptor from '../../mock-service/helper.extract-property-descriptor';
-import { isForwardReference, trackDependencyList, trackValue } from '../../mock-service/helper.replace-with-mocks';
+import { isForwardReference, trackDependencyList, trackValue } from '../../mock-service/helper.track-values';
 import collectDeclarations from '../../resolve/collect-declarations';
 
 import { NgMeta } from './types';
+import { withActiveDeclaration } from './with-active-declaration';
 
 type Entries = ModuleEntry[];
 
@@ -227,8 +228,13 @@ export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unkn
         });
         continue;
       }
-      const component = collectDeclarations(selected).Component;
-      if (!component?.imports) {
+      if (!isNgDef(selected, 'c')) {
+        continue;
+      }
+      // Even an empty host can gain an import after a cached build.
+      nativeModules.add(selected);
+      const component = withActiveDeclaration(selected, collectDeclarations(selected).Component);
+      if (!component.imports) {
         continue;
       }
 

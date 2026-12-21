@@ -7,13 +7,14 @@ import { isNgDef } from '../common/func.is-ng-def';
 import { isStandalone } from '../common/func.is-standalone';
 import { getHostAliases, ModuleEntry, resolveModuleEntry, withMockResolver } from '../common/func.resolve-module-entry';
 import { isModuleList, ModuleEntries, moduleEntries } from '../common/ng-mocks-module-overrides';
+import { generatedEntries } from '../common/ng-mocks-module-registrations';
 import ngMocksUniverse, { getDeclarationConfig } from '../common/ng-mocks-universe';
-import { generatedEntries, rememberGutsList, rememberGutsWrapper } from '../mock/check-guts-cache';
+import { rememberGutsList, rememberGutsWrapper } from '../mock/check-guts-cache';
 import { getProviderEntry, rememberProviderList } from '../mock/clone-providers';
 import markExported from '../mock/mark-exported';
 
 import createResolvers from './create-resolvers';
-import getReplacementModule from './get-replacement-module';
+import getReplacementModule, { findReplacementOwner, sharedReplacement } from './get-replacement-module';
 import markProviders from './mark-providers';
 
 const resolveList = (
@@ -62,16 +63,26 @@ const resolveList = (
 const configureProcessMetaKeys = (
   resolve: (def: any) => any,
   resolveProvider: (def: Provider) => any,
-  standalone: ModuleEntries,
+  extraImports: ModuleEntries,
+  change: () => void,
+  original: NgModule,
   scope: NgModule,
   isReplacement: (input: unknown, selected: unknown) => boolean,
+  owner?: Type<unknown>,
 ): Array<[dependencyKeys, (def: any) => any]> => [
   [
     'declarations',
     input => {
       const selected = resolve(input);
-      if (isReplacement(input, selected) && isStandalone(selected)) {
-        standalone.push([input, selected]);
+      // A kept sibling can already declare and export the replacement.
+      const dependency = isReplacement(input, selected)
+        ? isStandalone(selected)
+          ? selected
+          : findReplacementOwner(selected, { consumer: owner })
+        : owner && selected && ngMocksUniverse.flags.has('skipMock') && sharedReplacement(owner, original, selected);
+      if (dependency) {
+        change();
+        extraImports.push([input, dependency]);
         return undefined;
       }
       return selected;
@@ -108,7 +119,7 @@ const configureProcessMetaKeys = (
         if (flatten<unknown>(scope.declarations ?? []).indexOf(selected) !== -1) {
           return undefined;
         }
-        return getReplacementModule(selected, resolve);
+        return getReplacementModule(selected);
       }
       return selected;
     },
@@ -129,21 +140,31 @@ const processMeta = <
 >(
   ngModule: T,
   resolve: (def: any) => any,
-  resolveProvider: (def: Provider) => any,
+  resolveProvider: ReturnType<typeof createResolvers>['resolveProvider'],
+  change: () => void,
   owner?: Type<unknown>,
 ): Partial<T> => {
   const keepGroups = !!owner && ngMocksUniverse.flags.has('skipMock');
   const mockModuleDef: Partial<T> = {};
   const resolver: CoreDefStack<unknown, unknown> = ngMocksUniverse.config.get('mockNgDefResolver');
-  const standalone: ModuleEntries = [];
-  const keys = configureProcessMetaKeys(resolve, resolveProvider, standalone, mockModuleDef, (input, selected) => {
-    if (selected === input || typeof selected !== 'function') {
-      return false;
-    }
-    // Reuse the resolved reference. Only explicit replacements can change the standalone flag.
-    const source = resolver.forwardRefs.get(input) ?? input;
-    return ngMocksUniverse.getResolution(source) === 'replace';
-  });
+  const extraImports: ModuleEntries = [];
+  const keys = configureProcessMetaKeys(
+    resolve,
+    resolveProvider,
+    extraImports,
+    change,
+    ngModule,
+    mockModuleDef,
+    (input, selected) => {
+      if (selected === input || typeof selected !== 'function') {
+        return false;
+      }
+      // Reuse the resolved reference. Only explicit replacements can change the standalone flag.
+      const source = resolver.forwardRefs.get(input) ?? input;
+      return ngMocksUniverse.getResolution(source) === 'replace';
+    },
+    owner,
+  );
   const parent = resolver.afterImports;
   const root = resolver.rootModule;
   resolver.rootModule ??= ngModule;
@@ -170,18 +191,21 @@ const processMeta = <
           : undefined;
       if (list?.length) {
         const origins: ModuleEntries | undefined = grouped ? [] : undefined;
-        const resolved = resolveList(inputs, callback, entries, origins);
+        const select = key === 'viewProviders' ? (input: unknown) => resolveProvider(input, true) : callback;
+        const resolved = resolveList(inputs, select, entries, origins);
         if (origins) {
           moduleEntries.set(resolved, origins);
         }
         mockModuleDef[key] = resolved;
       }
       if (key === 'imports') {
-        if (standalone.length > 0) {
+        if (extraImports.length > 0) {
           const imports: unknown[] = (mockModuleDef.imports ??= []);
-          for (const entry of standalone) {
-            imports.push(entry[1]);
-            moduleEntries.get(imports)?.push(entry);
+          for (const entry of extraImports) {
+            if (imports.indexOf(entry[1]) === -1) {
+              imports.push(entry[1]);
+              moduleEntries.get(imports)?.push(entry);
+            }
           }
         }
         for (const update of afterImports) {
@@ -226,7 +250,7 @@ const resolveDefForExport = (
     });
   }
 
-  if (correctExports && !moduleConfig.exportAll && !config?.export) {
+  if (correctExports && !moduleConfig.exportAll && !config?.export && !moduleConfig.__ngMocksExports?.has(instance)) {
     return undefined;
   }
 
@@ -278,7 +302,7 @@ export default <
     };
     const [mockModuleDef, resolutions] = resolver.capture(() => {
       const { resolve, resolveProvider } = createResolvers(change, resolver, ngModule);
-      const definition = processMeta(ngModuleDef, resolve, resolveProvider, ngModule);
+      const definition = processMeta(ngModuleDef, resolve, resolveProvider, change, ngModule);
       if (!ngModuleDef.skipExports) {
         addExports(resolve, change, ngModuleDef, definition, ngModule);
       }

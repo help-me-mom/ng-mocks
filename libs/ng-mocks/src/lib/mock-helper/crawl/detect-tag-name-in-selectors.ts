@@ -6,7 +6,7 @@ export default (selectors: string[], query: string): boolean => {
 
     for (const attribute of attributes) {
       const name = attribute.trim();
-      if (name === query || name.split('.', 1)[0] === query) {
+      if (name === query || name.split(/[.#]/, 1)[0] === query) {
         return true;
       }
     }

@@ -51,7 +51,8 @@ type InjectorWithFlags = Injector & {
 };
 
 // Custom injectors may expose getters with the same names as Angular's internal fields.
-const readInjectorField = (injector: Injector, key: string) => helperExtractPropertyDescriptor(injector, key)?.value;
+export const readInjectorField = (injector: Injector, key: string) =>
+  helperExtractPropertyDescriptor(injector, key)?.value;
 
 // Walk the declaration tree up to the view with the outlet injector.
 // The rendered parent can skip containers or belong to an unrelated insertion site.
@@ -75,8 +76,8 @@ const readProvider = (injector: Injector, token: AnyDeclaration<unknown>, option
 
 // Injector.create can delegate through several parents. A custom injector can
 // also store values in a map without using Angular's parent chain.
-const getOutletChain = (outlet: InjectorWithFlags) => {
-  const chain = new Set<InjectorWithFlags>();
+export const getOutletChain = <T extends Injector>(outlet: T) => {
+  const chain = new Set<T>();
   let current = outlet;
   while (readInjectorField(current, 'records') instanceof Map) {
     const parent = readInjectorField(current, 'parent');
@@ -268,8 +269,14 @@ const matchesInjector = (injector: Injector | undefined, token: unknown, instanc
   !!injector && Object.is(instance, coreInjector(token, injector, {}));
 
 // A native alias can belong to the requested node or its structural parent.
-const resolveLocalInstance = (node: DebugNode, token: unknown, instance: unknown) => {
-  const local = getLocalInstance(node, token, instance);
+const resolveLocalInstance = (
+  node: DebugNode,
+  token: unknown,
+  instance: unknown,
+  tokens: unknown[],
+  injector = node.injector,
+) => {
+  const local = getLocalInstance(node, token, instance, tokens, injector);
   return typeof local === 'boolean' ? local : isElementToken(local.target) || local;
 };
 
@@ -277,9 +284,19 @@ const matchesParent = (
   node: DebugNode,
   proto: AnyDeclaration<unknown>,
   instance: unknown,
-  { registered, optionalPipe, mode }: { registered: boolean; optionalPipe: boolean; mode: 'all' | 'first' },
+  {
+    injector,
+    registered,
+    optionalPipe,
+    mode,
+  }: { injector: Injector; registered: unknown[] | undefined; optionalPipe: boolean; mode: 'all' | 'first' },
 ): boolean => {
-  const local = registered && resolveLocalInstance(node, proto, instance);
+  // Looking up the native container creates its anchor. Probing a parent
+  // would insert an unrelated comment into the DOM.
+  if (!registered && proto === ViewContainerRef && getIvyDirectives(node)) {
+    return false;
+  }
+  const local = registered && resolveLocalInstance(node, proto, instance, registered, injector);
   if (local === true) {
     return false;
   }
@@ -299,9 +316,9 @@ const matchesParent = (
 
     return withPendingAliases(getIvyDirectives(parent)?.view, () => {
       // The container can own the requested token or just the target of an alias.
-      const ownsToken = hasToken && resolveLocalInstance(parent, proto, instance) === true;
+      const ownsToken = hasToken && resolveLocalInstance(parent, proto, instance, tokens) === true;
       const hasTarget = local && (local.target === undefined || tokens.indexOf(local.target) !== -1);
-      if (ownsToken || (hasTarget && resolveLocalInstance(parent, local.target, instance) === true)) {
+      if (ownsToken || (hasTarget && resolveLocalInstance(parent, local.target, instance, tokens) === true)) {
         // Only a custom outlet can shadow the local value. Keep the anchor lazy.
         return matchesInjector(scope.outlet, proto, instance);
       }
@@ -309,12 +326,12 @@ const matchesParent = (
     });
   }
 
-  const injector = getParentWithInjector(node, parent || node.parent, proto);
+  const parentInjector = getParentWithInjector(node, parent || node.parent, proto);
   // The fixture root also owns module token values, including undefined.
-  if (!registered && instance === undefined && (optionalPipe || !node.nativeNode || injector)) {
+  if (!registered && instance === undefined && (optionalPipe || !node.nativeNode || parentInjector)) {
     return true;
   }
-  return matchesInjector(injector, proto, instance);
+  return matchesInjector(parentInjector, proto, instance);
 };
 
 export default <T>(
@@ -323,14 +340,15 @@ export default <T>(
   proto: AnyDeclaration<T>,
   mode: 'all' | 'first' = 'all',
 ): void => {
-  if (!node.injector || node.injector.constructor.name === 'NullInjector') {
+  const injector = node.injector;
+  if (!injector || injector.constructor.name === 'NullInjector') {
     return;
   }
 
   // Host tokens such as HOST_TAG_NAME belong to each element, even when adjacent tags match.
   if (typeof proto === 'object' && hasNodeFactory(proto)) {
     if (node.nativeNode.nodeType === 1) {
-      result.push(node.injector.get(proto));
+      result.push(injector.get(proto));
     }
     return;
   }
@@ -339,7 +357,7 @@ export default <T>(
   const listed = tokens && tokens.indexOf(proto) !== -1;
   // View Engine also reports the enclosing element's providers on text nodes.
   const context = node._debugContext;
-  const registered = listed && (!context || context.nodeDef === context.elDef);
+  const registered = listed && (!context || context.nodeDef === context.elDef) ? tokens : undefined;
   // Root views can own external providers. In ordinary child views an unlisted token
   // belongs to an ancestor. Do not start its factory during a scoped search.
   const unlisted = !registered && !isElementToken(proto);
@@ -356,12 +374,13 @@ export default <T>(
   const notFoundValue = {};
   // Pipes found in views can require a node-specific ChangeDetectorRef. Their
   // unrelated module provider is only a fallback probe, as in issue-4344.
-  const optionalPipe = isNgDef(proto, 'p') && !listed;
-  const instance = readProvider(node.injector, proto, optionalPipe, notFoundValue);
-  if (instance === notFoundValue) {
+  const optionalPipe = !listed && isNgDef(proto, 'p');
+  const instance = readProvider(injector, proto, optionalPipe, notFoundValue);
+  // View Engine returns null when this element has no container, even if its parent has one.
+  if (instance === notFoundValue || (!registered && proto === ViewContainerRef && instance === null)) {
     return;
   }
-  if (matchesParent(node, proto, instance, { registered, optionalPipe, mode })) {
+  if (matchesParent(node, proto, instance, { injector, registered, optionalPipe, mode })) {
     return;
   }
 

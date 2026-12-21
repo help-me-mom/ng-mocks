@@ -3,6 +3,7 @@ import * as angularCore from '@angular/core';
 
 import coreConfig from '../common/core.config';
 import coreDefineProperty from '../common/core.define-property';
+import { getInputSignalNode } from '../common/core.helpers';
 import coreReflectDirectiveResolve from '../common/core.reflect.directive-resolve';
 import coreReflectPipeResolve from '../common/core.reflect.pipe-resolve';
 import { DirectiveIo, Type } from '../common/core.types';
@@ -29,22 +30,6 @@ import {
 import { installInputMirror } from './func.install-prop-reader';
 import generateWrapperOutput, { clearOutputValue } from './func.output-binding';
 import { getInputBindings, getPublicNames, getRenderBindings, getTemplateSelector } from './func.reflect-template';
-
-const getInputSignalNode = (value: any): any => {
-  for (const symbol of Object.getOwnPropertySymbols(value)) {
-    const node = value[symbol];
-    if (
-      node &&
-      typeof node === 'object' &&
-      'transformFn' in node &&
-      typeof node.applyValueToInputSignal === 'function'
-    ) {
-      return node;
-    }
-  }
-
-  return undefined;
-};
 
 interface HostSignal {
   directive: Type<unknown>;
@@ -156,7 +141,7 @@ const generateWrapperComponent = (config: WrapperConfig) => {
                 targets.unshift(this.__ngMocksPoint?.[field]);
               }
               for (const targetInput of targets) {
-                const signalNode = typeof targetInput === 'function' ? getInputSignalNode(targetInput) : undefined;
+                const signalNode = getInputSignalNode(targetInput);
                 if (!signalNode) {
                   continue;
                 }

@@ -7,22 +7,28 @@ import { Type } from '../common/core.types';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isStandalone } from '../common/func.is-standalone';
 import { resolveImport, resolveModuleEntry } from '../common/func.resolve-module-entry';
-import { getActiveModule } from '../common/ng-mocks-template-overrides';
+import { getActiveComponent, getActiveModule } from '../common/ng-mocks-template-overrides';
 import ngMocksUniverse, { getDeclarationConfig, getGlobalState } from '../common/ng-mocks-universe';
+
+import { getReplacementScope } from './replacement-templates';
 
 // A standalone host must import a module for a classic declaration.
 const replacementModules = getGlobalState('module:replacements', () => new WeakMap<Type<unknown>, Type<unknown>>());
 
-const getEntries = (meta: NgModule) => flatten<unknown>([meta.exports ?? [], meta.imports ?? []]);
+interface ModuleScope {
+  declarations?: unknown[];
+  imports?: unknown[];
+  exports?: unknown[];
+}
+
+const getEntries = (meta: ModuleScope) => flatten<unknown>([meta.exports ?? [], meta.imports ?? []]);
 
 const hasImports = (type: unknown): type is Type<unknown> => isNgDef(type, 'm') || isNgDef(type, 'c');
 
-const getMetadata = (type: Type<unknown>): NgModule => {
+const getMetadata = (type: Type<unknown>): ModuleScope => {
   const metadata = coreReflectMeta(type);
-  return isNgDef(type, 'm') ? getActiveModule(type, metadata) : metadata;
+  return isNgDef(type, 'm') ? getActiveModule(type, metadata) : getActiveComponent(type, metadata);
 };
-
-const getImports = (metadata: NgModule) => flatten<unknown>(metadata.imports ?? []);
 
 const containsDeclaration = (entries: unknown[] | undefined, declaration: unknown) => {
   for (const entry of flatten<unknown>(entries ?? [])) {
@@ -33,24 +39,25 @@ const containsDeclaration = (entries: unknown[] | undefined, declaration: unknow
   return false;
 };
 
-const declaresReplacement = (original: NgModule, active: NgModule, declaration: unknown) => {
-  const removed = new Set(getImports(original));
-  for (const entry of getImports(active)) {
-    removed.delete(entry);
-  }
-  const pending = [...removed];
+const declaresReplacement = (imports: Set<unknown>, declarations: Set<unknown>, read = getMetadata) => {
+  const pending = [...imports];
   for (let index = 0; index < pending.length; index += 1) {
     const { token } = resolveModuleEntry(pending[index]);
     if (!isNgDef(token, 'm')) {
       continue;
     }
-    const metadata = coreReflectMeta(token);
-    if (containsDeclaration(metadata.declarations, declaration)) {
-      return true;
+    const metadata = read(token);
+    for (const declaration of declarations) {
+      if (
+        containsDeclaration(metadata.declarations, declaration) ||
+        containsDeclaration(metadata.imports, declaration)
+      ) {
+        return true;
+      }
     }
-    for (const child of getImports(metadata)) {
-      if (!removed.has(child)) {
-        removed.add(child);
+    for (const child of getEntries(metadata)) {
+      if (!imports.has(child)) {
+        imports.add(child);
         pending.push(child);
       }
     }
@@ -61,12 +68,15 @@ const declaresReplacement = (original: NgModule, active: NgModule, declaration: 
 // Angular also verifies the imports on the original decorator. A removed
 // owner would still declare the replacement alongside its new module.
 export const removedReplacementOwner = (original: NgModule, active: NgModule) => {
+  const removed = new Set(getEntries(original));
+  for (const entry of getEntries(active)) {
+    removed.delete(entry);
+  }
   for (const [source, selected] of ngMocksUniverse.builtDeclarations) {
     if (
       ngMocksUniverse.getResolution(source) === 'replace' &&
-      isStandalone(source) &&
       !isStandalone(selected) &&
-      declaresReplacement(original, active, selected)
+      declaresReplacement(new Set(removed), new Set([selected]), coreReflectMeta)
     ) {
       return true;
     }
@@ -74,10 +84,78 @@ export const removedReplacementOwner = (original: NgModule, active: NgModule) =>
   return false;
 };
 
-const getBuilderModules = () => {
+const isExported = (owner: Type<unknown>, metadata: ModuleScope, declaration: unknown) =>
+  getDeclarationConfig(owner)?.exportAll ||
+  getDeclarationConfig(declaration)?.export ||
+  containsDeclaration(metadata.exports, declaration);
+
+// A supplied module can own another replacement. Resolve its declarations
+// under the same policy even if Angular encounters that module first.
+export const isReplacementOwner = (type: Type<unknown>) => {
+  const { selected } = getReplacementScope();
+  const declarations = new Set<unknown>();
+  for (const candidate of selected.keys()) {
+    if (!isNgDef(candidate, 'm') && !isStandalone(candidate)) {
+      declarations.add(candidate);
+    }
+  }
+  return selected.has(type) && declarations.size > 0 && declaresReplacement(new Set([type]), declarations);
+};
+
+// A late override can expose new exports. Isolate the consumer even when the owner
+// currently exports only the replacement. A root-only replacement keeps its owner.
+const hasExternalConsumer = (owner: Type<unknown>, sources: Set<unknown>) => {
+  const consumers: Map<unknown, Set<unknown>> | undefined = ngMocksUniverse.config.get('ngMocksReplacementConsumers');
+  if (!consumers) {
+    return true;
+  }
+  for (const source of sources) {
+    // initUniverse indexes every local and global replacement before traversal.
+    for (const consumer of consumers.get(source)!) {
+      if (consumer !== owner) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+// A source module imports just the replacement. It cannot see the owner's
+// other declarations, even when they have the same selector or pipe name.
+export const sharedReplacement = (
+  owner: Type<unknown>,
+  metadata: ModuleScope,
+  declaration: Type<unknown>,
+  consumer = false,
+) => {
+  const scope = getReplacementScope();
+  const target = scope.selected.get(declaration);
+  if (!target) {
+    return undefined;
+  }
+  // guts imports explicit keeps as supplied.
+  const { config } = ngMocksUniverse;
+  const supplied =
+    config.get('ngMocksDepsResolution')?.get(owner) === 'keep' && !config.has('ngMocksModuleDefinitions');
+  if (
+    !target.module &&
+    (!isExported(owner, metadata, declaration) || (!supplied && hasExternalConsumer(owner, target.sources)))
+  ) {
+    target.module = replacementModule(declaration);
+    // A re-export can revisit this generated module while resolving the owner.
+    config.get('mockNgDefResolver').set(target.module, target.module);
+  }
+  if (target.module && !consumer && isNgDef(declaration, 'c')) {
+    target.owner = owner;
+    scope.components.set(declaration, target);
+  }
+  return target.module;
+};
+
+const getBuilderModules = (optional?: ReadonlyMap<unknown, unknown>) => {
   const owners = new Set<Type<unknown>>();
   for (const [owner, mode] of ngMocksUniverse.config.get('ngMocksDepsResolution')) {
-    if ((mode === 'keep' || mode === 'replace') && hasImports(owner)) {
+    if ((mode === 'keep' || mode === 'replace') && !optional?.has(owner) && hasImports(owner)) {
       owners.add(mode === 'replace' ? ngMocksUniverse.getBuildDeclaration(owner) : owner);
     }
   }
@@ -91,7 +169,7 @@ const getDirectModules = () => {
   // An overridden declaration may return a fresh metadata object on each read.
   const pending = new Set<Type<unknown>>();
   const owners = new Set<Type<unknown>>();
-  const visit = (meta: NgModule) => {
+  const visit = (meta: ModuleScope) => {
     for (const entry of getEntries(meta)) {
       const { token } = resolveModuleEntry(entry);
       const mode = ngMocksUniverse.getResolution(token);
@@ -113,44 +191,43 @@ const getDirectModules = () => {
   return owners;
 };
 
-// Provider overrides can give the owner a generated subclass. Select it
-// through the same resolver as the kept parent, even if the child comes first.
-const resolveKeptModule = (owner: Type<unknown>, resolve?: (def: Type<unknown>) => Type<unknown>) => {
-  if (!resolve) {
-    return resolveImport(owner);
-  }
-  const { flags } = ngMocksUniverse;
-  const skip = flags.has('skipMock');
-  flags.add('skipMock');
-  try {
-    return resolve(owner);
-  } finally {
-    if (!skip) {
-      flags.delete('skipMock');
-    }
-  }
-};
+interface OwnerOptions {
+  consumer?: Type<unknown>;
+  guts?: { optional: ReadonlyMap<unknown, unknown>; expose: Set<unknown> };
+}
 
-export default (declaration: Type<unknown>, resolve?: (def: Type<unknown>) => Type<unknown>) => {
+export const findReplacementOwner = (declaration: Type<unknown>, { consumer, guts }: OwnerOptions = {}) => {
   const direct = ngMocksUniverse.config.get('ngMocksGutsDependencies');
   if (direct) {
     direct.replacementOwner = true;
   }
   // An import can load the declaring module without re-exporting it.
-  const owners = direct ? getDirectModules() : getBuilderModules();
+  const owners = direct ? getDirectModules() : getBuilderModules(guts?.optional);
   const pending = [...owners];
   for (let index = 0; index < pending.length; index += 1) {
     const owner = pending[index];
     const metadata = getMetadata(owner);
     // Import the declaring module. A parent that only re-exports the replacement
     // can still be resolving this consumer.
-    if (
-      containsDeclaration(metadata.declarations, declaration) &&
-      (getDeclarationConfig(owner)?.exportAll ||
-        getDeclarationConfig(declaration)?.export ||
-        containsDeclaration(metadata.exports, declaration))
-    ) {
-      return resolveKeptModule(owner, resolve);
+    if (containsDeclaration(metadata.declarations, declaration)) {
+      if (owner === consumer) {
+        // The original and the replacement must resolve to the same declaration.
+        return sharedReplacement(owner, metadata, declaration);
+      }
+      if (guts) {
+        // A kept import already declares the replacement, even through a
+        // re-export. Only a private declaration needs an extra export.
+        if (!isExported(owner, metadata, declaration)) {
+          guts.expose.add(declaration);
+          ngMocksUniverse.config.get('ngMocksDepsResolution').set(declaration, 'keep');
+        }
+        return owner;
+      }
+      const shared = sharedReplacement(owner, metadata, declaration, true);
+      if (shared) {
+        return shared;
+      }
+      return resolveImport(owner);
     }
     for (const entry of getEntries(metadata)) {
       const { token } = resolveModuleEntry(entry);
@@ -163,6 +240,10 @@ export default (declaration: Type<unknown>, resolve?: (def: Type<unknown>) => Ty
       }
     }
   }
+  return undefined;
+};
+
+const replacementModule = (declaration: Type<unknown>) => {
   let module = replacementModules.get(declaration);
   if (!module) {
     class ReplacementModule {}
@@ -172,3 +253,8 @@ export default (declaration: Type<unknown>, resolve?: (def: Type<unknown>) => Ty
   }
   return module;
 };
+
+const getReplacementModule = (declaration: Type<unknown>) =>
+  findReplacementOwner(declaration) ?? replacementModule(declaration);
+
+export default getReplacementModule;

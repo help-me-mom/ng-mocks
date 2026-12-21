@@ -3,15 +3,34 @@ import { flatten } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import { resolveModuleEntry } from '../../common/func.resolve-module-entry';
-import { shareProviderRecipes } from '../../common/func.resolve-provider';
-import ngMocksUniverse from '../../common/ng-mocks-universe';
-import { markProviderRecipe, markServiceProvider, touchProvider } from '../../mock-module/mark-providers';
-import { trackValue } from '../../mock-service/helper.replace-with-mocks';
+import { getProviderRecipeKey, originalProvider, shareProviderRecipes } from '../../common/func.resolve-provider';
+import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-universe';
+import {
+  markProviderRecipe,
+  markServiceProvider,
+  ProviderRecipes,
+  touchProvider,
+} from '../../mock-module/mark-providers';
 import helperResolveProvider from '../../mock-service/helper.resolve-provider';
+import { trackPrototype, trackValue } from '../../mock-service/helper.track-values';
 
 import getModuleRecipes from './get-module-recipes';
 import { nativeRootProviders } from './get-root-provider-keep-provider';
 import { BuilderData, NgMeta } from './types';
+
+// A factory method can call an inherited helper. Snapshot only the registrations
+// that survived overrides, without reading the factory or unrelated getters.
+const trackFactories = (recipes: ProviderRecipes) => {
+  for (const entries of recipes.values()) {
+    for (const { provider } of entries) {
+      if ('useFactory' in provider && getProviderRecipeKey(provider, 'data') === 'useFactory') {
+        const receiver = originalProvider(provider);
+        trackValue(receiver, ['useFactory']);
+        trackPrototype(Object.getPrototypeOf(receiver), ngMocksUniverse.config.get('ngMocksRemappedValues'));
+      }
+    }
+  }
+};
 
 export default (
   ngModule: NgMeta,
@@ -72,7 +91,12 @@ export default (
   }
 
   for (const def of mockDef) {
-    if (ngMocksUniverse.touches.has(def) || coreReflectProvidedIn(def) !== 'root') {
+    // ngMocks.guts already supplied its root providers. Only replay these choices locally.
+    if (
+      ngMocksUniverse.touches.has(def) ||
+      coreReflectProvidedIn(def) !== 'root' ||
+      getDeclarationConfig(def).__ngMocksUseRecipe
+    ) {
       continue;
     }
 
@@ -80,5 +104,7 @@ export default (
     ngMocksUniverse.touches.add(def);
   }
 
+  trackFactories(recipes);
+  trackFactories(ngMocksUniverse.config.get('ngMocksNodeRecipes'));
   return { moduleProviders, nativeModules, recipes };
 };

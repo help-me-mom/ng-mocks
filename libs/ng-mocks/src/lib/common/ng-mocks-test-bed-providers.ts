@@ -76,15 +76,20 @@ export const getToken = (provider: unknown) => {
   return (provider as { provide?: unknown }).provide;
 };
 
-const deferred = getGlobalState<{ restore?: () => void; pending: Array<() => void> }>('test-bed:recipes', () => ({
-  pending: [],
-}));
+const deferred = getGlobalState<{ restore?: () => void; pending: Array<() => void>; after: Array<() => void> }>(
+  'test-bed:recipes',
+  () => ({
+    pending: [],
+    after: [],
+  }),
+);
 const environmentTokens = getGlobalState('test-bed:environment', () => new Set<unknown>());
 const forwardedTokens = getGlobalState('test-bed:forwarded', () => new Set<unknown>());
 
 export const resetProviderDefaults = () => {
   deferred.restore?.();
   deferred.pending.length = 0;
+  deferred.after.length = 0;
   environmentTokens.clear();
   forwardedTokens.clear();
   testBedDefaults.clear();
@@ -101,8 +106,8 @@ const rememberRegistration = (token: unknown) => {
   }
 };
 
-export const beforeCompilation = (callback: () => void) => {
-  deferred.pending.push(callback);
+export const beforeCompilation = (callback: () => void, phase: 'pending' | 'after' = 'pending') => {
+  deferred[phase].push(callback);
   if (deferred.restore) {
     return;
   }
@@ -121,7 +126,11 @@ export const beforeCompilation = (callback: () => void) => {
     for (const resolve of deferred.pending.splice(0)) {
       resolve();
     }
-    return compile.call(target);
+    const result = compile.call(target);
+    for (const resolve of deferred.after.splice(0)) {
+      resolve();
+    }
+    return result;
   };
 };
 
@@ -175,7 +184,7 @@ const rememberRegistrations = (moduleDef: TestModuleMetadata) => {
   }
   for (const provider of flatten(getTestBedProviders())) {
     const token = getToken(provider);
-    if (!isForwardReference(provider) && !testBedDefaults.has(token)) {
+    if (!isForwardReference(provider) && testBedDefaults.get(token)?.provider !== provider) {
       rememberRegistration(token);
     }
   }
@@ -191,14 +200,7 @@ export const applyProviderDefaults = (moduleDef: TestModuleMetadata, fallbacks: 
   if (forwarded) {
     deferRecipes(providers);
   }
-  for (const provider of providers) {
-    if (!isForwardReference(provider)) {
-      rememberRegistration(getToken(provider));
-    }
-  }
-  if (fallbacks.length > 0) {
-    rememberRegistrations(moduleDef);
-  }
+  // Register pending defaults first so explicit recipes can cancel local mocks, too.
   const added: Provider[] = [];
   for (const provider of fallbacks) {
     const token = getToken(provider);
@@ -207,6 +209,14 @@ export const applyProviderDefaults = (moduleDef: TestModuleMetadata, fallbacks: 
       testBedDefaults.set(token, { provider, group });
       added.push(group);
     }
+  }
+  for (const provider of providers) {
+    if (!isForwardReference(provider)) {
+      rememberRegistration(getToken(provider));
+    }
+  }
+  if (fallbacks.length > 0) {
+    rememberRegistrations(moduleDef);
   }
   return added.length > 0 || forwarded
     ? withMetadata(moduleDef, { providers: [...added, ...(forwarded ? providers : (moduleDef.providers ?? []))] })

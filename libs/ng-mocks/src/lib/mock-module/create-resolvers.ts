@@ -1,5 +1,3 @@
-import { Provider } from '@angular/core';
-
 import CoreDefStack from '../common/core.def-stack';
 import { readMockOf } from '../common/func.get-source-of-mock';
 import { isNgDef } from '../common/func.is-ng-def';
@@ -107,7 +105,7 @@ export default (
   ngModule?: object,
 ): {
   resolve: (def: any) => any;
-  resolveProvider: (def: Provider) => any;
+  resolveProvider: ReturnType<typeof createResolveProvider>;
 } => {
   const resolve = createResolve(resolutions, change);
   const resolveProvider = createResolveProvider(resolutions, change, ngModule);

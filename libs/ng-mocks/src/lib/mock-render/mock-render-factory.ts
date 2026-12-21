@@ -9,8 +9,8 @@ import { getRenderDeclaration } from '../common/func.get-registered-declaration'
 import { getSourceOfMock } from '../common/func.get-source-of-mock';
 import funcImportExists from '../common/func.import-exists';
 import { isNgDef } from '../common/func.is-ng-def';
+import { getPipeWrappers } from '../common/ng-mocks-pipe-wrappers';
 import ngMocksStack from '../common/ng-mocks-stack';
-import { getPipeWrappers } from '../common/ng-mocks-template-overrides';
 import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';

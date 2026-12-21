@@ -1,11 +1,10 @@
 import { MetadataOverride } from '@angular/core/testing';
 
-import { generatedEntries } from '../mock/check-guts-cache';
-
 import coreDefineProperty from './core.define-property';
 import { isForwardReference } from './func.extract-forward-ref';
 import { readMockOf } from './func.get-source-of-mock';
 import { resolveModuleEntry } from './func.resolve-module-entry';
+import { generatedEntries } from './ng-mocks-module-registrations';
 import { matchRemoval } from './ng-mocks-module-removal';
 
 // Keep the original entry for removals and the selected entry for TestBed.

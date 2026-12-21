@@ -1,14 +1,27 @@
 import funcGetName from '../common/func.get-name';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
-export default (checkReset: Array<[any, any, any?]>) => {
+export interface PendingOverride {
+  declaration: unknown;
+  index: number;
+  overload: unknown[];
+}
+
+export default (pending: PendingOverride[]) => {
   const showError: string[] = [];
+  const reported = new Set<unknown>();
 
   // istanbul ignore next: because of the installed global scope switcher we cannot test this part
-  while (checkReset.length > 0) {
-    const [declaration, config] = checkReset.pop() || /* istanbul ignore next */ [];
-    if (config === ngMocksUniverse.configInstance.get(declaration)) {
-      showError.push(typeof declaration === 'function' ? funcGetName(declaration) : declaration);
+  while (pending.length > 0) {
+    const { declaration, index, overload } = pending.pop()!;
+    // Restoring an inner scope replaces the configuration object. The outer
+    // override still occupies its original position until it is reset.
+    if (
+      !reported.has(declaration) &&
+      ngMocksUniverse.configInstance.get(declaration)?.overloads?.[index] === overload
+    ) {
+      reported.add(declaration);
+      showError.push(typeof declaration === 'function' ? funcGetName(declaration) : String(declaration));
     }
   }
 

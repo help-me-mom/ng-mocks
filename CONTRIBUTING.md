@@ -147,9 +147,8 @@ CircleCI represents the supported engine and environment combinations with one c
 - Angular 12-19: `ivy-zoned`
 - Angular 20-22: `ivy-zoned` and `ivy-zoneless`
 
-The root CI-facing scripts follow `test:<project>[:<es>]:<profile>`. Each project keeps a generic `test` script that
-runs all profiles it supports. CircleCI builds the root script name directly from its matrix parameters, so adding a
-profile does not require a separate routing helper.
+Name root profile scripts `test:<project>[:<es>]:<profile>`. Include each new profile in the project's
+`test` script. Add the project script for each runner to the [CircleCI matrix](.circleci/config.yml).
 
 Projects with separate environment corpora use `s:files:<project>:<profile>` for CI spreading. Their generic
 `s:files:<project>` script still spreads every supported corpus for local and library workflows.

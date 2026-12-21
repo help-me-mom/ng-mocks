@@ -10,17 +10,13 @@ import funcGetName from './func.get-name';
 import { getRegisteredDeclaration } from './func.get-registered-declaration';
 import { getSourceOfMock } from './func.get-source-of-mock';
 import { isMockedNgDefOf } from './func.is-mocked-ng-def-of';
-import ngMocksUniverse from './ng-mocks-universe';
+import { getDeclarationCache } from './ng-mocks-declaration-cache';
 
 const getMock = (declaration: any, source: any, mocks?: Map<any, any>) => {
-  if (!mocks && source !== declaration) {
-    return declaration;
-  }
-
-  // A kept module can export a mock pipe without a separate builder entry.
-  const mock = mocks?.has(source) ? mocks.get(source) : getRegisteredDeclaration(source, mocks);
+  // Later TestBed declarations and overrides take precedence over the builder snapshot.
+  const mock = getRegisteredDeclaration(source) ?? mocks?.get(source);
   if (!mocks && !mock) {
-    return ngMocksUniverse.cacheDeclarations.get(source);
+    return source === declaration ? getDeclarationCache(source).get(source) : declaration;
   }
   // A current keep or exclusion must not fall back to an earlier mock.
   return mock === source ? undefined : mock;

@@ -14,8 +14,14 @@ class ChildComponent {}
   standalone: true,
   template: '<cache-child></cache-child>',
 })
-class TargetComponent {}
+class TargetComponent {
+  public targetComponentShallowDefaults() {}
+}
 
+/**
+ * An undefined shallow option must follow the current default.
+ * Check the child after setting and clearing the default on a cached builder.
+ */
 describe('MockBuilder:cache shallow defaults', () => {
   afterEach(ngMocks.reset);
 

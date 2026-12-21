@@ -15,7 +15,7 @@ export const getMockOverrideDef = (source: Type<unknown>, mock: Type<unknown>, m
     declaration
       ? {
           ...meta,
-          hostDirectives: resolveHostDirectives(source),
+          hostDirectives: resolveHostDirectives(source, true),
           providers: [],
           viewProviders: [],
           skipExports: true,

@@ -1,6 +1,7 @@
 import { DebugElement, Type } from '@angular/core';
 
 import coreForm from '../../common/core.form';
+import { noop } from '../../common/core.helpers';
 import funcDirectiveIoParse from '../../common/func.directive-io-parse';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import funcIsMock from '../../common/func.is-mock';
@@ -9,6 +10,7 @@ import { MockControlValueAccessorProxy } from '../../common/mock-control-value-a
 import funcFindBoundFormField, { getFormFieldInputs } from './func.find-bound-form-field';
 
 interface FieldState {
+  disabled?(): boolean;
   controlValue: (() => unknown) & { set(value: any): void };
   markAsTouched(): void;
 }
@@ -89,5 +91,8 @@ export default (
 
   const state = funcFindBoundFormField(el, readState);
 
+  if (state?.disabled?.()) {
+    return { change: noop, touch: noop };
+  }
   return state ? { change: value => change(el, state, value), touch: () => state.markAsTouched() } : undefined;
 };

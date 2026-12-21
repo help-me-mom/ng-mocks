@@ -16,7 +16,7 @@ import {
 } from '@angular/forms';
 import { form, FormField } from '@angular/forms/signals';
 
-import { MockRender, ngMocks } from 'ng-mocks';
+import { MockRender, MockRenderFactory, ngMocks } from 'ng-mocks';
 
 @Directive({
   providers: [
@@ -130,6 +130,11 @@ class TargetComponent {
   public readonly f = form(this.model);
 }
 
+/**
+ * FormField can connect an accessor before its input and blur listeners are visible.
+ * Check native and renderer listeners, direct callbacks and cleanup across import paths.
+ * Configure the wrapper before creating the field so both use the same TestBed injector.
+ */
 describe('ng-mocks-change:signal-renderer', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({ imports: [TargetComponent] }),
@@ -184,13 +189,14 @@ describe('ng-mocks-change:signal-renderer', () => {
     TestBed.configureTestingModule({
       imports: [FormField, NativeDirective],
     });
+    const render = MockRenderFactory(
+      '<input nativeControl [formField]="field" />',
+      ['field'],
+      { configureTestBed: true, valueKeys: ['field'] },
+    );
     const model = signal('initial');
     const field = TestBed.runInInjectionContext(() => form(model));
-    MockRender(
-      '<input nativeControl [formField]="field" />',
-      { field },
-      { valueKeys: ['field'] },
-    );
+    render({ field });
     const input = ngMocks.find(NativeDirective);
     ngMocks.touch(input);
     expect(field().touched()).toBe(true);
@@ -241,13 +247,14 @@ describe('ng-mocks-change:signal-renderer', () => {
     TestBed.configureTestingModule({
       imports: [FormField, LockedSignalDirective],
     });
+    const render = MockRenderFactory(
+      '<input lockedSignal [formField]="field" />',
+      ['field'],
+      { configureTestBed: true, valueKeys: ['field'] },
+    );
     const model = signal('initial');
     const field = TestBed.runInInjectionContext(() => form(model));
-    MockRender(
-      '<input lockedSignal [formField]="field" />',
-      { field },
-      { valueKeys: ['field'] },
-    );
+    render({ field });
     const input = ngMocks.find(LockedSignalDirective);
     ngMocks.change(input, ' updated ');
     expect(model()).toBe('updated');
@@ -305,13 +312,14 @@ describe('ng-mocks-change:signal-renderer', () => {
     TestBed.configureTestingModule({
       imports: [FormField, AbortableDirective],
     });
+    const render = MockRenderFactory(
+      '<iframe></iframe><input abortableControl [formField]="field" />',
+      ['field'],
+      { configureTestBed: true, valueKeys: ['field'] },
+    );
     const model = signal('initial');
     const field = TestBed.runInInjectionContext(() => form(model));
-    MockRender(
-      '<iframe></iframe><input abortableControl [formField]="field" />',
-      { field },
-      { valueKeys: ['field'] },
-    );
+    render({ field });
     const input = ngMocks.find(AbortableDirective);
     ngMocks.change(input, ' first ');
     expect(model()).toBe('first');
@@ -437,13 +445,14 @@ describe('ng-mocks-change:direct signal renderer imports', () => {
     TestBed.configureTestingModule({
       imports: [FormField, FieldDirective],
     });
+    const render = MockRenderFactory(
+      '<input fieldControl [formField]="field" />',
+      ['field'],
+      { configureTestBed: true, valueKeys: ['field'] },
+    );
     const model = signal({ name: 'initial' });
     const f = TestBed.runInInjectionContext(() => form(model));
-    MockRender(
-      '<input fieldControl [formField]="field" />',
-      { field: f.name },
-      { valueKeys: ['field'] },
-    );
+    render({ field: f.name });
     const input = ngMocks.find<HTMLInputElement>('input');
     const accessor = ngMocks.get(input, FieldDirective);
     expect(input.injector.get(NG_VALUE_ACCESSOR)[0]).toBe(accessor);
@@ -528,13 +537,14 @@ describe('ng-mocks-change:direct signal renderer imports', () => {
         exports: [FormField, CvaDirective],
       },
     });
+    const render = MockRenderFactory(
+      '<input rendererControl [formField]="field" />',
+      ['field'],
+      { configureTestBed: true, valueKeys: ['field'] },
+    );
     const model = signal({ name: 'initial' });
     const f = TestBed.runInInjectionContext(() => form(model));
-    MockRender(
-      '<input rendererControl [formField]="field" />',
-      { field: f.name },
-      { valueKeys: ['field'] },
-    );
+    render({ field: f.name });
 
     ngMocks.change('input', ' updated ');
 
@@ -546,14 +556,15 @@ describe('ng-mocks-change:direct signal renderer imports', () => {
     TestBed.configureTestingModule({
       imports: [FormField, CvaDirective],
     });
+    // The field is a callable value. Keep its identity in the wrapper.
+    const render = MockRenderFactory(
+      '<input rendererControl [formField]="field" />',
+      ['field'],
+      { configureTestBed: true, valueKeys: ['field'] },
+    );
     const model = signal({ name: 'initial' });
     const f = TestBed.runInInjectionContext(() => form(model));
-    // The field is a callable value. Keep its identity in the wrapper.
-    MockRender(
-      '<input rendererControl [formField]="field" />',
-      { field: f.name },
-      { valueKeys: ['field'] },
-    );
+    render({ field: f.name });
 
     ngMocks.change('input', ' updated ');
 
@@ -563,13 +574,14 @@ describe('ng-mocks-change:direct signal renderer imports', () => {
 
   it('uses the accessor when a module exports both standalone directives', () => {
     TestBed.configureTestingModule({ imports: [FieldModule] });
+    const render = MockRenderFactory(
+      '<input rendererControl [formField]="field" />',
+      ['field'],
+      { configureTestBed: true, valueKeys: ['field'] },
+    );
     const model = signal({ name: 'initial' });
     const f = TestBed.runInInjectionContext(() => form(model));
-    MockRender(
-      '<input rendererControl [formField]="field" />',
-      { field: f.name },
-      { valueKeys: ['field'] },
-    );
+    render({ field: f.name });
 
     ngMocks.change('input', ' updated ');
 

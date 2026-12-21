@@ -10,6 +10,7 @@ import funcGetName from '../common/func.get-name';
 import { readMockOf } from '../common/func.get-source-of-mock';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isStandalone } from '../common/func.is-standalone';
+import { splitSelectors, unescapeAttribute } from '../common/func.matching-selectors';
 import stripSelectorExclusions from '../common/func.strip-selector-exclusions';
 import { hasBindingOverrides, rememberTemplateOverrides } from '../common/ng-mocks-template-overrides';
 import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
@@ -169,28 +170,30 @@ const matchControl = (tag: string | undefined, required: string, inputs: string[
       return { required: required.replace(type[0], ''), attribute: `type="${type[1]}"` };
     }
   }
-  if (tag === 'select' && required.indexOf('[multiple]') !== -1) {
+  const multiple = tag === 'select' && /\[multiple(?:=["']?([\w-]*)["']?)?\]/.exec(required);
+  if (multiple) {
+    const value = multiple[1] ?? '';
     if (inputs.indexOf('multiple') !== -1) {
-      return { required, attribute: `[attr.multiple]="''"` };
+      return { required, attribute: `[attr.multiple]="'${value}'"` };
     }
-    return { required: required.replace('[multiple]', ''), attribute: 'multiple' };
+    return { required: required.replace(multiple[0], ''), attribute: value ? `multiple="${value}"` : 'multiple' };
   }
   return { required };
 };
 
 // Custom elements keep their generated selector. Native hosts and Angular
 // anchors determine which properties and injection tokens are available.
-const hostTag = /^\s*(ng-template|ng-container|[a-z][a-z0-9]*)(?=$|[.:[\s])/i;
+const hostTag = /^\s*(ng-template|ng-container|[a-z][a-z0-9]*)(?=$|[.#:[\s])/i;
 
 const matchSelector = (selector: string, inputs: string[], bindings: string[]) => {
   let fallback: { tag: string; attribute?: string } | undefined;
-  for (const part of selector.split(',')) {
+  for (const part of splitSelectors(selector)) {
     const tag = hostTag.exec(part)?.[1];
     // Angular treats an empty attribute value as a presence check.
     const remaining = part
       .trim()
       .replace(/\[([^=\]]+)(?:=(?:""|'')?)?\]/g, (attribute, name: string) =>
-        bindings.indexOf(name) === -1 ? attribute : '',
+        bindings.indexOf(unescapeAttribute(name)) === -1 ? attribute : '',
       );
 
     const { required, attribute } = matchControl(tag, stripSelectorExclusions(remaining), inputs);
@@ -204,7 +207,7 @@ const matchSelector = (selector: string, inputs: string[], bindings: string[]) =
   return { ...fallback, matches: false };
 };
 
-const isElementSelector = (selector: string) => !!selector && !/[\s,.:[\]]/.test(selector);
+const isElementSelector = (selector: string) => !!selector && !/[\s,.#:[\]]/.test(selector);
 
 export const getTemplateSelector = (
   template: Type<unknown>,

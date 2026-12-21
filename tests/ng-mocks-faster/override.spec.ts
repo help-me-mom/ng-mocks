@@ -8,6 +8,10 @@ const TOKEN = new InjectionToken<string>('override-only', {
   factory: () => 'original',
 });
 
+/**
+ * A native provider override can change TestBed without configuring a testing module.
+ * Check that leaving the faster scope restores the original provider.
+ */
 describe('ngMocks.faster:override', () => {
   describe('override without configureTestingModule', () => {
     ngMocks.faster();

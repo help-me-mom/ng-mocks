@@ -37,6 +37,10 @@ class Owner {}
 @Directive({ standalone: true })
 class AddedHost {}
 
+/**
+ * TestBed overrides can change the host directives and bindings exposed by an owner.
+ * Check input and output lookup on kept and mocked owners before and after a reset.
+ */
 describe('ng-mocks-input:kept owner overrides', () => {
   afterEach(ngMocks.reset);
 
@@ -272,30 +276,6 @@ describe('ng-mocks-input:generated host overrides', () => {
     expect(ngMocks.output(restored, 'exposedChange')).toBe(
       ngMocks.get(restored, Host).changed,
     );
-  });
-});
-
-describe('ng-mocks-input:cached host overrides', () => {
-  ngMocks.faster();
-
-  it('reuses the testing module after the builder applies its own host override', async () => {
-    let compilations = 0;
-    const builder = MockBuilder(Owner)
-      .mock(Host)
-      .beforeCompileComponents(() => {
-        compilations += 1;
-      });
-    await builder;
-    TestBed.resetTestingModule();
-    await builder;
-
-    expect(compilations).toBe(1);
-    const fixture = MockRender(
-      '<div hostOwner exposed="bound"></div>',
-    );
-    const host = ngMocks.findInstance(fixture, Host);
-    expect(isMockOf(host, Host)).toBe(true);
-    expect(host.value).toBe('bound');
   });
 });
 

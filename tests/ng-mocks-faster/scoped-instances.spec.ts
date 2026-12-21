@@ -4,6 +4,10 @@ import { MockBuilder, MockInstance, ngMocks } from 'ng-mocks';
 
 const TOKEN = new InjectionToken<string>('scoped');
 
+/**
+ * A scoped token override must not leak into the next test.
+ * Check that each injector receives its own value while both tests share one compilation.
+ */
 describe('ngMocks.faster:scoped instances', () => {
   ngMocks.faster();
   ngMocks.throwOnConsole('warn');

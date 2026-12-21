@@ -8,6 +8,10 @@ class TargetService {
   }
 }
 
+/**
+ * The ES5 setup used by Angular 5 may lack WeakSet.
+ * Check that faster can create a spy cache and resolve a mocked service in that environment.
+ */
 describe('package entries:legacy faster', () => {
   ngMocks.faster();
 

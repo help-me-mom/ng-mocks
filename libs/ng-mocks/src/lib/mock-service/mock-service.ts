@@ -8,7 +8,7 @@ import mockHelperStub from '../mock-helper/mock-helper.stub';
 import checkIsClass from './check.is-class';
 import checkIsInst from './check.is-inst';
 import helperMockService from './helper.mock-service';
-import { trackValue, TrackedValues } from './helper.replace-with-mocks';
+import { trackPrototype, trackValue, TrackedValues } from './helper.track-values';
 import { trackFactoryMock } from './spy-cache';
 import { MockedFunction } from './types';
 
@@ -33,6 +33,7 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
     checkIsClass,
     (cache, service, prefix) => {
       const prototype = Object.getOwnPropertyDescriptor(service, 'prototype')!.value;
+      trackPrototype(prototype, cache.values);
       const value = helperMockService.createMockFromPrototype(prototype, prefix);
       cache.mocks.set(service, value);
 
@@ -42,12 +43,18 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
   [
     value => typeof value === 'function',
     (cache, service, prefix, callback) => {
-      const value = helperMockService.mockFunction(`func:${prefix || funcGetName(service)}`);
+      let value = helperMockService.mockFunction(`func:${prefix || funcGetName(service)}`);
       cache.callbacks.set(service, value);
       // A callable service can also expose methods. Leave the spy's own API intact.
       for (const key of ownKeys(service)) {
         const method = readField(service, key);
         if (typeof method === 'function' && !(key in value)) {
+          // A frozen spy needs a forwarding function only when the service adds members.
+          if (!Object.isExtensible(value)) {
+            value = helperMockService.createClone(value);
+            coreDefineProperty(value, '__ngMocks', true);
+            cache.callbacks.set(service, value);
+          }
           coreDefineProperty(
             value,
             key,
@@ -73,6 +80,7 @@ const mockVariableMap: Array<[(def: any) => boolean, MockServiceHandler]> = [
     checkIsInst,
     (cache, service, prefix, callback) => {
       const prototype = Object.getPrototypeOf(service);
+      trackPrototype(prototype, cache.values);
       const methodMocks = new Map<unknown, MockedFunction>();
       const value = helperMockService.createMockFromPrototype(prototype, prefix, methodMocks, cache.callbacks);
       cache.mocks.set(service, value);
@@ -109,7 +117,7 @@ const mockVariable = (cache: MockCache, service: any, prefix: string, callback: 
       continue;
     }
 
-    if (cache.values) {
+    if (cache.values && check !== checkIsClass) {
       trackValue(service, [], cache.values, true);
     }
     return cache.mocks.get(service) ?? cache.callbacks.get(service) ?? createMock(cache, service, prefix, callback);
@@ -129,6 +137,9 @@ const mockService: MockServiceHandler = (cache, service, prefix = '', overrides)
 // Internal providers must finish their overrides before tracking the retained spies.
 export const createMockService = (service: unknown, prefix?: string, overrides?: unknown, values?: TrackedValues) =>
   mockService({ mocks: new Map(), callbacks: new Map(), values }, service, prefix, overrides);
+
+export const createProviderService = (service: unknown) =>
+  createMockService(service, undefined, undefined, ngMocksUniverse.global.get('builder:config')?.instanceValues);
 
 /**
  * MockService creates a mock instance out of an object or a class.

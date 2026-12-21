@@ -2,7 +2,7 @@ import { flatten } from '../../common/core.helpers';
 import funcGetType from '../../common/func.get-type';
 import funcResolveProvider from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
-import { createConfigDefaults, snapshotConfig } from '../config';
+import { ConfigDefaults, createConfigDefaults, snapshotConfig } from '../config';
 
 import { BuilderData, BuilderRequest, ResolvedBuilderData } from './types';
 
@@ -17,9 +17,41 @@ export const createDependencyFilter =
     return resolution !== 'exclude' && (!replaceDef || resolution !== 'replace');
   };
 
+// Chained options customize a root without discarding its role in the initial request.
+const resolveConfig = (
+  data: Omit<BuilderRequest, 'providers'>,
+  roots: BuilderRequest['roots'],
+  defaults: ConfigDefaults,
+) => {
+  const result: BuilderData['configDef'] = new Map();
+  for (const [def, options] of data.configDef) {
+    const config = snapshotConfig(options)!;
+    const root = roots?.get(def);
+    if (root?.shallow !== undefined && data.keepDef.has(def)) {
+      // A directly kept service uses shallow: false for runtime inject() dependencies.
+      config.shallow ??= root.shallow;
+    }
+    if (root?.exportAll && data.mockDef.has(def)) {
+      config.exportAll ??= true;
+    }
+    const inherited = !root && defaults.get(def);
+    if (inherited) {
+      config.dependency ??= inherited.dependency;
+      config.export ??= inherited.export;
+    }
+    if (!root && data.configDefault.dependency) {
+      config.dependency ??= !config.export;
+    } else if (!config.dependency) {
+      config.export ??= true;
+    }
+    result.set(def, config);
+  }
+  return result;
+};
+
 // Resolve forward references before comparing the cache or deciding which aliases to keep.
 export default (
-  { providers, ...data }: BuilderRequest,
+  { providers, roots, ...data }: BuilderRequest,
   forwardRefs = new Map<unknown, unknown>(),
 ): ResolvedBuilderData => {
   const providerDef: BuilderData['providerDef'] = new Map();
@@ -63,9 +95,7 @@ export default (
     moduleImports.push({ ngModule, providers });
   }
   // Compare and build with the same option values, even when a getter changes.
-  const configDef: BuilderData['configDef'] = new Map();
-  for (const [def, options] of data.configDef) {
-    configDef.set(def, snapshotConfig(options));
-  }
-  return { ...data, configDef, defaultConfigs: createConfigDefaults(), moduleImports, providerDef, forwardRefs };
+  const defaultConfigs = createConfigDefaults();
+  const configDef = resolveConfig(data, roots, defaultConfigs);
+  return { ...data, configDef, defaultConfigs, moduleImports, providerDef, forwardRefs };
 };

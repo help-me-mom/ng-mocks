@@ -56,8 +56,11 @@ export const getVcaMethod = (accessor: Record<string, unknown>, keys: string[], 
   );
 };
 
-export const getNgControl = (el: DebugNode) =>
-  coreForm && el.providerTokens.indexOf(coreForm.NgControl) !== -1 && coreInjector(coreForm.NgControl, el.injector);
+const getLocal = (el: DebugNode, token: unknown) =>
+  (el.providerTokens ?? []).indexOf(token) !== -1 && coreInjector(token, el.injector);
+
+export const getNgControl = (el: DebugNode) => coreForm && getLocal(el, coreForm.NgControl);
+export const getNgModel = (el: DebugNode) => coreForm && getLocal(el, coreForm.NgModel);
 
 export default (
   el: DebugNode,
@@ -76,26 +79,17 @@ export default (
 
   // A signal field can expose NgControl without a CVA. Its ancestors' legacy controls
   // must not be used as fallbacks for that field.
-  const formControlDirective =
-    coreForm &&
-    el.providerTokens.indexOf(coreForm.FormControlDirective) !== -1 &&
-    coreInjector(coreForm.FormControlDirective, el.injector);
+  const formControlDirective = coreForm && getLocal(el, coreForm.FormControlDirective);
   if (formControlDirective?.form) {
     return formControlDirective.form;
   }
 
-  const ngModel =
-    coreForm && el.providerTokens.indexOf(coreForm.NgModel) !== -1 && coreInjector(coreForm.NgModel, el.injector);
+  const ngModel = getNgModel(el);
   if (ngModel && operation !== '__simulateTouch') {
     return ngModel;
   }
 
-  const valueAccessors =
-    !valueAccessor &&
-    coreForm &&
-    ngControl &&
-    el.providerTokens.indexOf(coreForm.NG_VALUE_ACCESSOR) !== -1 &&
-    coreInjector(coreForm.NG_VALUE_ACCESSOR, el.injector);
+  const valueAccessors = !valueAccessor && coreForm && ngControl && getLocal(el, coreForm.NG_VALUE_ACCESSOR);
   if (valueAccessors?.length) {
     // Match signal forms: Angular 22 selects custom/built-in/default accessors,
     // while Angular 21 uses the first provider.

@@ -64,6 +64,15 @@ import { ngMocks } from 'ng-mocks';
 ngMocks.autoSpy('jest');
 ```
 
+In a native Jest ESM setup, import `jest` and pass a spy factory.
+
+```ts
+import { jest } from '@jest/globals';
+import { ngMocks } from 'ng-mocks';
+
+ngMocks.autoSpy(name => jest.fn().mockName(name));
+```
+
 For Vitest, add it to `src/setup-vitest.ts`.
 
 ```ts title="src/setup-vitest.ts"

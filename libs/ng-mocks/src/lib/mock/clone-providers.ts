@@ -11,6 +11,7 @@ import {
   getModuleProviders,
   getProviderAlias,
   getProviderTarget,
+  getSelectedRecipe,
   hasProviderDeps,
   isMultiProvider,
   ModuleEntry,
@@ -65,6 +66,22 @@ export const rememberProviderList = (
   return entries;
 };
 
+// A mock factory can capture a class or alias before resolving its forward reference.
+const hasChangedRecipe = (before: ModuleEntry, current: ModuleEntry) => {
+  if (!('selectedRecipe' in before)) {
+    return false;
+  }
+  if (before.selectedRecipe !== getSelectedRecipe(current)) {
+    return true;
+  }
+  const key = before.mockSource;
+  if (!key || key === 'useValue' || key in before) {
+    return false;
+  }
+  const field = key === 'useClass' ? 'rawClass' : 'rawAlias';
+  return before[field] !== current[field];
+};
+
 export const hasChangedList = (
   list: ProviderSource,
   previous: ModuleEntry[] = [],
@@ -83,6 +100,7 @@ export const hasChangedList = (
       before.token !== current.token ||
       (source && isDeclarationProvider(source, current.value)) ||
       before.recipe !== getRecipeKey(current) ||
+      hasChangedRecipe(before, current) ||
       ('multi' in before && before.multi !== isMultiProvider(current)) ||
       ('useExisting' in before &&
         (!!before.rawAlias !== !!getProviderAlias(current) ||
@@ -124,7 +142,12 @@ const processOwnUseExisting = (sourceType: AnyType<any>, mockType: AnyType<any>,
   const { token: provide } = entry;
 
   // Check tests/issue-302/test.spec.ts
-  if (entry.recipe !== 'useExisting' || provide === coreForm.NgControl || provide === coreForm.FormControlDirective) {
+  if (
+    !entry.recipe ||
+    !('useExisting' in entry.value) ||
+    provide === coreForm.NgControl ||
+    provide === coreForm.FormControlDirective
+  ) {
     return undefined;
   }
 
@@ -144,6 +167,7 @@ const cloneList = (
   providers: Provider[],
   resolveProvider: ReturnType<typeof createResolveProvider>,
   { afterImports }: CoreDefStack<unknown, unknown>,
+  view = false,
 ): {
   entries: ModuleEntry[];
   providers: Provider[];
@@ -174,11 +198,11 @@ const cloneList = (
       const index = result.length;
       result.push([]);
       afterImports.push(() => {
-        result[index] = resolveProvider(provider) ?? [];
+        result[index] = resolveProvider(provider, view) ?? [];
       });
       continue;
     }
-    const mock = processOwnUseExisting(sourceType, mockType, entry) ?? resolveProvider(provider);
+    const mock = processOwnUseExisting(sourceType, mockType, entry) ?? resolveProvider(provider, view);
     if (mock) {
       result.push(mock);
     }
@@ -206,7 +230,7 @@ export default (
     resolutions,
   );
   providers.push(toExistingProvider(source, mock));
-  const view = cloneList(source, mock, meta.viewProviders ?? [], resolve, resolutions);
+  const view = cloneList(source, mock, meta.viewProviders ?? [], resolve, resolutions, true);
   if (entries.length > 0 || view.entries.length > 0) {
     selections.set(mock, { providers: entries, viewProviders: view.entries });
   }
