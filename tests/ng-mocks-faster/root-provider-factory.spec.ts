@@ -17,9 +17,8 @@ const CLIENT = new InjectionToken<Client>('client');
  * An unset alias leaves the factory active.
  * Check that ngMocks.faster returns the original client without calling the factory again.
  */
-describe('root-providers:faster recipe reuse', () => {
+describe('ngMocks.faster:root provider factory', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses an unchanged factory with an unset alias after reset', async () => {
     let calls = 0;

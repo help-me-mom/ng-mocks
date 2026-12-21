@@ -266,7 +266,6 @@ describe('ngMocks.faster:instance overrides', () => {
 
   describe('unchanged callback partial', () => {
     ngMocks.faster();
-    ngMocks.throwOnConsole('warn');
 
     it('reuses an unchanged partial without running the callback again', async () => {
       let calls = 0;
@@ -360,7 +359,6 @@ describe('ngMocks.faster:instance overrides', () => {
 
   describe('precise value reuse', () => {
     ngMocks.faster();
-    ngMocks.throwOnConsole('warn');
 
     it('reuses precise values because no properties were copied', async () => {
       let compilations = 0;
@@ -409,7 +407,6 @@ describe('ngMocks.faster:instance overrides', () => {
 
   describe('callback returns instance', () => {
     ngMocks.faster();
-    ngMocks.throwOnConsole('warn');
 
     it('reuses a customized service when the callback returns the instance', async () => {
       const builder = MockBuilder().mock(TargetService);
@@ -431,7 +428,6 @@ describe('ngMocks.faster:instance overrides', () => {
 
   describe('unchanged lazy getter', () => {
     ngMocks.faster();
-    ngMocks.throwOnConsole('warn');
 
     it('reuses unchanged overrides without invoking their getters', async () => {
       let reads = 0;

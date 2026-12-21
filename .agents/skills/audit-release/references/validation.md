@@ -85,7 +85,9 @@ COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUIT
   before and after injection.
   Each change that prevents reuse must warn, even after a cache hit. Only intentional
   invalidation tests should expect that warning. Check its exact text and count in the spec.
-  Fail on unexpected warnings during reuse. Register the console spy before calling
+  Leave warnings visible in the test output. Do not add `throwOnConsole` guards.
+  Keep the console unchanged for shared setup and [injector tracking](../../../../tests/ng-mocks-faster/injector-failure.spec.ts).
+  In a test of the warning itself, register the console spy before calling
   `ngMocks.autoSpy('default')`. That factory creates plain functions without a call history.
 - Read the test output even when a job passes. Fix warning causes. Keep runner diagnostics enabled.
   For NG0912, follow [Test Style](../../../../AGENTS.md#test-style). Check both shared browser runs

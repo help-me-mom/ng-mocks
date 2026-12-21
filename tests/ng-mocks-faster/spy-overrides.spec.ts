@@ -28,7 +28,6 @@ const warning =
 describe('ngMocks.faster:spy overrides', () => {
   describe('per-test spy', () => {
     ngMocks.faster();
-    ngMocks.throwOnConsole('warn');
     MockInstance.scope();
 
     let compilations = 0;

@@ -38,7 +38,7 @@ Keep the public reproduction, relevant state and preservation checks in the work
   A nested `build()` in `beforeCompileComponents` must not reuse the outer compilation result.
   See the [effective policy cases](../../../../tests/issue-15719/faster-global-cache.spec.ts),
   the [builder reuse regression](../../../../tests/issue-15719/faster-builder-reuse.spec.ts)
-  and the [root provider change](../../../../tests/root-providers/faster.spec.ts).
+  and the [root provider change](../../../../tests/ng-mocks-faster/root-provider-policy.spec.ts).
 - For cached re-exports, warm a shared import through an earlier sibling. Verify that a repeated
   `ModuleWithProviders` import retains its provider choices and that the bare module excludes those choices.
   Compare [bare providers and explicit `useClass` recipes](../../../../tests/issue-15764/declarations.spec.ts) with and without `deps`.

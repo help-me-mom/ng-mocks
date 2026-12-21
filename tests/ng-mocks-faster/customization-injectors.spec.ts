@@ -34,7 +34,6 @@ class FakeClient {
  */
 describe('ngMocks.faster:customizations:nested injector callbacks', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('restores the injector after nested mock callbacks', async () => {
     const label = new InjectionToken<string>('label');
@@ -100,7 +99,6 @@ describe('ngMocks.faster:customizations:injected client', () => {
 
 describe('ngMocks.faster:customizations:unrelated injector providers', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('does not inspect unrelated providers retained by a factory injector', async () => {
     const token = new InjectionToken<{

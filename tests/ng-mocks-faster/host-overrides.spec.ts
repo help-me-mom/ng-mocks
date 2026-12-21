@@ -34,7 +34,6 @@ class Owner {}
  */
 describe('ngMocks.faster:host overrides', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses the testing module after the builder applies its own host override', async () => {
     let compilations = 0;

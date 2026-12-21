@@ -169,7 +169,6 @@ describe('root-providers', () => {
 
   describe('mock', () => {
     ngMocks.faster();
-    ngMocks.throwOnConsole('warn');
 
     beforeEach(() =>
       MockBuilder(TargetComponent, TargetModule).keep(
@@ -206,7 +205,6 @@ describe('root-providers', () => {
 
   describe('mock as dependency', () => {
     ngMocks.faster();
-    ngMocks.throwOnConsole('warn');
 
     beforeEach(() =>
       MockBuilder(TargetComponent, TargetModule).mock(

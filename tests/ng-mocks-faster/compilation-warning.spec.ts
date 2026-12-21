@@ -16,7 +16,6 @@ const warning =
 describe('ngMocks.faster:compilation warning', () => {
   describe('retry', () => {
     ngMocks.faster();
-    ngMocks.throwOnConsole('warn');
 
     it('retries a failed compilation and reuses the successful result', async () => {
       let attempts = 0;

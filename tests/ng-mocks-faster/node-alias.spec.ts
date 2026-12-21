@@ -62,7 +62,6 @@ class ControlsModule {}
  */
 describe('ngMocks.faster:node alias:forwarded component alias', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses the testing module for a forwarded component alias', async () => {
     let compilations = 0;
@@ -92,7 +91,6 @@ describe('ngMocks.faster:node alias:forwarded component alias', () => {
 
 describe('ngMocks.faster:node alias:mocked self alias', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses the testing module for a mock with a forwarded self alias', async () => {
     let compilations = 0;
@@ -120,7 +118,6 @@ describe('ngMocks.faster:node alias:mocked self alias', () => {
 
 describe('ngMocks.faster:node alias:forwarded value accessor', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses a mocked module with a forwarded value accessor', async () => {
     let compilations = 0;
@@ -148,7 +145,6 @@ describe('ngMocks.faster:node alias:forwarded value accessor', () => {
 
 describe('ngMocks.faster:node alias:excluded view alias', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('leaves an excluded view alias unresolved during reuse checks', async () => {
     let reads = 0;

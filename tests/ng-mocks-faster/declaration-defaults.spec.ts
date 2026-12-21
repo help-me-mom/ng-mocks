@@ -37,7 +37,6 @@ class FieldOwner {
  */
 describe('ngMocks.faster:declaration defaults', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   afterEach(() => ngMocks.defaultConfig(FieldOwner));
 

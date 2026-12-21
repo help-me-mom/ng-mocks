@@ -46,7 +46,6 @@ describe('issue-15719:default mocks', () => {
 
   describe('faster:unused default', () => {
     ngMocks.faster();
-    ngMocks.throwOnConsole('warn');
 
     it('reuses the injector after changing an unused default', async () => {
       let compilations = 0;

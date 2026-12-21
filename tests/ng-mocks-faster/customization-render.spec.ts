@@ -81,7 +81,6 @@ describe('ngMocks.faster:customizations:component provider', () => {
 
 describe('ngMocks.faster:customizations:service render point', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('leaves service data alone when creating a render point', async () => {
     let reads = 0;

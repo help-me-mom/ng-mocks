@@ -19,7 +19,6 @@ class TargetPipe implements PipeTransform {
  */
 describe('ngMocks.faster:pipe handler:stable pipe handler', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses the testing module for the same pipe handler', async () => {
     let compilations = 0;

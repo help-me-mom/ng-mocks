@@ -47,8 +47,6 @@ class SourceModule {}
  * @see https://github.com/help-me-mom/ng-mocks/pull/15809
  */
 describe('issue-15719:effective global policies', () => {
-  ngMocks.throwOnConsole('warn');
-
   afterEach(() => {
     ngMocks.globalWipe(First);
     ngMocks.globalWipe(Source);

@@ -12,7 +12,7 @@ class FakeService {
  * ngMocks.faster reuses the root service while the global policy stays the same.
  * A new global mock must take effect even after the first TestBed injection.
  */
-describe('root-providers:faster', () => {
+describe('ngMocks.faster:root provider policy', () => {
   ngMocks.faster();
   ngMocks.ignoreOnConsole('warn');
 

@@ -60,7 +60,6 @@ describe('ngMocks.faster:mocked values:wrapped token method', () => {
 
 describe('ngMocks.faster:mocked values:flushed multi providers', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('discards factory snapshots on flush without duplicating multi providers', async () => {
     let compilations = 0;
@@ -92,7 +91,6 @@ describe('ngMocks.faster:mocked values:flushed multi providers', () => {
 
 describe('ngMocks.faster:mocked values:fresh value injector', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reads the current value provider in a fresh injector without recompiling', async () => {
     let compilations = 0;

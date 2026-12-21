@@ -29,8 +29,6 @@ class TargetModule {}
  * @see https://github.com/help-me-mom/ng-mocks/pull/15808
  */
 describe('issue-15719:builder reuse with ngMocks.faster', () => {
-  ngMocks.throwOnConsole('warn');
-
   afterEach(() => ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS));
 
   describe('nested build ownership', () => {

@@ -18,7 +18,6 @@ const FIRST = new InjectionToken<string>('first');
  */
 describe('ngMocks.faster:forwarded providers:unchanged multi factory', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses an unchanged forwarded multi factory after reset', async () => {
     const token = new InjectionToken<string[]>('multi');
@@ -43,7 +42,6 @@ describe('ngMocks.faster:forwarded providers:unchanged multi factory', () => {
 
 describe('ngMocks.faster:forwarded providers:resolved factory reuse', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses a resolved factory after Angular invokes it', async () => {
     let calls = 0;

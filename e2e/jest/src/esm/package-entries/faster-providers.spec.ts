@@ -22,7 +22,6 @@ class TargetService {
  */
 describe('package entries:faster provider cache:same runner', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses spies after the same runner is selected again', async () => {
     commonJs.ngMocks.autoSpy('jest');

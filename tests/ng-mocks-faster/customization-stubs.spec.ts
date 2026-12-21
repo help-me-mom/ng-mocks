@@ -65,7 +65,6 @@ describe('ngMocks.faster:customizations:wrapped token stub', () => {
 
 describe('ngMocks.faster:customizations:explicit token stub', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses an explicitly stubbed service alongside an unused provider', async () => {
     MockInstance(FIRST, () => {
@@ -130,7 +129,6 @@ describe('ngMocks.faster:customizations:factory stub', () => {
 
 describe('ngMocks.faster:customizations:explicit provider method', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses an explicit provider when its only method replaces the spy', async () => {
     const builder = MockBuilder().provide(

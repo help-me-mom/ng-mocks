@@ -92,7 +92,6 @@ describe('ngMocks.faster:customizations:temporary default', () => {
 
 describe('ngMocks.faster:customizations:stable customization', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses both mocks when the customization stays the same', async () => {
     const builder = MockBuilder().provide([

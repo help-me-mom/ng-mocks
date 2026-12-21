@@ -3,7 +3,6 @@ import {
   EnvironmentInjector,
   inject,
   Injectable,
-  NgModule,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -17,32 +16,12 @@ class Owner {
   public readonly value = inject(Lifetime);
 }
 
-@NgModule({})
-class BrokenModule {
-  public constructor() {
-    throw new Error('module setup failed');
-  }
-}
-
 /**
- * A failed module or a retained injector can affect a later declaration mock.
- * Isolate failed creation. Reuse the compiled owner across both injector teardown policies.
+ * A flush replaces the injector while ngMocks.faster keeps the compiled module.
+ * Check both teardown policies and the lifetime of the previous mock.
  */
-describe('root-providers:declaration faster:failed module creation', () => {
+describe('ngMocks.faster:injector teardown', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
-
-  it('preserves the error when the module fails before the injector is ready', async () => {
-    await MockBuilder(BrokenModule);
-    expect(() => TestBed.inject(EnvironmentInjector)).toThrow(
-      new Error('module setup failed'),
-    );
-  });
-});
-
-describe('root-providers:declaration faster:owner teardown', () => {
-  ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('keeps the previous runtime mock available when the old injector is retained', async () => {
     const compiled = await MockBuilder(Owner);

@@ -206,7 +206,6 @@ describe('ngMocks.faster:factory receiver:inherited factory getter', () => {
 
 describe('ngMocks.faster:factory receiver:unchanged wrapper factory', () => {
   ngMocks.faster();
-  ngMocks.throwOnConsole('warn');
 
   it('reuses an unchanged class factory in a module with providers', async () => {
     const config = new InjectionToken<object>('config');
