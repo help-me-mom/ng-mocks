@@ -28,6 +28,7 @@ describe('ng-mocks-global-replace:owner conditions', () => {
     @Component({
       selector: 'button[edit]',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'if-condition' },
       template: '<edit-options></edit-options>',
     })
     class EditReplacementComponent {}

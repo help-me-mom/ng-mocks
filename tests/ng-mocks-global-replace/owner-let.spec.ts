@@ -28,6 +28,7 @@ describe('ng-mocks-global-replace:owner let', () => {
     @Component({
       selector: 'button[edit]',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'let-declaration' },
       template: '<edit-options></edit-options>',
     })
     class EditReplacementComponent {}

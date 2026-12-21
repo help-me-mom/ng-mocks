@@ -29,7 +29,11 @@ class Owner {
  */
 describe('root-providers:declaration-retained-flush', () => {
   it('does not apply a later declaration setting to an earlier kept sibling', () => {
-    @Component({ standalone: true, template: '' })
+    @Component({
+      standalone: true,
+      host: { 'data-provider': 'retained-sibling' },
+      template: '',
+    })
     class Sibling {
       public readonly value = inject(Lifetime);
     }

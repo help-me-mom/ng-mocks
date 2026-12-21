@@ -24,8 +24,13 @@ class BrokenModule {
   }
 }
 
-describe('root-providers:declaration faster', () => {
+/**
+ * A failed module or a retained injector can affect a later declaration mock.
+ * Check failed creation and both teardown policies in independent TestBed scopes.
+ */
+describe('root-providers:declaration faster:failed module creation', () => {
   ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('preserves the error when the module fails before the injector is ready', async () => {
     await MockBuilder(BrokenModule);
@@ -33,6 +38,11 @@ describe('root-providers:declaration faster', () => {
       new Error('module setup failed'),
     );
   });
+});
+
+describe('root-providers:declaration faster:retained injector', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('keeps the previous runtime mock available when the old injector is retained', async () => {
     await MockBuilder(Owner);
@@ -54,6 +64,11 @@ describe('root-providers:declaration faster', () => {
       injector.destroy();
     }
   });
+});
+
+describe('root-providers:declaration faster:destroyed injector', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('leaves the old injector destroyed after flushing a cached module', async () => {
     await MockBuilder(Owner);

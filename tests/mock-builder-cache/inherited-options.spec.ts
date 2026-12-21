@@ -14,6 +14,7 @@ class RootService {}
 class ChildComponent {}
 
 @Component({
+  host: { 'data-cache': 'inherited-options' },
   imports: [ChildComponent],
   standalone: true,
   template: '<options-child></options-child>',
@@ -28,6 +29,10 @@ class Options {
   }
 }
 
+/**
+ * An inherited option could affect the built module without changing its cache key.
+ * Check that each build reads the current options once for both decisions.
+ */
 describe('MockBuilder:inherited options', () => {
   afterEach(() => {
     ngMocks.defaultConfig(TargetComponent);

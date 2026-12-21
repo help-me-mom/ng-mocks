@@ -34,6 +34,7 @@ class MenuPageComponent {}
 @Component({
   selector: 'menu-entry',
   ['standalone' as never]: false,
+  host: { 'data-replacement': 'menu-entry' },
   template: 'replacement',
 })
 class ItemReplacementComponent {}
@@ -41,6 +42,7 @@ class ItemReplacementComponent {}
 @Component({
   selector: 'menu-header',
   ['standalone' as never]: false,
+  host: { 'data-replacement': 'menu-header' },
   template: '<menu-items></menu-items>',
 })
 class HeaderReplacementComponent {}

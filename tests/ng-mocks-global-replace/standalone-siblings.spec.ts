@@ -16,6 +16,7 @@ class ChildComponent {}
 @Component({
   selector: 'test-child',
   standalone: false,
+  host: { 'data-replacement': 'standalone-sibling' },
   template: 'replacement',
 })
 class ReplacementComponent {}

@@ -8,11 +8,18 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+import { fasterWarning } from './warning';
+
 @NgModule({})
 class SupportModule {}
 
-describe('ngMocks.faster:mocked values', () => {
+/**
+ * A changed method can invalidate a previously mocked value.
+ * Check which value changes require a rebuild and when a fresh injector is sufficient.
+ */
+describe('ngMocks.faster:mocked values:wrapped token method', () => {
   ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('updates a method wrapped by an injection token customization', async () => {
     const source = { nested: { read: () => 'real' } };
@@ -40,7 +47,14 @@ describe('ngMocks.faster:mocked values', () => {
     } finally {
       MockInstance(api);
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:mocked values:flushed multi providers', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('discards factory snapshots on flush without duplicating multi providers', async () => {
     let compilations = 0;
@@ -68,6 +82,11 @@ describe('ngMocks.faster:mocked values', () => {
     expect(ngMocks.get(labels)).toEqual(['once']);
     expect(compilations).toBe(1);
   });
+});
+
+describe('ngMocks.faster:mocked values:fresh value injector', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('reads the current value provider in a fresh injector without recompiling', async () => {
     let compilations = 0;
@@ -90,6 +109,11 @@ describe('ngMocks.faster:mocked values', () => {
     expect(ngMocks.get(api).refresh!()).toBeUndefined();
     expect(compilations).toBe(1);
   });
+});
+
+describe('ngMocks.faster:mocked values:removed callable method', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('removes a method that a callable service no longer exposes', async () => {
     const lookup: { (key: string): string; clear?: () => string } = (
@@ -113,7 +137,14 @@ describe('ngMocks.faster:mocked values', () => {
     await builder;
     expect(ngMocks.get(api).lookup.clear).toBeUndefined();
     expect(previous.clear).toBeDefined();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:mocked values:non-enumerable method', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes non-enumerable methods copied from the provider', async () => {
     const source: { refresh?: () => string } = {};
@@ -131,7 +162,14 @@ describe('ngMocks.faster:mocked values', () => {
     await builder;
     expect(ngMocks.get(api).refresh!()).toBeUndefined();
     expect(previous.refresh).toBeUndefined();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:mocked values:added value method', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes a value mock after its source gains a method', async () => {
     const source: { refresh?: () => string } = {};
@@ -155,7 +193,14 @@ describe('ngMocks.faster:mocked values', () => {
     expect(current.refresh!()).toBeUndefined();
     expect(previous.refresh).toBeUndefined();
     expect(source.refresh()).toBe('real');
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:mocked values:shared nested callback', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('updates a shared callback when the nested value changes', async () => {
     const source = {
@@ -177,5 +222,7 @@ describe('ngMocks.faster:mocked values', () => {
     expect(current.clear).toBe(current.reset);
     expect(current.clear()).toBeUndefined();
     expect(previous.clear).not.toBe(previous.reset);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

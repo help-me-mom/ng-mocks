@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 
+import { fasterWarning } from './warning';
+
 @Pipe({
   name: 'target',
   ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
@@ -13,8 +15,13 @@ class TargetPipe implements PipeTransform {
   }
 }
 
-describe('ngMocks.faster:pipe handler', () => {
+/**
+ * The compiled module can retain a stale pipe transform.
+ * Check reuse with the same function and a rebuild when the handler changes.
+ */
+describe('ngMocks.faster:pipe handler:stable pipe handler', () => {
   ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('reuses the testing module for the same pipe handler', async () => {
     let compilations = 0;
@@ -35,6 +42,11 @@ describe('ngMocks.faster:pipe handler', () => {
     const fixture = MockRender("{{ 'value' | target }}");
     expect(ngMocks.formatText(fixture)).toBe('mock:value');
   });
+});
+
+describe('ngMocks.faster:pipe handler:changed pipe handler', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('renders the new result when the pipe handler changes', async () => {
     await MockBuilder().mock(TargetPipe, value => `first:${value}`);
@@ -45,5 +57,7 @@ describe('ngMocks.faster:pipe handler', () => {
     await MockBuilder().mock(TargetPipe, value => `second:${value}`);
     const second = MockRender("{{ 'value' | target }}");
     expect(ngMocks.formatText(second)).toBe('second:value');
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

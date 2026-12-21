@@ -24,6 +24,9 @@ import { last, map, take } from 'rxjs/operators';
 
 import { MockRender, ngMocks } from 'ng-mocks';
 
+// Keep the RxJS interface out of the emitted @Output metadata.
+type EditorConnection = Subscribable<HTMLInputElement>;
+
 @Directive({
   providers: [
     {
@@ -45,7 +48,7 @@ class CallbackDirective
   @Output() public optional?: Subject<void>;
   // Subscribable exposes only unsubscribe on its handle.
   @Output()
-  public readonly connected: Subscribable<HTMLInputElement> = {
+  public readonly connected: EditorConnection = {
     subscribe: observer => {
       const subscription = this.active.subscribe(observer);
       return { unsubscribe: () => subscription.unsubscribe() };

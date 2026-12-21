@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
+import { fasterWarning } from '../ng-mocks-faster/warning';
+
 class First {
   public left() {}
 }
@@ -16,6 +18,10 @@ class TargetModule {}
 
 const TARGET = new InjectionToken<First | Second>('implementation');
 
+/**
+ * A previously resolved forward reference can hide a new alias target.
+ * Check that a new build and a cached TestBed both inject the updated provider.
+ */
 describe('abstract-methods-provider:cached forward references', () => {
   it('uses the forwarded class in a fresh build', async () => {
     let current: typeof First | typeof Second = First;
@@ -65,6 +71,7 @@ describe('abstract-methods-provider:cached forward references', () => {
 
   describe('faster', () => {
     ngMocks.faster();
+    ngMocks.ignoreOnConsole('warn');
 
     it('updates a resolved alias when its forward reference changes', async () => {
       const first = new First();
@@ -84,6 +91,8 @@ describe('abstract-methods-provider:cached forward references', () => {
       current = Second;
       await builder;
       expect(ngMocks.get(TARGET)).toBe(second);
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
   });
 });

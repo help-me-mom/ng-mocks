@@ -417,6 +417,7 @@ describe('ng-mocks-global-replace:classic owner', () => {
     @Component({
       selector: 'page-item',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'page-item' },
       template: 'replacement',
     })
     class PageItemReplacementComponent {}
@@ -534,6 +535,7 @@ describe('ng-mocks-global-replace:classic owner', () => {
     @Component({
       selector: 'order-row',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'classic-order-row' },
       template: '<price-badge></price-badge>',
     })
     class OrderReplacementComponent {}
@@ -649,6 +651,7 @@ describe('ng-mocks-global-replace:classic owner', () => {
     @Component({
       selector: 'plugin-row',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'plugin-row' },
       template: 'replacement',
     })
     class PluginRowReplacementComponent {}
@@ -1468,12 +1471,14 @@ describe('ng-mocks-global-replace:classic owner', () => {
     @Component({
       selector: 'page-header',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'page-header' },
       template: 'top',
     })
     class TopComponent {}
     @Component({
       selector: 'page-footer',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'page-footer' },
       template: 'bottom',
     })
     class BottomComponent {}

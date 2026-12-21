@@ -17,6 +17,8 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+import { fasterWarning } from './warning';
+
 @Injectable()
 class TargetService {
   public read(): string {
@@ -40,8 +42,13 @@ class FakeClient {
 @NgModule({})
 class SupportModule {}
 
-describe('ngMocks.faster:customizations', () => {
+/**
+ * A customization can capture another service or hide a generated spy inside a provider.
+ * Check that only a changed dependency of the instantiated mock prevents reuse.
+ */
+describe('ngMocks.faster:customizations:component provider', () => {
   ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes a module service first requested by a component provider', async () => {
     const label = new InjectionToken<string>('label');
@@ -80,7 +87,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       MockInstance(label);
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:nested injector callbacks', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('restores the injector after nested mock callbacks', async () => {
     const label = new InjectionToken<string>('label');
@@ -101,6 +115,11 @@ describe('ngMocks.faster:customizations', () => {
       MockInstance(label);
     }
   });
+});
+
+describe('ngMocks.faster:customizations:service render point', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('leaves service data alone when creating a render point', async () => {
     let reads = 0;
@@ -122,6 +141,11 @@ describe('ngMocks.faster:customizations', () => {
     expect(reads).toBe(0);
     expect(point.componentInstance).toBe(ngMocks.get(Service));
   });
+});
+
+describe('ngMocks.faster:customizations:injected client', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes a nested mock in a class injected by a token callback', async () => {
     const label = new InjectionToken<string>('label');
@@ -145,7 +169,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       MockInstance(label);
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:wrapped token stub', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes a stub wrapped by a token customization', async () => {
     MockInstance(FIRST, () => {
@@ -172,7 +203,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       MockInstance(FIRST);
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:explicit token stub', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('reuses an explicitly stubbed service alongside an unused provider', async () => {
     MockInstance(FIRST, () => {
@@ -201,6 +239,11 @@ describe('ngMocks.faster:customizations', () => {
       MockInstance(FIRST);
     }
   });
+});
+
+describe('ngMocks.faster:customizations:factory stub', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('tracks a stub created in a factory', async () => {
     const builder = MockBuilder().provide({
@@ -222,7 +265,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       ngMocks.autoSpy('reset');
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:kept module factory', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('tracks a nested factory from a kept module', async () => {
     const label = new InjectionToken<string>('label');
@@ -255,7 +305,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       MockInstance(label);
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:explicit provider method', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('reuses an explicit provider when its only method replaces the spy', async () => {
     const builder = MockBuilder().provide(
@@ -275,6 +332,11 @@ describe('ngMocks.faster:customizations', () => {
       ngMocks.autoSpy('reset');
     }
   });
+});
+
+describe('ngMocks.faster:customizations:distinct factory token', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('tracks a nested factory when its token differs from the mocked class', async () => {
     const label = new InjectionToken<string>('label');
@@ -302,7 +364,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       MockInstance(label);
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:token callback injection', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('tracks a factory first injected by a token callback', async () => {
     const label = new InjectionToken<string>('label');
@@ -331,7 +400,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       MockInstance(label);
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:factory dependencies', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('tracks a nested factory after Angular injects its dependencies', async () => {
     const name = new InjectionToken<string>('name');
@@ -366,7 +442,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       MockInstance(label);
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:unrelated injector providers', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('does not inspect unrelated providers retained by a factory injector', async () => {
     const token = new InjectionToken<{
@@ -402,6 +485,11 @@ describe('ngMocks.faster:customizations', () => {
     expect(reads).toBe(0);
     expect(current.injector.get(other) === unrelated).toBe(true);
   });
+});
+
+describe('ngMocks.faster:customizations:module injector', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('updates a factory mock resolved through the module injector', async () => {
     const builder = MockBuilder().provide({
@@ -423,7 +511,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       ngMocks.autoSpy('reset');
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:injected consumer', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('updates the mock returned to an injected consumer', async () => {
     const builder = MockBuilder().provide([
@@ -448,7 +543,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       ngMocks.autoSpy('reset');
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:generated callback', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('updates a generated callback provided by a factory', async () => {
     const read = new InjectionToken<() => string>('read');
@@ -467,7 +569,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       ngMocks.autoSpy('reset');
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:factory service', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes a factory-created service after the spy default changes', async () => {
     const builder = MockBuilder().provide({
@@ -485,7 +594,14 @@ describe('ngMocks.faster:customizations', () => {
     } finally {
       ngMocks.autoSpy('reset');
     }
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:temporary instance scope', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('discards the second mock when its instance scope ends', async () => {
     const builder = MockBuilder().provide([
@@ -506,7 +622,14 @@ describe('ngMocks.faster:customizations', () => {
     await builder;
     expect(ngMocks.get(FIRST).read()).toBeUndefined();
     expect(ngMocks.get(SECOND).read()).toBeUndefined();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:temporary default', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('discards a temporary default applied to the second mock', async () => {
     const builder = MockBuilder().provide([
@@ -528,7 +651,14 @@ describe('ngMocks.faster:customizations', () => {
     await builder;
     expect(ngMocks.get(FIRST).read()).toBeUndefined();
     expect(ngMocks.get(SECOND).read()).toBeUndefined();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:customizations:stable customization', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('reuses both mocks when the customization stays the same', async () => {
     const builder = MockBuilder().provide([

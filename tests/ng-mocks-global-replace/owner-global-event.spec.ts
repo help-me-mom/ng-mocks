@@ -13,6 +13,7 @@ class ResizeComponent {}
 @Component({
   selector: 'section[resize]',
   ['standalone' as never]: false,
+  host: { 'data-replacement': 'window-resize' },
   template: 'replacement',
 })
 class ResizeReplacementComponent {}

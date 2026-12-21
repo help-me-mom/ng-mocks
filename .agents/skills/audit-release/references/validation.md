@@ -77,7 +77,12 @@ COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUIT
 - For an `ngMocks.faster` warning, compare the previous setup with the current one. Check whether
   compilation succeeded and whether the same module was reusable. Verify a retry and a real change
   as in the [compilation warning cases](../../../../tests/ng-mocks-faster/compilation-warning.spec.ts).
-  Preserve warnings for intentional invalidation. Do not silence a whole suite.
+  Give unrelated setups separate `ngMocks.faster()` scopes. For intentional invalidation, assert
+  the exact warning and count. Fail on unexpected warnings during reuse.
+- Read the test output even when a job passes. Fix warning causes. Keep runner diagnostics enabled.
+  When independent fixtures share metadata and cause NG0912, give them distinct static host attributes
+  as in the [component ID guide](../../../../docs/articles/troubleshooting/component-id-generation-collision-detected.md).
+  Preserve the selectors and bindings under test.
 - Report the failed command and remaining checks. Discuss a workaround before changing a runner,
   heap setting or cache. Continue independent checks. Rerun the affected wrapper after a correction.
 - Run [quality checks](../../../../AGENTS.md#code-quality-commands) after functional validation.

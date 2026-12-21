@@ -3,7 +3,11 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockRender, ngMocks } from 'ng-mocks';
 
-@Component({ standalone: true, template: 'page' })
+@Component({
+  standalone: true,
+  host: { 'data-page': 'after-flush' },
+  template: 'page',
+})
 class PageComponent {}
 
 /**

@@ -25,6 +25,7 @@ describe('ng-mocks-global-replace:owner data bindings', () => {
     @Component({
       selector: 'button[edit]:not([disabled])',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'data-bind' },
       template: 'replacement',
     })
     class ReplacementComponent {}
@@ -81,6 +82,7 @@ describe('ng-mocks-global-replace:owner data bindings', () => {
     @Component({
       selector: 'button[activeChange]',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'data-bindon' },
       template: 'replacement',
     })
     class ToggleReplacementComponent {

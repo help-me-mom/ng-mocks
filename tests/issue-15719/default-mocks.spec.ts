@@ -3,10 +3,16 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
+import { fasterWarning } from '../ng-mocks-faster/warning';
+
 const TOKEN = new InjectionToken<string>('defaults');
 const UNUSED = new InjectionToken<string>('unused');
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/15719
+/**
+ * A cached injector can retain an earlier default mock.
+ * Check that changing an instantiated default rebuilds it and changing an unused one does not.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/15719
+ */
 describe('issue-15719:default mocks', () => {
   afterEach(() => {
     ngMocks.defaultMock(TOKEN);
@@ -26,8 +32,9 @@ describe('issue-15719:default mocks', () => {
     expect(ngMocks.get(TOKEN)).toBe('second');
   });
 
-  describe('faster', () => {
+  describe('faster:instantiated default', () => {
     ngMocks.faster();
+    ngMocks.ignoreOnConsole('warn');
 
     it('replaces an instantiated default after reset', async () => {
       const builder = MockBuilder().mock(TOKEN);
@@ -40,7 +47,14 @@ describe('issue-15719:default mocks', () => {
       ngMocks.defaultMock(TOKEN, () => 'second');
       await builder;
       expect(ngMocks.get(TOKEN)).toBe('second');
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
     });
+  });
+
+  describe('faster:unused default', () => {
+    ngMocks.faster();
+    ngMocks.throwOnConsole('warn');
 
     it('reuses the injector after changing an unused default', async () => {
       let compilations = 0;

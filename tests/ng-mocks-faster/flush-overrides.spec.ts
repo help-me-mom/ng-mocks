@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
+import { fasterWarning } from './warning';
+
 @Injectable()
 class TargetService {
   public value = 'real';
@@ -12,8 +14,13 @@ class TargetService {
   }
 }
 
-describe('ngMocks.faster:flush overrides', () => {
+/**
+ * Flushing TestBed replaces the injector but preserves the compiled module.
+ * Check that only a later change to the new instance's overrides causes a rebuild.
+ */
+describe('ngMocks.faster:flush overrides:partial after flush', () => {
   ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('copies the current partial after a flush without recompiling', async () => {
     let compilations = 0;
@@ -40,7 +47,14 @@ describe('ngMocks.faster:flush overrides', () => {
     await builder;
     expect(ngMocks.get(TargetService).value).toBe('third');
     expect(compilations).toBe(2);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:flush overrides:spy after flush', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('uses the current spy factory after a flush without recompiling', async () => {
     let compilations = 0;
@@ -66,5 +80,7 @@ describe('ngMocks.faster:flush overrides', () => {
     await builder;
     expect(ngMocks.get(TargetService).read()).toBeUndefined();
     expect(compilations).toBe(2);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

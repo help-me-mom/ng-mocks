@@ -15,6 +15,7 @@ class ItemsComponent {
 @Component({
   selector: 'button[items\\$]',
   ['standalone' as never]: false,
+  host: { 'data-replacement': 'escaped-input' },
   template: 'replacement {{ items$ }}',
 })
 class ItemsReplacementComponent {

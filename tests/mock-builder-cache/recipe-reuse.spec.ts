@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
+import { fasterWarning } from '../ng-mocks-faster/warning';
+
 const FIRST = new InjectionToken<string>('first');
 const SECOND = new InjectionToken<string>('second');
 
@@ -150,6 +152,7 @@ describe('MockBuilder:recipe reuse', () => {
 
 describe('MockBuilder:faster recipe reuse', () => {
   ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('refreshes a factory after replacing its receiver prototype', async () => {
     const recipe = {
@@ -169,5 +172,7 @@ describe('MockBuilder:faster recipe reuse', () => {
     expect(ngMocks.get(FIRST)).toBe(
       initial === 'initial' ? 'current' : 'unbound',
     );
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

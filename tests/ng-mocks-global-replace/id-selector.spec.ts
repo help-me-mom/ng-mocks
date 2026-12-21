@@ -13,6 +13,7 @@ class SaveComponent {}
 @Component({
   selector: 'button#save',
   ['standalone' as never]: false,
+  host: { 'data-replacement': 'save-button' },
   template: 'replacement',
 })
 class SaveReplacementComponent {}

@@ -68,6 +68,7 @@ describe('ng-mocks-global-replace:standalone owner', () => {
     @Component({
       selector: 'app-item',
       standalone: false,
+      host: { 'data-replacement': 'page-label' },
       template: '<app-label></app-label>',
     })
     class PageItemReplacementComponent {}
@@ -138,6 +139,7 @@ describe('ng-mocks-global-replace:standalone owner', () => {
     @Component({
       selector: 'app-item',
       standalone: false,
+      host: { 'data-replacement': 're-exported-label' },
       template: '<item-label></item-label>',
     })
     class SharedItemReplacementComponent {}
@@ -201,6 +203,7 @@ describe('ng-mocks-global-replace:standalone owner', () => {
     @Component({
       selector: 'app-item',
       standalone: false,
+      host: { 'data-replacement': 'imported-label' },
       template: '<item-label></item-label>',
     })
     class ItemReplacementComponent {}

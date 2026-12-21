@@ -91,6 +91,7 @@ describe('ng-mocks-global-replace:owner bindings', () => {
     @Component({
       selector: 'button[edit],button[style]',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'static-style' },
       template: '<edit-options></edit-options>',
     })
     class EditReplacementComponent {}
@@ -158,6 +159,7 @@ describe('ng-mocks-global-replace:owner bindings', () => {
       selector:
         'button[edit],button[style],button[class],button.action',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'bound-style' },
       template: '<edit-options></edit-options>',
     })
     class EditReplacementComponent {}
@@ -226,6 +228,7 @@ describe('ng-mocks-global-replace:owner bindings', () => {
     @Component({
       selector: 'button[type="reset"]',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'static-type' },
       template: 'replacement',
     })
     class ResetReplacementComponent {}
@@ -314,6 +317,7 @@ describe('ng-mocks-global-replace:owner bindings', () => {
     @Component({
       selector: 'button[type="reset"]',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'bound-type' },
       template: '<reset-options></reset-options>',
     })
     class ResetReplacementComponent {}

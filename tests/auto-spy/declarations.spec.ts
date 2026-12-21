@@ -15,6 +15,8 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+import { fasterWarning } from '../ng-mocks-faster/warning';
+
 let reads = 0;
 
 @Directive({
@@ -49,124 +51,166 @@ class TargetCard {
   public header?: TemplateRef<string>;
 }
 
+/**
+ * A reference to a rendering declaration can lead spy discovery into unrelated template state.
+ * Check that changing the factory only rebuilds a module that retains an affected spy.
+ */
 describe('auto-spy:declarations', () => {
-  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
   MockInstance.scope();
 
   beforeEach(() => ngMocks.autoSpy('default'));
   afterEach(() => ngMocks.autoSpy('reset'));
 
-  it('tracks instance methods without inspecting static declaration data', async () => {
-    await MockBuilder().mock(TargetDirective);
-    reads = 0;
-    MockRender('<div target></div>');
+  describe('static directive data', () => {
+    ngMocks.faster();
 
-    expect(
-      ngMocks.findInstance(TargetDirective).read(),
-    ).toBeUndefined();
-    expect(reads).toBe(0);
+    it('tracks instance methods without inspecting static declaration data', async () => {
+      await MockBuilder().mock(TargetDirective);
+      reads = 0;
+      MockRender('<div target></div>');
+
+      expect(
+        ngMocks.findInstance(TargetDirective).read(),
+      ).toBeUndefined();
+      expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
+    });
   });
 
-  it('leaves static data alone when a token returns a rendered mock', async () => {
-    const token = new InjectionToken<TargetDirective>('alias');
-    MockInstance(token, () => ngMocks.findInstance(TargetDirective));
-    await MockBuilder().mock(TargetDirective).mock(token);
-    MockRender('<div target></div>');
-    const directive = ngMocks.findInstance(TargetDirective);
+  describe('rendered directive token', () => {
+    ngMocks.faster();
 
-    reads = 0;
-    expect(ngMocks.get(token)).toBe(directive);
-    expect(reads).toBe(0);
+    it('leaves static data alone when a token returns a rendered mock', async () => {
+      const token = new InjectionToken<TargetDirective>('alias');
+      MockInstance(token, () =>
+        ngMocks.findInstance(TargetDirective),
+      );
+      await MockBuilder().mock(TargetDirective).mock(token);
+      MockRender('<div target></div>');
+      const directive = ngMocks.findInstance(TargetDirective);
+
+      reads = 0;
+      expect(ngMocks.get(token)).toBe(directive);
+      expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
+    });
   });
 
-  it('leaves the declaration view alone when a token returns a template', async () => {
-    const token = new InjectionToken<TemplateRef<object>>('header');
-    // The token is resolved after the template becomes available.
-    MockInstance(token, () => header);
-    await MockBuilder().mock(TargetDirective).mock(token);
-    MockRender(
-      '<div target></div><ng-template #header>title</ng-template>',
-    );
-    const header = ngMocks.findTemplateRef<object>('header');
+  describe('template reference', () => {
+    ngMocks.faster();
 
-    reads = 0;
-    expect(ngMocks.get(token)).toBe(header);
-    expect(reads).toBe(0);
+    it('leaves the declaration view alone when a token returns a template', async () => {
+      const token = new InjectionToken<TemplateRef<object>>('header');
+      // The token is resolved after the template becomes available.
+      MockInstance(token, () => header);
+      await MockBuilder().mock(TargetDirective).mock(token);
+      MockRender(
+        '<div target></div><ng-template #header>title</ng-template>',
+      );
+      const header = ngMocks.findTemplateRef<object>('header');
+
+      reads = 0;
+      expect(ngMocks.get(token)).toBe(header);
+      expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
+    });
   });
 
-  it('leaves projected templates alone when a token returns a mock component', async () => {
-    const token = new InjectionToken<TargetCard>('card');
-    MockInstance(token, () => ngMocks.findInstance(TargetCard));
-    await MockBuilder().mock(TargetCard).mock(token);
-    MockRender(
-      '<target-card><ng-template #header>title</ng-template></target-card>',
-    );
-    const card = ngMocks.findInstance(TargetCard);
-    expect(card.header).toBeDefined();
+  describe('projected template', () => {
+    ngMocks.faster();
 
-    reads = 0;
-    expect(ngMocks.get(token)).toBe(card);
-    expect(reads).toBe(0);
+    it('leaves projected templates alone when a token returns a mock component', async () => {
+      const token = new InjectionToken<TargetCard>('card');
+      MockInstance(token, () => ngMocks.findInstance(TargetCard));
+      await MockBuilder().mock(TargetCard).mock(token);
+      MockRender(
+        '<target-card><ng-template #header>title</ng-template></target-card>',
+      );
+      const card = ngMocks.findInstance(TargetCard);
+      expect(card.header).toBeDefined();
+
+      reads = 0;
+      expect(ngMocks.get(token)).toBe(card);
+      expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
+    });
   });
 
-  it('leaves rendered views alone when a token returns a mock component', async () => {
-    const token = new InjectionToken<TargetCard>('card');
-    MockInstance(token, () => ngMocks.findInstance(TargetCard));
-    await MockBuilder()
-      .mock(TargetCard, { render: { header: true } })
-      .mock(token);
-    const fixture = MockRender(
-      '<target-card><ng-template #header>title</ng-template></target-card>',
-    );
-    const card = ngMocks.findInstance(TargetCard);
-    expect(ngMocks.formatText(fixture)).toBe('title');
+  describe('rendered template', () => {
+    ngMocks.faster();
 
-    reads = 0;
-    expect(ngMocks.get(token)).toBe(card);
-    expect(reads).toBe(0);
+    it('leaves rendered views alone when a token returns a mock component', async () => {
+      const token = new InjectionToken<TargetCard>('card');
+      MockInstance(token, () => ngMocks.findInstance(TargetCard));
+      await MockBuilder()
+        .mock(TargetCard, { render: { header: true } })
+        .mock(token);
+      const fixture = MockRender(
+        '<target-card><ng-template #header>title</ng-template></target-card>',
+      );
+      const card = ngMocks.findInstance(TargetCard);
+      expect(ngMocks.formatText(fixture)).toBe('title');
+
+      reads = 0;
+      expect(ngMocks.get(token)).toBe(card);
+      expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
+    });
   });
 
-  it('leaves static data alone when the original template is unresolved', async () => {
-    // Keep this template out of the resource queue when compiling the mock.
-    await TestBed.compileComponents();
-    const templateUrl = 'pending-auto-spy.html';
-    class PendingComponent {
-      public static readonly options = TargetDirective.options;
-    }
-    Component({
-      selector: 'pending-auto-spy',
-      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-      templateUrl,
-    })(PendingComponent);
-    TestBed.resetTestingModule();
+  describe('unresolved original template', () => {
+    ngMocks.faster();
 
-    await MockBuilder().mock(PendingComponent);
-    reads = 0;
-    MockRender('<pending-auto-spy></pending-auto-spy>');
+    it('leaves static data alone when the original template is unresolved', async () => {
+      // Keep this template out of the resource queue when compiling the mock.
+      await TestBed.compileComponents();
+      const templateUrl = 'pending-auto-spy.html';
+      class PendingComponent {
+        public static readonly options = TargetDirective.options;
+      }
+      Component({
+        selector: 'pending-auto-spy',
+        ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
+        templateUrl,
+      })(PendingComponent);
+      TestBed.resetTestingModule();
 
-    expect(ngMocks.findInstance(PendingComponent)).toBeDefined();
-    expect(reads).toBe(0);
+      await MockBuilder().mock(PendingComponent);
+      reads = 0;
+      MockRender('<pending-auto-spy></pending-auto-spy>');
+
+      expect(ngMocks.findInstance(PendingComponent)).toBeDefined();
+      expect(reads).toBe(0);
+      expect(console.warn).not.toHaveBeenCalled();
+    });
   });
 
-  it('tracks an application field with the same name as the constructor link', async () => {
-    const token = new InjectionToken<{ __ngMocksCtor: () => string }>(
-      'options',
-    );
-    MockInstance(token, () =>
-      MockService({ __ngMocksCtor: () => 'real' }),
-    );
-    const builder = MockBuilder().mock(token);
+  describe('constructor link collision', () => {
+    ngMocks.faster();
 
-    await builder;
-    expect(ngMocks.get(token).__ngMocksCtor()).toBeUndefined();
-    TestBed.resetTestingModule();
+    it('tracks an application field with the same name as the constructor link', async () => {
+      const token = new InjectionToken<{
+        __ngMocksCtor: () => string;
+      }>('options');
+      MockInstance(token, () =>
+        MockService({ __ngMocksCtor: () => 'real' }),
+      );
+      const builder = MockBuilder().mock(token);
 
-    ngMocks.autoSpy(() => () => 'custom');
-    try {
       await builder;
-      expect(ngMocks.get(token).__ngMocksCtor()).toBe('custom');
-    } finally {
-      ngMocks.autoSpy('reset');
-    }
+      expect(ngMocks.get(token).__ngMocksCtor()).toBeUndefined();
+      TestBed.resetTestingModule();
+
+      ngMocks.autoSpy(() => () => 'custom');
+      try {
+        await builder;
+        expect(ngMocks.get(token).__ngMocksCtor()).toBe('custom');
+      } finally {
+        ngMocks.autoSpy('reset');
+      }
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(fasterWarning);
+    });
   });
 });

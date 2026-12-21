@@ -20,6 +20,7 @@ describe('ng-mocks-global-replace:owner data attributes', () => {
     @Component({
       selector: 'button[edit]:not([disabled])',
       standalone: false,
+      host: { 'data-replacement': 'literal-attribute' },
       template: 'replacement',
     })
     class ReplacementComponent {}
@@ -80,6 +81,7 @@ describe('ng-mocks-global-replace:owner data attributes', () => {
     @Component({
       selector: 'button[disabled]',
       ['standalone' as never]: false,
+      host: { 'data-replacement': 'disabled' },
       template: '<edit-options></edit-options>',
     })
     class EditReplacementComponent {}

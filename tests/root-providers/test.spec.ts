@@ -20,6 +20,8 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+import { fasterWarning } from '../ng-mocks-faster/warning';
+
 // Thanks A5.
 const TOKEN = new (InjectionToken as any)('TOKEN', {
   factory: () => 'token',
@@ -112,6 +114,10 @@ class ModuleComponent {
 })
 class TargetModule {}
 
+/**
+ * Root providers can be outside the imported module graph.
+ * Check local and global policies, including a change after the first TestBed injection.
+ */
 describe('root-providers', () => {
   if (Number.parseInt(VERSION.major, 10) <= 5) {
     it('a5', () => {
@@ -321,6 +327,7 @@ describe('root-providers', () => {
 
     describe('reused TestBed', () => {
       ngMocks.faster();
+      ngMocks.ignoreOnConsole('warn');
 
       it('applies a new global mock to a root service outside the module graph', async () => {
         const builder = MockBuilder();
@@ -330,6 +337,8 @@ describe('root-providers', () => {
         ngMocks.globalMock(FakeService);
         await builder;
         expect(ngMocks.get(FakeService).name).toBeUndefined();
+        expect(console.warn).toHaveBeenCalledTimes(1);
+        expect(console.warn).toHaveBeenCalledWith(fasterWarning);
       });
     });
 

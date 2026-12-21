@@ -21,7 +21,11 @@ class ChildComponent {}
 })
 class TargetModule {}
 
-// @see https://github.com/help-me-mom/ng-mocks/pull/15808
+/**
+ * Nested builders and transformed promises must not replace the original compilation result.
+ * Check that each builder reuses only its own unchanged setup.
+ * @see https://github.com/help-me-mom/ng-mocks/pull/15808
+ */
 describe('issue-15719:builder reuse', () => {
   afterEach(() => {
     ngMocks.globalWipe(ChildComponent);
@@ -57,55 +61,67 @@ describe('issue-15719:builder reuse', () => {
 });
 
 describe('issue-15719:builder reuse with ngMocks.faster', () => {
-  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   afterEach(() => ngMocks.globalWipe(NG_MOCKS_ROOT_PROVIDERS));
 
-  it('does not give a nested build the outer compilation result', async () => {
-    let compilations = 0;
-    const nested = MockBuilder().beforeCompileComponents(() => {
-      compilations += 1;
+  describe('nested build ownership', () => {
+    ngMocks.faster();
+
+    it('does not give a nested build the outer compilation result', async () => {
+      let compilations = 0;
+      const nested = MockBuilder().beforeCompileComponents(() => {
+        compilations += 1;
+      });
+      await MockBuilder().beforeCompileComponents(() => {
+        nested.build();
+      });
+      await nested;
+      expect(compilations).toBe(1);
     });
-    await MockBuilder().beforeCompileComponents(() => {
-      nested.build();
-    });
-    await nested;
-    expect(compilations).toBe(1);
   });
 
-  it('keeps the original build result for the next caller', async () => {
-    const builder = MockBuilder(null, TargetModule);
-    const first = await builder.then(() => 'mapped');
-    expect(first).toBe('mapped');
+  describe('mapped compilation result', () => {
+    ngMocks.faster();
 
-    const result = await builder;
-    expect(typeof result).toBe('object');
-    expect(result.testBed).toBeDefined();
+    it('keeps the original build result for the next caller', async () => {
+      const builder = MockBuilder(null, TargetModule);
+      const first = await builder.then(() => 'mapped');
+      expect(first).toBe('mapped');
+
+      const result = await builder;
+      expect(typeof result).toBe('object');
+      expect(result.testBed).toBeDefined();
+    });
   });
 
-  it('compiles a previously built module once when its effective policies stay the same', async () => {
-    ngMocks.globalMock(NG_MOCKS_ROOT_PROVIDERS);
-    let compilations = 0;
-    const builder = MockBuilder(
-      null,
-      TargetModule,
-    ).beforeCompileComponents(() => {
-      compilations += 1;
-    });
-    builder.build();
-    await builder;
+  describe('unchanged effective policies', () => {
+    ngMocks.faster();
 
-    class Unused {}
-    ngMocks.defaultConfig(Unused, { export: true });
-    ngMocks.globalWipe(Unused);
-    ngMocks.globalMock(NG_MOCKS_ROOT_PROVIDERS);
-    await builder;
-    expect(compilations).toBe(1);
-    expect(
-      isMockOf(
-        MockRender(ChildComponent).point.componentInstance,
-        ChildComponent,
-      ),
-    ).toBe(true);
+    it('compiles a previously built module once when its effective policies stay the same', async () => {
+      ngMocks.globalMock(NG_MOCKS_ROOT_PROVIDERS);
+      let compilations = 0;
+      const builder = MockBuilder(
+        null,
+        TargetModule,
+      ).beforeCompileComponents(() => {
+        compilations += 1;
+      });
+      builder.build();
+      await builder;
+
+      class Unused {}
+      ngMocks.defaultConfig(Unused, { export: true });
+      ngMocks.globalWipe(Unused);
+      ngMocks.globalMock(NG_MOCKS_ROOT_PROVIDERS);
+      await builder;
+      expect(compilations).toBe(1);
+      expect(
+        isMockOf(
+          MockRender(ChildComponent).point.componentInstance,
+          ChildComponent,
+        ),
+      ).toBe(true);
+    });
   });
 });

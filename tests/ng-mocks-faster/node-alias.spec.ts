@@ -17,6 +17,8 @@ import {
   ngMocks,
 } from 'ng-mocks';
 
+import { fasterWarning } from './warning';
+
 const CONTROL = new InjectionToken<TargetComponent>('control');
 
 @Component({
@@ -53,8 +55,13 @@ class ChildControl implements ControlValueAccessor {
 @NgModule({ declarations: [ChildControl], exports: [ChildControl] })
 class ControlsModule {}
 
-describe('ngMocks.faster:node alias', () => {
+/**
+ * Forwarded node aliases must retain their injection scope across resets.
+ * Check reuse, changes to the alias target and references that only Angular may resolve.
+ */
+describe('ngMocks.faster:node alias:forwarded component alias', () => {
   ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('reuses the testing module for a forwarded component alias', async () => {
     let compilations = 0;
@@ -80,6 +87,11 @@ describe('ngMocks.faster:node alias', () => {
       first.componentInstance,
     );
   });
+});
+
+describe('ngMocks.faster:node alias:mocked self alias', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('reuses the testing module for a mock with a forwarded self alias', async () => {
     let compilations = 0;
@@ -103,6 +115,11 @@ describe('ngMocks.faster:node alias', () => {
       first.componentInstance,
     );
   });
+});
+
+describe('ngMocks.faster:node alias:forwarded value accessor', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('reuses a mocked module with a forwarded value accessor', async () => {
     let compilations = 0;
@@ -126,6 +143,11 @@ describe('ngMocks.faster:node alias', () => {
     expect(accessors.length).toBe(1);
     expect(typeof accessors[0].writeValue).toBe('function');
   });
+});
+
+describe('ngMocks.faster:node alias:excluded view alias', () => {
+  ngMocks.faster();
+  ngMocks.throwOnConsole('warn');
 
   it('leaves an excluded view alias unresolved during reuse checks', async () => {
     let reads = 0;
@@ -156,6 +178,11 @@ describe('ngMocks.faster:node alias', () => {
     const point = MockRender(ExcludedComponent).point;
     expect(ngMocks.get(point, alias, undefined)).toBeUndefined();
   });
+});
+
+describe('ngMocks.faster:node alias:explicitly kept alias', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('lets Angular resolve an explicitly kept alias after configuration', async () => {
     let reads = 0;
@@ -187,11 +214,19 @@ describe('ngMocks.faster:node alias', () => {
     const initial = reads;
     TestBed.resetTestingModule();
     reads = 0;
+    // Only Angular may resolve this alias, so the builder must recompile.
     await builder;
     expect(reads).toBe(initial);
     const point = MockRender(KeptComponent).point;
     expect(ngMocks.get(point, alias)).toBe(point.componentInstance);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
+});
+
+describe('ngMocks.faster:node alias:changed alias target', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
 
   it('rebuilds when the forwarded alias selects a different provider', async () => {
     const first = new InjectionToken<string>('first');
@@ -228,5 +263,7 @@ describe('ngMocks.faster:node alias', () => {
     expect(ngMocks.get(MockRender(LabelComponent).point, label)).toBe(
       'updated',
     );
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });
 });

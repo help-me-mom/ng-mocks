@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import { MockBuilder, MockRenderFactory, ngMocks } from 'ng-mocks';
 
 @Injectable()
 class TargetService {}
@@ -48,6 +48,11 @@ class ViewComponent {}
 @NgModule({ providers: [recipe] })
 class TargetModule {}
 
+/**
+ * Reusing a multi provider on an element could change the token registered in TestBed.
+ * Resolve a shared forward reference once per build and preserve Angular's module provider identity.
+ * Compare the module and local instances in the same TestBed so a reset cannot mask unintended sharing.
+ */
 describe('MockBuilder:node multi providers', () => {
   beforeEach(() => {
     token = DIRECT;
@@ -75,11 +80,12 @@ describe('MockBuilder:node multi providers', () => {
     expect(reads).toBe(1);
 
     TestBed.configureTestingModule(metadata);
+    const render = MockRenderFactory(KeptComponent);
+    render.configureTestBed();
     const direct = ngMocks.get(DIRECT);
-    const local = ngMocks.get(
-      MockRender(KeptComponent).point,
-      DIRECT,
-    );
+    const fixture = render();
+    const local = ngMocks.get(fixture.point, DIRECT);
+    expect(fixture.debugElement.injector.get(DIRECT)).toBe(direct);
     expect(direct.length).toBe(1);
     expect(local.length).toBe(1);
     expect(local[0]).not.toBe(direct[0]);
@@ -107,11 +113,12 @@ describe('MockBuilder:node multi providers', () => {
     expect(reads).toBe(1);
 
     TestBed.configureTestingModule(metadata);
+    const render = MockRenderFactory(MockedViewComponent);
+    render.configureTestBed();
     const direct = ngMocks.get(DIRECT);
-    const local = ngMocks.get(
-      MockRender(MockedViewComponent).point,
-      DIRECT,
-    );
+    const fixture = render();
+    const local = ngMocks.get(fixture.point, DIRECT);
+    expect(fixture.debugElement.injector.get(DIRECT)).toBe(direct);
     expect(direct.length).toBe(1);
     expect(local.length).toBe(1);
     expect(local[0]).not.toBe(direct[0]);
@@ -184,12 +191,15 @@ describe('MockBuilder:node multi providers', () => {
       .keep(TargetModule)
       .keep(TargetComponent)
       .provide(recipe);
+    const render = MockRenderFactory(TargetComponent);
+    render.configureTestBed();
     const values = ngMocks.get(DIRECT);
     expect(values.length).toBe(2);
     expect(values[0] === values[1]).toBe(native[0] === native[1]);
 
-    const fixture = MockRender(TargetComponent);
+    const fixture = render();
     const local = ngMocks.get(fixture.point, DIRECT);
+    expect(fixture.debugElement.injector.get(DIRECT)).toBe(values);
     expect(local.length).toBe(1);
     expect(local[0]).not.toBe(values[0]);
   });
