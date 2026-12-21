@@ -71,105 +71,6 @@ class RendererDirective extends FocusAccessor {
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
-      useExisting: KeyboardDirective,
-      multi: true,
-    },
-  ],
-  selector: 'input[keyboardEdit]',
-  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-})
-class KeyboardDirective extends FocusAccessor {
-  public constructor(
-    element: ElementRef,
-    private readonly renderer: Renderer2,
-  ) {
-    super(element);
-  }
-
-  public registerOnChange(callback: (value: string) => void): void {
-    super.registerOnChange(callback);
-    this.renderer.listen(this.input, 'keydown', () => {
-      this.removeInput();
-      this.removeInput = this.renderer.listen(
-        this.input,
-        'input',
-        () => callback(this.input.value.trim()),
-      );
-    });
-  }
-}
-
-/**
- * Focus, keydown and other host events can install or replace native and renderer listeners.
- * Check edits and touches through shared handlers, nested events and listener replacement.
- * Removal must restore direct callbacks. TestBed reset must leave DOM methods intact.
- */
-describe('ng-mocks-change:keyboard setup', () => {
-  it('retains the input listener installed by a constructor keydown handler', () => {
-    @Directive({
-      providers: [
-        {
-          provide: NG_VALUE_ACCESSOR,
-          useExisting: MaskDirective,
-          multi: true,
-        },
-      ],
-      selector: 'input[maskEdit]',
-      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-    })
-    class MaskDirective extends FocusAccessor {
-      public constructor(element: ElementRef, renderer: Renderer2) {
-        super(element);
-        renderer.listen(this.input, 'keydown', () => {
-          this.removeInput();
-          this.removeInput = renderer.listen(
-            this.input,
-            'input',
-            () => this.onChange(this.input.value.trim()),
-          );
-        });
-      }
-    }
-
-    TestBed.configureTestingModule({
-      declarations: [MaskDirective],
-      imports: [ReactiveFormsModule],
-    });
-    const control = new FormControl('initial');
-    MockRender('<input maskEdit [formControl]="control" />', {
-      control,
-    });
-    const element = ngMocks.find(MaskDirective);
-    ngMocks.trigger(element, 'keydown');
-    expect(control.pristine).toBe(true);
-    ngMocks.change(element, ' next ');
-    expect(control.value).toBe('next');
-  });
-
-  it('observes a lazy input listener until the accessor removes it', () => {
-    TestBed.configureTestingModule({
-      declarations: [KeyboardDirective],
-      imports: [ReactiveFormsModule],
-    });
-    const control = new FormControl('initial');
-    MockRender('<input keyboardEdit [formControl]="control" />', {
-      control,
-    });
-    const element = ngMocks.find(KeyboardDirective);
-    ngMocks.trigger(element, 'keydown');
-    expect(control.value).toBe('initial');
-    ngMocks.change(element, ' next ');
-    expect(control.value).toBe('next');
-    ngMocks.get(element, KeyboardDirective).removeInput();
-    ngMocks.change(element, ' direct ');
-    expect(control.value).toBe(' direct ');
-  });
-});
-
-@Directive({
-  providers: [
-    {
-      provide: NG_VALUE_ACCESSOR,
       useExisting: NativeDirective,
       multi: true,
     },
@@ -195,48 +96,11 @@ class NativeDirective extends FocusAccessor {
   }
 }
 
-@Directive({
-  providers: [
-    {
-      provide: NG_VALUE_ACCESSOR,
-      useExisting: DeferredDirective,
-      multi: true,
-    },
-  ],
-  selector: 'input[deferredEdit]',
-  ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-})
-class DeferredDirective extends FocusAccessor {
-  public blurs = 0;
-
-  public constructor(
-    element: ElementRef,
-    private readonly renderer: Renderer2,
-  ) {
-    super(element);
-  }
-
-  public registerOnChange(callback: (value: string) => void): void {
-    super.registerOnChange(callback);
-    this.input.addEventListener('blur', () => {
-      this.input.addEventListener('input', () =>
-        callback(this.input.value.trim()),
-      );
-    });
-  }
-
-  public registerOnTouched(callback: () => void): void {
-    super.registerOnTouched(callback);
-    this.renderer.listen(this.input, 'change', () => {
-      this.renderer.listen(this.input, 'blur', () => {
-        this.blurs += 1;
-        callback();
-      });
-    });
-  }
-}
-
-describe('ng-mocks-change:persistent listeners', () => {
+/**
+ * Each focus can replace the input listener of a value accessor.
+ * Check renderer and native listeners across nested events, removal and TestBed reset.
+ */
+describe('ng-mocks-change:focus listeners', () => {
   describe('renderer', () => {
     beforeEach(() => {
       TestBed.configureTestingModule({
@@ -513,130 +377,6 @@ describe('ng-mocks-change:persistent listeners', () => {
     });
   });
 
-  describe('shared native listeners', () => {
-    @Directive({
-      providers: [
-        {
-          provide: NG_VALUE_ACCESSOR,
-          useExisting: SharedDirective,
-          multi: true,
-        },
-      ],
-      selector: 'input[sharedEvent]',
-      ['standalone' as never /* TODO: remove after upgrade to a14 */]: false,
-    })
-    class SharedDirective extends FocusAccessor {
-      public calls = 0;
-      public blurs = 0;
-      private readonly event: string;
-      private readonly edit = () =>
-        this.onChange(this.input.value.trim());
-      private readonly blur = () => {
-        this.blurs += 1;
-        this.onTouched();
-      };
-      private readonly listen = () => {
-        this.calls += 1;
-        this.input.addEventListener('input', this.edit);
-        this.input.addEventListener('blur', this.blur);
-      };
-
-      public constructor(element: ElementRef) {
-        super(element);
-        this.event = this.input.getAttribute('sharedEvent')!;
-      }
-
-      public registerOnChange(
-        callback: (value: string) => void,
-      ): void {
-        super.registerOnChange(callback);
-        this.input.addEventListener(this.event, this.listen);
-      }
-
-      public registerOnTouched(callback: () => void): void {
-        super.registerOnTouched(callback);
-        this.input.addEventListener(this.event, this.listen);
-      }
-    }
-
-    beforeEach(() => {
-      TestBed.configureTestingModule({
-        declarations: [SharedDirective],
-        imports: [ReactiveFormsModule],
-      });
-    });
-
-    it('tracks both listeners installed by one shared keydown handler', () => {
-      const control = new FormControl('initial');
-      MockRender(
-        '<input sharedEvent="keydown" [formControl]="control" />',
-        {
-          control,
-        },
-      );
-      const element = ngMocks.find(SharedDirective);
-      ngMocks.trigger(element, 'keydown');
-      expect(ngMocks.get(element, SharedDirective).calls).toBe(1);
-      expect(control.untouched).toBe(true);
-      ngMocks.touch(element);
-      expect(ngMocks.get(element, SharedDirective).blurs).toBe(1);
-      expect(control.touched).toBe(true);
-
-      // An edit through a native listener ends with its own blur.
-      ngMocks.change(element, ' next ');
-      expect(control.value).toBe('next');
-      expect(ngMocks.get(element, SharedDirective).blurs).toBe(2);
-    });
-
-    it('keeps the edit listener installed by a shared focus handler', () => {
-      const control = new FormControl('initial');
-      MockRender(
-        '<input sharedEvent="focus" [formControl]="control" />',
-        {
-          control,
-        },
-      );
-      const element = ngMocks.find(SharedDirective);
-      ngMocks.touch(element);
-      expect(control.touched).toBe(true);
-      expect(control.pristine).toBe(true);
-      ngMocks.change(element, ' next ');
-      expect(control.value).toBe('next');
-      expect(ngMocks.get(element, SharedDirective).calls).toBe(2);
-    });
-
-    it('keeps the blur listener installed by a shared change handler', () => {
-      const control = new FormControl('initial');
-      MockRender(
-        '<input sharedEvent="change" [formControl]="control" />',
-        {
-          control,
-        },
-      );
-      const element = ngMocks.find(SharedDirective);
-      ngMocks.trigger(element, 'change');
-      ngMocks.touch(element);
-      expect(control.touched).toBe(true);
-      expect(control.pristine).toBe(true);
-      expect(ngMocks.get(element, SharedDirective).blurs).toBe(1);
-    });
-  });
-
-  it('uses the edit listener installed by a blur from registerOnChange', () => {
-    TestBed.configureTestingModule({
-      declarations: [DeferredDirective],
-      imports: [ReactiveFormsModule],
-    });
-    const control = new FormControl('initial');
-    MockRender('<input deferredEdit [formControl]="control" />', {
-      control,
-    });
-    const element = ngMocks.find(DeferredDirective);
-    ngMocks.trigger(element, 'blur');
-    ngMocks.change(element, ' next ');
-    expect(control.value).toBe('next');
-  });
-
   it('restores listener registration after a nested focus stops propagation', () => {
     @Directive({
       providers: [
@@ -691,23 +431,6 @@ describe('ng-mocks-change:persistent listeners', () => {
     ngMocks.change(element, ' next ');
     expect(control.value).toBe('next');
     expect(ngMocks.get(element, NestedDirective).focuses).toBe(3);
-  });
-
-  it('uses the blur listener installed by a change from registerOnTouched', () => {
-    TestBed.configureTestingModule({
-      declarations: [DeferredDirective],
-      imports: [ReactiveFormsModule],
-    });
-    const control = new FormControl('initial');
-    MockRender('<input deferredEdit [formControl]="control" />', {
-      control,
-    });
-    const element = ngMocks.find(DeferredDirective);
-    ngMocks.trigger(element, 'change');
-    ngMocks.touch(element);
-    expect(control.touched).toBe(true);
-    expect(ngMocks.get(element, DeferredDirective).blurs).toBe(1);
-    expect(control.pristine).toBe(true);
   });
 
   it('observes a persistent focus listener installed during construction', () => {

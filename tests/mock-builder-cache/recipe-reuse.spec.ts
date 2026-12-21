@@ -9,7 +9,7 @@ const SECOND = new InjectionToken<string>('second');
 /**
  * Matching provider values could hide a new factory receiver or a different getter.
  * Check that a replacement uses its own receiver without reading old getters or forward references.
- * Reuse equivalent class providers and refresh a factory when its receiver's prototype changes.
+ * Reuse equivalent class providers and scan a forwarded recipe only once per build.
  */
 describe('MockBuilder:recipe reuse', () => {
   afterEach(ngMocks.reset);
@@ -145,38 +145,5 @@ describe('MockBuilder:recipe reuse', () => {
     // Formatting either provider can read the dependency getter again.
     expect(second.providers![0] === first.providers![0]).toBe(true);
     expect(reads).toBe(1);
-  });
-});
-
-describe('MockBuilder:faster recipe reuse', () => {
-  ngMocks.faster();
-  ngMocks.ignoreOnConsole('warn');
-
-  it('refreshes a factory after replacing its receiver prototype', async () => {
-    const recipe = {
-      provide: FIRST,
-      useFactory(): string {
-        return this ? Object.getPrototypeOf(this).label : 'unbound';
-      },
-    };
-    Object.setPrototypeOf(recipe, { label: 'initial' });
-    const builder = MockBuilder().provide(recipe);
-    const compiled = await builder;
-    const initial = ngMocks.get(FIRST);
-    TestBed.resetTestingModule();
-
-    expect((await builder) === compiled).toBe(true);
-    expect(console.warn).not.toHaveBeenCalled();
-    TestBed.resetTestingModule();
-
-    Object.setPrototypeOf(recipe, { label: 'current' });
-    expect((await builder) === compiled).toBe(false);
-    expect(ngMocks.get(FIRST)).toBe(
-      initial === 'initial' ? 'current' : 'unbound',
-    );
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    expect(console.warn).toHaveBeenCalledWith(
-      'ngMocks.faster has zero effect due to changes in testing module between runs',
-    );
   });
 });

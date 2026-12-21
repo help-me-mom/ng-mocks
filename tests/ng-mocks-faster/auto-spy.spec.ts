@@ -32,7 +32,7 @@ class TargetModule {}
  * Only instantiated mocks that use the previous spy factory need a new testing module.
  * Check both factory changes and reuse before the first injection.
  */
-describe('auto-spy:faster', () => {
+describe('ngMocks.faster:auto-spy', () => {
   ngMocks.ignoreOnConsole('warn');
 
   beforeEach(() => ngMocks.autoSpy('default'));

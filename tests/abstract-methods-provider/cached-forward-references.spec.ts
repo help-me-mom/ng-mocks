@@ -17,8 +17,8 @@ class TargetModule {}
 const TARGET = new InjectionToken<First | Second>('implementation');
 
 /**
- * A previously resolved forward reference can hide a new alias target.
- * Check that a new build and a cached TestBed both inject the updated provider.
+ * An earlier build can retain the class selected by a forward reference.
+ * Check fresh builds, repeated builds and reuse with an unchanged class.
  */
 describe('abstract-methods-provider:cached forward references', () => {
   it('uses the forwarded class in a fresh build', async () => {
@@ -65,39 +65,5 @@ describe('abstract-methods-provider:cached forward references', () => {
     expect(second.imports![0]).toBe(first.imports![0]);
     TestBed.configureTestingModule(second);
     expect(ngMocks.get(TARGET) instanceof First).toBe(true);
-  });
-
-  describe('faster', () => {
-    ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
-
-    it('updates a resolved alias when its forward reference changes', async () => {
-      const first = new First();
-      const second = new Second();
-      let current: typeof First | typeof Second = First;
-      const builder = MockBuilder()
-        .provide({ provide: First, useValue: first })
-        .provide({ provide: Second, useValue: second })
-        .provide({
-          provide: TARGET,
-          useExisting: forwardRef(() => current),
-        });
-      const compiled = await builder;
-      expect(ngMocks.get(TARGET)).toBe(first);
-      TestBed.resetTestingModule();
-
-      expect((await builder) === compiled).toBe(true);
-      expect(ngMocks.get(TARGET)).toBe(first);
-      expect(console.warn).not.toHaveBeenCalled();
-      TestBed.resetTestingModule();
-
-      current = Second;
-      await builder;
-      expect(ngMocks.get(TARGET)).toBe(second);
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(
-        'ngMocks.faster has zero effect due to changes in testing module between runs',
-      );
-    });
   });
 });

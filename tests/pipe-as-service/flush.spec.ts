@@ -35,6 +35,10 @@ class TargetComponent {
   }
 }
 
+/**
+ * A flush replaces the injector while the compiled module stays available.
+ * Check that a new pipe stub takes effect and that teardown cannot leak a stub.
+ */
 describe('ngMocks.flushTestBed:injected pipe', () => {
   it('replays a new pipe stub after an explicit flush', async () => {
     await MockBuilder(TargetComponent);

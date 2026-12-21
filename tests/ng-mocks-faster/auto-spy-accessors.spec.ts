@@ -24,7 +24,7 @@ class TargetService {
  * Accessors can retain spies from a previous factory.
  * Check that rebuilding refreshes the spy without invoking the accessor during discovery.
  */
-describe('auto-spy:accessors', () => {
+describe('ngMocks.faster:auto-spy:accessors', () => {
   ngMocks.ignoreOnConsole('warn');
   MockInstance.scope();
 

@@ -39,7 +39,11 @@ class TargetComponent {
 })
 class TargetModule {}
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/14912
+/**
+ * An inner faster scope must leave its parent's fixture and injector available.
+ * Check that both inner suites observe the same outer service and fixture.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/14912
+ */
 describe('ngMocks.faster:nested', () => {
   let fixture: MockedComponentFixture<TargetComponent>;
   let service: TargetService;

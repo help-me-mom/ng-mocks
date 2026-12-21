@@ -68,9 +68,9 @@ class ObserverDirective {
 }
 
 /**
- * A sibling or local service can assign oninput or onblur on the accessor's host.
- * Distinguish these observers from the selected accessor across initialization,
- * input binding, injection and repeated views. Honor a handler replaced after setup.
+ * A sibling directive or local service can assign oninput or onblur on the same host.
+ * Check both injection directions. A sibling can receive the selected accessor,
+ * or the accessor can receive an unrelated observer. Keep repeated views independent.
  */
 describe('ng-mocks-change:event property observer', () => {
   beforeEach(() => {

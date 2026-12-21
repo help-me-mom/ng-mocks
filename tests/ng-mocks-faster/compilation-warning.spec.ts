@@ -1,21 +1,9 @@
 /* eslint-disable no-console */
 
-import { Injectable, InjectionToken } from '@angular/core';
+import { InjectionToken } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import {
-  MockBuilder,
-  MockInstance,
-  MockService,
-  ngMocks,
-} from 'ng-mocks';
-
-@Injectable()
-class TargetService {
-  public read(): string {
-    return 'original';
-  }
-}
+import { MockBuilder, ngMocks } from 'ng-mocks';
 
 const warning =
   'ngMocks.faster has zero effect due to changes in testing module between runs';
@@ -23,8 +11,7 @@ const warning =
 /**
  * A rejected compilation leaves no module to reuse. Retrying the same
  * setup must not report a configuration change. A different provider
- * must rebuild and warn, even after a successful reuse. A per-test spy
- * installed with MockInstance can change without altering the module.
+ * must rebuild and warn, even after a successful reuse.
  */
 describe('ngMocks.faster:compilation warning', () => {
   describe('retry', () => {
@@ -81,63 +68,6 @@ describe('ngMocks.faster:compilation warning', () => {
       await builder.provide({ provide: token, useValue: 'second' });
       expect(ngMocks.get(token)).toBe('second');
       expect(attempts).toBe(2);
-      expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(console.warn).toHaveBeenCalledWith(warning);
-    });
-  });
-
-  describe('per-test spy', () => {
-    ngMocks.faster();
-    ngMocks.throwOnConsole('warn');
-    MockInstance.scope();
-
-    let compilations = 0;
-    let read: TargetService['read'];
-    const builder = MockBuilder()
-      .mock(TargetService)
-      .beforeCompileComponents(() => {
-        compilations += 1;
-      });
-
-    beforeEach(() => {
-      read = MockService(TargetService).read;
-      MockInstance(TargetService, 'read', read);
-      return builder;
-    });
-
-    it('calls the spy configured for this test', () => {
-      ngMocks.get(TargetService).read();
-      expect(read).toHaveBeenCalledTimes(1);
-      expect(compilations).toBe(1);
-    });
-
-    it('uses a fresh spy without recompiling the module', () => {
-      expect(ngMocks.get(TargetService).read).toBe(read);
-      expect(read).not.toHaveBeenCalled();
-      expect(compilations).toBe(1);
-    });
-  });
-
-  describe('spy supplied to the builder', () => {
-    ngMocks.faster();
-    ngMocks.ignoreOnConsole('warn');
-
-    it('warns when the injector would return the previous spy', async () => {
-      const partial = { read: MockService(TargetService).read };
-      const builder = MockBuilder().mock(TargetService, partial);
-      const compiled = await builder;
-      const first = ngMocks.get(TargetService);
-      expect(first.read).toBe(partial.read);
-      TestBed.resetTestingModule();
-
-      expect((await builder) === compiled).toBe(true);
-      expect(console.warn).not.toHaveBeenCalled();
-      TestBed.resetTestingModule();
-
-      partial.read = MockService(TargetService).read;
-      expect((await builder) === compiled).toBe(false);
-      expect(ngMocks.get(TargetService).read).toBe(partial.read);
-      expect(first.read).not.toBe(partial.read);
       expect(console.warn).toHaveBeenCalledTimes(1);
       expect(console.warn).toHaveBeenCalledWith(warning);
     });

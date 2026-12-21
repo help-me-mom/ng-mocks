@@ -21,7 +21,7 @@ class TargetService {
  * A mock can inherit a spy from a prototype or collection.
  * Check that visible spies refresh and a shadowed spy does not invalidate the cache.
  */
-describe('auto-spy:inherited', () => {
+describe('ngMocks.faster:auto-spy:inherited', () => {
   ngMocks.ignoreOnConsole('warn');
   MockInstance.scope();
 

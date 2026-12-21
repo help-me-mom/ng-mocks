@@ -9,11 +9,42 @@ const fasterWarning =
 const LABEL = new InjectionToken<string>('label');
 
 /**
- * A cached factory result could survive changes to methods on the provider's prototype.
+ * A cached factory result could survive changes to the provider's prototype or its methods.
  * Check updated helpers, factory methods and inherited getters without reading unrelated getters.
  * ngMocks.faster must still reuse an unchanged factory result from a module wrapper.
  */
-describe('MockBuilder:factory receiver:prototype helper change', () => {
+describe('ngMocks.faster:factory receiver:replaced prototype', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
+
+  it('refreshes a factory after replacing its receiver prototype', async () => {
+    const recipe = {
+      provide: LABEL,
+      useFactory(): string {
+        return this ? Object.getPrototypeOf(this).label : 'unbound';
+      },
+    };
+    Object.setPrototypeOf(recipe, { label: 'initial' });
+    const builder = MockBuilder().provide(recipe);
+    const compiled = await builder;
+    const initial = ngMocks.get(LABEL);
+    TestBed.resetTestingModule();
+
+    expect((await builder) === compiled).toBe(true);
+    expect(console.warn).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+
+    Object.setPrototypeOf(recipe, { label: 'current' });
+    expect((await builder) === compiled).toBe(false);
+    expect(ngMocks.get(LABEL)).toBe(
+      initial === 'initial' ? 'current' : 'unbound',
+    );
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
+  });
+});
+
+describe('ngMocks.faster:factory receiver:prototype helper change', () => {
   ngMocks.faster();
   ngMocks.ignoreOnConsole('warn');
 
@@ -57,7 +88,7 @@ describe('MockBuilder:factory receiver:prototype helper change', () => {
   });
 });
 
-describe('MockBuilder:factory receiver:inherited helper change', () => {
+describe('ngMocks.faster:factory receiver:inherited helper change', () => {
   ngMocks.faster();
   ngMocks.ignoreOnConsole('warn');
 
@@ -106,7 +137,7 @@ describe('MockBuilder:factory receiver:inherited helper change', () => {
   });
 });
 
-describe('MockBuilder:factory receiver:replaced factory method', () => {
+describe('ngMocks.faster:factory receiver:replaced factory method', () => {
   ngMocks.faster();
   ngMocks.ignoreOnConsole('warn');
 
@@ -142,7 +173,7 @@ describe('MockBuilder:factory receiver:replaced factory method', () => {
   });
 });
 
-describe('MockBuilder:factory receiver:inherited factory getter', () => {
+describe('ngMocks.faster:factory receiver:inherited factory getter', () => {
   ngMocks.faster();
   ngMocks.ignoreOnConsole('warn');
 
@@ -173,7 +204,7 @@ describe('MockBuilder:factory receiver:inherited factory getter', () => {
   });
 });
 
-describe('MockBuilder:factory receiver:unchanged wrapper factory', () => {
+describe('ngMocks.faster:factory receiver:unchanged wrapper factory', () => {
   ngMocks.faster();
   ngMocks.throwOnConsole('warn');
 

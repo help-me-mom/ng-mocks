@@ -53,7 +53,7 @@ class TargetCard {
  * A reference to a rendering declaration can lead spy discovery into unrelated template state.
  * Check that changing the factory only rebuilds a module that retains an affected spy.
  */
-describe('auto-spy:declarations', () => {
+describe('ngMocks.faster:auto-spy:declarations', () => {
   ngMocks.ignoreOnConsole('warn');
   MockInstance.scope();
 

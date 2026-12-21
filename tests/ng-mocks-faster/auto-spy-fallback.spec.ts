@@ -26,7 +26,11 @@ class TargetShell {
   );
 }
 
-describe('auto-spy:fallback', () => {
+/**
+ * A token can return a mock component with a rendered fallback view.
+ * Check that the faster spy cache leaves its Angular view and static options alone.
+ */
+describe('ngMocks.faster:auto-spy:fallback', () => {
   // Only Ivy can render a template without a content query.
   if (
     !(TargetShell as typeof TargetShell & { ɵcmp?: unknown }).ɵcmp

@@ -219,7 +219,8 @@
   Check [alias overrides](tests/mock-builder-cache/selected-aliases.spec.ts) at the module and component injectors.
   A [mocked class alias](examples/TestProviderWithUseExisting/test.spec.ts) has its own spies and customizations.
   Check [abstract methods](tests/abstract-methods-provider/alias.spec.ts) separately from a kept alias that shares its target.
-  Follow [alias targets](tests/abstract-methods-provider/alias-target.spec.ts) through imported modules and cached overrides.
+  Follow [alias targets](tests/abstract-methods-provider/alias-target.spec.ts) through imported modules.
+  Apply [TestBed overrides](tests/abstract-methods-provider/alias-overrides.spec.ts) before and after a flush.
   Check [wrapper order](tests/abstract-methods-provider/environment-wrappers.spec.ts) in child injectors.
   Count [provider key reads](tests/abstract-methods-provider/kept-wrapper.spec.ts) before and after TestBed reset.
   Check that resolving the alias does not construct its target or call a target factory.
@@ -233,7 +234,7 @@
   Edit exposed input and output names separately. Render the original and new owners with a kept directive too.
   Repeat with a shallow builder. Count host getter reads during dependency discovery and decoration.
   Change the [missing dependency policy](tests/issue-2647/cache.spec.ts) with a missing dependency and a
-  complete module. Check compilation counts with `ngMocks.faster()`. Reuse a builder after
+  complete module. Check [compilation counts](tests/issue-2647/faster.spec.ts) with `ngMocks.faster()`. Reuse a builder after
   [reset](tests/mock-builder-cache/reset.spec.ts) and an existing factory after
   [reducing the wrapper cache](tests/mock-render-factory/cache.spec.ts).
 - For mixed TestBed performance, compare the [existing benchmark](tests-e2e/src/performance/ng-mocks.spec.ts)
@@ -253,29 +254,33 @@
   Check token and accessor identity across entries. Mutate a cached recipe in one entry and rebuild in the other.
   With [teardown disabled](tests/root-providers/declaration-flush.spec.ts), create a component after a flush.
   Destroy the [previous injector](e2e/jest/src/esm/package-entries/runtime-inject.spec.ts) after the replacement starts.
-- For [partial mocks](tests/mock-builder-cache/instance-overrides.spec.ts), check separate multi entries for the same
+- For [partial mocks](tests/ng-mocks-faster/instance-overrides.spec.ts), check separate multi entries for the same
   service.
   Distinguish a copied partial from a callback that returns the live instance.
   With `ngMocks.faster()`, compare a [flush](tests/ng-mocks-faster/flush-overrides.spec.ts) with a reset
   that keeps the injector alive. Count compilations across [scoped overrides](tests/ng-mocks-faster/scoped-instances.spec.ts).
   Check [inherited methods](tests/ng-mocks-faster/inherited-methods.spec.ts) after a prototype change.
   Verify that a cached mock cannot call the new real method.
-  Change the [spy factory](tests/auto-spy/faster.spec.ts) before and after the first injection.
-  Count static property visits when [rendering a declaration](tests/auto-spy/declarations.spec.ts).
+  Change the [spy factory](tests/ng-mocks-faster/auto-spy.spec.ts) before and after the first injection.
+  Count static property visits when [rendering a declaration](tests/ng-mocks-faster/auto-spy-declarations.spec.ts).
   Return the rendered mock from a token callback. Keep its Angular view out of the spy scan.
-  Check [callback results](tests/auto-spy/callbacks.spec.ts) with arrays, map keys and values, sets and cycles.
-  Include cloned callbacks and [generated accessors](tests/auto-spy/accessors.spec.ts).
+  Check [callback collections](tests/ng-mocks-faster/auto-spy-collections.spec.ts) with arrays, map keys and values, sets and cycles.
+  Include [callable partials](tests/ng-mocks-faster/auto-spy-callbacks.spec.ts) and
+  [generated accessors](tests/ng-mocks-faster/auto-spy-accessors.spec.ts).
   Attach a spy from a one-time factory to a function from the default factory.
-  Configure [nested mocks and stubs](tests/auto-spy/instances.spec.ts) before the builder starts.
-  Assign a new mock in the callback. Check the original and new methods after a factory change.
+  Configure [prebuilt mocks and stubs](tests/ng-mocks-faster/auto-spy-prebuilt.spec.ts) before the builder starts.
+  Assign a [nested mock](tests/ng-mocks-faster/auto-spy-instances.spec.ts) in the callback.
+  Check the original and new methods after a factory change.
   Return a [client with a private mock](tests/ng-mocks-faster/private-client.spec.ts) directly and inside an object.
   Repeat with a generated method and a collection on a nested service. Leave unrelated getters untouched.
-  Nest a collection in a client's options. Retain the callback injector and check that other providers stay idle.
-  Check [inherited spies](tests/auto-spy/inherited.spec.ts) on a nested mock and on a subclass.
-  Hide the inherited method with an own replacement. Check [scheduled setters](tests/auto-spy/zoneless.spec.ts).
-  Check methods stored in a scheduled field and behind a copied wrapper. Read only generated binding values.
+  Nest a [collection in a client's options](tests/ng-mocks-faster/auto-spy-client-collections.spec.ts).
+  Retain the callback injector and check that other providers stay idle.
+  Check [inherited spies](tests/ng-mocks-faster/auto-spy-inherited.spec.ts) on a nested mock and on a subclass.
+  Hide the inherited method with an own replacement. Check [scheduled setters](tests/ng-mocks-faster/auto-spy-zoneless.spec.ts).
+  Check methods in a scheduled field and behind a [copied wrapper](tests/ng-mocks-faster/auto-spy-bindings.spec.ts).
+  Read only generated binding values.
   Distinguish real collections from collection mocks. Keep user getters lazy. Repeat the same runner
-  selection across [package entries](e2e/jest/src/esm/package-entries/providers.spec.ts).
+  selection across [package entries](e2e/jest/src/esm/package-entries/faster-providers.spec.ts).
 - Compare [binding overrides](tests/mock-render-metadata/own-overrides.spec.ts) with the actual Angular binding.
   View Engine and Ivy can apply `set` and property decorators in a different order.
   Test omitted and explicitly undefined lists. Check [generated mocks](tests/mock-render-metadata/generated-overrides.spec.ts)
@@ -296,7 +301,8 @@
   For [repeated overrides](tests/mock-render-metadata/redeclared-bindings.spec.ts), read the lazy Ivy definition
   before queuing the next override. Test the pending mock and the compiled child separately.
   For [host overrides](tests/ng-mocks-input/host-overrides.spec.ts), check mixed real and mock imports.
-  Include a dependency that exists only in the active override. Check inherited hosts and reuse with `ngMocks.faster()`.
+  Include a dependency that exists only in the active override. Check inherited hosts and
+  [reuse with `ngMocks.faster()`](tests/ng-mocks-faster/host-overrides.spec.ts).
   Compare [private host bindings](tests/ng-mocks-input/host-directives.spec.ts) with the owner's public bindings.
   Retarget a host forward reference after rendering. Read the input and output from the attached directive.
   When [a provider shares a directive token](tests/ng-mocks-input/directive-instance.spec.ts), use a template
@@ -519,7 +525,7 @@
   For [forwarded providers](tests/mock-builder-cache/forwarded-providers.spec.ts), change the recipe and its token
   separately between builds. Check registration order, exclusions, and reuse of the same constructor recipe.
   Compare the factory receiver and repeated multi registrations with native TestBed.
-  Switch between direct and forwarded tokens that resolve to the same value. Check the original fields
+  [Switch between direct and forwarded tokens](tests/ng-mocks-faster/forwarded-providers.spec.ts) that resolve to the same value. Check the original fields
   that a factory can read through `this`. Count dependency getter calls on the first build and on reuse.
   Share a [forward reference](tests/mock-builder-cache/forwarded-dependencies.spec.ts) between a factory and
   a constructor. Count reads before injection on a cache hit and a cache miss.
@@ -645,7 +651,8 @@
   Keep application getters idle during both operations.
   For [registered routes](tests/routing-resolver/route-getters.spec.ts), check the fields Angular reads
   for guards, resolvers, children, components and providers. Keep unrelated route data lazy.
-  Put [the module that declares the class](tests/ng-mocks-guts/kept-values.spec.ts) before and after the provider.
+  Put [the module that declares the class](tests/ng-mocks-guts/kept-sibling-values.spec.ts) before and after the provider.
+  Repeat with a [configured module](tests/ng-mocks-guts/kept-wrapper-values.spec.ts). Check the original wrapper.
   Include [direct and nested host directives](tests/ng-mocks-guts/host-values.spec.ts) on a standalone component.
   Add or remove the module on reuse. Repeat with a shared intermediate module and verify unchanged parent identity.
   Compare [an explicit sibling mock](tests/ng-mocks-guts/declaration-values.spec.ts) with a cached child of another module.
@@ -856,6 +863,9 @@
 ## Test Style
 
 - Leave one blank line between adjacent `it` blocks.
+- Give each spec file one purpose. Put tests of `ngMocks.faster()` in [its suite](tests/ng-mocks-faster).
+  For issue regressions or runner-specific cases, keep the required location and use `faster` in the filename.
+  Keep ordinary feature tests that only share a stable setup in their feature suite.
 - Put a short multiline comment immediately before the first `describe` in each new or changed regression spec.
   Explain the original failure and what the tests protect. Include relevant side effects or compatibility limits.
   Keep existing issue links. See the [provider lookup regression](tests/ng-mocks-find-instances/directive-tokens.spec.ts).

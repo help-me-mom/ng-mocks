@@ -1,5 +1,4 @@
 import { Injectable, NgModule } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
 
 import { MockBuilder, ngMocks } from 'ng-mocks';
 
@@ -9,7 +8,11 @@ class MissingService {}
 @NgModule({})
 class TargetModule {}
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/2647
+/**
+ * A cached build must respect the current missing dependency policy.
+ * Check the error and warning paths and reuse when the policy stays the same.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/2647
+ */
 describe('issue-2647:cached missing dependencies', () => {
   afterEach(() => {
     ngMocks.config({ onMockBuilderMissingDependency: null });
@@ -72,30 +75,5 @@ describe('issue-2647:cached missing dependencies', () => {
     const second = builder.build();
 
     expect(second.providers![0]).toBe(first.providers![0]);
-  });
-});
-
-describe('issue-2647:faster dependency checks', () => {
-  ngMocks.faster();
-
-  afterEach(() => {
-    ngMocks.config({ onMockBuilderMissingDependency: null });
-  });
-
-  it('keeps a valid module when the missing dependency policy changes', async () => {
-    let compilations = 0;
-    const builder = MockBuilder(
-      undefined,
-      TargetModule,
-    ).beforeCompileComponents(() => {
-      compilations += 1;
-    });
-    await builder;
-
-    TestBed.resetTestingModule();
-    ngMocks.config({ onMockBuilderMissingDependency: 'warn' });
-    await builder;
-
-    expect(compilations).toBe(1);
   });
 });

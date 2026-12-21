@@ -36,7 +36,9 @@ Keep the public reproduction, relevant state and preservation checks in the work
   Verify whether the same token controls a declaration, a provider, or both. Preserve the injector when an explicit provider masks a global decision.
   Check local providers, multi providers, alias targets, and references inside kept values before treating a global decision as masked.
   A nested `build()` in `beforeCompileComponents` must not reuse the outer compilation result.
-  See the [effective policy cases](../../../../tests/issue-15719/global-cache.spec.ts), the [builder reuse regression](../../../../tests/issue-15719/builder-reuse.spec.ts) and the [root provider cases](../../../../tests/root-providers/test.spec.ts).
+  See the [effective policy cases](../../../../tests/issue-15719/faster-global-cache.spec.ts),
+  the [builder reuse regression](../../../../tests/issue-15719/faster-builder-reuse.spec.ts)
+  and the [root provider change](../../../../tests/root-providers/faster.spec.ts).
 - For cached re-exports, warm a shared import through an earlier sibling. Verify that a repeated
   `ModuleWithProviders` import retains its provider choices and that the bare module excludes those choices.
   Compare [bare providers and explicit `useClass` recipes](../../../../tests/issue-15764/declarations.spec.ts) with and without `deps`.

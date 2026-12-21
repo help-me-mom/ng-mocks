@@ -81,7 +81,8 @@ COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUIT
   In a single-case scope, identify the reuse, invalidation or spy tracking that needs it.
   Prove reuse with compilation counts or object identity independently of warning checks.
   Check the [documented setups](../../../../docs/articles/api/ngMocks/faster.md). Use a shared
-  `beforeAll` setup or a stable `beforeEach`. Check spy changes before and after injection.
+  `beforeAll` setup or a stable `beforeEach`. Check [spy changes](../../../../tests/ng-mocks-faster/spy-overrides.spec.ts)
+  before and after injection.
   Each change that prevents reuse must warn, even after a cache hit. Only intentional
   invalidation tests should expect that warning. Check its exact text and count in the spec.
   Fail on unexpected warnings during reuse. Register the console spy before calling

@@ -14,8 +14,12 @@ class TargetComponent {
   public constructor(@Inject(TOKEN) public readonly value: number) {}
 }
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/721
-describe('issue-721:before-all', () => {
+/**
+ * Configuring a provider once in beforeAll should preserve its value under ngMocks.faster.
+ * Check that two separate renders see the same value.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/721
+ */
+describe('issue-721:faster:before-all', () => {
   ngMocks.faster();
 
   let value = 0;

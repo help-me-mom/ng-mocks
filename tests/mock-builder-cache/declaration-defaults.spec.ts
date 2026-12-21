@@ -31,7 +31,11 @@ class FieldOwner {
   public readonly service = inject(ValueService);
 }
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/15719
+/**
+ * Declaration defaults can change between builds.
+ * Check that cached and fresh builds use the same root policy after a keep or wipe.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/15719
+ */
 describe('MockBuilder:global declaration defaults', () => {
   afterEach(() => {
     ngMocks.globalWipe(ValueService);
@@ -82,32 +86,5 @@ describe('MockBuilder:global declaration defaults', () => {
       TestBed.createComponent(FieldOwner).componentInstance;
     expect(isMockOf(instance.service, ValueService)).toBe(false);
     expect(instance.service).toBe(TestBed.inject(ValueService));
-  });
-});
-
-describe('MockBuilder:faster declaration defaults', () => {
-  ngMocks.faster();
-
-  afterEach(() => ngMocks.defaultConfig(FieldOwner));
-
-  it('retains the testing module when only an unused declaration default changes', async () => {
-    let compilations = 0;
-    const onCompile = () => {
-      compilations += 1;
-    };
-    await MockBuilder(ConstructorOwner).beforeCompileComponents(
-      onCompile,
-    );
-    const original = TestBed.inject(ValueService);
-
-    // In faster mode a reset request defers teardown until the setup actually changes.
-    TestBed.resetTestingModule();
-    ngMocks.defaultConfig(FieldOwner, { rootDependencies: 'keep' });
-    await MockBuilder(ConstructorOwner).beforeCompileComponents(
-      onCompile,
-    );
-
-    expect(compilations).toBe(1);
-    expect(TestBed.inject(ValueService)).toBe(original);
   });
 });

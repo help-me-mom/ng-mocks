@@ -114,7 +114,7 @@ class TargetModule {}
 
 /**
  * Root providers can be outside the imported module graph.
- * Check local and global policies, including a change after the first TestBed injection.
+ * Check how local and global policies affect the services and tokens injected into components.
  */
 describe('root-providers', () => {
   if (Number.parseInt(VERSION.major, 10) <= 5) {
@@ -331,32 +331,6 @@ describe('root-providers', () => {
       expect(
         MockRender(TargetComponent).point.componentInstance.fake.name,
       ).toBe('fake');
-    });
-
-    describe('reused TestBed', () => {
-      ngMocks.faster();
-      ngMocks.ignoreOnConsole('warn');
-
-      it('applies a new global mock to a root service outside the module graph', async () => {
-        const builder = MockBuilder();
-        await builder;
-        const original = ngMocks.get(FakeService);
-        expect(ngMocks.get(FakeService).name).toBe('fake');
-        TestBed.resetTestingModule();
-
-        await builder;
-        expect(ngMocks.get(FakeService)).toBe(original);
-        expect(console.warn).not.toHaveBeenCalled();
-        TestBed.resetTestingModule();
-
-        ngMocks.globalMock(FakeService);
-        await builder;
-        expect(ngMocks.get(FakeService).name).toBeUndefined();
-        expect(console.warn).toHaveBeenCalledTimes(1);
-        expect(console.warn).toHaveBeenCalledWith(
-          'ngMocks.faster has zero effect due to changes in testing module between runs',
-        );
-      });
     });
 
     it('rebuilds when a global keep changes a concrete constructor dependency', async () => {

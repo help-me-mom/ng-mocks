@@ -14,8 +14,12 @@ class TargetComponent {
   public constructor(@Inject(TOKEN) public readonly value: number) {}
 }
 
-// @see https://github.com/help-me-mom/ng-mocks/issues/721
-describe('issue-721:before-each', () => {
+/**
+ * A native beforeEach setup can change provider values between tests.
+ * Check that ngMocks.faster lets the next render see the new value.
+ * @see https://github.com/help-me-mom/ng-mocks/issues/721
+ */
+describe('issue-721:faster:before-each', () => {
   ngMocks.faster();
 
   let value = 0;

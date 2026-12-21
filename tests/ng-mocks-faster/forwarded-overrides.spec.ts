@@ -18,11 +18,21 @@ class Replacement {}
 
 const ALIAS = new InjectionToken<Service>('alias');
 
+class First {
+  public left() {}
+}
+
+class Second {
+  public right() {}
+}
+
+const TARGET = new InjectionToken<First | Second>('implementation');
+
 /**
  * A forward reference in an override can resolve to a different provider on the next run.
- * Check that the same target permits reuse and a different target causes a rebuild.
+ * Check reuse and invalidation for a direct alias, a MockProvider alias and a class provider.
  */
-describe('MockBuilder:forwarded overrides:forwarded alias target', () => {
+describe('ngMocks.faster:forwarded overrides:forwarded alias target', () => {
   ngMocks.faster();
   ngMocks.ignoreOnConsole('warn');
 
@@ -57,7 +67,7 @@ describe('MockBuilder:forwarded overrides:forwarded alias target', () => {
   });
 });
 
-describe('MockBuilder:forwarded overrides:forwarded class target', () => {
+describe('ngMocks.faster:forwarded overrides:forwarded class target', () => {
   ngMocks.faster();
   ngMocks.ignoreOnConsole('warn');
 
@@ -81,6 +91,38 @@ describe('MockBuilder:forwarded overrides:forwarded class target', () => {
     target = Replacement;
     await builder;
     expect(ngMocks.get(ALIAS) instanceof Replacement).toBe(true);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(fasterWarning);
+  });
+});
+
+describe('ngMocks.faster:forwarded overrides:value alias', () => {
+  ngMocks.faster();
+  ngMocks.ignoreOnConsole('warn');
+
+  it('updates a resolved alias when its forward reference changes', async () => {
+    const first = new First();
+    const second = new Second();
+    let current: typeof First | typeof Second = First;
+    const builder = MockBuilder()
+      .provide({ provide: First, useValue: first })
+      .provide({ provide: Second, useValue: second })
+      .provide({
+        provide: TARGET,
+        useExisting: forwardRef(() => current),
+      });
+    const compiled = await builder;
+    expect(ngMocks.get(TARGET)).toBe(first);
+    TestBed.resetTestingModule();
+
+    expect((await builder) === compiled).toBe(true);
+    expect(ngMocks.get(TARGET)).toBe(first);
+    expect(console.warn).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+
+    current = Second;
+    await builder;
+    expect(ngMocks.get(TARGET)).toBe(second);
     expect(console.warn).toHaveBeenCalledTimes(1);
     expect(console.warn).toHaveBeenCalledWith(fasterWarning);
   });

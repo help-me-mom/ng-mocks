@@ -35,6 +35,10 @@ class TargetComponent {
   }
 }
 
+/**
+ * A shared module must give each fixture its own pipe stub.
+ * Check that the next fixture uses the new stub and keeps the previous fixture isolated.
+ */
 describe('ngMocks.faster:injected pipe', () => {
   ngMocks.faster();
   beforeAll(() => MockBuilder(TargetComponent));

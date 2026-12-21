@@ -5,6 +5,10 @@ import { MockBuilder, ngMocks } from 'ng-mocks';
 
 const TOKEN = new InjectionToken('TOKEN');
 
+/**
+ * An earlier setup or compilation failure can leave TestBed in a different state.
+ * Check that faster starts clean and permits another attempt after a failed compilation.
+ */
 describe('ngMocks.faster', () => {
   describe('retry after a compilation error', () => {
     ngMocks.faster();
