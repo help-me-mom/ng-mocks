@@ -149,7 +149,9 @@ CircleCI represents the supported engine and environment combinations with one c
 
 The root CI-facing scripts follow `test:<project>[:<es>]:<profile>`. Each project keeps a generic `test` script that
 runs all profiles it supports. CircleCI builds the root script name directly from its matrix parameters, so adding a
-profile does not require a separate routing helper.
+profile does not require a separate routing helper. For Angular 6 through 8, CircleCI runs Jasmine and Jest in
+separate jobs. Each job calls the project's `test:<runner>:<es>:view-engine-zoned` script. The local wrapper
+still runs both runners for both ES targets.
 
 Projects with separate environment corpora use `s:files:<project>:<profile>` for CI spreading. Their generic
 `s:files:<project>` script still spreads every supported corpus for local and library workflows.

@@ -320,7 +320,11 @@ const compileTestBed = async (builder: MockBuilderPromise): Promise<IMockBuilder
 
   // we need to reset testing module in case if we are in bullet mode but current module does not match.
   if (global.has('bullet') && global.has('bullet:reset')) {
-    console.warn('ngMocks.faster has zero effect due to changes in testing module between runs');
+    // Only a rejected compilation clears an assigned promise. A plain build never sets one.
+    const failed = cached && 'promise' in cached && !cached.promise;
+    if (!failed) {
+      console.warn('ngMocks.faster has zero effect due to changes in testing module between runs');
+    }
     global.delete('bullet');
     TestBed.resetTestingModule();
     global.set('bullet', true);

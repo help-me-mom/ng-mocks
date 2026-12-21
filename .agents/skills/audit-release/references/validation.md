@@ -70,8 +70,13 @@ COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm -e KARMA_SUIT
 - Identify the first failing step, profile, runtime and artifact. Separate assertion and compiler
   failures from stale output, resource exhaustion or a blocked downstream job.
   [Local spread runs](../../../../test.sh) use `build:dev`. Check the production build and job split
-  in CI before comparing them. For an Angular 8 Jest heap failure, record the ES target and whether
-  the runner completed. Passing Jasmine tests cannot verify an interrupted Jest run.
+  in CI before comparing them. For legacy Jest heap failures, record the ES target, Node heap limit,
+  completed suites and elapsed time. Check [both runners](../../../../CONTRIBUTING.md) separately.
+  Keep type checks, test isolation and all profiles when comparing memory use.
+- For an `ngMocks.faster` warning, compare the previous setup with the current one. Check whether
+  compilation succeeded and whether the same module was reusable. Verify a retry and a real change
+  as in the [compilation warning cases](../../../../tests/ng-mocks-faster/compilation-warning.spec.ts).
+  Preserve warnings for intentional invalidation. Do not silence a whole suite.
 - Report the failed command and remaining checks. Discuss a workaround before changing a runner,
   heap setting or cache. Continue independent checks. Rerun the affected wrapper after a correction.
 - Run [quality checks](../../../../AGENTS.md#code-quality-commands) after functional validation.
