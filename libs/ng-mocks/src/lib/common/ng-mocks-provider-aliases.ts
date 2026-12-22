@@ -129,7 +129,7 @@ const observeType = <T>(registration: Registration, type: T) => {
 
 // Angular selects the alias target on its first injection. Keep that selection
 // local to the injector without reading a getter or forward reference early.
-export const observeTestBedProvider = (provider: AliasProvider) => {
+export const observeTestBedProvider = (provider: AliasProvider, onAlias?: (target: unknown) => void) => {
   const registration: Registration = { provider };
   const observed = {
     get provide() {
@@ -155,6 +155,7 @@ export const observeTestBedProvider = (provider: AliasProvider) => {
         alias &&
         forwardRef(() => {
           registration.useExisting = resolveForwardRef(alias);
+          onAlias?.(registration.useExisting);
           return registration.useExisting;
         })
       );

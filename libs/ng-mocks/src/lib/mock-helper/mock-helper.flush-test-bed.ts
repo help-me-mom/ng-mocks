@@ -5,16 +5,20 @@ import { resetInjectedDeclarations, resetInjectedInstances } from '../common/ng-
 import { resetSpyInjectors } from '../common/ng-mocks-test-bed-injection';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 
+import { duringTestBedTeardown } from './mock-helper.faster-overrides';
+
 export default (reuseModule = false): void => {
   const testBed: any = getTestBed();
   try {
     if (testBed.shouldTearDownTestingModule !== undefined && testBed.shouldTearDownTestingModule()) {
       // Match Angular's reset order while preserving the configured testing module.
-      try {
-        testBed.destroyActiveFixtures?.();
-      } finally {
-        testBed.tearDownTestingModule();
-      }
+      duringTestBedTeardown(() => {
+        try {
+          testBed.destroyActiveFixtures?.();
+        } finally {
+          testBed.tearDownTestingModule();
+        }
+      });
     }
   } finally {
     resetSpyInjectors();

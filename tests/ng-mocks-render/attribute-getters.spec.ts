@@ -63,8 +63,14 @@ class RequiredRegionDirective {
 class SlotHost {
   @ContentChild('body', {} as never)
   public body?: TemplateRef<object>;
+
+  public slotHostAttributeGetters(): void {}
 }
 
+/**
+ * Looking up a template by its attributes must leave unrelated directive getters untouched.
+ * The host shares its selector with the private provider fixture and needs a distinct component ID.
+ */
 describe('ng-mocks-render:attribute-getters', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({

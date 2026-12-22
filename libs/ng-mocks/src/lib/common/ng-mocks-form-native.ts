@@ -4,6 +4,7 @@ import { getGlobalState } from './ng-mocks-universe';
 type Registration = Parameters<HTMLElement['addEventListener']>;
 export interface Observation {
   accepted: boolean;
+  claim?: () => void;
   filter?: string[] | (() => boolean);
   owner: object;
   forget: () => void;
@@ -22,6 +23,12 @@ const registrations = getGlobalState(
   'forms:native',
   () => new WeakMap<HTMLElement, ReturnType<typeof observeRemoval>>(),
 );
+
+export const claimNativeListeners = (element: HTMLElement) => {
+  for (const record of registrations.get(element)?.active ?? []) {
+    record.observation.claim?.();
+  }
+};
 
 const captureOf = (options?: boolean | EventListenerOptions) =>
   typeof options === 'boolean' ? options : !!options?.capture;
@@ -67,7 +74,7 @@ const observeRemoval = (element: HTMLElement) => {
 
 // Several events can stop before their cleanup runs. Share one observer until all have finished.
 interface Dispatch {
-  observation: Observation;
+  listen: Observer;
   finish: () => void;
   reset: Set<() => void>;
 }
@@ -106,7 +113,7 @@ const observeReplacements = (element: HTMLElement, event: Event, dispatch: Dispa
         }
       }
       // The application method can delegate to a saved native method instead of the prototype.
-      return current ? register(this, params, add, current.observation.listen, current.reset) : add.apply(this, params);
+      return current ? register(this, params, add, current.listen, current.reset) : add.apply(this, params);
     });
     state = { events, release };
     dispatches.set(element, state);
@@ -145,6 +152,8 @@ const observeCallback = (
     }
   };
   const start = (event: Event) => {
+    // A native event can install a replacement before the first helper call.
+    record.observation.claim?.();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = () => {
       if (timer !== undefined) {
@@ -159,7 +168,7 @@ const observeCallback = (
     if (once) {
       record.forget();
     }
-    const release = observeReplacements(element, event, { observation: record.observation, finish, reset });
+    const release = observeReplacements(element, event, { listen: record.observation.listen, finish, reset });
     reset.add(finish);
     // A stopped event can skip finish. Only defer to a timer if Zone.js
     // drains microtasks while the native dispatch is still in progress.
@@ -275,9 +284,21 @@ export const observeNative = <T>(run: () => T, listen: Observer, reset: Set<() =
   };
   const release = replace(prototype, 'addEventListener', observe);
   const restore = interceptRemoval(prototype);
+  // An output handler can register its own listeners during a native callback.
+  // The host's replacement method shadows the prototype observer.
+  const active = [];
+  for (const { events } of dispatches.values()) {
+    for (const dispatch of events.values()) {
+      active.push({ dispatch, previous: dispatch.listen });
+      dispatch.listen = listen;
+    }
+  }
   try {
     return run();
   } finally {
+    for (const { dispatch, previous } of active) {
+      dispatch.listen = previous;
+    }
     restore();
     release();
   }

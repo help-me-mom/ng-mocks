@@ -117,7 +117,8 @@ const mockVariable = (cache: MockCache, service: any, prefix: string, callback: 
       continue;
     }
 
-    if (cache.values && check !== checkIsClass) {
+    // The automatic array mock is always empty. The parent tracks its reference.
+    if (cache.values && check !== checkIsClass && check !== Array.isArray) {
       trackValue(service, [], cache.values, true);
     }
     return cache.mocks.get(service) ?? cache.callbacks.get(service) ?? createMock(cache, service, prefix, callback);

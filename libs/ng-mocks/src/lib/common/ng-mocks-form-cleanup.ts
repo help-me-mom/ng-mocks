@@ -13,8 +13,10 @@ import { getGlobalState } from './ng-mocks-universe';
 // cleanup function or an accessor's own callback can identify its listener.
 interface SetupClaim {
   assign: () => void;
+  claimTeardown?: () => void;
   events?: string[];
   grouped?: Set<() => void>;
+  known?: Set<unknown>;
 }
 
 export interface PendingSetup {
@@ -23,6 +25,13 @@ export interface PendingSetup {
   removers: AsyncRemovers;
   subscriptions?: ReturnType<typeof observeSubscriptions>;
 }
+
+export const claimGroup = (group: Set<() => void>) => {
+  for (const claim of group) {
+    claim();
+  }
+  group.clear();
+};
 
 const core: Partial<typeof angularCore> = { ...angularCore };
 
@@ -107,11 +116,7 @@ export const observeCleanup = (owner: object, field: object, pending: PendingSet
       } else if (!subscriptions.active && typeof args[0] === 'function') {
         // The group can receive one cleanup closure for several listeners on the control.
         for (const candidate of owners) {
-          const grouped = pending.claims.get(candidate)!.grouped!;
-          for (const claim of grouped) {
-            claim();
-          }
-          grouped.clear();
+          claimGroup(pending.claims.get(candidate)!.grouped!);
         }
       }
       return result;

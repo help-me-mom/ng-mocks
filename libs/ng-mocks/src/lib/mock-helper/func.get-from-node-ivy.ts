@@ -2,7 +2,7 @@ import { DebugNode } from '@angular/core';
 
 import { AnyType } from '../common/core.types';
 
-import { Node } from './func.get-from-node';
+import { Node, NodeSearch } from './func.get-from-node';
 import funcGetFromNodeScan from './func.get-from-node-scan';
 
 // The numeric view ID precedes the optional embedded injector. In the
@@ -52,29 +52,25 @@ export default <T>(
   result: T[],
   node: (DebugNode & Node) | null | undefined,
   proto: AnyType<T>,
-  emptyViews?: Set<object>,
+  search?: NodeSearch<T>,
 ): void => {
   if (!node || node._debugContext) {
     return;
   }
 
-  const nodes = contextToNodes(detectContext(node)) || [];
-  if (emptyViews?.has(nodes)) {
+  const nodes = contextToNodes(detectContext(node));
+  if (!nodes) {
     return;
   }
-  const found = funcGetFromNodeScan(
+  funcGetFromNodeScan(
     {
       el: node,
       nodes,
       normalize: item => item,
       proto,
       result,
+      search,
     },
     true,
-    undefined,
-    !!emptyViews,
   );
-  if (!found) {
-    emptyViews?.add(nodes);
-  }
 };

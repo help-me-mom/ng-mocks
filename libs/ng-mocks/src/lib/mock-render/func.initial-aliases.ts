@@ -32,19 +32,25 @@ export const addInitialAliases = (aliases: InitialAliases, inputs: DirectiveIo[]
 };
 
 interface AliasWrapper {
+  [name: string]: unknown;
   __ngMocksAlias(name: string, early: boolean): unknown;
 }
 
 // Ivy runs [style] and [class] before ordinary bindings regardless of attribute order.
 // Reserve one slot per alias on the generated wrapper and initialize shared inputs first.
-export const prependInitialAliases = (wrapper: object, aliases: InitialAliases): void => {
+export const prependInitialAliases = (wrapper: object, aliases: InitialAliases, directInputs: string[] = []): void => {
   const { ɵcmp } = wrapper as { ɵcmp: { vars: number; template(flags: number, context: AliasWrapper): void } };
   const template = ɵcmp.template;
-  ɵcmp.vars += aliases.size;
+  ɵcmp.vars += aliases.size + directInputs.length;
   ɵcmp.template = (flags, context) => {
     if (flags & 2) {
       for (const name of aliases.keys()) {
         angularCore.ɵɵproperty(name, context.__ngMocksAlias(name, true));
+      }
+      // Apply a public input after selector matching. Angular still updates
+      // host directives, transforms and change hooks through the same instruction.
+      for (const name of directInputs) {
+        angularCore.ɵɵproperty(name, aliases.has(name) ? context.__ngMocksAlias(name, false) : context[name]);
       }
     }
     template(flags, context);

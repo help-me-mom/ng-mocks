@@ -15,6 +15,7 @@ import helperReplayInstance, {
 import { snapshotSpyDefault, spyChanged } from '../mock-service/helper.spy-changed';
 
 import coreDefineProperty from './core.define-property';
+import { Type } from './core.types';
 import { hasDeclarationMetadata } from './func.get-ng-type';
 import { getRegisteredDeclaration } from './func.get-registered-declaration';
 import { getSourceOfMock, readRegisteredSource } from './func.get-source-of-mock';
@@ -38,20 +39,26 @@ const getNgMocksTestBed = (): NgMocksTestBed => TestBed as never;
 const hasTrackableInstance = (value: any): boolean =>
   value !== null && (typeof value === 'function' || typeof value === 'object');
 
+// Ivy provides the declaration kind alongside the factory. Avoid reflecting service constructors.
+const isDeclaration = (source: Type<unknown>) => {
+  if ('ɵfac' in source) {
+    return 'ɵcmp' in source || 'ɵdir' in source || 'ɵpipe' in source;
+  }
+  return hasDeclarationMetadata(source) && (isNgDef(source, 'c') || isNgDef(source, 'd') || isNgDef(source, 'p'));
+};
+
 const getTrackedDeclaration = (token: any): any => {
   if (typeof token !== 'function') {
     return undefined;
   }
 
   const source = getSourceOfMock(token);
-  const active = hasDeclarationMetadata(source) ? getRegisteredDeclaration(source) : undefined;
-  const declaration = active ?? getNgMocksTestBed().ngMocksMockDeclarations?.get(source);
+  if (!isDeclaration(source)) {
+    return undefined;
+  }
+  const declaration = getRegisteredDeclaration(source) ?? getNgMocksTestBed().ngMocksMockDeclarations?.get(source);
   // A registered mock can carry just the source field. A kept class can have its own mockOf.
-  return declaration !== source &&
-    readRegisteredSource(declaration) === source &&
-    (isNgDef(source, 'c') || isNgDef(source, 'd') || isNgDef(source, 'p'))
-    ? source
-    : undefined;
+  return declaration !== source && readRegisteredSource(declaration) === source ? source : undefined;
 };
 
 const getInjectedDeclarations = (): Map<any, NgMocksInjectedDeclaration> => {

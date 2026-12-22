@@ -34,6 +34,7 @@ const frameworkProviders = new Set<unknown>([
   core.APP_ID,
   core.DEFAULT_CURRENCY_CODE,
   core.LOCALE_ID,
+  core.PLATFORM_ID,
 ]);
 frameworkProviders.delete(undefined);
 

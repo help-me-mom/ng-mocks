@@ -14,24 +14,44 @@ const guardSections = ['canActivate', 'canActivateChild', 'canDeactivate', 'canM
 export const sections = [...guardSections, 'resolve'];
 const navigationFields = new Set<string | symbol>([...sections, 'children', 'component']);
 const routeFields = new Set<string | symbol>([...navigationFields, 'providers', 'title']);
-const targets = ['component', 'loadComponent', 'redirectTo', 'children', 'loadChildren'];
+const targets = ['component', 'loadComponent', 'redirectTo', 'loadChildren'];
+const partialTargets = [...targets, ...sections];
 
 // Inspect route keys without calling a localized path or matcher getter.
 // A file system path or a pathless settings object is not a route.
-const isRoute = (value: object, navigation = false): boolean => {
+const isRoute = (value: object, partial: boolean, known?: Map<object, boolean>): boolean => {
   const path = Object.getOwnPropertyDescriptor(value, 'path');
   const matcher = Object.getOwnPropertyDescriptor(value, 'matcher');
-  if ((typeof path?.value === 'string' && path.value[0] !== '/') || typeof matcher?.value === 'function') {
-    // Independent lists also contain partial routes with guards only.
-    if (navigation) {
-      return true;
-    }
-  } else if (!path?.get && !matcher?.get) {
+  const relative = typeof path?.value === 'string' && path.value[0] !== '/';
+  if (!relative && typeof matcher?.value !== 'function' && !path?.get && !matcher?.get) {
     return false;
   }
-  // An unnamed multi registration can also supply ordinary application data.
-  for (const key of targets) {
+  // A path and a title can describe a menu link. Partial routes can specify only guards or resolvers.
+  for (const key of partial ? partialTargets : targets) {
     if (key in value) {
+      return true;
+    }
+  }
+  // A componentless route can group other routes. A menu can group plain links.
+  // Inspect static children only. Let Angular resolve accessors and empty groups.
+  if (!('children' in value)) {
+    return false;
+  }
+  const children = readField(value, 'children');
+  if (!Array.isArray(children) || children.length === 0) {
+    return true;
+  }
+  known ??= new Map();
+  for (let index = 0; index < children.length; index += 1) {
+    const child = readField(children, index);
+    if (!child || typeof child !== 'object') {
+      return true;
+    }
+    if (!known.has(child)) {
+      known.set(child, false);
+      known.set(child, isRoute(child, partial, known));
+    }
+    if (known.get(child)) {
       return true;
     }
   }
@@ -100,10 +120,16 @@ export const collectNavigation = (value: object, context: { navigation?: Map<obj
 export default (list: object[], unnamed: boolean): RouteContext => {
   const routes = new Set<object>();
   const lists = new Set<object>([list]);
+  const known = new Map<object, boolean>();
   const fields = new Map<object, RouteFields>();
   for (const entries of lists) {
     visitProperties(entries, (_, { value }) => {
-      if (!value || typeof value !== 'object' || routes.has(value) || (unnamed && !isRoute(value))) {
+      if (
+        !value ||
+        typeof value !== 'object' ||
+        routes.has(value) ||
+        !(known.get(value) ?? isRoute(value, !unnamed, known))
+      ) {
         return;
       }
       routes.add(value);

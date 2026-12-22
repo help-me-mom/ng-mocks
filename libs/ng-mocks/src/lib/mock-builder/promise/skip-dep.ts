@@ -18,12 +18,7 @@ export default (provide: any): boolean => {
     return true;
   }
 
-  // Empty providedIn or things for a platform have to be skipped.
+  // Angular supplies both classes and tokens from the platform injector.
   const providedIn = coreReflectProvidedIn(provide);
-  const skip = !providedIn || providedIn === 'platform';
-  if (typeof provide === 'function' && skip) {
-    return true;
-  }
-
-  return false;
+  return providedIn === 'platform' || (!providedIn && typeof provide === 'function');
 };

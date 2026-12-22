@@ -1,8 +1,8 @@
 import { ChangeDetectorRef, DebugElement, DebugNode, InjectionToken } from '@angular/core';
-import { getTestBed, TestBed, TestModuleMetadata } from '@angular/core/testing';
+import { getTestBed, TestBed } from '@angular/core/testing';
 
 import coreDefineProperty from '../common/core.define-property';
-import { flatten, getInjection } from '../common/core.helpers';
+import { flatten, getTestBedDeclarations, getInjection } from '../common/core.helpers';
 import { AnyDeclaration, AnyType } from '../common/core.types';
 import funcGetName from '../common/func.get-name';
 import { getRenderDeclaration } from '../common/func.get-registered-declaration';
@@ -11,11 +11,12 @@ import funcImportExists from '../common/func.import-exists';
 import { isNgDef } from '../common/func.is-ng-def';
 import { getPipeWrappers } from '../common/ng-mocks-pipe-wrappers';
 import ngMocksStack from '../common/ng-mocks-stack';
-import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
+import { configureRenderModule } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
 import { getPointDirective } from '../mock-helper/crawl/crawl-by-declaration';
 import { getFromView } from '../mock-helper/func.get-from-node';
 import { ngMocks } from '../mock-helper/mock-helper';
+import { prepareTestBedRead } from '../mock-helper/mock-helper.faster-overrides';
 import helperDefinePropertyDescriptor from '../mock-service/helper.define-property-descriptor';
 import { getInstanceConstructor } from '../mock-service/helper.extract-property-descriptor';
 import { createMockService } from '../mock-service/mock-service';
@@ -207,23 +208,14 @@ const flushTestBed = (flags: Record<string, any>): void => {
 };
 
 const installFactory = (ctor: RenderWrapper, options: IMockRenderFactoryOptions) => {
-  const testBed: TestBed & {
-    _compiler?: {
-      declarations?: Array<AnyType<any>>;
-    };
-    _declarations?: Array<AnyType<any>>;
-    declarations?: Array<AnyType<any>>;
-  } = getTestBed();
-  // istanbul ignore next
-  const existing = testBed._compiler?.declarations || testBed.declarations || testBed._declarations;
-  const installed = existing && existing.indexOf(ctor) !== -1;
+  const installed = getTestBedDeclarations().indexOf(ctor) !== -1;
   if (!installed || options.reset) {
     flushTestBed(options);
   }
   if (!installed) {
     // TestBed resets discard the generated selector along with the wrapper.
     if (ctor.middleware) {
-      funcReflectTemplate(ctor.middleware);
+      funcReflectTemplate(ctor.middleware, ctor.privateInputs);
     }
     try {
       const declarations: Array<AnyType<any>> = [];
@@ -231,11 +223,7 @@ const installFactory = (ctor: RenderWrapper, options: IMockRenderFactoryOptions)
         declarations.push(ctor.wrapperDirective);
       }
       declarations.push(ctor);
-      const moduleDef: TestModuleMetadata = {
-        ...getTestModuleOptions(),
-        declarations,
-      };
-      TestBed.configureTestingModule(moduleDef);
+      configureRenderModule({ declarations });
     } catch (error) {
       handleFixtureError(error);
     }
@@ -328,6 +316,9 @@ const generateFactory = (
 
     if (typeof template === 'string' || renderTarget || renderPipe) {
       renderDeclaration(fixture, active, params, inputBindings);
+      if (componentCtor.directInputs) {
+        anchorInputs.set(fixture.point.nativeNode, componentCtor.directInputs);
+      }
     } else {
       renderInjection(fixture, template, params, bindings ?? [], valueKeys);
     }
@@ -340,6 +331,8 @@ const generateFactory = (
   const renderPipe = result.declaration.tpl && isNgDef(template, 'p');
   result.bindings = keys;
   result.configureTestBed = () => {
+    // Complete the reset before selecting and registering this render's wrapper.
+    prepareTestBedRead();
     const wrappers = renderPipe ? getPipeWrappers(template, getRenderPipeName) : undefined;
     // TestBed can change the selector, pipe name, public aliases or nested hosts before installation.
     if (renderTarget || (wrappers && !wrappers.has(result.declaration))) {

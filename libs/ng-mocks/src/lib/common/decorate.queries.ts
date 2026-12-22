@@ -15,8 +15,9 @@ const isInternalKey = (key: string): boolean => {
 
 const cloneVcrQuery = (query: Query & { ngMetadataName?: string }) => ({
   ...query,
-  // The first selector match may not supply the requested read token.
-  ...(query.read ? { first: false } : {}),
+  // A selector can omit the read token or supply an empty provider group.
+  // Angular takes the first value after flattening, so retain every candidate anchor.
+  first: false,
   ngMetadataName: query.ngMetadataName,
   read: ViewContainerRef,
 });

@@ -1,33 +1,33 @@
 import { Injector, Provider } from '@angular/core';
 
 import { noop } from '../../common/core.helpers';
+import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
 import { NG_MOCKS_ROOT_PROVIDERS, NG_MOCKS_TOUCHES } from '../../common/core.tokens';
 import { isNgDef } from '../../common/func.is-ng-def';
+import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
 import { isStandalone } from '../../common/func.is-standalone';
+import { originalProvider } from '../../common/func.resolve-provider';
 import { installRuntimeInject, runRuntimeInject } from '../../common/ng-mocks-runtime-inject';
+import { automaticRoots } from '../../common/ng-mocks-test-bed-providers';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 import { environmentInitializer, RootDependencyPolicies } from './get-root-dependency-policies';
 
-export default (
-  keepDef: Set<any>,
-  configDef: Map<any, any>,
-  providers: any[],
-  autoMockRootProviders: boolean,
+const collectRuntimeProviders = (
+  keepDef: ReadonlySet<unknown>,
+  excludeDef: Iterable<unknown>,
+  mockRoots: boolean,
+  omittedMulti?: ReadonlySet<unknown>,
   policies?: RootDependencyPolicies,
-  keptDeclarations: Iterable<unknown> = [],
-  mockRoots = false,
-  excludeDef: Iterable<unknown> = [],
-): Provider | undefined => {
-  const keepRoots = keepDef.has(NG_MOCKS_ROOT_PROVIDERS);
-  if (!environmentInitializer || (keepRoots && !policies)) {
-    return undefined;
-  }
-
-  const candidates = [...keptDeclarations];
-  const declarations = new Set<any>(mockRoots ? candidates : policies?.declarations.keys());
-  const components = candidates.filter(def => isNgDef(def, 'c'));
+) => {
   const keptDependencies = ngMocksUniverse.config.get('ngMocksDepsSkip');
+  // Match a kept factory by its recipe. TestBed can later replace it under the same token.
+  const keptProviders = new Set<unknown>();
+  if (!mockRoots && omittedMulti?.size) {
+    for (const recipe of ngMocksUniverse.config.get('ngMocksProviderRecipes').kept) {
+      keptProviders.add(typeof recipe === 'function' ? recipe : originalProvider(recipe.provider));
+    }
+  }
   const moduleServices = new Set<unknown>(mockRoots ? ngMocksUniverse.config.get('ngMocksModuleServices') : undefined);
   if (mockRoots) {
     // Kept modules and their services can both request roots during construction.
@@ -44,13 +44,46 @@ export default (
     policies || mockRoots || ngMocksUniverse.config.get('ngMocksProviderDependencies')?.size
       ? [...keepDef, ...excludeDef]
       : undefined;
+  return { decisions, keptDependencies, keptProviders, moduleServices };
+};
+
+export default (
+  keepDef: Set<any>,
+  configDef: Map<any, any>,
+  providers: any[],
+  autoMockRootProviders: boolean,
+  policies?: RootDependencyPolicies,
+  keptDeclarations: Iterable<unknown> = [],
+  mockRoots = false,
+  excludeDef: Iterable<unknown> = [],
+): Provider | undefined => {
+  const keepRoots = keepDef.has(NG_MOCKS_ROOT_PROVIDERS);
+  // A field initializer can be the first consumer of a multi token omitted by a mocked module.
+  const omittedMulti: ReadonlySet<unknown> | undefined = ngMocksUniverse.config.get('ngMocksMulti');
+  const hasOmittedMulti = !!omittedMulti?.size;
+  if (!environmentInitializer || (keepRoots && !policies && !hasOmittedMulti)) {
+    return undefined;
+  }
+
+  const candidates = [...keptDeclarations];
+  const declarations = new Set<any>(mockRoots ? candidates : policies?.declarations.keys());
+  const { decisions, keptDependencies, keptProviders, moduleServices } = collectRuntimeProviders(
+    keepDef,
+    excludeDef,
+    mockRoots,
+    omittedMulti,
+    policies,
+  );
   const install = (injector: Injector, touches: Set<any>) =>
     installRuntimeInject(injector, declarations, touches, {
       decisions,
       policies,
-      components,
+      candidates,
+      keptDependencies,
+      keptProviders,
       mockRoots,
       moduleServices,
+      omittedMulti,
     });
 
   // Kept modules preserve their root providers, but one-argument MockBuilder
@@ -63,6 +96,10 @@ export default (
     }
   }
   for (const def of keepDef) {
+    // A kept root token can run a factory without an explicit module provider.
+    if (mockRoots && isNgInjectionToken(def) && coreReflectProvidedIn(def) === 'root') {
+      moduleServices.add(def);
+    }
     const isDeclaration = isNgDef(def, 'c') || isNgDef(def, 'd') || isNgDef(def, 'p');
     // A global keep inherits the root policy of the module that imports the declaration.
     const keepModuleRoots = configDef.get(def).__internal && keptDependencies.has(def);
@@ -106,11 +143,11 @@ export default (
     }
   }
   // TestBed can supply the first class or factory after build().
-  if (!mockRoots && declarations.size === 0) {
+  if (!mockRoots && declarations.size === 0 && !hasOmittedMulti) {
     return undefined;
   }
 
-  return {
+  const initializer = {
     deps: [Injector, NG_MOCKS_TOUCHES],
     multi: true,
     provide: environmentInitializer,
@@ -121,4 +158,8 @@ export default (
       return noop;
     },
   };
+  if (mockRoots || hasOmittedMulti) {
+    automaticRoots.set(initializer, 'initializer');
+  }
+  return initializer;
 };

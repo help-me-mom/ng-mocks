@@ -237,6 +237,10 @@
   complete module. Check [compilation counts](tests/issue-2647/faster.spec.ts) with `ngMocks.faster()`. Reuse a builder after
   [reset](tests/mock-builder-cache/reset.spec.ts) and an existing factory after
   [reducing the wrapper cache](tests/mock-render-factory/cache.spec.ts).
+- For shared TestBed setup, check [per-test overrides](tests/ng-mocks-faster/shared-native.spec.ts)
+  and [sibling suites](tests/ng-mocks-faster/nested-native.spec.ts). Inject in the next suite's `beforeAll`.
+  Check multi providers for duplicate registrations. View Engine retains a compiled module factory
+  after a later provider registration. Use `ngMocks.flushTestBed()` before reading the added provider.
 - For mixed TestBed performance, compare the [existing benchmark](tests-e2e/src/performance/ng-mocks.spec.ts)
   before and after the change with `sh test.sh e2e`. Keep the workload and limits unchanged.
   Check [binding reads](tests/mock-builder-cache/kept-bindings.spec.ts) and

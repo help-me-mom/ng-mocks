@@ -1,6 +1,6 @@
 const path = require('node:path');
 
-const { BannerPlugin, Compilation } = require('webpack');
+const { BannerPlugin, Compilation, DefinePlugin } = require('webpack');
 
 class AngularImportOrderPlugin {
   apply(compiler) {
@@ -126,7 +126,11 @@ module.exports = [
     externals: /^@angular\//,
     performance,
     optimization,
-    plugins: angularImportOrder("import '@angular/core/testing';"),
+    plugins: [
+      ...angularImportOrder("import '@angular/core/testing';"),
+      // Only native ESM can access Jest's registry through import.meta.
+      new DefinePlugin({ ngMocksJestEsm: 'import.meta.jest' }),
+    ],
     module: {
       rules: [
         {

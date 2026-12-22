@@ -2,17 +2,20 @@ import { forwardRef, Provider } from '@angular/core';
 import { getTestBed, TestModuleMetadata } from '@angular/core/testing';
 
 import extractProperties from '../mock-service/helper.extract-properties-from-prototype';
+import helperUseFactory from '../mock-service/helper.use-factory';
 
-import { flatten, getTestBedProviders } from './core.helpers';
+import { flatten, getTestBedImports, getTestBedProviders } from './core.helpers';
 import coreReflectProvidedIn from './core.reflect.provided-in';
 import { collectEnvironmentModules } from './func.extract-deps';
 import funcExtractForwardRef, { isForwardReference } from './func.extract-forward-ref';
 import { getModuleProviders, resolveModuleEntry } from './func.resolve-module-entry';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
+import applyViewEngineAliases from './ng-mocks-view-engine-aliases';
 
 // A keep or exclusion can have no provider. An imported provider can disappear after a TestBed override.
 interface BuilderDefaults {
   explicit: ReadonlyMap<unknown, unknown>;
+  omittedMulti: ReadonlySet<unknown>;
   providers?: ReadonlySet<object>;
 }
 
@@ -76,15 +79,27 @@ export const getToken = (provider: unknown) => {
   return (provider as { provide?: unknown }).provide;
 };
 
-const deferred = getGlobalState<{ restore?: () => void; pending: Array<() => void>; after: Array<() => void> }>(
-  'test-bed:recipes',
-  () => ({
-    pending: [],
-    after: [],
-  }),
-);
+const deferred = getGlobalState<{
+  restore?: () => void;
+  pending: Array<() => void>;
+  after: Array<(type: unknown) => void>;
+}>('test-bed:recipes', () => ({
+  pending: [],
+  after: [],
+}));
 const environmentTokens = getGlobalState('test-bed:environment', () => new Set<unknown>());
 const forwardedTokens = getGlobalState('test-bed:forwarded', () => new Set<unknown>());
+export const omittedMulti = getGlobalState('test-bed:omittedMulti', () => new Set<unknown>());
+export const automaticRoots = getGlobalState(
+  'inject:automatic',
+  () => new WeakMap<object, 'root' | 'multi' | 'initializer'>(),
+);
+
+export const createMultiFallback = (token: unknown) => {
+  const provider = helperUseFactory(token, () => []);
+  automaticRoots.set(provider, 'multi');
+  return provider;
+};
 
 export const resetProviderDefaults = () => {
   deferred.restore?.();
@@ -92,6 +107,7 @@ export const resetProviderDefaults = () => {
   deferred.after.length = 0;
   environmentTokens.clear();
   forwardedTokens.clear();
+  omittedMulti.clear();
   testBedDefaults.clear();
 };
 
@@ -106,7 +122,7 @@ const rememberRegistration = (token: unknown) => {
   }
 };
 
-export const beforeCompilation = (callback: () => void, phase: 'pending' | 'after' = 'pending') => {
+export const beforeCompilation = (callback: (type?: unknown) => void, phase: 'pending' | 'after' = 'pending') => {
   deferred[phase].push(callback);
   if (deferred.restore) {
     return;
@@ -128,7 +144,7 @@ export const beforeCompilation = (callback: () => void, phase: 'pending' | 'afte
     }
     const result = compile.call(target);
     for (const resolve of deferred.after.splice(0)) {
-      resolve();
+      resolve(result);
     }
     return result;
   };
@@ -171,8 +187,7 @@ export const syncProviderDefaults = (supplied: ReadonlySet<unknown>, modules: Re
 // Earlier TestBed calls can predate a global mock. Wrappers also supply
 // their own providers when appended to a builder's imports.
 const rememberRegistrations = (moduleDef: TestModuleMetadata) => {
-  const bed = getTestBed() as unknown as { _imports: unknown[]; _compiler: { imports: unknown[] } };
-  for (const entry of flatten([bed._imports || bed._compiler.imports, moduleDef.imports ?? []])) {
+  for (const entry of flatten([getTestBedImports(), moduleDef.imports ?? []])) {
     const wrapper = resolveModuleEntry(entry);
     if (wrapper.wrapper) {
       const providers = flatten(getModuleProviders(wrapper) ?? []);
@@ -190,7 +205,27 @@ const rememberRegistrations = (moduleDef: TestModuleMetadata) => {
   }
 };
 
-export const applyProviderDefaults = (moduleDef: TestModuleMetadata, fallbacks: Provider[]) => {
+// The builder can finish before a test adds a provider, import or module override.
+const rememberMulti = (request: BuilderDefaults) => {
+  const first = omittedMulti.size === 0;
+  for (const token of request.omittedMulti) {
+    if (!request.explicit.has(token)) {
+      omittedMulti.add(token);
+    }
+  }
+  if (first && omittedMulti.size > 0 && '_createCompilerAndModule' in getTestBed()) {
+    beforeCompilation(type => applyViewEngineAliases(type, omittedMulti, createMultiFallback), 'after');
+  }
+};
+
+export const applyProviderDefaults = (
+  moduleDef: TestModuleMetadata,
+  fallbacks: Provider[],
+  request?: BuilderDefaults,
+) => {
+  if (request?.omittedMulti.size) {
+    rememberMulti(request);
+  }
   const providers = flatten<Provider>(moduleDef.providers ?? []);
   collectEnvironmentModules(providers, environmentTokens);
   const forwarded = providers.some(isForwardReference);

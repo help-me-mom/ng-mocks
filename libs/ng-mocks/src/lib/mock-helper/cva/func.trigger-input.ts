@@ -32,8 +32,9 @@ const setNativeValue = (element: any, value: any, valueAccessor?: any): boolean 
         // Angular maps model values to encoded option values, including ngValue and compareWith.
         valueAccessor.writeValue(value);
       } else {
+        const selected = new Set(value);
         for (const option of element.options) {
-          option.selected = value.indexOf(option.value) !== -1;
+          option.selected = selected.has(option.value);
         }
       }
 

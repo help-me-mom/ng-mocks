@@ -1,40 +1,60 @@
 import { MockedDebugNode } from '../../mock-render/types';
-import nestedCheckChildren from '../crawl/nested-check-children';
+import nestedCheckChildren, { ChildGroups } from '../crawl/nested-check-children';
 
 import isDebugNode from './is-debug-node';
 import isFixture from './is-fixture';
 import { FORMAT_SET, FORMAT_SINGLE } from './types';
 
-const collectContent = (anchor: MockedDebugNode, content: MockedDebugNode[]): void => {
-  for (const child of nestedCheckChildren(anchor)) {
+const collectContent = (anchor: MockedDebugNode, content: MockedDebugNode[], groups: ChildGroups): void => {
+  for (const child of nestedCheckChildren(anchor, true, groups)) {
     if (child.nativeNode.nodeName === '#comment') {
-      collectContent(child, content);
+      collectContent(child, content, groups);
     } else {
       content.push(child);
     }
   }
 };
 
-const isFlatList = (anchor: MockedDebugNode, nodes: FORMAT_SET, content: MockedDebugNode[]): boolean => {
-  // A filtered childNodes list retains the parent's order. The position of
-  // an anchor relative to its content differs between View Engine and Ivy.
-  const remaining = new Set(content);
-  let index = 0;
-  for (const node of anchor.parent?.childNodes ?? []) {
-    if (nodes[index] === node) {
-      remaining.delete(node);
-      index += 1;
+interface Selection {
+  nodes: FORMAT_SET;
+  flat?: Set<FORMAT_SINGLE>;
+}
+
+const isFlatList = (
+  anchor: MockedDebugNode,
+  selection: Selection,
+  content: MockedDebugNode[],
+  groups: ChildGroups,
+): boolean => {
+  // A filtered childNodes list retains the parent's order. Check that order
+  // once, then check each anchor for content missing from the selection.
+  if (!selection.flat) {
+    const parent = anchor.parent;
+    const siblings = groups.get(parent?.nativeNode)?.siblings ?? parent?.childNodes ?? [];
+    let index = 0;
+    for (const node of siblings) {
+      if (selection.nodes[index] === node) {
+        index += 1;
+      }
+    }
+    selection.flat = new Set(index === selection.nodes.length ? selection.nodes : []);
+  }
+  for (const child of content) {
+    if (!selection.flat.has(child)) {
+      return false;
     }
   }
-  return index === nodes.length && remaining.size === 0;
+  return true;
 };
 
 export default (handlePrimitives: any) =>
   (html: FORMAT_SINGLE | FORMAT_SET, outer = false) => {
+    const groups: ChildGroups = new Map();
     const formatList = (nodes: FORMAT_SET, mode: boolean | 'container'): string[] => {
       const result: string[] = [];
+      const selection = { nodes };
       for (const node of nodes) {
-        result.push(format(node, mode, nodes));
+        result.push(format(node, mode, selection));
       }
       return result;
     };
@@ -42,7 +62,7 @@ export default (handlePrimitives: any) =>
     const format = (
       value: FORMAT_SINGLE | FORMAT_SET,
       mode: boolean | 'container' = false,
-      siblings?: FORMAT_SET,
+      selection?: Selection,
     ): any => {
       if (Array.isArray(value)) {
         return format(formatList(value, true).join(''));
@@ -60,10 +80,10 @@ export default (handlePrimitives: any) =>
       }
       if (value.nativeNode?.nodeName === '#comment') {
         const children: MockedDebugNode[] = [];
-        collectContent(value, children);
+        collectContent(value, children, groups);
         // A flat childNodes list includes all rendered content alongside its anchors.
         // A separate selection of part of the content must keep the container intact.
-        if (siblings && isFlatList(value, siblings, children)) {
+        if (selection && isFlatList(value, selection, children, groups)) {
           return '';
         }
         // Spaces at the edges of a child can separate words in adjacent elements.

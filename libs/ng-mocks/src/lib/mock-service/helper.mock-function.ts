@@ -20,8 +20,12 @@ const createSpy = (name: string, factory?: CustomMockFunction): MockedFunction =
   }
   // A one-shot factory can restore the old factory. Calling it again changes unrelated mocks.
   factories.set(func, active === mockFunction.customMockFunction ? () => createSpy(name, factory) : () => func);
-  // A caller can configure matches directly on a MockService method.
-  if ('withArgs' in func || 'whenCalledWith' in func) {
+  // A caller can configure matches or queue a Vitest return before supplying a MockService method.
+  if (
+    'withArgs' in func ||
+    'whenCalledWith' in func ||
+    ('_isMockFunction' in func && !Object.getOwnPropertyDescriptor(func, 'mock')?.set)
+  ) {
     observeStubPlan(func, factory);
   } else if (factory && !('_isMockFunction' in func)) {
     rememberSpyMethods(func);

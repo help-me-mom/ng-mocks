@@ -204,7 +204,7 @@ const prepareTestModule = (moduleDef: TestModuleMetadata) =>
       applyPlatformOverrides(testBed, touches, fallbacks, request?.explicit);
     }
 
-    const configured = applyProviderDefaults(finalModuleDef, fallbacks);
+    const configured = applyProviderDefaults(finalModuleDef, fallbacks, request);
     if (touches) {
       activateReplacementTemplates(touches);
       // An existing MockModule can be nested in a shared testing module.
