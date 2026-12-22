@@ -81,4 +81,33 @@ describe('ng-mocks-touch:inner blur', () => {
     expect(control.untouched).toBe(true);
     expect(values).toEqual(['updated']);
   });
+
+  it('releases focus to the document with one editor blur', () => {
+    TestBed.configureTestingModule({
+      declarations: [EditorComponent],
+      imports: [ReactiveFormsModule],
+    });
+    const control = new FormControl('initial');
+    MockRender(
+      '<inner-blur-editor [formControl]="control"></inner-blur-editor><input id="next" />',
+      { control },
+    );
+    const events: string[] = [];
+    ngMocks
+      .find('inner-blur-editor input')
+      .nativeElement.addEventListener('blur', () =>
+        events.push('blur'),
+      );
+    ngMocks
+      .find('#next')
+      .nativeElement.addEventListener('focus', () =>
+        events.push('focus'),
+      );
+
+    ngMocks.touch(EditorComponent);
+
+    expect(control.touched).toBe(true);
+    expect(document.activeElement === document.body).toBe(true);
+    expect(events).toEqual(['blur']);
+  });
 });

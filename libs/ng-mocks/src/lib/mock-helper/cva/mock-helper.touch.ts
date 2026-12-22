@@ -160,13 +160,28 @@ const reportsTouch = (el: DebugElement, dispatch: () => void) => {
   return reported || control.disabled;
 };
 
+// Some test DOMs move focus without focusin and cannot return focus to the
+// window via blur(). Transfer it outside the fixture without focusing another
+// control in the document. Browsers ignore focus on a detached element.
+const releaseDetachedFocus = (document: Document) => {
+  const fragment = document.createDocumentFragment();
+  // eslint-disable-next-line unicorn/prefer-dom-node-append -- Legacy DOMs lack DocumentFragment.append.
+  const target = fragment.appendChild(document.createElement('button'));
+  try {
+    target.focus();
+  } finally {
+    // eslint-disable-next-line unicorn/prefer-dom-node-remove -- Keep the matching legacy DOM operation.
+    fragment.removeChild(target);
+  }
+};
+
 // A composite control can forward focus without listening for focusout.
 // Send the bubbling event only if the control needs it and the editor did not send it.
 const triggerFocus = (
   el: DebugElement,
   event: 'focus' | 'blur',
   mode: 'forward' | 'bubble' | undefined,
-  editor?: HTMLElement,
+  focus?: { editor: HTMLElement; bubbled: boolean },
 ) => {
   if (!mode) {
     mockHelperTrigger(el, event);
@@ -176,6 +191,7 @@ const triggerFocus = (
   // A parent shadow root reports the focused control. The document only sees its host.
   const root = host.getRootNode?.();
   const scope = root && 'activeElement' in root ? root : host.ownerDocument;
+  const editor = focus?.editor;
   const name = event === 'focus' ? 'focusin' : 'focusout';
   let received = false;
   const record = () => {
@@ -184,10 +200,15 @@ const triggerFocus = (
   const capture = true;
   Element.prototype.addEventListener.call(host, name, record, capture);
   try {
-    if (editor === host && host === scope.activeElement) {
+    if (editor && !focus.bubbled && editor === scope.activeElement && host.contains(editor)) {
+      releaseDetachedFocus(host.ownerDocument);
+    }
+    if (editor === host) {
       // The browser delivers blur to the host even when focus is inside its shadow root.
-      const inner = host.shadowRoot?.activeElement;
-      (inner instanceof HTMLElement ? inner : host).blur();
+      if (host === scope.activeElement) {
+        const inner = host.shadowRoot?.activeElement;
+        (inner instanceof HTMLElement ? inner : host).blur();
+      }
     } else {
       mockHelperTrigger(el, event);
       // A regular descendant's blur stays local. Release it before the next editor receives focus.
@@ -202,7 +223,7 @@ const triggerFocus = (
     mockHelperTrigger(el, name);
   }
   const active = scope.activeElement;
-  return active instanceof HTMLElement && host.contains(active) ? active : undefined;
+  return active instanceof HTMLElement && host.contains(active) ? { editor: active, bubbled: received } : undefined;
 };
 
 const keys = [
@@ -286,12 +307,12 @@ export default (sel: Type<any> | DebugElement | DebugNodeSelector, methodName?: 
       el.componentInstance === valueAccessor &&
       hasFormListener(el, ['focus'], valueAccessor, methodName, keys);
     const mode = focusout && !touch ? 'bubble' : forward ? 'forward' : undefined;
-    const editor = triggerFocus(target, 'focus', mode);
+    const focus = triggerFocus(target, 'focus', mode);
     if (!isDisabledControl(el, valueAccessor)) {
       if (touch) {
         touch();
       }
-      const blur = () => triggerFocus(target, 'blur', mode, editor);
+      const blur = () => triggerFocus(target, 'blur', mode, focus);
       if (!editorBlur || !(methodName || exposesCallback(valueAccessor!, keys))) {
         blur();
       } else if (!reportsTouch(el, blur)) {
