@@ -1,12 +1,17 @@
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
+import { AnyDeclaration } from '../../common/core.types';
+import { resolveForwardRef } from '../../common/func.extract-forward-ref';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 
-export default (provide: any): void => {
+export const getProviderScope = (token: unknown) =>
+  resolveForwardRef(coreReflectProvidedIn(token), ngMocksUniverse.config.get('mockNgDefResolver')?.forwardRefs);
+
+export default (provide: AnyDeclaration<unknown>): void => {
   if (ngMocksUniverse.touches.has(provide)) {
     return;
   }
 
-  const providedIn = coreReflectProvidedIn(provide);
+  const providedIn = getProviderScope(provide);
   if (!providedIn) {
     return;
   }

@@ -1,4 +1,5 @@
 import { getInputSignalNode, getNativePrototype, ownKeys, readField } from './core.helpers';
+import type { PendingSetup } from './ng-mocks-form-cleanup';
 import { collectTeardowns, isOpenSubscription } from './ng-mocks-form-subscriptions';
 
 const cleanupValues = (value: Map<unknown, unknown> | Set<unknown>) => {
@@ -42,7 +43,7 @@ export const listenerFields = (owner: object) => {
   return fields;
 };
 
-export const ownsSignal = (field: unknown, signal: unknown) => {
+const ownsSignal = (field: unknown, signal: unknown) => {
   if (!signal || !field || typeof field !== 'object') {
     return false;
   }
@@ -59,5 +60,25 @@ export const ownsSignal = (field: unknown, signal: unknown) => {
   } catch {
     // MockService retains the prototype without constructing a native controller.
     return readField(field, 'signal') === signal;
+  }
+};
+
+// An accessor can assign its handler after awaiting setup. Match the live
+// callback on the corresponding control without running application getters.
+export const nativeOwner = (pending: PendingSetup, element: HTMLElement, callbacks: unknown[], signal?: unknown) => {
+  for (const owner of pending.elements.get(element) ?? []) {
+    for (const field of listenerFields(owner)) {
+      if (callbacks.indexOf(field) !== -1 || ownsSignal(field, signal)) {
+        return owner;
+      }
+    }
+  }
+  return undefined;
+};
+
+// listenerFields also reads a plain event listener object's own methods.
+export const rememberCallback = (known: Set<unknown> | undefined, callback: EventListenerOrEventListenerObject) => {
+  if (known) {
+    known.add(typeof callback === 'function' ? callback : readField(callback, 'handleEvent'));
   }
 };

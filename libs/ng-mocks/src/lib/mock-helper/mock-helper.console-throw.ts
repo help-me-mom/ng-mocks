@@ -14,7 +14,10 @@ const usesArrayJoin = (value: unknown): value is unknown[] =>
 const format = (values: unknown[], separator: string, active = new Set<unknown>()): string => {
   const parts: string[] = [];
   active.add(values);
-  for (const value of values) {
+  // Array.join reads indices up to the initial length, even for custom iterators.
+  const length = values.length;
+  for (let index = 0; index < length; index += 1) {
+    const value = values[index];
     try {
       if (usesArrayJoin(value)) {
         parts.push(active.has(value) ? '' : format(value, ',', active));

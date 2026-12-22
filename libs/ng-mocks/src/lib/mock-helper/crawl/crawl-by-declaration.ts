@@ -1,4 +1,3 @@
-import coreInjector from '../../common/core.injector';
 import { AnyType, Type } from '../../common/core.types';
 import { getSourceOfMock, readMockOf } from '../../common/func.get-source-of-mock';
 import { isNgDef } from '../../common/func.is-ng-def';
@@ -67,8 +66,6 @@ export const matchDeclaration = (source: Type<unknown>) => {
 export default (declaration: AnyType<any>): ((node: MockedDebugNode) => boolean) => {
   const source = getSourceOfMock(declaration);
 
-  return (
-    matchDeclaration(source) ??
-    (node => !!node && node.providerTokens.indexOf(source) !== -1 && coreInjector(source, node.injector) !== undefined)
-  );
+  // A local service can resolve to undefined. Finding its host must leave the factory lazy.
+  return matchDeclaration(source) ?? (node => !!node && node.providerTokens.indexOf(source) !== -1);
 };

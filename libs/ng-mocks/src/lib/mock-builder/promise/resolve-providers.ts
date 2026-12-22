@@ -4,6 +4,7 @@ import funcResolveProvider from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { ConfigDefaults, createConfigDefaults, snapshotConfig } from '../config';
 
+import parseMockArguments, { defaultMock } from './parse-mock-arguments';
 import { BuilderData, BuilderRequest, ResolvedBuilderData } from './types';
 
 // Explicit builder choices take precedence before the local resolutions are installed.
@@ -25,7 +26,12 @@ const resolveConfig = (
 ) => {
   const result: BuilderData['configDef'] = new Map();
   for (const [def, options] of data.configDef) {
-    const config = snapshotConfig(options)!;
+    // Resolve initially empty records on the copy, so repeated builds can see later edits.
+    const pending = data.pendingMocks?.has(def) && parseMockArguments(def, options, undefined);
+    if (pending && pending.mock !== defaultMock) {
+      data.defValue.set(def, pending.mock);
+    }
+    const config = snapshotConfig(pending ? (pending.config ?? {}) : options)!;
     const root = roots?.get(def);
     if (root?.shallow !== undefined && data.keepDef.has(def)) {
       // A directly kept service uses shallow: false for runtime inject() dependencies.
@@ -96,6 +102,9 @@ export default (
   }
   // Compare and build with the same option values, even when a getter changes.
   const defaultConfigs = createConfigDefaults();
+  if (data.pendingMocks?.size) {
+    data.defValue = new Map(data.defValue);
+  }
   const configDef = resolveConfig(data, roots, defaultConfigs);
   return { ...data, configDef, defaultConfigs, moduleImports, providerDef, forwardRefs };
 };

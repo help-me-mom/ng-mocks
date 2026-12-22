@@ -3,7 +3,7 @@ import { getNativePrototype } from '../../common/core.helpers';
 import { callNative, isForm } from '../func.read-native';
 import mockHelperStub, { applyStubOverrides } from '../mock-helper.stub';
 
-import { customShortcutKeys, getCode, getKey } from './func.parse-key';
+import { getCode, getKey, isCustomShortcutKey } from './func.parse-key';
 
 /**
  * @see https://developer.mozilla.org/de/docs/Web/Events
@@ -255,16 +255,22 @@ const applyPayload = (event: Event, payload?: string): void => {
   const parts = payload.split('.');
   const key = parts.pop()!;
   const keyData: object = {};
+  const keyboard = event.type === 'keydown' || event.type === 'keyup';
   let physical = false;
   for (const modifier of parts) {
-    if (modifier.toLowerCase() === 'code' && (event.type === 'keydown' || event.type === 'keyup')) {
+    if (keyboard && modifier.toLowerCase() === 'code') {
       physical = true;
     } else {
       mockHelperStub(keyData, getKey(modifier));
     }
   }
-  mockHelperStub(keyData, physical ? getCode(key) : getKey(key));
+  const finalKey = physical ? getCode(key) : getKey(key);
+  mockHelperStub(keyData, finalKey);
   mockHelperStub(event, keyData);
+  // Angular Material reads keyCode when it handles keyboard shortcuts.
+  if (keyboard) {
+    coreDefineProperty(event, 'keyCode', finalKey.which);
+  }
 };
 
 const isShortcut = (event: string, dot: number, init?: CustomEventInit, overrides?: EventInit) => {
@@ -285,7 +291,7 @@ const isShortcut = (event: string, dot: number, init?: CustomEventInit, override
   if (key.length === 1) {
     return parts.length > 0 || !((init && 'detail' in init) || (overrides && 'detail' in overrides));
   }
-  return customShortcutKeys.has(key);
+  return isCustomShortcutKey(key, parts.length > 0);
 };
 
 const createEvent = (event: string, init?: CustomEventInit, overrides?: EventInit, target?: HTMLElement): Event => {
@@ -317,12 +323,17 @@ const modifiers = ['altKey', 'ctrlKey', 'metaKey', 'shiftKey'] as const;
 // Read native getters on their original event. Only copy fields used to match the action.
 const applyNativeSettings = (event: Event, source: Partial<MouseEvent | KeyboardEvent>): void => {
   if (event.type === 'click' && 'button' in source) {
-    for (const key of ['button', ...modifiers] as const) {
-      coreDefineProperty(event, key, source[key]);
+    coreDefineProperty(event, 'button', source.button);
+    for (const key of modifiers) {
+      // The native defaults must not cancel a modifier in the click shortcut.
+      const value = source[key];
+      if (value || !(key in event)) {
+        coreDefineProperty(event, key, value);
+      }
     }
   } else if ((event.type === 'keydown' || event.type === 'keyup') && 'key' in source) {
     // Empty native defaults must not erase a shortcut supplied in the event name.
-    for (const key of ['key', 'code', 'location', 'which', ...modifiers] as const) {
+    for (const key of ['key', 'code', 'location', 'which', 'keyCode', ...modifiers] as const) {
       const value = source[key];
       if (value) {
         coreDefineProperty(event, key, value);

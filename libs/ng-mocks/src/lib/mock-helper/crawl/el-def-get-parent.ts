@@ -1,6 +1,7 @@
 import { DebugNode, EmbeddedViewRef, ViewContainerRef } from '@angular/core';
 
 import coreInjector from '../../common/core.injector';
+import { getViewLayout } from '../../common/ng-mocks-runtime-inject-declaration';
 import { getIvyDirectives } from '../func.parse-provider-tokens-directives';
 
 import detectTextNode from './detect-text-node';
@@ -24,7 +25,119 @@ const getVcr = (child: DebugNode): undefined | ViewContainerRef => {
   return Array.isArray(slot) && slot[1] === true ? coreInjector(ViewContainerRef, child.injector) : undefined;
 };
 
-type ViewParents = Map<Node, { parent: unknown } | { anchor: DebugNode; index: number }>;
+type ViewParents = Map<Node, { parent: Node } | { anchor: DebugNode; index: number }>;
+
+interface ClassicNode {
+  nodeIndex: number;
+  childCount: number;
+  ngContent?: { index: number };
+  ngContentIndex?: number;
+}
+
+interface ClassicView {
+  def: { nodes: ClassicNode[] };
+  nodes: Array<{ renderElement?: Node; renderText?: Node }>;
+  root: { projectableNodes: Node[][] };
+  parent?: ClassicView;
+  parentNodeDef?: { flags: number; parent?: ClassicNode };
+}
+
+// View Engine assigns the slot index to the direct children of the component host.
+const collectClassicSlot = (parents: Map<Node, DebugNode>, anchor: DebugNode, view: ClassicView, slot: number) => {
+  // The slot belongs to the declaring component, even inside a template outlet.
+  while (view.parent && view.parentNodeDef && !(view.parentNodeDef.flags & 32_768 /* Component */)) {
+    view = view.parent;
+  }
+  const host = view.parentNodeDef?.parent;
+  if (!host || !view.parent) {
+    return;
+  }
+  // A factory supplies native nodes on the root view, outside the host's template.
+  if (!view.parent.parent) {
+    for (const native of view.root.projectableNodes[slot] ?? []) {
+      parents.set(native, anchor);
+    }
+  }
+  for (let i = host.nodeIndex + 1; i <= host.nodeIndex + host.childCount; i += 1) {
+    const projected = view.parent.def.nodes[i];
+    if (projected.ngContentIndex === slot) {
+      if (projected.ngContent) {
+        collectClassicSlot(parents, anchor, view.parent, projected.ngContent.index);
+      } else {
+        const entry = view.parent.nodes[i];
+        const native = entry?.renderElement ?? entry?.renderText;
+        if (native) {
+          parents.set(native, anchor);
+        }
+      }
+    }
+    i += projected.childCount;
+  }
+};
+
+const collectClassicProjection = (parents: Map<Node, DebugNode>, anchor: DebugNode) => {
+  const { elDef, view } = anchor.injector as { elDef?: ClassicNode; view?: ClassicView };
+  if (!elDef || !view) {
+    return;
+  }
+  for (let i = elDef.nodeIndex + 1; i <= elDef.nodeIndex + elDef.childCount; i += 1) {
+    const child = view.def.nodes[i];
+    if (child.ngContent) {
+      collectClassicSlot(parents, anchor, view, child.ngContent.index);
+    }
+    i += child.childCount;
+  }
+};
+
+const collectIvySlot = (parents: Map<Node, DebugNode>, anchor: DebugNode, view: unknown, slot: number) => {
+  // An embedded template still projects the declaring component's content.
+  while (Array.isArray(view) && view[1].type === 2 /* Embedded */) {
+    view = getViewLayout(view).parent;
+  }
+  if (!Array.isArray(view)) {
+    return;
+  }
+  const slots = view[5]?.projection ?? view[6]?.projection;
+  const head = slots?.[slot];
+  // Dynamic components accept native nodes. Templates link the projected nodes
+  // on the host. A forwarded ng-content points to a slot in the parent view.
+  if (Array.isArray(head)) {
+    for (const native of head) {
+      parents.set(native, anchor);
+    }
+    return;
+  }
+  for (let projected = head; projected; projected = projected.projectionNext) {
+    if (typeof projected.projection === 'number') {
+      collectIvySlot(parents, anchor, view[3], projected.projection);
+    } else {
+      parents.set(unwrapNode(view[3][projected.index]), anchor);
+    }
+  }
+};
+
+// A projected child and the container around its slot are siblings in the DOM.
+// Only the slot's own nodes belong to that container.
+const scanProjection = (siblings: DebugNode[]) => {
+  const parents = new Map<Node, DebugNode>();
+  for (const anchor of siblings) {
+    if (anchor.nativeNode.nodeName !== '#comment') {
+      continue;
+    }
+    const ivy = getIvyDirectives(anchor);
+    const view: unknown = ivy?.view;
+    if (!ivy || !Array.isArray(view)) {
+      collectClassicProjection(parents, anchor);
+      continue;
+    }
+    for (let child = view[1].data[ivy.node.index]?.child; child; child = child.next) {
+      if (typeof child.projection === 'number') {
+        collectIvySlot(parents, anchor, view, child.projection);
+      }
+    }
+  }
+  return parents;
+};
 
 // Ivy does not attach a view context to text. Look up the text in the anchor's
 // own view or in one of the embedded views inserted at that anchor.
@@ -107,22 +220,52 @@ export const getDeclaredParent = (node: DebugNode & { _debugContext?: unknown })
   return { declared, element };
 };
 
+// A projected child can share its DOM parent with a live ngTemplateOutlet.
+// Check the assigned slot even when the host and the DOM parent are identical.
+const isProjected = (node: DebugNode & { _debugContext?: { nodeDef?: ClassicNode } }) => {
+  const { elDef, _tNode } = node.injector as {
+    elDef?: ClassicNode;
+    _tNode?: { parent?: { projection?: unknown } };
+  };
+  // View Engine gives text the enclosing element's injector, but the slot belongs to the text itself.
+  const definition = node._debugContext?.nodeDef ?? elDef;
+  return (definition?.ngContentIndex ?? -1) >= 0 || Array.isArray(_tNode?.parent?.projection);
+};
+
 // Share the view scan only within one list of siblings. A later crawl can see new or moved views.
 export const createParentLookup = (siblings: DebugNode[] | undefined, includeText: boolean) => {
   let parents: ViewParents | undefined;
+  let projection: Map<Node, DebugNode> | undefined;
   const lookup = (node: DebugNode): unknown => {
     const { declared, element } = getDeclaredParent(node);
-    // Projected content can render inside a wrapper around ng-content.
-    // Follow the rendered parent for elements, but keep structural anchors.
-    if (element?.nodeType === 1 && element !== node.nativeNode.parentNode && node.parent) {
-      return elDefGetNode(node.parent);
+    // Ordinary children already identify their parent. Reading its debug children
+    // again for each injector comparison would rebuild the whole sibling list.
+    const elementParent = element?.nodeType === 1;
+    if (elementParent && element === node.nativeNode.parentNode && !isProjected(node)) {
+      return declared;
     }
+
+    siblings = siblings || node.parent?.childNodes || [];
+    projection = projection || scanProjection(siblings);
+    const container = projection.get(node.nativeNode);
     const direct = declared || getInsertionAnchor(node);
-    if (direct) {
+    if (container && direct) {
+      // Angular lists the container and the active branch as separate roots.
+      // Keep a declared parent or insertion anchor projected into the same slot.
+      return projection.get(element ?? direct) === container ? direct : elDefGetNode(container);
+    }
+    if (direct && !elementParent) {
       return direct;
     }
-    parents = parents || scanViewRefs(siblings || node.parent?.childNodes || [], includeText);
+    // Search the inserted views before falling back to the rendered element.
+    parents = parents || scanViewRefs(siblings, includeText);
     const match = parents.get(node.nativeNode);
+    if (container && match) {
+      const owner = 'parent' in match ? match.parent : match.anchor.nativeNode;
+      if (projection.get(owner) !== container) {
+        return elDefGetNode(container);
+      }
+    }
     if (match && 'parent' in match) {
       return match.parent;
     }
@@ -130,7 +273,8 @@ export const createParentLookup = (siblings: DebugNode[] | undefined, includeTex
       // An element outlet inserts siblings. They share the outlet's structural parent.
       return match.anchor.nativeNode.nodeName === '#comment' ? elDefGetNode(match.anchor) : lookup(match.anchor);
     }
-    return node.parent ? elDefGetNode(node.parent) : undefined;
+    const parent = container || node.parent;
+    return parent ? elDefGetNode(parent) : undefined;
   };
   return lookup;
 };

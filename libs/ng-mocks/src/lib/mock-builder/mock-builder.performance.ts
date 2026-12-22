@@ -9,7 +9,13 @@ import { getNgType } from '../common/func.get-ng-type';
 import funcGetType from '../common/func.get-type';
 import { ModuleEntry } from '../common/func.resolve-module-entry';
 import { originalProvider } from '../common/func.resolve-provider';
+import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse from '../common/ng-mocks-universe';
+import {
+  getDeferredReset,
+  resetFasterTestBed,
+  restoreModuleOptions,
+} from '../mock-helper/mock-helper.faster-overrides';
 import { getStubDescriptors } from '../mock-helper/mock-helper.stub';
 import helperMockService from '../mock-service/helper.mock-service';
 import { hasChangedValues, TrackedValues } from '../mock-service/helper.track-values';
@@ -129,7 +135,10 @@ const trackInstance = (instances: Map<unknown, CachedInstance | undefined>, def:
 type CachedConfig = ReturnType<typeof cloneConfig> & {
   missingDependencyPolicy?: string;
   ngModule: TestModuleMetadata;
+  moduleOptions?: TestModuleMetadata;
   promise?: Promise<IMockBuilderResult>;
+  applyingCallbacks?: boolean;
+  staleMetadata?: boolean;
   resetInstances?: () => void;
   instances?: Map<unknown, CachedInstance | undefined>;
   trackInstance?: (def: unknown) => void;
@@ -252,15 +261,21 @@ const matchesConfig = (data: ResolvedBuilderData, beforeCC: BeforeCompile, cache
   );
 };
 
-const compile = async (ngModule: TestModuleMetadata, beforeCC: BeforeCompile): Promise<IMockBuilderResult> => {
-  const testBed: TestBedStatic = TestBed.configureTestingModule(ngModule) as never;
-  // eslint-disable-next-line unicorn/no-useless-spread -- Callbacks added during compilation belong to the next run.
-  for (const callback of [...beforeCC]) {
-    callback(testBed);
+const compile = async (ngModule: TestModuleMetadata, current: CachedConfig): Promise<IMockBuilderResult> => {
+  current.applyingCallbacks = ngMocksUniverse.global.has('bullet');
+  try {
+    const testBed: TestBedStatic = TestBed.configureTestingModule(ngModule) as never;
+    // The snapshot excludes callbacks added during compilation.
+    for (const callback of current.beforeCC) {
+      callback(testBed);
+    }
+    // Ivy applies inherited overrides when compiling the derived declarations.
+    await testBed.compileComponents();
+    current.moduleOptions = getTestModuleOptions();
+    return { testBed };
+  } finally {
+    current.applyingCallbacks = false;
   }
-  await testBed.compileComponents();
-
-  return { testBed };
 };
 
 const build = (
@@ -272,7 +287,7 @@ const build = (
 
   // avoiding influences on cache when users extend the testing module.
   const cached: CachedConfig | undefined = global.get('builder:config');
-  if (cached && matchesConfig(data, beforeCC, cached)) {
+  if (cached && !cached.staleMetadata && matchesConfig(data, beforeCC, cached)) {
     return requiredMetadata(cached.ngModule);
   }
 
@@ -313,12 +328,11 @@ const resetTestingModule = (retry: boolean) => {
   if (!retry) {
     console.warn('ngMocks.faster has zero effect due to changes in testing module between runs');
   }
-  const global = ngMocksUniverse.global;
-  global.delete('bullet');
-  try {
-    TestBed.resetTestingModule();
-  } finally {
-    global.set('bullet', true);
+  const { global } = ngMocksUniverse;
+  if (global.get('bullet:reset') === 'applied') {
+    global.delete('bullet:reset');
+  } else {
+    resetFasterTestBed();
   }
 };
 
@@ -331,6 +345,12 @@ const compileTestBed = async (builder: MockBuilderPromise): Promise<IMockBuilder
   // A rejected compilation clears its promise. A plain build never assigns one.
   const sameSetup = faster && cached && 'promise' in cached && matchesConfig(data, beforeCC, cached);
   if (sameSetup && cached.promise) {
+    // On a fresh compilation the builder's options follow any earlier native setup.
+    if (getDeferredReset()) {
+      restoreModuleOptions(cached.moduleOptions);
+    }
+    // A native override after reuse belongs to the current module.
+    global.delete('bullet:reset');
     return cached.promise;
   }
 
@@ -353,7 +373,7 @@ const compileTestBed = async (builder: MockBuilderPromise): Promise<IMockBuilder
     };
     current.resetInstances();
   }
-  current.promise = compile(ngModule, beforeCC).catch(error => {
+  current.promise = compile(ngModule, current).catch(error => {
     current.promise = undefined;
     throw error;
   });

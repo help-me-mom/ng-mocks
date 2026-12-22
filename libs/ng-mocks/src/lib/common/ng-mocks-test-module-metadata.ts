@@ -1,4 +1,4 @@
-import { TestModuleMetadata } from '@angular/core/testing';
+import { TestBed, TestModuleMetadata } from '@angular/core/testing';
 
 import ngMocksUniverse from './ng-mocks-universe';
 
@@ -17,6 +17,22 @@ const optionKeys = [
 
 export const getTestModuleOptions = (): Partial<TestModuleMetadata> =>
   ngMocksUniverse.global.get(testModuleOptionsKey) ?? {};
+
+// Generated wrappers and selector aliases belong to the current render.
+// Only a caller's extra declarations should invalidate the compiled builder.
+const renderModuleKey = 'test-bed:render-module';
+export const isRenderModule = (metadata: TestModuleMetadata) =>
+  ngMocksUniverse.global.get(renderModuleKey) === metadata;
+
+export const configureRenderModule = (declarations: TestModuleMetadata) => {
+  const metadata = { ...getTestModuleOptions(), ...declarations };
+  ngMocksUniverse.global.set(renderModuleKey, metadata);
+  try {
+    TestBed.configureTestingModule(metadata);
+  } finally {
+    ngMocksUniverse.global.delete(renderModuleKey);
+  }
+};
 
 export const rememberTestModuleOptions = (moduleDef: TestModuleMetadata): void => {
   const options: Partial<TestModuleMetadata> = { ...moduleDef };

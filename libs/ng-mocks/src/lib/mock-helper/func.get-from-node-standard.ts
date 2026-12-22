@@ -2,7 +2,7 @@ import { DebugNode } from '@angular/core';
 
 import { AnyType } from '../common/core.types';
 
-import { Node } from './func.get-from-node';
+import { Node, NodeSearch } from './func.get-from-node';
 import funcGetFromNodeScan from './func.get-from-node-scan';
 
 const normalize = (item: any): any => {
@@ -19,7 +19,12 @@ const normalize = (item: any): any => {
   return null;
 };
 
-export default <T>(result: T[], node: (DebugNode & Node) | null | undefined, proto: AnyType<T>): void => {
+export default <T>(
+  result: T[],
+  node: (DebugNode & Node) | null | undefined,
+  proto: AnyType<T>,
+  search?: NodeSearch<T>,
+): void => {
   if (!node || !node._debugContext) {
     return;
   }
@@ -31,6 +36,7 @@ export default <T>(result: T[], node: (DebugNode & Node) | null | undefined, pro
       normalize,
       proto,
       result,
+      search,
     },
     true,
   );

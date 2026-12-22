@@ -14,13 +14,24 @@ import { getGeneratedAccessor } from './helper.mock-accessor';
 import { CustomMockFunction } from './types';
 
 // Mocks and stubs can predate the builder or come from a different package entry.
-const instances = getGlobalState('spy:instances', () => new WeakMap<object, 'mock' | 'stub'>());
+type SpyInstance = 'mock' | 'stub' | Set<string | symbol>;
+const instances = getGlobalState('spy:instances', () => new WeakMap<object, SpyInstance>());
 
-export const registerSpyInstance = (instance: object, kind: 'mock' | 'stub'): void => {
+export const registerSpyInstance = (instance: object, kind: 'mock' | 'stub', key?: string | symbol): void => {
   // Stubbing a generated collection does not give it native storage.
-  if (!instances.has(instance)) {
+  const known = instances.get(instance);
+  if (key !== undefined && known !== 'mock') {
+    const members = known instanceof Set ? known : new Set<string | symbol>();
+    members.add(key);
+    instances.set(instance, members);
+  } else if (!known) {
     instances.set(instance, kind);
   }
+};
+
+export const isMockedMember = (instance: object, key: string | symbol): boolean => {
+  const known = instances.get(instance);
+  return known === 'mock' || (known instanceof Set && known.has(key));
 };
 
 // A subclass can inherit a stub through an ordinary intermediate prototype.
@@ -100,6 +111,10 @@ const isViewReference = (value: object) =>
 type Visitor = (child: unknown) => void;
 
 const visitMembers = (value: object, visit: Visitor, visitAccessor: Visitor): void => {
+  // Binary buffers have an own property for every index. Keep explicit stubs discoverable.
+  if (ArrayBuffer.isView(value) && !instances.has(value)) {
+    return;
+  }
   const { keys, mock, descriptor: getDescriptor } = getSpyMembers(value);
   const declaration = funcIsMock(value) && readMockOf(readField(value, '__ngMocksCtor'));
   // Collection entries have no own descriptors. Bypass any user-defined iteration methods.

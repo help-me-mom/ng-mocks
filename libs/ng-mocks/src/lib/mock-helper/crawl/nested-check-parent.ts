@@ -2,26 +2,54 @@ import { MockedDebugNode } from '../../mock-render/types';
 
 import elDefCompare from './el-def-compare';
 import elDefGetNode from './el-def-get-node';
-import elDefGetParent from './el-def-get-parent';
+import elDefGetParent, { createParentLookup } from './el-def-get-parent';
 
-const detectParent = (node: MockedDebugNode, parent: MockedDebugNode | undefined): MockedDebugNode | undefined => {
-  if (parent) {
+interface ParentLookup {
+  lookup: ReturnType<typeof createParentLookup>;
+  anchors?: Map<unknown, MockedDebugNode>;
+}
+
+export type ParentLookups = Map<Node, ParentLookup>;
+
+const detectParent = (
+  node: MockedDebugNode,
+  parent: MockedDebugNode | undefined,
+  lookups?: ParentLookups,
+): MockedDebugNode | undefined => {
+  if (parent || !node.parent) {
     return parent;
   }
 
-  const expected = elDefGetParent(node);
-  const currentParent = node.parent ? elDefGetNode(node.parent) : undefined;
-  if (node.parent && elDefCompare(expected, currentParent)) {
-    return node.parent;
+  const host = node.parent;
+  // Several CSS matches can start separate crawls under one projection host.
+  let group = lookups?.get(host.nativeNode);
+  if (lookups && !group) {
+    group = { lookup: createParentLookup(undefined, false) };
+    lookups.set(host.nativeNode, group);
   }
-  for (const childNode of node.parent?.childNodes || []) {
+  const expected = (group?.lookup ?? elDefGetParent)(node);
+  if (!expected) {
+    return undefined;
+  }
+  if (elDefCompare(expected, elDefGetNode(host))) {
+    return host;
+  }
+  if (group?.anchors) {
+    return group.anchors.get(expected);
+  }
+  const anchors = group ? new Map<unknown, MockedDebugNode>() : undefined;
+  for (const childNode of host.childNodes || []) {
     const childElDef = elDefGetNode(childNode);
-    if (elDefCompare(expected, childElDef)) {
+    if (anchors) {
+      anchors.set(childElDef, childNode);
+    } else if (elDefCompare(expected, childElDef)) {
       return childNode;
     }
   }
-
-  return undefined;
+  if (group) {
+    group.anchors = anchors;
+  }
+  return anchors?.get(expected);
 };
 
 export default ((): typeof detectParent => detectParent)();

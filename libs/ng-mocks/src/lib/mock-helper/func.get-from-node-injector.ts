@@ -21,7 +21,8 @@ import helperExtractPropertyDescriptor from '../mock-service/helper.extract-prop
 import { unwrapNode } from './crawl/el-def-get-node';
 import { getDeclaredParent } from './crawl/el-def-get-parent';
 import nestedCheckParent from './crawl/nested-check-parent';
-import { Node } from './func.get-from-node';
+import { Node, NodeSearch } from './func.get-from-node';
+import { addInstance } from './func.get-from-node-scan';
 import getLocalInstance from './func.is-local-instance';
 import { getIvyDirectives } from './func.parse-provider-tokens-directives';
 
@@ -289,7 +290,14 @@ const matchesParent = (
     registered,
     optionalPipe,
     mode,
-  }: { injector: Injector; registered: unknown[] | undefined; optionalPipe: boolean; mode: 'all' | 'first' },
+    search,
+  }: {
+    injector: Injector;
+    registered: unknown[] | undefined;
+    optionalPipe: boolean;
+    mode: 'all' | 'first';
+    search?: NodeSearch;
+  },
 ): boolean => {
   // Looking up the native container creates its anchor. Probing a parent
   // would insert an unrelated comment into the DOM.
@@ -301,8 +309,9 @@ const matchesParent = (
     return false;
   }
 
-  // A DOM parent skips ng-container and the anchors of embedded views.
-  const parent = node.nativeNode ? nestedCheckParent(node, undefined) : undefined;
+  // The crawl knows each child's parent. A fallback probe of the container
+  // itself can use the same sibling lookup to find the container's parent.
+  const parent = node.nativeNode ? nestedCheckParent(node, search?.parent, search?.rootParents) : undefined;
   const scope = registered && parent?.nativeNode.nodeName === '#comment' ? getContainerScope(node, parent) : undefined;
   if (parent && scope?.declared) {
     const tokens = parent.providerTokens;
@@ -339,6 +348,7 @@ export default <T>(
   node: DebugNode & Node,
   proto: AnyDeclaration<T>,
   mode: 'all' | 'first' = 'all',
+  search?: NodeSearch,
 ): void => {
   const injector = node.injector;
   if (!injector || injector.constructor.name === 'NullInjector') {
@@ -380,13 +390,15 @@ export default <T>(
   if (instance === notFoundValue || (!registered && proto === ViewContainerRef && instance === null)) {
     return;
   }
-  if (matchesParent(node, proto, instance, { injector, registered, optionalPipe, mode })) {
+  if (matchesParent(node, proto, instance, { injector, registered, optionalPipe, mode, search })) {
     return;
   }
 
   // Distinct node providers can supply the same token value.
   const token = typeof proto === 'string' || isNgDef(proto, 't');
-  if (token || result.indexOf(instance) === -1) {
+  if (token) {
     result.push(instance);
+  } else {
+    addInstance(result, instance, mode === 'all' ? search : undefined);
   }
 };

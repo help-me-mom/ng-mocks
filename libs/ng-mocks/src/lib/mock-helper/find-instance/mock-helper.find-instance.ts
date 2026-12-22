@@ -4,7 +4,7 @@ import { Type } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
 import mockHelperCrawl from '../crawl/mock-helper.crawl';
 import mockHelperFind from '../find/mock-helper.find';
-import funcGetFromNode, { isContainerProvider } from '../func.get-from-node';
+import funcGetFromNode, { createViewSearch, isContainerProvider } from '../func.get-from-node';
 import funcGetLastFixture from '../func.get-last-fixture';
 import funcParseFindArgs from '../func.parse-find-args';
 import funcParseFindArgsName from '../func.parse-find-args-name';
@@ -31,17 +31,18 @@ export default <T>(...args: any[]): T => {
   const result: T[] = [];
   const fixture = funcGetLastFixture();
   if (fixture || scoped) {
+    const views = createViewSearch<T>();
     mockHelperCrawl(
       mockHelperFind(fixture, el, undefined),
       (node, parent) => {
-        funcGetFromNode(result, node, declaration, 'first');
+        funcGetFromNode(result, node, declaration, 'first', { parent, views });
         // A module-level undefined is a fallback. A child can still supply
         // a concrete value, for example a form control's NG_VALUE_ACCESSOR.
         if (result.length > 0 && result[0] === undefined && node.providerTokens.indexOf(declaration) === -1) {
           notFoundValue = result.pop();
         }
         if (result.length === 0 && isContainerProvider(node, parent, declaration)) {
-          funcGetFromNode(result, parent, declaration, 'first');
+          funcGetFromNode(result, parent, declaration, 'first', { views });
         }
 
         return result.length > 0;

@@ -4,12 +4,14 @@ import * as angularCore from '@angular/core';
 import helperMockService from '../mock-service/helper.mock-service';
 
 import coreForm from './core.form';
+import { AnyType } from './core.types';
 import getViewEngineProvider, { getElementDefinition } from './func.get-view-engine-provider';
 import {
   MockAsyncValidatorProxy,
   MockControlValueAccessorProxy,
   MockValidatorProxy,
 } from './mock-control-value-accessor-proxy';
+import { getTemplateMiddleware } from './ng-mocks-template-overrides';
 
 const setValueAccessor = (instance: any, ngControl?: any) => {
   if (ngControl && !ngControl.valueAccessor && instance.__ngMocksConfig.setControlValueAccessor) {
@@ -61,13 +63,17 @@ const extractUniqueProxies = (proxies: any[]): any[] => {
   return result;
 };
 
+// A generated selector inherits the proxy factory of the original mock.
+const ownsProxy = (target: AnyType<unknown> | undefined, ctor: AnyType<unknown>) =>
+  target === ctor || (!!target && getTemplateMiddleware(target) === ctor);
+
 // connecting to NG_VALUE_ACCESSOR
 const installValueAccessor = (accessors: any[], instance: any) => {
   for (const valueAccessor of accessors) {
     if (
       !(valueAccessor instanceof MockControlValueAccessorProxy) ||
       valueAccessor.instance ||
-      valueAccessor.target !== instance.__ngMocksCtor
+      !ownsProxy(valueAccessor.target, instance.__ngMocksCtor)
     ) {
       continue;
     }
@@ -87,7 +93,7 @@ const installValidator = (validators: any[], instance: any) => {
     if (
       (validator instanceof MockValidatorProxy || validator instanceof MockAsyncValidatorProxy) &&
       !validator.instance &&
-      validator.target === instance.__ngMocksCtor
+      ownsProxy(validator.target, instance.__ngMocksCtor)
     ) {
       validator.instance = instance;
       helperMockService.mock(instance, 'registerOnValidatorChange');

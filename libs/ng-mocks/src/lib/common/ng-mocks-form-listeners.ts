@@ -3,13 +3,13 @@ import type { NgControl, NgModel } from '@angular/forms';
 
 import { getAccessorOwner } from '../mock-render/func.binding';
 import helperCreateClone from '../mock-service/helper.create-clone';
-import helperExtractPropertyDescriptor from '../mock-service/helper.extract-property-descriptor';
 
 import coreDefineProperty from './core.define-property';
 import coreForm from './core.form';
 import { isReference, readField } from './core.helpers';
 import { MockControlValueAccessorProxy } from './mock-control-value-accessor-proxy';
 import {
+  captureFormCallbacks,
   formEvents,
   getListeners,
   Listener,
@@ -22,7 +22,7 @@ import {
   writes,
 } from './ng-mocks-form-events';
 import { listenerFields } from './ng-mocks-form-fields';
-import { originals, replaceMethod, replaceProperty } from './ng-mocks-form-overrides';
+import { observeControlChanges } from './ng-mocks-form-outputs';
 import { getPendingFactories, getProviderStart } from './ng-mocks-runtime-inject-declaration';
 import { getGlobalState } from './ng-mocks-universe';
 
@@ -108,11 +108,13 @@ const observeMethod = (target: object, key: AccessorMethod, restore: Restorers) 
     if (pending.size === 0 || !isReference(this) || abandoned.has(this)) {
       return register.apply(this, args);
     }
+    const rememberCallbacks = events && captureFormCallbacks(this, register);
     const apply = () => register.apply(this, args);
     const host = events && accessorEffects.hosts.get(this);
     const run = host ? () => host(apply, args[0]) : apply;
     const result =
       key === 'registerOnValidatorChange' ? observeListeners(new Set(), run) : observeSetupListeners(this, run, events);
+    rememberCallbacks?.();
     // Angular can clean up and reconnect a control in the same update.
     // Follow the method left by cleanup until the new callbacks are registered.
     if (events && (getAccessorOwner(this, key) !== owner || readField(owner, key) !== wrapper)) {
@@ -148,99 +150,6 @@ const observeMethod = (target: object, key: AccessorMethod, restore: Restorers) 
     Object.defineProperty(owner, key, { value: wrapper });
   }
   retain(restore);
-};
-
-type OutputHandler = (...values: unknown[]) => unknown;
-const outputMethods = ['next', 'error', 'complete'] as const;
-const isOutputHandler = (value: unknown): value is OutputHandler => typeof value === 'function';
-
-// A parent's output handler can register a preview on the same input.
-// Keep those listeners outside the accessor's setup and cleanup groups.
-const outputHandler = (handle: OutputHandler, forwarded?: object, observer?: object) =>
-  function (this: unknown, ...values: unknown[]) {
-    // Older RxJS uses a context with its own unsubscribe method.
-    const context = this === forwarded ? observer : this;
-    return observeListeners(
-      new Set(),
-      () => handle.apply(context, values),
-      () => false,
-    );
-  };
-
-// Keep the subscriber identity and teardown list. EventEmitter binds these
-// methods during subscribe, and an operator can deliver a value on completion.
-const observeSubscriber = (subscriber: object) => {
-  for (const key of outputMethods) {
-    const method = helperExtractPropertyDescriptor(subscriber, key)?.value;
-    if (isOutputHandler(method)) {
-      replaceMethod(subscriber, key, helperCreateClone(method, undefined, undefined, outputHandler(method)));
-    }
-  }
-};
-
-// Some Subscribables return only an unsubscribe handle. Forward the observer's
-// callbacks with the original receiver, including handlers replaced after setup.
-const outputObserver = (observer: object) => {
-  // A Subject is also an observer and has unsubscribe, but no teardown list.
-  if ('add' in observer && 'unsubscribe' in observer) {
-    observeSubscriber(observer);
-    return observer;
-  }
-  const forwarded = Object.create(observer);
-  for (const key of outputMethods) {
-    if (key in observer) {
-      Object.defineProperty(forwarded, key, {
-        get: () => {
-          const method = (observer as Partial<Record<typeof key, unknown>>)[key];
-          return isOutputHandler(method) ? outputHandler(method, forwarded, observer) : method;
-        },
-      });
-    }
-  }
-  return forwarded;
-};
-
-const observeOutput = (output: unknown) => {
-  const subscribe = helperExtractPropertyDescriptor(output, 'subscribe')?.value;
-  if (isReference(output) && typeof subscribe === 'function' && !originals.get(output)?.has('subscribe')) {
-    replaceMethod(
-      output,
-      'subscribe',
-      helperCreateClone(subscribe, undefined, undefined, function (this: object, ...args: unknown[]) {
-        const handle = args[0];
-        if (handle && typeof handle === 'object') {
-          args[0] = outputObserver(handle);
-        } else {
-          // Positional subscribe can omit next and supply only error or complete.
-          for (let index = 0; index < args.length && index < outputMethods.length; index += 1) {
-            const callback = args[index];
-            if (isOutputHandler(callback)) {
-              args[index] = outputHandler(callback);
-            }
-          }
-        }
-        return subscribe.apply(this, args);
-      }),
-    );
-  }
-};
-
-export const observeFormOutput = (instance: object, key: string) => {
-  const descriptor = helperExtractPropertyDescriptor(instance, key);
-  const get = descriptor?.get;
-  if (get) {
-    // Let Angular decide whether to read the output at all.
-    replaceProperty(instance, key, {
-      ...descriptor,
-      get() {
-        const output = get.call(this);
-        observeOutput(output);
-        return output;
-      },
-    });
-  } else {
-    observeOutput(descriptor?.value);
-  }
 };
 
 const observeWrites = (target: object) => {
@@ -294,6 +203,7 @@ export const observeAccessor = (accessor: unknown, setup: () => void, deferred =
     // Even a synchronous registration can replace its handlers later.
     // Only the selected accessor can claim its callbacks and cleanup handles.
     if (isAccessor(accessor)) {
+      observeControlChanges(control);
       const host = accessorEffects.elements.get(control) ?? accessorEffects.elements.get(accessor);
       observeAsyncSetup(accessor, assignRemovers, host);
     }
@@ -307,7 +217,10 @@ export const observeAccessor = (accessor: unknown, setup: () => void, deferred =
       };
       writes.add(cancel);
       void Promise.resolve().then(() => {
-        writes.delete(cancel);
+        // NgForm attaches the parent group after the directive's synchronous setup.
+        if (writes.delete(cancel) && isAccessor(accessor)) {
+          observeControlChanges(control);
+        }
         // A rename can queue more than one setup on this accessor.
         if (abandoned.get(accessor) === cancel) {
           abandoned.delete(accessor);
@@ -464,13 +377,16 @@ const observeGroupUpdates = () => {
           locked.push(accessor);
         }
       }
-      if (locked.length === 0) {
-        return update.call(this);
-      }
       // The update can dispose the initial listener and register its replacement.
       const removers: Removers = new Map();
-      const result = observeListeners(new Set(), () => update.call(this), undefined, removers);
+      const result =
+        locked.length === 0
+          ? update.call(this)
+          : observeListeners(new Set(), () => update.call(this), undefined, removers);
       assignRemaining(locked, removers, setupListeners);
+      for (const directive of this.directives) {
+        observeControlChanges(directive);
+      }
       return result;
     } finally {
       release(restore);

@@ -94,28 +94,41 @@ const getExistingMockModule = (ngModule: Type<any>, isRootModule: boolean): Type
   return undefined;
 };
 
-// A provider override can keep the original module if Angular still sees the same declarations and imports.
-const getProviderOverride = (original: NgModule, resolved: NgModule): NgModule | undefined => {
+// Keep the injector scope when no declaration changes owners.
+const getModuleOverride = (original: NgModule, resolved: NgModule): NgModule | undefined => {
   const override: NgModule = { providers: resolved.providers };
+  let removed = false;
   for (const key of ['declarations', 'imports', 'exports'] as const) {
     const before = flatten<unknown>(original[key] ?? []);
     const after = flatten<unknown>(resolved[key] ?? []);
-    if (before.length !== after.length) {
-      return undefined;
-    }
-    for (let index = 0; index < before.length; index += 1) {
-      const entry = resolveModuleEntry(before[index]);
-      if (before[index] === after[index] || entry.value === after[index]) {
+    let index = 0;
+    for (const item of before) {
+      const entry = resolveModuleEntry(item);
+      if (key !== 'declarations' && before.length > after.length && ngMocksUniverse.isExcludedDef(entry.token)) {
+        removed = true;
+        if (key === 'imports') {
+          override.imports = resolved.imports ?? [];
+        } else {
+          override.exports = resolved.exports ?? [];
+        }
+        continue;
+      }
+      const current = after[index];
+      index += 1;
+      if (item === current || entry.value === current) {
         continue;
       }
       // Changing a wrapper's providers keeps its module in the same scope.
-      if (key !== 'imports' || !entry.wrapper || entry.token !== resolveModuleEntry(after[index]).token) {
+      if (key !== 'imports' || !entry.wrapper || !current || entry.token !== resolveModuleEntry(current).token) {
         return undefined;
       }
       override.imports = resolved.imports;
     }
+    if (index !== after.length) {
+      return undefined;
+    }
   }
-  return override;
+  return removed && removedReplacementOwner(original, resolved) ? undefined : override;
 };
 
 const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>, previous?: Type<unknown>): Type<any> => {
@@ -125,17 +138,21 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>, previous?
 
   const keep = ngMocksUniverse.flags.has('skipMock');
   const policy = keep && ngMocksUniverse.config.get(ngModule)?.__ngMocksKeepModule;
+  const canOverride = keep && (policy || ngMocksUniverse.config.has('ngMocksModuleDefinitions'));
   const metadata = coreReflectModuleResolve(ngModule);
   const retained = keep ? getRetainedModule(ngModule, metadata) : undefined;
   // Resolve the active scope against the selected mocks before restoring additional providers.
   const original = retained ? (policy ? retained.original : retained.active) : metadata;
   const [changed, ngModuleDef, resolutions] = mockNgDef(original, ngModule);
+  // Angular still checks declarations on the original imports after a TestBed removal.
+  const removedOwner = retained && removedReplacementOwner(metadata, retained.active);
   let selected = ngModule;
   const override =
     (changed || retained?.restore) &&
-    policy &&
+    canOverride &&
+    !removedOwner &&
     // TestBed must still be able to override a parent after a child import changes.
-    (getProviderOverride(original, ngModuleDef) ?? ((policy === true || retained) && ngModuleDef));
+    (getModuleOverride(original, ngModuleDef) ?? (policy && (policy === true || retained) && ngModuleDef));
   if (retained && policy) {
     markProviders(retained.addedProviders);
     restoreModuleProviders(ngModuleDef, retained.addedProviders, override || undefined);
@@ -146,6 +163,9 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>, previous?
   }
   if (override) {
     // Module-scoped services and later TestBed overrides require the original import.
+    if (retained) {
+      appliedModuleOverrides.set(override, retained.queue.length);
+    }
     ngMocksUniverse.configInstance.set(ngModule, {
       ...ngMocksUniverse.configInstance.get(ngModule),
       __ngMocksOverride: override,
@@ -156,7 +176,7 @@ const detectMockModule = (ngModule: Type<any>, mockModule?: Type<any>, previous?
     const pending = previous && retained?.queue.slice(appliedModuleOverrides.get(previous) ?? 0);
     if (previous && previous !== ngModule && sameModuleLists(previous, ngModuleDef, pending)) {
       selected = previous;
-    } else if (changed || (retained && removedReplacementOwner(metadata, retained.active))) {
+    } else if (changed || removedOwner) {
       selected = extendClass(keep ? ngModule : Mock);
       NgModule(ngModuleDef)(selected);
       decorateMock(selected, ngModule);

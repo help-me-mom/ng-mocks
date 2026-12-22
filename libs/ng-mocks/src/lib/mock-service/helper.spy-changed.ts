@@ -9,6 +9,7 @@ import { setSetting, settingsChanged, snapshotSettings } from './helper.spy-sett
 type UseOriginal = (nativeMatch: boolean) => boolean;
 interface Plan {
   revision: number;
+  fallback?: { implementation: unknown };
   customFactory?: boolean;
   matches?: Set<Plan>;
   strategies?: Set<object>;
@@ -16,6 +17,26 @@ interface Plan {
 }
 const plans = getGlobalState('mock:plans', () => new WeakMap<object, Plan>());
 export const customSpyFactories = getGlobalState('mock:customSpyFactories', () => new WeakMap<object, true>());
+
+// Vitest exposes the next queued implementation. Capture the default before the first
+// one-time return and follow later changes without calling the provider.
+const rememberFallback = (spy: object, plan: Plan, key: string, value: unknown) => {
+  if (key === 'mockImplementationOnce' && !plan.fallback && !Object.getOwnPropertyDescriptor(spy, 'mock')?.set) {
+    const read = readField(spy, 'getMockImplementation');
+    if (typeof read === 'function') {
+      plan.fallback = { implementation: read.call(spy) };
+    }
+  } else if (key === 'mockImplementation' && plan.fallback) {
+    plan.fallback = { implementation: value };
+  } else if (key === 'mockReset' || key === 'withImplementation') {
+    plan.fallback = undefined;
+  }
+};
+
+const readImplementation = (source: object, read: unknown) => {
+  const fallback = plans.get(source)?.fallback;
+  return fallback ? fallback.implementation : typeof read === 'function' ? read.call(source) : undefined;
+};
 
 const observePlan = (spy: object, methods: string[]): Plan => {
   const previous = plans.get(spy);
@@ -32,6 +53,8 @@ const observePlan = (spy: object, methods: string[]): Plan => {
     Object.defineProperty(spy, key, {
       value(this: unknown, ...args: unknown[]) {
         const revision = plan.revision;
+        const fallback = plan.fallback;
+        rememberFallback(spy, plan, key, args[0]);
         plan.revision += 1;
         const result = configure.apply(this, args);
         // Callers can keep the returned strategy and change it after injection.
@@ -62,6 +85,7 @@ const observePlan = (spy: object, methods: string[]): Plan => {
         // Jest and Vitest restore the previous plan when the callback completes.
         const restore = (value: unknown) => {
           plan.revision = revision;
+          plan.fallback = fallback;
           return value;
         };
         return typeof result?.then === 'function' ? result.then(restore) : restore(result);
@@ -93,7 +117,7 @@ const snapshotImplementation = (source: object, owner = source) => {
         } finally {
           // A call consumes the queued implementation exposed by Vitest even when it throws.
           if (typeof implementation === 'function') {
-            current = implementation.call(source);
+            current = readImplementation(source, implementation);
           }
         }
       }
@@ -102,7 +126,7 @@ const snapshotImplementation = (source: object, owner = source) => {
   };
   const implementation = readField(source, 'getMockImplementation');
   if (readField(source, '_isMockFunction') === true && typeof implementation === 'function') {
-    const current = implementation.call(source);
+    const current = readImplementation(source, implementation);
     const readName = readField(source, 'getMockName');
     const name = typeof readName === 'function' ? readName.call(source) : undefined;
     return (target: object, useOriginal?: UseOriginal) => {
@@ -116,7 +140,9 @@ const snapshotImplementation = (source: object, owner = source) => {
         rename.call(target, name);
       }
       const configure = readField(target, 'mockImplementation');
-      const fallback = localDefault(target, current, useOriginal);
+      // Jest falls through to the current default when an argument match has been reset.
+      // A forwarding function on an empty match would hide a child's new default.
+      const fallback = source === owner || current ? localDefault(target, current, useOriginal) : undefined;
       if (fallback && typeof configure === 'function') {
         configure.call(target, fallback);
       }
@@ -191,6 +217,24 @@ export const observeStubPlan = (value: unknown, factory?: object) => {
   }
 };
 
+declare const ngMocksJestEsm: typeof jest;
+const unnamedJestSpy = 'jest.fn()';
+let registrySpy: { getMockName(): string } | undefined;
+
+// Only resetAllMocks removes configured names. clearAllMocks also clears call history.
+// Watch one private name per registry without renaming or calling the supplied spy.
+const trackRegistryReset = () => {
+  const runner = typeof jest === 'undefined' ? typeof ngMocksJestEsm !== 'undefined' && ngMocksJestEsm : jest;
+  if (!runner) {
+    return undefined;
+  }
+  if (!registrySpy || registrySpy.getMockName() === unnamedJestSpy) {
+    registrySpy = runner.fn().mockName('ng-mocks');
+  }
+  const marker = registrySpy;
+  return () => marker.getMockName() === unnamedJestSpy;
+};
+
 export const spyChanged = (value: unknown) => {
   if (!isStub(value)) {
     return undefined;
@@ -217,12 +261,13 @@ export const spyChanged = (value: unknown) => {
     const readName = readField(value, 'getMockName');
     const name = typeof readName === 'function' ? () => readName.call(value) : undefined;
     const initialName = name?.();
+    const reset = persistent && initialName === unnamedJestSpy ? trackRegistryReset() : undefined;
     const matches = new Map<Plan, number>();
     for (const match of plan.matches ?? []) {
       matches.set(match, match.revision);
     }
     return () => {
-      if (name?.() !== initialName || persistent?.() !== current) {
+      if (name?.() !== initialName || persistent?.() !== current || reset?.()) {
         return true;
       }
       for (const [match, initial] of matches) {

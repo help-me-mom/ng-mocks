@@ -20,13 +20,8 @@ const keyMap: Record<string, ReturnType<typeof standardKey> & Partial<KeyboardEv
     location: 1,
     which: 17,
   },
-  delete: standardKey('Delete', 46),
-  dot: standardKey('.', 190, 'Period'),
-  end: standardKey('End', 35),
   enter: standardKey('Enter', 13),
   esc: standardKey('Escape', 27),
-  home: standardKey('Home', 36),
-  insert: standardKey('Insert', 45),
   meta: {
     code: 'MetaLeft',
     key: 'Meta',
@@ -34,8 +29,6 @@ const keyMap: Record<string, ReturnType<typeof standardKey> & Partial<KeyboardEv
     metaKey: true,
     which: 91,
   },
-  pagedown: standardKey('PageDown', 34),
-  pageup: standardKey('PageUp', 33),
   shift: {
     code: 'ShiftLeft',
     key: 'Shift',
@@ -46,10 +39,9 @@ const keyMap: Record<string, ReturnType<typeof standardKey> & Partial<KeyboardEv
   space: standardKey(' ', 32, 'Space'),
   tab: standardKey('Tab', 9),
 };
-keyMap.escape = keyMap.esc;
 
 // Keep the legacy F1–F12 shortcuts on custom events. Leave other dotted names intact.
-export const customShortcutKeys = new Set(Object.keys(keyMap));
+const customShortcutKeys = new Set(Object.keys(keyMap));
 for (let f = 1; f <= 24; f += 1) {
   const name = `f${f}`;
   keyMap[name] = standardKey(`F${f}`, f + 111);
@@ -57,6 +49,14 @@ for (let f = 1; f <= 24; f += 1) {
     customShortcutKeys.add(name);
   }
 }
+keyMap.delete = standardKey('Delete', 46);
+keyMap.dot = standardKey('.', 190, 'Period');
+keyMap.end = standardKey('End', 35);
+keyMap.escape = keyMap.esc;
+keyMap.home = standardKey('Home', 36);
+keyMap.insert = standardKey('Insert', 45);
+keyMap.pagedown = standardKey('PageDown', 34);
+keyMap.pageup = standardKey('PageUp', 33);
 keyMap.audiovolumemute = standardKey('AudioVolumeMute', 173);
 keyMap.audiovolumedown = standardKey('AudioVolumeDown', 174);
 keyMap.audiovolumeup = standardKey('AudioVolumeUp', 175);
@@ -79,6 +79,9 @@ keyMap.pause = standardKey('Pause', 19);
 keyMap.printscreen = standardKey('PrintScreen', 44);
 keyMap.scrolllock = standardKey('ScrollLock', 145);
 
+export const isCustomShortcutKey = (name: string, modified: boolean) =>
+  modified ? Object.prototype.hasOwnProperty.call(keyMap, name) : customShortcutKeys.has(name);
+
 export const getKey = (key: string) => {
   // Angular matches named shortcuts case-insensitively. A single character keeps its case.
   const name = key.toLowerCase();
@@ -97,22 +100,24 @@ export const getKey = (key: string) => {
 // Angular's code modifier matches the physical key independently of the keyboard layout.
 const codes = new Map<string, ReturnType<typeof standardKey>>();
 codes.set('esc', keyMap.esc);
-const physical = (code: string, key: string, which: number, location = 0) => {
-  codes.set(code.toLowerCase(), { code, key, location, which });
+const punctuation = (code: string, key: string, which: number) => {
+  keyMap[key] = standardKey(key, which, code);
 };
 // Default US layout. A payload can override the character on other layouts.
-physical('Semicolon', ';', 186);
-physical('Equal', '=', 187);
-physical('Comma', ',', 188);
-physical('Minus', '-', 189);
-physical('Slash', '/', 191);
-physical('Backquote', '`', 192);
-physical('BracketLeft', '[', 219);
-physical('Backslash', '\\', 220);
-physical('BracketRight', ']', 221);
-physical('Quote', "'", 222);
+punctuation('Semicolon', ';', 186);
+punctuation('Equal', '=', 187);
+punctuation('Comma', ',', 188);
+punctuation('Minus', '-', 189);
+punctuation('Slash', '/', 191);
+punctuation('Backquote', '`', 192);
+punctuation('BracketLeft', '[', 219);
+punctuation('Backslash', '\\', 220);
+punctuation('BracketRight', ']', 221);
+punctuation('Quote', "'", 222);
 
-const keypad = (code: string, key: string, which: number) => physical(code, key, which, 3);
+const keypad = (code: string, key: string, which: number) => {
+  codes.set(code.toLowerCase(), { code, key, location: 3, which });
+};
 keypad('NumpadEnter', 'Enter', 13);
 keypad('NumpadEqual', '=', 0);
 keypad('NumpadMultiply', '*', 106);

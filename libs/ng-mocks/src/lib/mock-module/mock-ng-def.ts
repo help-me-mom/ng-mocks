@@ -15,7 +15,7 @@ import markExported from '../mock/mark-exported';
 
 import createResolvers from './create-resolvers';
 import getReplacementModule, { findReplacementOwner, sharedReplacement } from './get-replacement-module';
-import markProviders from './mark-providers';
+import markProviders, { omittedMultiProviders } from './mark-providers';
 
 const resolveList = (
   data: unknown[],
@@ -191,8 +191,15 @@ const processMeta = <
           : undefined;
       if (list?.length) {
         const origins: ModuleEntries | undefined = grouped ? [] : undefined;
-        const select = key === 'viewProviders' ? (input: unknown) => resolveProvider(input, true) : callback;
+        const omittedMulti = owner && key === 'providers' ? new Set<unknown>() : undefined;
+        const select =
+          callback === resolveProvider
+            ? (input: unknown) => resolveProvider(input, key === 'viewProviders', omittedMulti)
+            : callback;
         const resolved = resolveList(inputs, select, entries, origins);
+        if (omittedMulti?.size) {
+          omittedMultiProviders.set(resolved, omittedMulti);
+        }
         if (origins) {
           moduleEntries.set(resolved, origins);
         }

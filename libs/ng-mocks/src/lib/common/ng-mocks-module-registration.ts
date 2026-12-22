@@ -39,8 +39,8 @@ const getMocks = (source: Type<unknown>, declarations: ReadonlySet<Type<unknown>
   return nested ? new Map([...nested, ...mocks]) : mocks;
 };
 
-// Each generated class can already include some of the overrides in the current TestBed.
-export const appliedModuleOverrides = getGlobalState('module:applied', () => new Map<Type<unknown>, number>());
+// Generated classes and kept module metadata can include earlier TestBed overrides.
+export const appliedModuleOverrides = getGlobalState('module:applied', () => new Map<object, number>());
 
 // Metadata may have been built before a TestBed override was queued.
 const forwardPending = (
@@ -111,7 +111,8 @@ export const applyModuleOverride = (
   const active = lists && mocks ? selectedOverride(override, mocks) : override;
   const result = apply(source, active);
   if (current && current.override === override) {
-    const module = getModuleReplays(source, override.set!, queue);
+    const fields = override.set!;
+    const module = getModuleReplays(source, fields, queue, appliedModuleOverrides.get(fields) ?? 0, mocks);
     current.lists = module.lists;
     // Repeated TestBed configurations must remap the latest imports.
     if (module.lists) {

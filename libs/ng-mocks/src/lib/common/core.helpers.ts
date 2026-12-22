@@ -40,8 +40,11 @@ export const getInputSignalNode = (value: unknown) => {
 };
 
 // Looking for a late token must not invoke application getters.
+export const readProviderToken = (entry: unknown) =>
+  entry && typeof entry === 'object' ? readField(entry, 'provide') : entry;
+
 export const forwardedProvider = (entry: unknown) => {
-  const token = entry && typeof entry === 'object' ? readField(entry, 'provide') : entry;
+  const token = readProviderToken(entry);
   return isForwardReference(token) ? token : undefined;
 };
 
@@ -64,6 +67,20 @@ export const ownKeys = (value: object) => [
 export const getTestBedInjector = () => {
   const bed = getTestBed() as { _testModuleRef?: { injector: Injector }; _moduleRef?: { injector: Injector } };
   return (bed._testModuleRef ?? bed._moduleRef)?.injector;
+};
+
+export const getTestBedDeclarations = (): unknown[] => {
+  const bed = getTestBed() as {
+    _compiler?: { declarations: unknown[] };
+    declarations?: unknown[];
+    _declarations?: unknown[];
+  };
+  return bed._compiler?.declarations ?? bed.declarations ?? bed._declarations ?? [];
+};
+
+export const getTestBedImports = (): unknown[] => {
+  const instance = getTestBed() as TestBed & { _imports?: unknown[]; _compiler?: { imports: unknown[] } };
+  return instance._imports ?? instance._compiler?.imports ?? [];
 };
 
 export const getTestBedProviders = (testBed: TestBed = getTestBed()): unknown[] | undefined => {
@@ -144,20 +161,35 @@ export const getDependencyList = (deps: unknown[], references?: Map<unknown, unk
   return copy;
 };
 
-const extractDependencyArray = (deps: any[], set: Set<any>, references?: Map<unknown, unknown>): void => {
+type DependencyFilter = (token: unknown, flags: unknown[]) => boolean;
+
+const extractDependencyArray = (
+  deps: any[],
+  set: Set<any>,
+  references?: Map<unknown, unknown>,
+  include?: DependencyFilter,
+): void => {
   for (let index = 0; index < deps.length; index += 1) {
     const flag = deps[index];
     const name = getDependencyFlag(flag);
     if (name === 'Optional' || name === 'SkipSelf' || name === 'Self') {
       continue;
     }
-    set.add(resolveForwardRef(name === 'Inject' ? flag.token : flag, references));
+    const token = resolveForwardRef(name === 'Inject' ? flag.token : flag, references);
+    if (!include || include(token, deps)) {
+      set.add(token);
+    }
   }
 };
 
 // Accepts an array of dependencies from providers, skips injections flags,
 // and adds the providers to the set.
-export const extractDependency = (deps: any[], set?: Set<any>, references?: Map<unknown, unknown>): void => {
+export const extractDependency = (
+  deps: any[],
+  set?: Set<any>,
+  references?: Map<unknown, unknown>,
+  include?: DependencyFilter,
+): void => {
   if (!set) {
     return;
   }
@@ -169,7 +201,7 @@ export const extractDependency = (deps: any[], set?: Set<any>, references?: Map<
       set.add(dep);
       continue;
     }
-    extractDependencyArray(getDependencyList(dep, references), set, references);
+    extractDependencyArray(getDependencyList(dep, references), set, references, include);
   }
 };
 

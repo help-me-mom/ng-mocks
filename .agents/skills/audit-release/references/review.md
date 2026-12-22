@@ -52,7 +52,9 @@ revisions, repository rules and assigned surface. Adapt this request for each re
 
 Require evidence from Angular behavior, documented usage or an established ng-mocks contract.
 Accept hidden bugs reachable through ordinary calls. Reject invented provider recipes or a failure
-that requires replacing private framework state. Record the reason and return it to the reporter.
+that requires replacing private framework state. Leave artificial restrictions such as freezing a
+test spy out of the audit. Preserve existing regression tests. Record the reason for an exclusion
+and return it to the reporter before opening a decision issue or changing the implementation.
 Use the [issue workflow](../../triage-issue/SKILL.md) for a focused investigation. Follow
 [test style](../../../../AGENTS.md#test-style) for existing assertions and new regressions.
 

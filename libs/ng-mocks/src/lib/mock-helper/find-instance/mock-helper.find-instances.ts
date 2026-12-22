@@ -3,10 +3,11 @@ import { getTestBed } from '@angular/core/testing';
 
 import { Type } from '../../common/core.types';
 import { getSourceOfMock } from '../../common/func.get-source-of-mock';
-import { isNgDef } from '../../common/func.is-ng-def';
-import mockHelperCrawl from '../crawl/mock-helper.crawl';
+import nestedCheck from '../crawl/nested-check';
+import { ChildGroups } from '../crawl/nested-check-children';
+import { ParentLookups } from '../crawl/nested-check-parent';
 import mockHelperFindAll from '../find/mock-helper.find-all';
-import funcGetFromNode, { isContainerProvider } from '../func.get-from-node';
+import funcGetFromNode, { createViewSearch, isContainerProvider } from '../func.get-from-node';
 import funcGetLastFixture from '../func.get-last-fixture';
 import funcParseFindArgs from '../func.parse-find-args';
 
@@ -21,31 +22,36 @@ export default <T>(...args: any[]): T[] => {
   const declaration: Type<T> = getSourceOfMock(sel);
   const result: T[] = [];
   const scanned = new Set<any>();
-  // Many elements can share a view. Only reuse a scan when the view contained no candidate at all.
-  const emptyViews = isNgDef(declaration, 'd') || isNgDef(declaration, 'c') ? new Set<object>() : undefined;
   const traversed = new Set<DebugNode>();
   const fixture = funcGetLastFixture();
   if (fixture || scoped) {
     const elements = mockHelperFindAll(fixture, el, undefined);
+    const groups: ChildGroups = new Map();
+    const views = createViewSearch<T>();
+    const instances = new Set<unknown>();
+    const rootParents: ParentLookups | undefined = elements.length > 1 ? new Map() : undefined;
     for (const element of elements) {
       if (traversed.has(element)) {
         continue;
       }
-      mockHelperCrawl(
+      nestedCheck(
         element,
+        undefined,
         (node, parent) => {
           // Parent fallback probes do not traverse the parent's subtree.
           traversed.add(node);
           if (!scanned.has(node)) {
-            funcGetFromNode(result, node, declaration, 'all', emptyViews);
+            funcGetFromNode(result, node, declaration, 'all', { instances, parent, views });
             scanned.add(node);
           }
           if (isContainerProvider(node, parent, declaration) && !scanned.has(parent)) {
-            funcGetFromNode(result, parent, declaration, 'all', emptyViews);
+            funcGetFromNode(result, parent, declaration, 'all', { instances, rootParents, views });
             scanned.add(parent);
           }
         },
         true,
+        groups,
+        rootParents,
       );
     }
   } else {

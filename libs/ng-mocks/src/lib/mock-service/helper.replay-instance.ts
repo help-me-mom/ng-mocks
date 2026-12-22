@@ -1,9 +1,11 @@
 import { ownKeys } from '../common/core.helpers';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 
+import isObjectPrototype from './check.is-object-prototype';
 import { copyStub, isStub } from './helper.mock';
 import { getGeneratedAccessor } from './helper.mock-accessor';
 import { spyChanged } from './helper.spy-changed';
+import { isMockedMember } from './spy-cache';
 
 // An emitter can be an explicit replacement for another output on the same mock.
 const generatedBindings = getGlobalState('mock:bindings', () => new WeakMap<object, Map<string | symbol, unknown>>());
@@ -34,10 +36,11 @@ type Member = PropertyDescriptor & {
   changed?: () => boolean;
   getterChanged?: () => boolean;
   setterChanged?: () => boolean;
+  nested?: Members;
 };
 
 type Members = Map<string | symbol, Member>;
-type Snapshot = { members: Members; overloads: unknown[] };
+type Snapshot = { members: Members; overloads: unknown[]; provider?: object };
 const initializing = getGlobalState('mock:initialMembers', () => new WeakMap<object, Snapshot>());
 
 const matchesGet = (descriptor: PropertyDescriptor, previous: Member) => {
@@ -72,11 +75,20 @@ const captureMember = (descriptor: PropertyDescriptor, initialized = false): Mem
   };
 };
 
+const isNestedApi = (instance: object, value: unknown): value is object =>
+  !!value && typeof value === 'object' && value !== instance && !Array.isArray(value) && !ArrayBuffer.isView(value);
+
 const captureMembers = (instance: object, before?: Members): Members => {
   const members: Members = new Map();
   for (const key of getKeys(instance)) {
     const descriptor = Object.getOwnPropertyDescriptor(instance, key)!;
-    members.set(key, captureMember(descriptor, !!before && !matches(descriptor, before.get(key))));
+    const member = captureMember(descriptor, !!before && !matches(descriptor, before.get(key)));
+    const value = member.value;
+    if (member.initialized && isNestedApi(instance, value)) {
+      // Capture one level of an initialized API. Without a baseline there is no further descent.
+      member.nested = captureMembers(value);
+    }
+    members.set(key, member);
   }
   return members;
 };
@@ -89,13 +101,15 @@ export const snapshotMembers = (instance: object, source: unknown): void => {
 
 // Provider fields take precedence over defaults. Compare them only with later customizations.
 export const snapshotPartial = (instance: object, partial: object): boolean => {
-  const before = initializing.get(instance)?.members;
+  const before = initializing.get(instance);
   if (!before) {
     return false;
   }
+  // Restore aliases of isolated provider spies even when no late callback needs replay.
+  before.provider = partial;
   for (const key of getKeys(instance)) {
     if (Object.prototype.hasOwnProperty.call(partial, key)) {
-      before.set(key, captureMember(Object.getOwnPropertyDescriptor(instance, key)!));
+      before.members.set(key, captureMember(Object.getOwnPropertyDescriptor(instance, key)!));
     }
   }
   return true;
@@ -146,20 +160,24 @@ const rememberReplay = (seed: object, target: object, keys: Set<string | symbol>
   }
 };
 
-const replayMember = (
-  target: object,
-  key: string | symbol,
+type Edits = Map<object, 'edited' | 'original'>;
+
+const replayEdit = (
   descriptor: PropertyDescriptor,
   initial: Member | undefined,
-  before: Members | undefined,
-  editsOnly = false,
+  local: PropertyDescriptor | undefined,
+  edits?: Edits,
 ) => {
-  const local = Object.getOwnPropertyDescriptor(target, key);
-  if (!editsOnly && !initial?.initialized && (!local || !before || matches(local, before.get(key)))) {
-    return true;
-  }
   if (matches(descriptor, initial)) {
     return false;
+  }
+  // Only isolate spies from the seed. The other accessor can belong to the child.
+  if (edits) {
+    for (const member of [descriptor.get, descriptor.set, getValue(descriptor)]) {
+      if (isStub(member) && !edits.has(member)) {
+        edits.set(member, 'edited');
+      }
+    }
   }
   // Replacing one accessor on the injected instance leaves the other local.
   if (!('value' in descriptor)) {
@@ -173,16 +191,67 @@ const replayMember = (
   return true;
 };
 
+const replayMember = (
+  target: object,
+  key: string | symbol,
+  descriptor: PropertyDescriptor,
+  initial: Member | undefined,
+  before: Members | undefined,
+) => {
+  const local = Object.getOwnPropertyDescriptor(target, key);
+  return (
+    (!initial?.initialized && (!local || !before || matches(local, before.get(key)))) ||
+    replayEdit(descriptor, initial, local)
+  );
+};
+
+// Keep the API itself and all untouched members local to the child.
+const replayNested = (target: object, key: string | symbol, initial?: Member, edits?: Edits) => {
+  if (!initial?.nested) {
+    return;
+  }
+  const local = Object.getOwnPropertyDescriptor(target, key);
+  const api = local && getValue(local);
+  if (!isNestedApi(target, api) || api === initial.value) {
+    return;
+  }
+  // Spying on a prototype method adds an own method after injection.
+  const prototype = Object.getPrototypeOf(initial.value);
+  const record = !prototype || isObjectPrototype(prototype);
+  for (const name of getKeys(initial.value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(initial.value, name);
+    if (!descriptor?.configurable) {
+      continue;
+    }
+    // Data fields on class instances can be private state, such as a Subject's subscribers.
+    if (
+      !record &&
+      'value' in descriptor &&
+      typeof descriptor.value !== 'function' &&
+      !isMockedMember(initial.value, name)
+    ) {
+      continue;
+    }
+    if (!replayEdit(descriptor, initial.nested.get(name), Object.getOwnPropertyDescriptor(api, name), edits)) {
+      continue;
+    }
+    copyStub(initial.value, api, name, descriptor, !edits);
+  }
+};
+
 const fields = ['value', 'get', 'set'] as const;
 
 // Inspect generated backing values without calling getters. A callback can
 // copy a spy to another member, including either half of an accessor.
-export const visitProviderSpies = (instance: object, visit: (spy: object, key: string | symbol) => unknown) => {
-  for (const key of ownKeys(instance)) {
+const visitOwnSpies = (instance: object, visit: (spy: object, key: string | symbol) => unknown, members?: Members) => {
+  for (const key of members?.keys() ?? ownKeys(instance)) {
     const descriptor = Object.getOwnPropertyDescriptor(instance, key)!;
     const getter = getGeneratedAccessor(descriptor.get);
+    let redirected = false;
     if (getter && isStub(getter.value)) {
-      getter.value = visit(getter.value, key);
+      const current = getter.value;
+      getter.value = visit(current, key);
+      redirected = current !== getter.value;
     }
     let updated = false;
     for (const field of fields) {
@@ -199,6 +268,28 @@ export const visitProviderSpies = (instance: object, visit: (spy: object, key: s
     if (updated) {
       copyStub(instance, instance, key, descriptor);
     }
+    if (members && (updated || redirected)) {
+      members.set(key, captureMember(Object.getOwnPropertyDescriptor(instance, key)!));
+    }
+  }
+};
+
+export const visitProviderSpies = (instance: object, visit: (spy: object, key: string | symbol) => unknown) => {
+  visitOwnSpies(instance, visit);
+  const before = initializing.get(instance);
+  if (!before?.provider) {
+    return;
+  }
+  // A callback can create an API or replace one. Only visit local objects.
+  for (const key of getKeys(instance)) {
+    const api = getValue(Object.getOwnPropertyDescriptor(instance, key)!);
+    if (!isNestedApi(instance, api) || api === before.members.get(key)?.value) {
+      continue;
+    }
+    const source = Object.getOwnPropertyDescriptor(before.provider, key);
+    if (!source || api !== getValue(source)) {
+      visitOwnSpies(api, visit);
+    }
   }
 };
 
@@ -209,24 +300,20 @@ export const replayPartialEdits = (
   initial: Members,
   replacements: Map<object, object>,
 ) => {
-  const edits = new Map<object, 'edited' | 'original'>();
+  const edits: Edits = new Map();
   const initialized = new Map<object, object>();
   const aliases = new Map<object, object>();
-  const baseline = initializing.get(target)!.members;
+  const before = initializing.get(target)!;
+  before.provider = seed;
+  const baseline = before.members;
   for (const key of getKeys(seed)) {
     const descriptor = Object.getOwnPropertyDescriptor(seed, key)!;
-    // replayMember can keep a local accessor. Only isolate spies from the seed.
-    const { get, set } = descriptor;
-    if (descriptor.configurable && replayMember(target, key, descriptor, initial.get(key), undefined, true)) {
-      for (const member of [get, set, descriptor.value, getGeneratedAccessor(get)?.value]) {
-        if (isStub(member) && !edits.has(member)) {
-          edits.set(member, 'edited');
-        }
-      }
+    const local = Object.getOwnPropertyDescriptor(target, key);
+    if (descriptor.configurable && replayEdit(descriptor, initial.get(key), local, edits)) {
       copyStub(seed, target, key, descriptor);
     } else if (descriptor.configurable) {
+      replayNested(target, key, initial.get(key), edits);
       // Earlier callbacks own the child's initialized methods and accessor functions.
-      const local = Object.getOwnPropertyDescriptor(target, key);
       if (!local || initial.get(key)!.initialized || !matches(local, baseline.get(key))) {
         for (const field of fields) {
           const member = field === 'value' ? getValue(descriptor) : descriptor[field];
@@ -266,6 +353,7 @@ export default (seed: object | undefined, target: object | undefined, original?:
   // Angular later creates a different local declaration instance.
   const before = takeMembers(target);
   const replayed = new Set<string | symbol>();
+  const nested = new Map<string | symbol, Member>();
   const bindings = generatedBindings.get(seed);
   const aliases = new Map<object, object>();
   for (const key of getKeys(seed)) {
@@ -273,7 +361,11 @@ export default (seed: object | undefined, target: object | undefined, original?:
     if (!descriptor || !descriptor.configurable || (descriptor.value && bindings?.get(key) === descriptor.value)) {
       continue;
     }
-    if (original && !replayMember(target, key, descriptor, original.get(key), before)) {
+    const initial = original?.get(key);
+    if (original && !replayMember(target, key, descriptor, initial, before)) {
+      if (initial?.nested) {
+        nested.set(key, initial);
+      }
       continue;
     }
 
@@ -281,7 +373,7 @@ export default (seed: object | undefined, target: object | undefined, original?:
     const local = before?.get(key)?.value;
     if (
       isStub(local) &&
-      descriptor.value === original?.get(key)?.value &&
+      descriptor.value === initial?.value &&
       local !== descriptor.value &&
       typeof descriptor.value === 'function'
     ) {
@@ -292,13 +384,22 @@ export default (seed: object | undefined, target: object | undefined, original?:
     replayed.add(key);
   }
   if (aliases.size > 0) {
-    visitProviderSpies(target, (spy, key) => {
+    visitOwnSpies(target, (spy, key) => {
       const replacement = aliases.get(spy);
       if (replacement) {
         replayed.add(key);
       }
       return replacement ?? spy;
     });
+  }
+  // Resolve aliases after collecting all methods. Keep the redirected identities
+  // in the child's snapshot before applying explicit edits to its API.
+  for (const [key, initial] of nested) {
+    const local = constructed.get(target)?.members.get(key);
+    if (aliases.size > 0 && local?.nested && local.value !== initial.value) {
+      visitOwnSpies(local.value, spy => aliases.get(spy) ?? spy, local.nested);
+    }
+    replayNested(target, key, initial);
   }
   rememberReplay(seed, target, replayed, original);
 };

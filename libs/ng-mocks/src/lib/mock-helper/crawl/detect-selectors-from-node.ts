@@ -86,10 +86,18 @@ const getIvyAttributes = (attrs: Array<string | number>, node: MockedDebugNode) 
   const data = _lView?.[1]?.data;
   let hasClass = hasStylingInput(_tNode?.classBindings, data);
   let hasStyle = hasStylingInput(_tNode?.styleBindings, data);
-  const inputs = _tNode && !isElement && anchorInputs.get(node.nativeNode);
+  const inputs = _tNode && anchorInputs.get(node.nativeNode);
   if (inputs) {
-    hasClass ||= inputs.indexOf('class') !== -1;
-    hasStyle ||= inputs.indexOf('style') !== -1;
+    if (isElement) {
+      for (const name of inputs) {
+        if (typeof name === 'string') {
+          names.add(name);
+        }
+      }
+    } else {
+      hasClass ||= inputs.indexOf('class') !== -1;
+      hasStyle ||= inputs.indexOf('style') !== -1;
+    }
   }
 
   let marker = -1;
