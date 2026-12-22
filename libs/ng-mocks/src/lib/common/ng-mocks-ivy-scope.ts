@@ -8,11 +8,14 @@ import { mayHaveFormControl, observeFormDeclaration } from './ng-mocks-form-decl
 type Resolver = (definition: object, process?: (providers: unknown[]) => unknown[]) => void;
 export interface IvyScope {
   type: Type<unknown>;
+  standalone?: boolean;
+  dependencies?: Type<unknown>[] | (() => Type<unknown>[]);
   factory?: (...args: unknown[]) => object;
   providersResolver?: Resolver;
   viewProvidersResolver?: Resolver;
   directiveDefs?: () => IvyScope[];
-  tView?: { directiveRegistry?: IvyScope[] };
+  tView?: { directiveRegistry?: IvyScope[]; pipeRegistry?: IvyScope[] };
+  hostDirectives?: Array<{ directive: Type<unknown> } | (() => unknown)>;
   resolveHostDirectives?: ((matches: IvyScope[]) => [IvyScope[], unknown, unknown]) | null;
   findHostDirectiveDefs?: (current: IvyScope, matches: IvyScope[], configs: unknown) => void;
 }

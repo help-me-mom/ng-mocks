@@ -159,18 +159,13 @@ const createMockProvider = (
   return mockProvider;
 };
 
-// Tokens are special subject, we can skip adding them because in a mock module they are useless.
-// The main problem is that providing undefined to HTTP_INTERCEPTORS and others breaks their code.
-// If a testing module / component requires omitted tokens then they should be provided manually
-// during creation of TestBed module.
+// Omit implicit multi entries. Registering undefined would add an invalid item to HTTP_INTERCEPTORS.
 const handleProvider = (entry: ModuleEntry, useFactory: boolean) => {
   const { value: provider, token: provide } = entry;
   if (provide === provider) {
     return useFactory ? helperUseFactory(provider, () => undefined) : undefined;
   }
   if (isMultiProvider(entry)) {
-    ngMocksUniverse.config.get('ngMocksMulti')?.add(provide);
-
     return undefined;
   }
 

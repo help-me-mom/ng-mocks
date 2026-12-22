@@ -6,6 +6,7 @@ type TemplateBindings = {
   attribute?: string;
   signalTarget?: string;
   selector?: string;
+  privateInputs?: ReadonlyMap<string, string>;
   scope?: number;
   pipeName?: string;
   inputs: string[];
@@ -19,7 +20,7 @@ export const isStylingInput = (declaration: object, name: string) =>
 
 export default (
   declaration: string | object,
-  { aliases, attribute, selector, scope, pipeName, inputs, outputs, signalTarget }: TemplateBindings,
+  { aliases, attribute, selector, privateInputs, scope, pipeName, inputs, outputs, signalTarget }: TemplateBindings,
 ): string => {
   let mockTemplate = '';
 
@@ -43,7 +44,7 @@ export default (
       const expression = aliases.has(input) ? `__ngMocksAlias('${input}')` : `this['${input}']`;
       // Ivy forwards attribute bindings to template inputs without changing selector matches.
       const prefix = selector === 'ng-template' && isStylingInput(declaration, input) ? 'attr.' : '';
-      mockTemplate += ` [${prefix}${input}]="${expression}"`;
+      mockTemplate += ` [${prefix}${privateInputs?.get(input) ?? input}]="${expression}"`;
     }
     for (const output of outputs) {
       mockTemplate += ` (${output})="__ngMocksOutput('${output}', $event)"`;

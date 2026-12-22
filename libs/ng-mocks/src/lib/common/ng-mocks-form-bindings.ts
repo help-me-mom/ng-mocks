@@ -7,12 +7,8 @@ import { isReference, readField } from './core.helpers';
 import { Type } from './core.types';
 import funcDirectiveIoParse from './func.directive-io-parse';
 import { observeEventProperties, refreshAsyncSetup } from './ng-mocks-form-events';
-import {
-  accessorEffects,
-  observeFormOutput,
-  observeInitialization,
-  observeSetupListeners,
-} from './ng-mocks-form-listeners';
+import { accessorEffects, observeInitialization, observeSetupListeners } from './ng-mocks-form-listeners';
+import { observeFormOutput } from './ng-mocks-form-outputs';
 import { originals, replaceMethod, replaceProperty } from './ng-mocks-form-overrides';
 import { resolveQueuedValue } from './ng-mocks-override-queue';
 

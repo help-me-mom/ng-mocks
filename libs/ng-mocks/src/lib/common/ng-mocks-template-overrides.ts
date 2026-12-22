@@ -1,6 +1,7 @@
 import { Component, Directive, ExistingProvider, Injector, NgModule } from '@angular/core';
 import { getTestBed, MetadataOverride, TestBed, TestBedStatic } from '@angular/core/testing';
 
+import { recordNativeOverride, startNativeChange } from '../mock-helper/mock-helper.faster-overrides';
 import { resetReplacementTemplates } from '../mock-module/replacement-templates';
 import funcInheritDefinition from '../mock-render/func.inherit-definition';
 import helperCreateClone from '../mock-service/helper.create-clone';
@@ -79,7 +80,9 @@ const { middleware, templateDeclarations, pendingImports, registered } = getGlob
   templateDeclarations: new Set<Type<unknown>>(),
 }));
 
-const testBed: typeof TestBed & { ngMocksOverrides?: Map<Type<unknown>, { override: Override }> } = TestBed;
+const testBed: typeof TestBed & {
+  ngMocksOverrides?: Map<Type<unknown>, { override: Override }>;
+} = TestBed;
 
 export const getTemplateMiddleware = (type: AnyType<unknown>) => middleware.get(type)?.useExisting;
 
@@ -136,11 +139,13 @@ const invalidateBindings = (type: Type<unknown>, override?: Override): void => {
     }
   }
   // The builder already accounts for the exact override it applies to TestBed.
-  if (
-    affected.some(def => buildConfig?.has(def)) &&
-    (!override || testBed.ngMocksOverrides?.get(type)?.override !== override)
-  ) {
-    global.delete('builder:config');
+  if (!override || testBed.ngMocksOverrides?.get(type)?.override !== override) {
+    for (const def of affected) {
+      if (buildConfig?.has(def)) {
+        invalidateBuild(def);
+        break;
+      }
+    }
   }
   const removed = affected.filter(def => cacheDeclarations.delete(def));
   if (removed.length > 0) {
@@ -377,6 +382,7 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
         instance,
         method,
         helperCreateClone(delegate, undefined, undefined, (source: Type<unknown>, override: Override) => {
+          const native = startNativeChange();
           const history = overrides.get(source) ?? [];
           const { result, internal } =
             method === 'overrideModule'
@@ -398,8 +404,11 @@ export const installTemplateOverrides = (instance: OverrideTestBed): void => {
           overrides.set(source, history);
           if (testBed.ngMocksOverrides?.get(source)?.override === override) {
             entry.generated = true;
-          } else if (method !== 'overrideModule' && changesDependencies(entry)) {
-            invalidateBuild(source);
+          } else {
+            recordNativeOverride(native, () => instance[method]!(source, override));
+            if (method !== 'overrideModule' && changesDependencies(entry)) {
+              invalidateBuild(source);
+            }
           }
           const moduleChange =
             changes(entry, 'imports') ||

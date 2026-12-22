@@ -1,6 +1,7 @@
 import CoreDefStack from '../../common/core.def-stack';
 import { flatten } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
+import { collectEnvironmentModules } from '../../common/func.extract-deps';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import { resolveModuleEntry } from '../../common/func.resolve-module-entry';
 import { getProviderRecipeKey, originalProvider, shareProviderRecipes } from '../../common/func.resolve-provider';
@@ -8,6 +9,7 @@ import ngMocksUniverse, { getDeclarationConfig } from '../../common/ng-mocks-uni
 import {
   markProviderRecipe,
   markServiceProvider,
+  omittedMultiProviders,
   ProviderRecipes,
   touchProvider,
 } from '../../mock-module/mark-providers';
@@ -38,19 +40,21 @@ export default (
   resolutions: CoreDefStack<any, any>,
 ) => {
   const registrations = getModuleRecipes(ngModule.imports, providerDef);
-  const { moduleProviders, nativeModules, recipes } = registrations;
+  const { moduleProviders, nativeModules, recipes, kept, owners } = registrations;
   const supplied = new Set<object>();
-  ngMocksUniverse.config.set('ngMocksProviderRecipes', { recipes, kept: registrations.kept, supplied });
+  ngMocksUniverse.config.set('ngMocksProviderRecipes', { recipes, kept, owners, supplied });
   for (const entry of ngModule.imports) {
     if (isNgModuleDefWithProviders(entry) && entry.providers) {
+      for (const token of omittedMultiProviders.get(entry.providers) ?? []) {
+        ngMocksUniverse.config.get('ngMocksMulti').add(token);
+      }
       entry.providers = [...entry.providers];
       shareProviderRecipes(entry.providers, moduleProviders);
       // A caller can edit the returned wrapper without changing the original request.
       trackValue(entry);
       trackValue(entry.providers);
       for (const provider of flatten(entry.providers)) {
-        const selection = resolveModuleEntry(provider);
-        markProviderRecipe(selection.value, selection.token, recipes, selection);
+        registrations.registerWrapper(entry.ngModule, resolveModuleEntry(provider));
       }
     }
   }
@@ -69,6 +73,7 @@ export default (
     flatten(requested, providers);
   }
 
+  collectEnvironmentModules(providers, owners);
   for (let index = 0; index < providers.length; index += 1) {
     const provider = providers[index];
     const provide = touchProvider(provider);

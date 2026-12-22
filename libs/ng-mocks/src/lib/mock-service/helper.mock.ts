@@ -137,11 +137,12 @@ const recordStub = (
   shared: boolean,
   owner = instance,
 ): void => {
-  registerSpyInstance(instance, 'stub');
   const accessor = descriptor.get ?? getStubSetter(descriptor.set);
   if (!accessor && typeof descriptor.value !== 'function') {
+    registerSpyInstance(instance, 'stub', key);
     return;
   }
+  registerSpyInstance(instance, 'stub');
   if (shared && accessor && getGeneratedAccessor(accessor)) {
     sharedAccessors.set(accessor, true);
   }

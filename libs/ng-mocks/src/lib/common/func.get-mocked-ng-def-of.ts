@@ -14,7 +14,7 @@ import { getDeclarationCache } from './ng-mocks-declaration-cache';
 
 const getMock = (declaration: any, source: any, mocks?: Map<any, any>) => {
   // Later TestBed declarations and overrides take precedence over the builder snapshot.
-  const mock = getRegisteredDeclaration(source) ?? mocks?.get(source);
+  const mock = getRegisteredDeclaration(source, 'active') ?? mocks?.get(source);
   if (!mocks && !mock) {
     return source === declaration ? getDeclarationCache(source).get(source) : declaration;
   }

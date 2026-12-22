@@ -1,17 +1,23 @@
 import { Injector, Provider, resolveForwardRef } from '@angular/core';
 
+import { NG_MOCKS_TOUCHES } from './core.tokens';
 import { AnyDeclaration } from './core.types';
 import { multiSources } from './func.resolve-module-entry';
 import { noData, originalProvider, readData } from './func.resolve-provider';
-import { observeTestBedProvider } from './ng-mocks-provider-aliases';
+import { getOriginalProvider, getStaticAliasTarget, observeTestBedProvider } from './ng-mocks-provider-aliases';
+import { automaticRoots, createMultiFallback, omittedMulti } from './ng-mocks-test-bed-providers';
 import { getGlobalState } from './ng-mocks-universe';
 
 interface ProviderInjector extends Injector {
-  records: Map<AnyDeclaration<unknown>, unknown>;
+  // Ivy also accepts a registered multi recipe as an injector key.
+  get: Injector['get'] & ((recipe: object) => unknown);
+  records: Map<unknown, unknown>;
   processProvider(provider: Provider, ...args: unknown[]): void;
 }
 
 type Registrations = Map<unknown, object> & {
+  initializers?: object[];
+  onAlias?: (target: unknown) => void;
   lazy?: WeakMap<object, Provider>;
   multi?: WeakMap<object, Provider>;
 };
@@ -45,12 +51,43 @@ const observeRecipe = (provider: Provider, entries: Registrations): Provider => 
     entries.lazy ??= new WeakMap();
     let observed = entries.lazy.get(provider);
     if (!observed) {
-      observed = observeTestBedProvider(provider);
+      observed = observeTestBedProvider(provider, entries.onAlias);
       entries.lazy.set(provider, observed);
     }
     return observed;
   }
-  return multi ? provider : observeTestBedProvider(provider);
+  return multi ? provider : observeTestBedProvider(provider, entries.onAlias);
+};
+
+// Only the winning alias requests its target. Let Angular resolve forward references
+// and honor registrations added after the builder returned its module metadata.
+const registerAlias = (injector: ProviderInjector, entries: Registrations) => (target: unknown) => {
+  if (omittedMulti.has(target) && entries.has(NG_MOCKS_TOUCHES) && !injector.records.get(target)) {
+    injector.processProvider(createMultiFallback(target));
+  }
+};
+
+// All registrations are complete when Ivy first uses this injector. A consumer
+// can request a static target before the alias. Leave getters and forward refs lazy.
+const prepareInjector = (injector: Injector, entries: Registrations) => {
+  const get = injector.get;
+  injector.get = function (this: ProviderInjector, ...args: Parameters<Injector['get']>) {
+    delete (this as Partial<Injector>).get;
+    if (entries.onAlias) {
+      for (const provider of entries.values()) {
+        const registration = getOriginalProvider(provider);
+        if (registration?.recipe === 'useExisting') {
+          entries.onAlias(getStaticAliasTarget(originalProvider(registration.provider)));
+        }
+      }
+    }
+    // Earlier initializer factories can request a root or a multi token.
+    // Resolve only our own recipe. Angular retains the original callback order.
+    for (const provider of entries.initializers ?? []) {
+      this.get(provider);
+    }
+    return get.apply(this, args);
+  };
 };
 
 // Record Angular's resolved key. A getter or forwardRef can return a different key later.
@@ -63,12 +100,25 @@ const register = (
   let entries = providers.get(injector);
   if (!entries) {
     entries = new Map();
+    if (omittedMulti.size > 0) {
+      entries.onAlias = registerAlias(injector, entries);
+    }
     providers.set(injector, entries);
   }
   provider = observeRecipe(provider, entries);
   const { records } = injector;
   const set = records.set;
   records.set = function (token, record) {
+    if (token === NG_MOCKS_TOUCHES && entries.onAlias && !entries.has(token)) {
+      prepareInjector(injector, entries);
+    }
+    if (token === provider && automaticRoots.get(provider) === 'initializer') {
+      if (!entries.onAlias && !entries.initializers) {
+        prepareInjector(injector, entries);
+      }
+      entries.initializers ??= [];
+      entries.initializers.push(provider);
+    }
     entries.set(token, provider);
     return set.call(this, token, record);
   };

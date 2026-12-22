@@ -8,9 +8,15 @@ import {
   resolveModuleEntry,
 } from '../common/func.resolve-module-entry';
 import { getProviderConstructor, getProviderSource, providerKeys } from '../common/func.resolve-provider';
-import ngMocksUniverse from '../common/ng-mocks-universe';
+import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import markExported from '../mock/mark-exported';
 import { trackValue } from '../mock-service/helper.track-values';
+
+// A dependency can be resolved without being imported. Keep dropped multi tokens with the resolved list.
+export const omittedMultiProviders = getGlobalState(
+  'module:omittedMulti',
+  () => new WeakMap<object, ReadonlySet<unknown>>(),
+);
 
 export const touchModuleToken = (token: AnyDeclaration<unknown>): void => {
   ngMocksUniverse.touches.add(token);

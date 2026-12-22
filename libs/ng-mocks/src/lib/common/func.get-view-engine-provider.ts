@@ -2,7 +2,7 @@ import { Injector } from '@angular/core';
 
 type Providers = Record<
   string,
-  { parent: unknown; flags: number; provider: { token: unknown; deps: Array<{ token: unknown }> } }
+  { parent: unknown; nodeIndex: number; flags: number; provider: { token: unknown; deps: Array<{ token: unknown }> } }
 >;
 interface ElementDefinition {
   element: { publicProviders: Providers; allProviders?: Providers };

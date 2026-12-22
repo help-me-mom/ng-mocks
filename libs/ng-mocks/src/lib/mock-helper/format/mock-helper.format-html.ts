@@ -94,13 +94,11 @@ const normalizeValue = (html = '', inSvg = false): string => {
   return space ? result + ' ' : result;
 };
 
+const nonBreakingSpace = '\u{A0}';
+
+// Match innerHTML text serialization before collapsing ordinary whitespace.
 const normalizeText = (text: string): string =>
-  text
-    .replace(new RegExp('&', 'mg'), '&amp;')
-    .replace(new RegExp('"', 'mg'), '&quot;')
-    .replace(new RegExp('<', 'mg'), '&lt;')
-    .replace(new RegExp('>', 'mg'), '&gt;')
-    .replace(new RegExp("'", 'mg'), '&#39;');
+  text.replace(/&/g, '&amp;').split(nonBreakingSpace).join('&nbsp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const handlePrimitives = (format: any, value: any, outer: boolean): string | undefined => {
   if (typeof value === 'string' || value === undefined) {

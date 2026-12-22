@@ -7,13 +7,24 @@ import { AnyType, DirectiveIo, Type } from '../common/core.types';
 import decorateInputs from '../common/decorate.inputs';
 import funcDirectiveIoParse from '../common/func.directive-io-parse';
 import funcGetName from '../common/func.get-name';
+import { getRegisteredDeclaration } from '../common/func.get-registered-declaration';
 import { readMockOf } from '../common/func.get-source-of-mock';
 import { isNgDef } from '../common/func.is-ng-def';
 import { isStandalone } from '../common/func.is-standalone';
-import { splitSelectors, unescapeAttribute } from '../common/func.matching-selectors';
+import matchingSelectors, {
+  expandSelectorIds,
+  SelectorAttributes,
+  splitSelectors,
+  unescapeAttribute,
+} from '../common/func.matching-selectors';
+import { getComponentAnnotation } from '../common/func.reflect-component-type';
 import stripSelectorExclusions from '../common/func.strip-selector-exclusions';
-import { hasBindingOverrides, rememberTemplateOverrides } from '../common/ng-mocks-template-overrides';
-import { getTestModuleOptions } from '../common/ng-mocks-test-module-metadata';
+import {
+  getActiveComponent,
+  hasBindingOverrides,
+  rememberTemplateOverrides,
+} from '../common/ng-mocks-template-overrides';
+import { configureRenderModule } from '../common/ng-mocks-test-module-metadata';
 import ngMocksUniverse, { getGlobalState } from '../common/ng-mocks-universe';
 import resolveHostDirectives from '../resolve/resolve-host-directives';
 import resolvePublicBindings from '../resolve/resolve-public-bindings';
@@ -21,7 +32,11 @@ import resolvePublicBindings from '../resolve/resolve-public-bindings';
 import { isStylingInput } from './func.generate-template';
 import funcInheritDefinition from './func.inherit-definition';
 
-const registerTemplateMiddleware = (template: Type<unknown>, meta: Directive): void => {
+const registerTemplateMiddleware = (
+  template: Type<unknown>,
+  meta: Directive,
+  privateInputs?: Map<string, string>,
+): void => {
   const child = extendClass(template);
 
   const alias = {
@@ -48,11 +63,18 @@ const registerTemplateMiddleware = (template: Type<unknown>, meta: Directive): v
   for (const key of ['inputs', 'outputs'] as const) {
     set[key] = resolvePublicBindings(bindings[key] ?? []);
   }
-  // Angular JIT only preserves signal flags through property decorators.
-  decorateInputs(
-    child,
-    set.inputs.filter((input: DirectiveIo) => funcDirectiveIoParse(input).isSignal),
-  );
+  // Property decorators take priority over inherited input aliases.
+  const properties: DirectiveIo[] = [];
+  for (const input of set.inputs) {
+    const binding = funcDirectiveIoParse(input);
+    const alias = privateInputs?.get(binding.alias || binding.name);
+    if (alias) {
+      properties.push({ ...binding, alias });
+    } else if (binding.isSignal) {
+      properties.push(input);
+    }
+  }
+  decorateInputs(child, properties);
 
   if (isNgDef(template, 'c')) {
     Component({
@@ -70,8 +92,7 @@ const registerTemplateMiddleware = (template: Type<unknown>, meta: Directive): v
   }
   funcInheritDefinition(child, template);
   rememberTemplateOverrides(alias);
-  TestBed.configureTestingModule({
-    ...getTestModuleOptions(),
+  configureRenderModule({
     [isStandalone(child) ? 'imports' : 'declarations']: [child],
   });
 };
@@ -185,29 +206,191 @@ const matchControl = (tag: string | undefined, required: string, inputs: string[
 // anchors determine which properties and injection tokens are available.
 const hostTag = /^\s*(ng-template|ng-container|[a-z][a-z0-9]*)(?=$|[.#:[\s])/i;
 
-const matchSelector = (selector: string, inputs: string[], bindings: string[]) => {
-  let fallback: { tag: string; attribute?: string } | undefined;
-  for (const part of splitSelectors(selector)) {
-    const tag = hostTag.exec(part)?.[1];
-    // Angular treats an empty attribute value as a presence check.
-    const remaining = part
-      .trim()
-      .replace(/\[([^=\]]+)(?:=(?:""|'')?)?\]/g, (attribute, name: string) =>
-        bindings.indexOf(unescapeAttribute(name)) === -1 ? attribute : '',
-      );
+// Keep generated wrappers for complex custom selectors. When a native
+// alternative is present, a matching custom host can avoid an input write.
+const selectHostPattern = (parts: string[]) => {
+  if (parts.length > 1) {
+    for (const part of parts) {
+      if (hostTag.test(part)) {
+        return /^\s*([a-z][a-z0-9-]*)(?=$|[.#:[\s])/i;
+      }
+    }
+  }
+  return hostTag;
+};
 
+// A complementary selector such as button:not(.primary) can match if the
+// wrapper drops a marker. A literal must never initialize an omitted input.
+const matchMarkers = (tag: string, required: string, inputs: string[], host?: SelectorAttributes) => {
+  const attributes = new Set<string>();
+  const classes: string[] = [];
+  const bindings = new Set<string>();
+  const literals: string[] = [];
+  let matches = true;
+  let canBind = true;
+  const rest = required.replace(
+    /\[([\w-]+)(?:=["']?([^\]"'<>{}]*)["']?)?\]|\.([\w-]+)/g,
+    (_, name: string, value: string, cssClass: string) => {
+      if (inputs.indexOf(cssClass ? 'class' : name) !== -1) {
+        matches = false;
+        if (name && !value && name !== 'class' && name !== 'style') {
+          bindings.add(`[${name}]=""`);
+        } else {
+          canBind = false;
+          if (name && value) {
+            literals.push(name);
+          }
+        }
+        return '';
+      }
+      if (cssClass) {
+        classes.push(cssClass);
+        host?.classes.add(cssClass.toLowerCase());
+      } else {
+        host?.names.add(name);
+        host?.values.set(name, value || '');
+        attributes.add(value ? `${name}="${value.replace(/&/g, '&amp;')}"` : name);
+      }
+      return '';
+    },
+  );
+  if (rest !== tag) {
+    return undefined;
+  }
+  if (classes.length > 0) {
+    attributes.add(`class="${classes.join(' ')}"`);
+  }
+  return {
+    matches,
+    literals,
+    attribute: [...attributes].join(' '),
+    empty: canBind ? [...bindings].join(' ') : undefined,
+  };
+};
+
+const isElementSelector = (selector: string) => !!selector && !/[\s,.#:[\]]/.test(selector);
+
+// Angular treats an empty attribute value as a presence check.
+const unboundMarkers = (part: string, bindings: string[]) =>
+  part.replace(/\[([^=\]]+)(?:=(?:""|'')?)?\]/g, (attribute, name: string) =>
+    bindings.indexOf(unescapeAttribute(name)) === -1 ? attribute : '',
+  );
+
+// A class or attribute alternative can preserve the native host without
+// initializing an omitted input. Check exclusions against that actual host.
+const matchAlternative = (
+  tag: string,
+  control: string | undefined,
+  parts: string[],
+  inputs: string[],
+  bindings: string[],
+) => {
+  for (const part of parts) {
+    if (!/^\s*[.#[]/.test(part)) {
+      continue;
+    }
+    const host: SelectorAttributes = { tag, names: new Set(bindings), values: new Map(), classes: new Set() };
+    const required = expandSelectorIds(unboundMarkers(stripSelectorExclusions(part.trim()), bindings));
+    // Keep the native control type when the alternative only supplies its class.
+    const literal = control && !control.startsWith('[');
+    const markers = matchMarkers('', literal ? `[${control}]${required}` : required, inputs, host);
+    if (markers?.matches && matchingSelectors(part, host).length > 0) {
+      const attribute = control && !literal ? `${control} ${markers.attribute}` : markers.attribute;
+      return { tag, attribute, matches: true };
+    }
+  }
+  return undefined;
+};
+
+// A literal marker would overwrite an input, but dropping it can select
+// another component on the same host. Only that conflict needs an isolated tag.
+const hasCompetingComponent = (template: Type<unknown>, host: SelectorAttributes) =>
+  isNgDef(template, 'c') &&
+  getRegisteredDeclaration(template, 'public', candidate => {
+    const component = getComponentAnnotation(candidate);
+    if (!component && !isNgDef(candidate, 'c')) {
+      return false;
+    }
+    const meta = getActiveComponent(candidate, component ?? coreReflectDirectiveResolve(candidate));
+    return !!meta.selector && matchingSelectors(meta.selector, host).length > 0;
+  });
+
+const matchSelector = (
+  template: Type<unknown>,
+  selector: string,
+  inputs: string[],
+  bindings: string[],
+): { tag?: string; attribute?: string; literals?: string[]; matches: boolean } => {
+  let fallback: { tag: string; attribute?: string } | undefined;
+  let nativeHost: SelectorAttributes | undefined;
+  let literals: string[] | undefined;
+  let control: string | undefined;
+  let empty: string | undefined;
+  const parts = splitSelectors(selector);
+  const pattern = selectHostPattern(parts);
+  for (const part of parts) {
+    const tag = pattern.exec(part)?.[1];
+    const remaining = unboundMarkers(part.trim(), bindings);
     const { required, attribute } = matchControl(tag, stripSelectorExclusions(remaining), inputs);
     if (!required || required === tag) {
       return { tag, attribute, matches: true };
     }
-    if (tag && !fallback) {
-      fallback = { tag, attribute };
+    if (!tag) {
+      // Attribute-only components also share the generated host with sibling selectors.
+      if (!fallback && required.startsWith('[')) {
+        const names = matchMarkers('', expandSelectorIds(required), inputs)?.literals;
+        if (names?.length) {
+          literals ??= [];
+          literals.push(...names);
+        }
+      }
+      continue;
+    }
+    const markers = matchMarkers(tag, expandSelectorIds(required), inputs);
+    const extra = markers?.attribute;
+    const host = { tag, attribute: attribute && extra ? `${attribute} ${extra}` : attribute || extra };
+    if (markers?.matches) {
+      return { ...host, matches: true };
+    }
+    if (!fallback && hostTag.test(tag)) {
+      // The generated declaration still needs markers that do not initialize inputs.
+      fallback = host;
+      control = attribute;
+      empty = markers?.empty;
+      if (markers && !empty) {
+        literals = markers.literals;
+        nativeHost = { tag, names: new Set(bindings), values: new Map(), classes: new Set() };
+        matchMarkers(tag, expandSelectorIds(stripSelectorExclusions(remaining)), inputs, nativeHost);
+      }
     }
   }
-  return { ...fallback, matches: false };
+  if (fallback && parts.length > 1) {
+    const alternative = matchAlternative(fallback.tag, control, parts, inputs, bindings);
+    if (alternative) {
+      return alternative;
+    }
+  }
+  // Angular matches a presence selector before discarding an empty binding.
+  // This keeps the original host and omits the write to its default input.
+  if (fallback && empty) {
+    return {
+      tag: fallback.tag,
+      attribute: fallback.attribute ? `${fallback.attribute} ${empty}` : empty,
+      matches: true,
+    };
+  }
+  const isolate = nativeHost && hasCompetingComponent(template, nativeHost);
+  const host = isolate ? undefined : fallback;
+  if (literals?.length && (!host || !('ɵcmp' in template))) {
+    // View Engine registers one child for all factories. Reserve the aliases
+    // even if the first factory omits the corresponding inputs.
+    const names = new Set('ɵcmp' in template ? bindings : literals);
+    if (hasCompetingComponent(template, { names, values: new Map(), classes: new Set() })) {
+      return { ...host, literals, matches: false };
+    }
+  }
+  return { ...host, matches: false };
 };
-
-const isElementSelector = (selector: string) => !!selector && !/[\s,.#:[\]]/.test(selector);
 
 export const getTemplateSelector = (
   template: Type<unknown>,
@@ -232,17 +415,41 @@ export const getTemplateSelector = (
   }
 
   // A bound attribute selects the original declaration. A clone would match alongside it.
-  const { tag, attribute, matches } = matchSelector(selector, inputs, bindings);
+  const { tag, attribute, matches, literals } = matchSelector(template, selector, inputs, bindings);
   if (selector && matches) {
     return tag ? { selector: tag, attribute } : { selector: createSelector(template), bound: true };
   }
 
   // An unbound selector attribute must not write an empty string to the original input.
   const name = getMiddlewareSelector(template);
-  return { selector: tag ?? name, attribute: tag && (attribute ? `${attribute} ${name}` : name), middleware: template };
+  // An attribute-only sibling can also match [variant] on the isolated tag.
+  // Keep the original public binding on every non-conflicting host.
+  let directInputs: string[] | undefined;
+  let privateInputs: Map<string, string> | undefined;
+  if (literals?.length) {
+    for (const literal of new Set(literals)) {
+      if ('ɵcmp' in template) {
+        if (boundInputs.indexOf(literal) !== -1) {
+          directInputs ??= [];
+          directInputs.push(literal);
+        }
+      } else {
+        // View Engine needs a template binding to the generated selector.
+        privateInputs ??= new Map();
+        privateInputs.set(literal, `${name}-${literal}`);
+      }
+    }
+  }
+  return {
+    selector: tag ?? name,
+    attribute: tag && (attribute ? `${attribute} ${name}` : name),
+    middleware: template,
+    directInputs,
+    privateInputs,
+  };
 };
 
-export default (template: Type<unknown>): Directive => {
+export default (template: Type<unknown>, privateInputs?: Map<string, string>): Directive => {
   const testBed: typeof TestBed & { ngMocksSelectors?: Set<Type<unknown>> } = TestBed;
   const original = coreReflectDirectiveResolve(template);
   const name = getMiddlewareSelector(template);
@@ -252,7 +459,7 @@ export default (template: Type<unknown>): Directive => {
   const selector = `${name},[${name}]`;
   const meta = { ...original, selector: tag ? `${tag}[${name}],${selector}` : selector };
   if (!testBed.ngMocksSelectors?.has(template)) {
-    registerTemplateMiddleware(template, meta);
+    registerTemplateMiddleware(template, meta, privateInputs);
     testBed.ngMocksSelectors?.add(template);
   }
   return meta;

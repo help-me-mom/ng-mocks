@@ -11,7 +11,7 @@ import funcExtractForwardRef from './func.extract-forward-ref';
 import { isNeverMockProvider, protectEffectDependency } from './func.is-never-mock-provider';
 import { isNgInjectionToken } from './func.is-ng-injection-token';
 import { isServiceProvider } from './func.resolve-module-entry';
-import { getProviderRecipeKey } from './func.resolve-provider';
+import { getProviderRecipeKey, originalProvider } from './func.resolve-provider';
 import { getRegisteredProviders } from './ng-mocks-module-providers';
 import { getOriginalProvider, getStaticAliasTarget } from './ng-mocks-provider-aliases';
 import {
@@ -19,9 +19,10 @@ import {
   createDeclarationScope,
   DeclarationScope,
   installDeclaration,
+  resetDeclarationView,
   runInDeclarationScope,
 } from './ng-mocks-runtime-inject-scope';
-import { testBedDefaults } from './ng-mocks-test-bed-providers';
+import { automaticRoots, testBedDefaults } from './ng-mocks-test-bed-providers';
 import ngMocksUniverse, { getGlobalState } from './ng-mocks-universe';
 
 interface Alias {
@@ -38,8 +39,11 @@ interface RuntimeInjectConfig {
   mockRoots: boolean;
   policies: RootDependencyPolicies['declarations'];
   injector: any;
+  keptDeclarations: Set<unknown>;
+  keptProviders: Set<unknown>;
   moduleServices: Set<unknown>;
   multiTokens: Map<unknown, unknown>;
+  omittedMulti: Set<unknown>;
   mocks: Map<any, any>;
   scopedMocks: Map<any, any>;
   overrides: Map<unknown, unknown>;
@@ -49,20 +53,21 @@ interface RuntimeInjectConfig {
 
 // The entry that installed the TestBed reset hook must restore all active injectors.
 const installed = getGlobalState('inject:runtime', () => new Map<Injector, RuntimeInjectConfig>());
-export const automaticRoots = getGlobalState('inject:automatic', () => new WeakMap<object, boolean>());
 
 const shouldMock = (provide: any, config: RuntimeInjectConfig, { policy, published }: Construction): boolean => {
+  const multi = config.omittedMulti.has(provide);
   if (
     published?.has(provide) ||
     config.touches.has(provide) ||
+    (multi && getRegisteredProviders(config.injector)?.has(provide)) ||
     provide === DOCUMENT ||
-    (typeof provide !== 'function' && !((config.mockRoots || policy) && isNgInjectionToken(provide)))
+    (!multi && typeof provide !== 'function' && !((config.mockRoots || policy) && isNgInjectionToken(provide)))
   ) {
     return false;
   }
 
   const resolution = ngMocksUniverse.getResolution(provide);
-  if (resolution === 'keep' || resolution === 'exclude' || (policy === 'keep' && resolution !== 'mock')) {
+  if (resolution === 'keep' || resolution === 'exclude' || (!multi && policy === 'keep' && resolution !== 'mock')) {
     return false;
   }
 
@@ -70,16 +75,19 @@ const shouldMock = (provide: any, config: RuntimeInjectConfig, { policy, publish
     return false;
   }
 
-  return coreReflectProvidedIn(provide) === 'root';
+  return multi || coreReflectProvidedIn(provide) === 'root';
 };
 
 const getMock = (provide: any, config: RuntimeInjectConfig, owner: Construction, original: Injector['get']): any => {
-  const scoped = owner.policy === 'mock' && !config.mockRoots && ngMocksUniverse.getResolution(provide) !== 'mock';
+  const multi = config.omittedMulti.has(provide);
+  const scoped =
+    !multi && owner.policy === 'mock' && !config.mockRoots && ngMocksUniverse.getResolution(provide) !== 'mock';
   const cache = scoped ? config.scopedMocks : config.mocks;
   if (!cache.has(provide)) {
-    const provider = isNgInjectionToken(provide)
-      ? helperUseFactory(provide, () => undefined)
-      : helperUseFactory(provide);
+    const provider =
+      typeof provide === 'function'
+        ? helperUseFactory(provide)
+        : helperUseFactory(provide, () => (multi ? [] : undefined));
     const create = () => provider.useFactory(config.injector);
     const instance = config.scopedMocks.has(provide)
       ? config.scopedMocks.get(provide)
@@ -139,7 +147,7 @@ const collectRootProviders = (
     }
     // A scoped keep can come from another builder. Only bypass an automatic
     // mock if it still wins after TestBed applies all explicit registrations.
-    const definition = automaticRoots.has(provider) && getInjectableDefinition(token);
+    const definition = automaticRoots.get(provider) === 'root' && getInjectableDefinition(token);
     if (definition && definition.providedIn === 'root') {
       realTokens.set(
         token,
@@ -192,18 +200,80 @@ const getConstructionOwner = (
     const owner = direct ?? config.scope.factoryOwner!;
     // A later builder can change the policy without changing Angular's shared factory.
     if ((owner.node && !config.mockRoots) || (owner.declaration && !config.declarations.has(owner.declaration))) {
-      return undefined;
+      // Strict builders keep undiscovered roots. A mocked module already registered this multi token.
+      return config.omittedMulti.has(provide) ? {} : undefined;
     }
     if (owner.parameters) {
       return { ...owner, policy: config.policies.get(owner.declaration) };
     }
     return owner;
   }
+  // A provider can run inside the component factory or on a later injector lookup.
+  // Its module dependencies are independent of the caller's root policy.
+  if ((config.scope.factoryOwner || config.scope.construction) && config.omittedMulti.has(provide)) {
+    return {};
+  }
   // Node providers use the test-wide policy. A direct lookup can also
   // select a known root, but an intermediate alias still belongs to Angular.
   const target = config.aliasTargets.has(provide) && !config.aliases.has(provide);
   return config.mockRoots && !config.scope.factoryOwner && (config.scope.construction || target) ? {} : undefined;
 };
+
+// SkipSelf uses bit 4 in Angular's numeric injector flags.
+const isSkipSelf = (flags?: number | { skipSelf?: boolean }) =>
+  typeof flags === 'number' ? (flags & 4) !== 0 : flags?.skipSelf;
+
+// A direct injector request has no owner. Keep it distinct from the dependencies of a real module.
+const keptFactory: Construction = {};
+const getDirectOwner = (construction: Construction | undefined, provide: unknown) =>
+  construction?.parameters && construction.request !== provide ? undefined : construction;
+
+const isKeptDependency = (config: RuntimeInjectConfig, direct?: Construction) =>
+  !config.mockRoots &&
+  (direct ? config.keptDeclarations.has(direct.declaration) : config.scope.factoryOwner === keptFactory);
+
+// Angular passes Optional as bit 8 or as an injection option.
+const hasOptionalFallback = (config: RuntimeInjectConfig, token: unknown, flags?: number | { optional?: boolean }) =>
+  config.omittedMulti.has(token) && (typeof flags === 'number' ? (flags & 8) !== 0 : flags?.optional);
+
+// A declared factory dependency can install an empty array before a kept import asks Angular.
+const getKeptMulti = (config: RuntimeInjectConfig, token: unknown, fallback: unknown, get: () => unknown) => {
+  const provider = getRegisteredProviders(config.injector)?.get(token);
+  if (provider && automaticRoots.get(provider) === 'multi') {
+    return fallback === undefined || fallback === Injector.THROW_IF_NOT_FOUND ? null : fallback;
+  }
+  return get();
+};
+
+// A module can register the service instead of a builder factory.
+// Only its omitted multi tokens need a fallback when root mocking is off.
+const getFactoryOwner = (
+  config: RuntimeInjectConfig,
+  provide: unknown,
+  token: unknown,
+  direct?: Construction,
+): Construction | undefined => {
+  if (config.mockRoots || config.omittedMulti.size === 0) {
+    return direct;
+  }
+  // Angular registers root services and token factories on their first request.
+  if (!config.moduleServices.has(token) && coreReflectProvidedIn(provide) !== 'root') {
+    return direct;
+  }
+  const registered = getRegisteredProviders(config.injector)?.get(provide);
+  const provider = getOriginalProvider(registered)?.provider ?? registered;
+  if (provider && config.keptProviders.has(originalProvider(provider))) {
+    return keptFactory;
+  }
+  return direct ?? {};
+};
+
+// Explicit and global keeps can select a root factory before it has a provider record.
+// A scoped keep also ends at the direct dependency. Its fields follow the test-wide policy.
+const isModuleService = (config: RuntimeInjectConfig, token: unknown, provide: unknown, owner?: Construction) =>
+  config.moduleServices.has(token) ||
+  ((owner?.policy === 'keep' || ngMocksUniverse.getResolution(provide) === 'keep') &&
+    coreReflectProvidedIn(provide) === 'root');
 
 const installInjector = (config: RuntimeInjectConfig): (() => void) => {
   const injector = config.injector;
@@ -217,13 +287,12 @@ const installInjector = (config: RuntimeInjectConfig): (() => void) => {
     injector,
     'get',
     function (this: any, provide: any, ...args: any[]): any {
-      const flags = args[1];
-      // SkipSelf uses bit 4 in Angular's numeric injector flags.
-      const skipSelf = typeof flags === 'number' ? (flags & 4) !== 0 : flags?.skipSelf;
+      const skipSelf = isSkipSelf(args[1]);
       const construction = config.scope.construction;
       const factoryOwner = config.scope.factoryOwner;
-      const direct = construction?.parameters && construction.request !== provide ? undefined : construction;
-      const owner = getConstructionOwner(config, direct, provide);
+      const direct = getDirectOwner(construction, provide);
+      const kept = isKeptDependency(config, direct);
+      const owner = kept ? undefined : getConstructionOwner(config, direct, provide);
       // Angular injects a multi entry under its actual recipe. A forwardRef can return a new object on each read.
       const multi = config.multiTokens.has(provide);
       let serviceToken = multi ? config.multiTokens.get(provide) : provide;
@@ -234,20 +303,25 @@ const installInjector = (config: RuntimeInjectConfig): (() => void) => {
         serviceToken = provide;
       }
       const usePolicy = !skipSelf && !config.overrides.has(provide);
+      if (usePolicy && kept && hasOptionalFallback(config, provide, args[1])) {
+        return getKeptMulti(config, provide, args[0], () => original.call(this, provide, ...args));
+      }
       if (usePolicy && owner?.policy !== 'keep' && config.mocks.has(provide)) {
         return config.mocks.get(provide);
       }
       // TestBed can request a late alias before any declaration. Its target
       // and the entries in a multi array follow the injector's own policy.
       const sharedAlias = usePolicy && alias && (multi || !owner);
-      // A scoped keep ends at the direct dependency. Its fields follow the test-wide policy.
       const service =
         !skipSelf &&
         config.mockRoots &&
-        (sharedAlias ||
-          config.moduleServices.has(serviceToken) ||
-          (usePolicy && owner?.policy === 'keep' && coreReflectProvidedIn(provide) === 'root'));
-      if (!construction && !factoryOwner && !service && !owner) {
+        (sharedAlias || isModuleService(config, serviceToken, provide, usePolicy ? owner : undefined));
+      // An overridden factory still requests dependencies of its own.
+      const nextOwner =
+        skipSelf || sharedAlias
+          ? undefined
+          : getFactoryOwner(config, provide, serviceToken, usePolicy && !kept ? direct : undefined);
+      if (!construction && !factoryOwner && !service && !owner && !nextOwner) {
         const value = original.call(this, provide, ...args);
         if (usePolicy && config.mockRoots) {
           published.add(provide);
@@ -257,7 +331,7 @@ const installInjector = (config: RuntimeInjectConfig): (() => void) => {
 
       const inherited = sharedAlias && !factoryOwner?.parameters ? factoryOwner : undefined;
       config.scope.construction = service ? { published: sharedAlias ? published : undefined } : inherited;
-      config.scope.factoryOwner = usePolicy && !sharedAlias ? direct : undefined;
+      config.scope.factoryOwner = nextOwner;
       try {
         if (usePolicy && owner?.parameters) {
           owner.parameters.add(provide);
@@ -300,15 +374,21 @@ export const installRuntimeInject = (
   {
     decisions,
     policies,
-    components = [],
+    candidates = [],
+    keptDependencies,
+    keptProviders,
     mockRoots = false,
     moduleServices = new Set<unknown>(),
+    omittedMulti,
   }: {
     decisions?: unknown[];
     policies?: RootDependencyPolicies;
-    components?: unknown[];
+    candidates?: unknown[];
+    keptDependencies?: ReadonlySet<unknown>;
+    keptProviders?: ReadonlySet<unknown>;
     mockRoots?: boolean;
     moduleServices?: Set<unknown>;
+    omittedMulti?: ReadonlySet<unknown>;
   } = {},
 ): void => {
   const active = installed.get(injector);
@@ -333,6 +413,9 @@ export const installRuntimeInject = (
     // TestBed can add aliases after the builder has made its keep and exclude decisions.
     ...collectRootProviders(roots, injector),
     sources: new Set(),
+    keptDeclarations: new Set(),
+    keptProviders: new Set(),
+    omittedMulti: new Set(),
     scope,
     declarations: new Set(),
     mockRoots,
@@ -359,7 +442,7 @@ export const installRuntimeInject = (
   // Several builders can contribute declarations to a single testing module.
   config.sources.add(declarations);
   config.mockRoots ||= mockRoots;
-  scope.mockRoots ||= mockRoots;
+  scope.observeNodeProviders ||= mockRoots || !!omittedMulti?.size;
   if (active) {
     for (const token of roots) {
       config.touches.add(token);
@@ -373,23 +456,29 @@ export const installRuntimeInject = (
   for (const service of moduleServices) {
     config.moduleServices.add(service);
   }
+  for (const provider of keptProviders ?? []) {
+    config.keptProviders.add(provider);
+  }
+  for (const token of omittedMulti ?? []) {
+    config.omittedMulti.add(token);
+  }
   if (policies) {
     for (const [declaration, policy] of policies.declarations) {
       config.policies.set(declaration, policy);
       scope.parameters.set(declaration, policies.constructorParameters.get(declaration)!);
     }
   }
-  // A component's cached TView retains child factories, including those inside embedded templates.
-  // Compile fresh views with this injector's factories and return the previous views during teardown.
-  for (const component of components) {
-    const definition = (component as { ɵcmp: { tView: unknown } }).ɵcmp;
-    const previous = definition.tView;
-    definition.tView = null;
-    scope.restorers.push(() => {
-      definition.tView = previous;
-    });
+  for (const candidate of candidates) {
+    resetDeclarationView(candidate, scope);
+    if (omittedMulti?.size && !declarations.has(candidate)) {
+      if (keptDependencies?.has(candidate) && !config.declarations.has(candidate)) {
+        config.keptDeclarations.add(candidate);
+      }
+      installDeclaration(candidate, scope);
+    }
   }
   for (const declaration of declarations) {
+    config.keptDeclarations.delete(declaration);
     config.declarations.add(declaration);
     installDeclaration(declaration, scope);
   }

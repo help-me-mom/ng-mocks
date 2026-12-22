@@ -2,6 +2,7 @@ import { NgModule } from '@angular/core';
 
 import { flatten } from '../../common/core.helpers';
 import coreReflectModuleResolve from '../../common/core.reflect.module-resolve';
+import { readMockOf } from '../../common/func.get-source-of-mock';
 import { isNgDef } from '../../common/func.is-ng-def';
 import { isNgModuleDefWithProviders } from '../../common/func.is-ng-module-def-with-providers';
 import {
@@ -15,6 +16,7 @@ import ngMocksUniverse from '../../common/ng-mocks-universe';
 import {
   markProviderRecipe,
   markServiceProvider,
+  omittedMultiProviders,
   ProviderRecipes,
   touchModuleToken,
 } from '../../mock-module/mark-providers';
@@ -37,6 +39,7 @@ interface Registration {
   imports: Registration[];
   loadImports?: () => void;
   providers: Entries;
+  omittedMulti?: ReadonlySet<unknown>;
   native?: boolean;
   module?: unknown;
   source?: NgModule;
@@ -87,19 +90,23 @@ const collectImports = (group: Registration, entries: unknown[], visit: (imports
 };
 
 // A shared wrapper contributes at each import, but its provider getter runs once.
-const loadProviders = (active: Registration[], loaded: Map<NgModule, Entries>) => {
+const loadProviders = (active: Registration[], loaded: Map<NgModule, Registration>) => {
   let updated = false;
   for (const group of active) {
     const source = group.source;
     if (!source) {
       continue;
     }
-    let entries = loaded.get(source);
-    if (!entries) {
+    const previous = loaded.get(source);
+    if (previous) {
+      group.providers = previous.providers;
+      group.omittedMulti = previous.omittedMulti;
+    } else {
       const wrapper = group.native && !group.module;
       const providers = wrapper ? getModuleProviders(resolveModuleEntry(source)) : source.providers;
-      entries = flatten(providers ?? []).map(entry => resolveModuleEntry(entry));
-      loaded.set(source, entries);
+      group.providers = flatten(providers ?? []).map(entry => resolveModuleEntry(entry));
+      group.omittedMulti = providers && omittedMultiProviders.get(providers);
+      loaded.set(source, group);
       if (wrapper) {
         trackValue(source, ['providers']);
       }
@@ -107,7 +114,6 @@ const loadProviders = (active: Registration[], loaded: Map<NgModule, Entries>) =
         trackDependencyList(providers);
       }
     }
-    group.providers = entries;
     group.source = undefined;
     updated = true;
   }
@@ -116,7 +122,7 @@ const loadProviders = (active: Registration[], loaded: Map<NgModule, Entries>) =
 
 const resolveHosts = (groups: Registration[]) => {
   let active = orderRegistrations(groups);
-  const loaded = new Map<NgModule, Entries>();
+  const loaded = new Map<NgModule, Registration>();
   loadProviders(active, loaded);
   const known = new Set<Host>();
   const seen = new Set<string>();
@@ -179,8 +185,7 @@ const resolveHosts = (groups: Registration[]) => {
   }
 };
 
-// MockBuilder resolves kept modules first, but Angular registers providers in the final import order.
-export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unknown>) => {
+const collectRegistrations = (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unknown>) => {
   const definitions: Map<unknown, { definition: NgModule; kept?: unknown }> =
     ngMocksUniverse.config.get('ngMocksModuleDefinitions');
   const modules = new Map<unknown, Registration>();
@@ -270,39 +275,68 @@ export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unkn
     return [...groups, ...trailing];
   };
   // TestBed wrappers are requested registrations. Match them against the imported ones first.
-  const groups = collect(imports.map(entry => (isNgModuleDefWithProviders(entry) ? entry.ngModule : entry)));
+  const modulesToVisit: unknown[] = [];
+  for (const entry of imports) {
+    modulesToVisit.push(isNgModuleDefWithProviders(entry) ? entry.ngModule : entry);
+  }
+  return { active: resolveHosts(collect(modulesToVisit)), definitions, nativeModules };
+};
+
+// MockBuilder resolves kept modules first, but Angular registers providers in the final import order.
+export default (imports: NgMeta['imports'], requested: ReadonlyMap<unknown, unknown>) => {
+  const { active, definitions, nativeModules } = collectRegistrations(imports, requested);
   const moduleProviders = new Set<object>();
   const recipes: ProviderRecipes = new Map();
-  const active = resolveHosts(groups);
+  const owners = new Set<unknown>();
+  const isKept = (module: unknown) => {
+    const owner = definitions.get(module)?.kept;
+    return !!owner && ngMocksUniverse.getResolution(owner) === 'keep';
+  };
   // Follow imports of kept modules. A standalone host can also import the same module independently.
   const roots: Registration[] = [];
   for (const group of active) {
-    const owner = definitions.get(group.module)?.kept;
-    if (owner && ngMocksUniverse.getResolution(owner) === 'keep') {
+    if (group.module) {
+      owners.add(definitions.get(group.module)?.kept ?? readMockOf(group.module) ?? group.module);
+    }
+    if (isKept(group.module)) {
       roots.push(group);
     }
   }
   const keptModules = new Set(orderRegistrations(roots));
   const kept = new Set<object>();
+  const register = (entry: ModuleEntry, keep: boolean, wrapper = false) => {
+    const { token, value } = entry;
+    const recipe = markProviderRecipe(value, token, recipes, wrapper ? entry : undefined);
+    // A configured module requests explicit factory dependencies. Class shorthand and
+    // useClass without deps both retain the module's constructor policy.
+    const direct = wrapper && recipe && (!('useClass' in value) || 'deps' in value);
+    const replaced = requested.has(token) && !Array.isArray(requested.get(token));
+    if (keep && !direct && !replaced && !ngMocksUniverse.getResolution(token)) {
+      kept.add(recipe ?? value);
+    }
+  };
+  const registerWrapper = (module: unknown, entry: ModuleEntry) => register(entry, isKept(module), true);
+  const omittedMulti: Set<unknown> = ngMocksUniverse.config.get('ngMocksMulti');
   for (const group of active) {
+    for (const token of group.omittedMulti ?? []) {
+      omittedMulti.add(token);
+    }
     if (group.native && group.module) {
       markServiceProvider(group.module, group.module);
     }
     // Nested ModuleWithProviders entries belong to the importing module. Direct wrappers are added later.
-    const keep = keptModules.has(group) && (!group.module || definitions.get(group.module)?.kept);
-    for (const { value, token } of group.providers) {
+    const keep = keptModules.has(group) && (!group.module || !!definitions.get(group.module)?.kept);
+    for (const entry of group.providers) {
+      const { value, token } = entry;
       touchModuleToken(token);
       if (group.native) {
         markServiceProvider(value, token);
       }
-      const recipe = markProviderRecipe(value, token, recipes);
-      if (keep && recipe && !ngMocksUniverse.getResolution(token)) {
-        kept.add(recipe);
-      }
+      register(entry, keep);
       if (value && typeof value === 'object' && 'multi' in value) {
         moduleProviders.add(value);
       }
     }
   }
-  return { moduleProviders, nativeModules, recipes, kept };
+  return { moduleProviders, nativeModules, recipes, kept, owners, registerWrapper };
 };

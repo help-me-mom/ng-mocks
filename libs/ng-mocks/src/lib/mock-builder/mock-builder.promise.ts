@@ -118,6 +118,7 @@ const wipe = (
     data.mockDef.delete(def);
   }
   data.defValue.delete(def);
+  data.pendingMocks?.delete(def);
   data.excludeDef.delete(def);
   if (data.providers.length > 0) {
     data.providers.push({ remove: def });
@@ -145,8 +146,8 @@ const trackGeneratedProviders = (
   providers: unknown[],
   supplied: ReadonlySet<unknown>,
   explicit?: ReadonlyMap<unknown, unknown>,
+  defaults?: Set<object>,
 ) => {
-  let defaults: Set<object> | undefined;
   for (const provider of providers) {
     if (provider && typeof provider === 'object' && !supplied.has(provider) && 'provide' in provider) {
       if (
@@ -219,7 +220,7 @@ export const buildModule = (
     const { moduleProviders, nativeModules, recipes } = addRequestedProviders(ngModule, params, defStack);
     const rootDependencySettings = collectRootDependencySettings(params.configDef, defaultConfigs);
     const rootDependencies = getRootDependencyPolicies(rootDependencySettings);
-    handleRootProviders(ngModule, params, defStack, rootDependencies);
+    const fallbacks = handleRootProviders(ngModule, params, defStack, rootDependencies);
     handleEntryComponents(ngModule);
     applyPlatformModules();
 
@@ -237,7 +238,7 @@ export const buildModule = (
       ngModule.providers.push(runtimeInjectProvider);
     }
 
-    const defaults = trackGeneratedProviders(ngModule.providers, supplied, data.configDef);
+    const defaults = trackGeneratedProviders(ngModule.providers, supplied, data.configDef, fallbacks);
     // A wrapper can keep individual recipes even when its module is mocked.
     const wrapperProviders = new Set<object>();
     for (const entry of ngModule.imports) {
@@ -257,7 +258,11 @@ export const buildModule = (
 
     const touches = createNgMocksTouchesToken(ngMocksUniverse.touches, params);
     rememberReplacementTemplates(touches.useValue);
-    builderDefaults.set(touches.useValue, { explicit: data.configDef, providers: defaults });
+    builderDefaults.set(touches.useValue, {
+      explicit: data.configDef,
+      omittedMulti: ngMocksUniverse.config.get('ngMocksMulti'),
+      providers: defaults,
+    });
     ngModule.providers.push(
       createNgMocksToken(),
       touches,
@@ -361,7 +366,11 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     const definition = normaliseModule(input);
     const { def } = definition;
 
-    const { config, mock } = parseMockArguments(def, arguments.length > 1 && a1 !== input ? a1 : defaultMock, a2);
+    const { config, mock, pending } = parseMockArguments(
+      def,
+      arguments.length > 1 && a1 !== input ? a1 : defaultMock,
+      a2,
+    );
     if (isNgDef(mock) && isNgDef(def) && !isNgDef(def, 't')) {
       throw new Error(
         [
@@ -374,6 +383,9 @@ export abstract class MockBuilderPromise implements IMockBuilder {
     const data = getBuilderState(this).request;
     selectDef(data, 'mockDef', definition);
 
+    if (pending) {
+      (data.pendingMocks ??= new Set()).add(def);
+    }
     if (mock !== defaultMock) {
       data.defValue.set(def, mock);
     }

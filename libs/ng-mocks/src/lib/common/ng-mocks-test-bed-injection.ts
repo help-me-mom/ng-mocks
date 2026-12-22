@@ -1,6 +1,7 @@
 import { Injector } from '@angular/core';
 import { getTestBed, TestBedStatic } from '@angular/core/testing';
 
+import { prepareTestBedRead } from '../mock-helper/mock-helper.faster-overrides';
 import helperCreateClone from '../mock-service/helper.create-clone';
 import { getSpyCache, SpyCache } from '../mock-service/spy-cache';
 
@@ -61,6 +62,7 @@ export const observeSpyInjector = (injector: Injector, spies: SpyCache) => {
 
 // The first request also creates the injector. Limit tracking to its synchronous work.
 const resolve = (request: () => unknown) => {
+  prepareTestBedRead();
   const spies = getSpyCache();
   if (!spies || spies.resolving) {
     return request();

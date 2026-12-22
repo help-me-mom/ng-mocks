@@ -11,7 +11,7 @@ import { observeStubPlan } from '../mock-service/helper.spy-changed';
 import { getSpyCache, trackFactoryMock } from '../mock-service/spy-cache';
 import { MockedFunction } from '../mock-service/types';
 
-const getStubKeys = (source: object) => {
+export const getStubKeys = (source: object) => {
   const properties: Array<string | symbol> = [];
   const methods = helperExtractMethodsFromPrototype(source, properties, wrapperFields);
   return [...methods, ...properties];

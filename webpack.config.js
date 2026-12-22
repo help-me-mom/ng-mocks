@@ -1,6 +1,7 @@
 const path = require('node:path');
 
-const { BannerPlugin, Compilation } = require('webpack');
+const MinimizerPlugin = require('minimizer-webpack-plugin');
+const { BannerPlugin, Compilation, DefinePlugin } = require('webpack');
 
 class AngularImportOrderPlugin {
   apply(compiler) {
@@ -36,7 +37,14 @@ const performance = {
   maxEntrypointSize: maxBundleSize,
 };
 
-const optimization = {
+// Development builds still discard unused helpers, while keeping names and formatting.
+const developmentOptions = {
+  compress: { defaults: false, dead_code: true, unused: true, side_effects: true },
+  mangle: false,
+  format: { beautify: true, comments: false, indent_level: 2 },
+};
+
+const optimization = (format = {}) => ({
   // Separate scopes let the minifier remove unused tslib helpers.
   concatenateModules: false,
   // Avoid repeating full module paths in development UMD imports too.
@@ -44,15 +52,17 @@ const optimization = {
   // Shorten internal export references without changing public names.
   mangleExports: 'deterministic',
   usedExports: true,
-  // Development builds still discard unused helpers, while keeping names and formatting.
-  minimize: process.env.MODE !== 'development' || {
-    javascript: {
-      compress: { defaults: false, dead_code: true, unused: true, side_effects: true },
-      mangle: false,
-      format: { beautify: true, comments: false, indent_level: 2 },
-    },
-  },
-};
+  // Webpack 5.114's default minifier shadows the loop initializer in MockInstance.restore().
+  minimize: true,
+  minimizer: [
+    new MinimizerPlugin({
+      minify: {
+        implementation: MinimizerPlugin.terserMinify,
+        options: process.env.MODE === 'development' ? developmentOptions : { compress: { passes: 2 }, format },
+      },
+    }),
+  ],
+});
 
 module.exports = [
   {
@@ -70,7 +80,7 @@ module.exports = [
     },
     externals: /^@angular\//,
     performance,
-    optimization,
+    optimization: optimization(),
     plugins: angularImportOrder(
       "if (typeof exports === 'object' && typeof module === 'object') require('@angular/core/testing');",
     ),
@@ -125,8 +135,12 @@ module.exports = [
     },
     externals: /^@angular\//,
     performance,
-    optimization,
-    plugins: angularImportOrder("import '@angular/core/testing';"),
+    optimization: optimization({ preserve_annotations: true }),
+    plugins: [
+      ...angularImportOrder("import '@angular/core/testing';"),
+      // Only native ESM can access Jest's registry through import.meta.
+      new DefinePlugin({ ngMocksJestEsm: 'import.meta.jest' }),
+    ],
     module: {
       rules: [
         {

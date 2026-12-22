@@ -4,7 +4,7 @@ import { AnyDeclaration, Type } from '../../common/core.types';
 import { funcExtractDeps } from '../../common/func.extract-deps';
 import { getNgType } from '../../common/func.get-ng-type';
 import funcGetType from '../../common/func.get-type';
-import { isNgInjectionToken } from '../../common/func.is-ng-injection-token';
+import { isStringOrInjectionToken } from '../../common/func.is-ng-injection-token';
 import { ModuleEntry } from '../../common/func.resolve-module-entry';
 import { getProviderSource } from '../../common/func.resolve-provider';
 import { getActiveModule, getOverriddenModules } from '../../common/ng-mocks-template-overrides';
@@ -153,7 +153,7 @@ export default (data: BuilderData, defaultConfigs: ConfigDefaults) => {
     if (resolution === 'replace') {
       consumers.set(dependency, new Set());
     }
-    if (resolution === 'mock' && isNgInjectionToken(dependency) && !data.providerDef.has(dependency)) {
+    if (resolution === 'mock' && isStringOrInjectionToken(dependency) && !data.providerDef.has(dependency)) {
       dependencies.add(dependency);
     }
   }

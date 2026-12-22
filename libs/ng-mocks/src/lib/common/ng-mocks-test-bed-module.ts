@@ -6,7 +6,7 @@ import { isKeptDependency } from '../mock/has-guts-changes';
 import { createMockBuilder, mockBuilderProvider } from '../mock-builder/mock-builder';
 import { withActiveDeclaration } from '../mock-builder/promise/with-active-declaration';
 import { collectImportedProviders } from '../mock-helper/func.collect-imported-providers';
-import { MockProvider } from '../mock-provider/mock-provider';
+import helperUseFactory from '../mock-service/helper.use-factory';
 
 import { flatten, isEnvironmentProviders, readField } from './core.helpers';
 import coreReflectProvidedIn from './core.reflect.provided-in';
@@ -15,7 +15,7 @@ import { AnyDeclaration } from './core.types';
 import { collectWrapperProviders, funcExtractDeps } from './func.extract-deps';
 import { isForwardReference } from './func.extract-forward-ref';
 import { isNgDef } from './func.is-ng-def';
-import { isNgInjectionToken } from './func.is-ng-injection-token';
+import { isNgInjectionToken, isStringOrInjectionToken } from './func.is-ng-injection-token';
 import { isNgModuleDefWithProviders } from './func.is-ng-module-def-with-providers';
 import orderImports from './func.order-imports';
 import { getModuleProviders, ModuleEntry, resolveModuleEntry } from './func.resolve-module-entry';
@@ -171,7 +171,7 @@ const keepRealDependencies = (selected: Selections, active: Entry[], requests: M
     }
   }
   let keepModules: true | 'providers' = true;
-  const trackLocal = [...choices].some(([token, choice]) => choice === 'mock' && isNgInjectionToken(token));
+  const trackLocal = [...choices].some(([token, choice]) => choice === 'mock' && isStringOrInjectionToken(token));
   for (const { entry, isMock, resolved, source } of active) {
     if (isMock) {
       // Only a change to the declaration scope requires a separate class in a mixed graph.
@@ -307,13 +307,13 @@ const restoreFallbacks = (metadata: TestModuleMetadata, entries: Entry[], retain
 // TestBed can use the generated declarations without a builder rebuild.
 const applyTokenChoices = (choices: Resolutions, fallbacks: Provider[], localTokens?: Dependencies) => {
   for (const [token, mode] of choices) {
-    if (!isNgInjectionToken(token)) {
+    if (!isStringOrInjectionToken(token)) {
       continue;
     }
     if (mode === 'mock') {
       // Mocking a component's own value must leave its independent root factory intact.
       if (!localTokens?.has(token) && (coreReflectProvidedIn(token) || ngMocksUniverse.getOverrides().has(token))) {
-        fallbacks.push(MockProvider(token));
+        fallbacks.push(helperUseFactory(token));
       }
     } else {
       rememberTestBedProvider(token);

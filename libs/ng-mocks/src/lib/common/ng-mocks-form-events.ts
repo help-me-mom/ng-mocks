@@ -2,9 +2,9 @@ import { DebugNode, ElementRef, getDebugNode } from '@angular/core';
 import { EventManager } from '@angular/platform-browser';
 
 import { ownKeys, readField } from './core.helpers';
-import { observeCleanup, observeInjectedCleanup, PendingSetup } from './ng-mocks-form-cleanup';
-import { listenerField, listenerFields, ownsSignal } from './ng-mocks-form-fields';
-import { Observation, observeAsyncNative, observeNative } from './ng-mocks-form-native';
+import { claimGroup, observeCleanup, observeInjectedCleanup, PendingSetup } from './ng-mocks-form-cleanup';
+import { listenerField, listenerFields, nativeOwner, rememberCallback } from './ng-mocks-form-fields';
+import { claimNativeListeners, Observation, observeAsyncNative, observeNative } from './ng-mocks-form-native';
 import { AsyncRemovers, observeSubscriptions } from './ng-mocks-form-subscriptions';
 import { getGlobalState } from './ng-mocks-universe';
 
@@ -12,7 +12,7 @@ export { observeDestroyRefs } from './ng-mocks-form-cleanup';
 
 export const formEvents = {
   registerOnChange: ['input', 'change'],
-  registerOnTouched: ['focus', 'blur'],
+  registerOnTouched: ['focus', 'blur', 'focusout'],
 };
 
 const propertyEvents = [...formEvents.registerOnChange, ...formEvents.registerOnTouched];
@@ -88,7 +88,10 @@ export const hasRendererListener = (
   events: string[],
   setup = false,
 ): boolean | undefined => {
-  asyncSetup.pending?.claims.get(accessor)?.assign();
+  const pending = asyncSetup.pending?.claims.get(accessor);
+  pending?.assign();
+  pending?.claimTeardown?.();
+  claimNativeListeners(element);
   const entries = (setup ? setupListeners : listeners).get(accessor);
   if (entries) {
     for (const entry of entries) {
@@ -204,6 +207,8 @@ const registerRenderer = (
     writes.delete(forget);
     forget();
   };
+  // Synchronous setup can return a known renderer disposer alongside a pending async listener.
+  rendererEvents.set(dispose, true);
   if (tracking && 'claims' in tracking) {
     // Only a stored disposer tells us which async registration installed this handler.
     tracking.removers.set(dispose, owners => {
@@ -226,6 +231,26 @@ interface AsyncSetup {
   pending?: PendingSetup;
 }
 const asyncSetup = getGlobalState('forms:asyncSetup', (): AsyncSetup => ({ depth: 0 }));
+
+// An accessor can wrap Angular's callbacks when it connects or reconnects.
+// Ignore functions stored during registration. A cleanup closure stored
+// before or after registration can still identify the pending listeners.
+export const captureFormCallbacks = (owner: object, register: unknown) => {
+  const known = asyncSetup.pending?.claims.get(owner)?.known;
+  if (!known) {
+    return undefined;
+  }
+  // NgForm can finish setup and restore an arrow field before the cleanup check.
+  known.add(register);
+  const before = new Set(listenerFields(owner));
+  return () => {
+    for (const field of listenerFields(owner)) {
+      if (typeof field === 'function' && !before.has(field)) {
+        known.add(field);
+      }
+    }
+  };
+};
 
 const startAsyncSetup = () => {
   const pending: PendingSetup = { claims: new WeakMap(), elements: new WeakMap(), removers: new WeakMap() };
@@ -256,6 +281,9 @@ export const observeAsyncSetup = (
   }
   if (host) {
     registerElement(owner, host, pending, !!registration);
+  }
+  if ('ngOnDestroy' in owner) {
+    claims.get(owner)!.grouped ??= new Set();
   }
   observeInjectedCleanup(owner, pending);
   observeFields(owner, pending, !!registration);
@@ -291,19 +319,6 @@ const observeFields = (owner: object, pending: PendingSetup, registration: boole
   }
 };
 
-// An accessor can assign its handler after awaiting setup. Match the live
-// callback on the corresponding control without running application getters.
-const nativeOwner = (pending: PendingSetup, element: HTMLElement, callbacks: unknown[], signal?: unknown) => {
-  for (const owner of pending.elements.get(element) ?? []) {
-    for (const field of listenerFields(owner)) {
-      if (callbacks.indexOf(field) !== -1 || ownsSignal(field, signal)) {
-        return owner;
-      }
-    }
-  }
-  return undefined;
-};
-
 // A closure can hide the actual disposers. Only collect listeners on this host
 // during the same turn as a registration with the accessor's cleanup group.
 const cleanupGroup = (pending: PendingSetup, candidates: Set<object>) => {
@@ -316,41 +331,83 @@ const cleanupGroup = (pending: PendingSetup, candidates: Set<object>) => {
   return undefined;
 };
 
+// An async hook can store one teardown for several listeners instead of keeping
+// each remover. Limit the group to registrations on this host in the same turn.
+const observeTeardown = (pending: PendingSetup, owner: object, group: Set<() => void>) => {
+  const setup = pending.claims.get(owner)!;
+  if ('ngOnDestroy' in owner) {
+    // A native callback identifies one listener, whether saved before or after addEventListener.
+    const known = new Set(listenerFields(owner));
+    setup.known = known;
+    // A caller can use the listener as soon as the hook stores the closure.
+    setup.claimTeardown = () => {
+      for (const field of listenerFields(owner)) {
+        if (typeof field === 'function' && !known.has(field) && !isRendererEvent(field)) {
+          claimGroup(group);
+          break;
+        }
+      }
+    };
+  }
+  Promise.resolve().then(() => {
+    if (group.size > 0) {
+      setup.claimTeardown?.();
+    }
+    setup.claimTeardown = undefined;
+    setup.known = undefined;
+    group.clear();
+  });
+};
+
 const installAsyncListeners = (pending: PendingSetup) => {
   if (typeof HTMLElement !== 'undefined') {
     observeAsyncNative((target, callback, options) => {
       const signal = options && typeof options === 'object' && readField(options, 'signal');
       const owner = pending.claims.has(callback) ? callback : nativeOwner(pending, target, [callback], signal);
       if (owner) {
-        const events = pending.claims.get(owner)!.events;
+        const { events, known } = pending.claims.get(owner)!;
+        rememberCallback(known, callback);
         return (element, name) =>
           nativeObservation(recordListener(getListeners(owner), { element, name }, acceptsEvent(name, events)), events);
       }
       const assignments = pending.subscriptions?.active?.assignments;
       const candidates = pending.elements.get(target);
       const group = candidates && cleanupGroup(pending, candidates);
-      if (!candidates || (!assignments && !group)) {
+      if (!candidates) {
         return undefined;
       }
       return (element, name) => {
+        if (!assignments && !group && propertyEvents.indexOf(name) === -1) {
+          return undefined;
+        }
         const entry = recordListener(new Set(), { element, name }, true);
         const observation = nativeObservation(entry);
         const assign = (accessor?: object) => {
-          const events = accessor && pending.claims.get(accessor)!.events;
-          if (accessor && acceptsEvent(name, events)) {
-            observation.filter = events;
+          if (!accessor) {
+            return;
+          }
+          observation.claim = undefined;
+          observation.filter = pending.claims.get(accessor)!.events;
+          if (acceptsEvent(name, observation.filter)) {
             entry.assign([accessor]);
           }
         };
+        // An accessor can save the callback for teardown after addEventListener returns.
+        observation.claim = () => assign(nativeOwner(pending, target, [callback], signal));
         // A subscription can be stored directly or closed inside a grouped teardown.
         assignments?.push((owners, notifiers) =>
           assign(notifiers ? nativeOwner(pending, target, notifiers) : listenerOwner(owners, candidates)),
         );
         if (group) {
           const { grouped, candidate } = group;
+          // A parent can register another listener before the cleanup microtask.
+          // Complete the previous group if the accessor has already stored its teardown.
+          const setup = pending.claims.get(candidate)!;
+          setup.claimTeardown?.();
           if (grouped.size === 0) {
-            Promise.resolve().then(() => grouped.clear());
+            observeTeardown(pending, candidate, grouped);
           }
+          rememberCallback(setup.known, callback);
           grouped.add(() => assign(candidate));
         }
         return observation;
@@ -361,10 +418,7 @@ const installAsyncListeners = (pending: PendingSetup) => {
   const observe: AddListener = function (this: EventManager, ...args) {
     const [element, name] = args;
     // The innermost synchronous observer already knows its owner.
-    if (
-      EventManager.prototype.addEventListener !== observe ||
-      (formEvents.registerOnChange.indexOf(name) === -1 && formEvents.registerOnTouched.indexOf(name) === -1)
-    ) {
+    if (EventManager.prototype.addEventListener !== observe || propertyEvents.indexOf(name) === -1) {
       return add.apply(this, args);
     }
     const registration = recordListener(new Set(), { element, name }, true);
@@ -395,20 +449,14 @@ export const observeListeners = <T>(
       ? recordFormEvent(entries, element, name, filter)
       : undefined;
   };
-  const register: typeof add = function (this: EventManager, ...args) {
-    rememberRendererEvent(getDebugNode(args[0]), args[1]);
-    const registration = record(args[0], args[1]);
-    if (!registration) {
-      return add.apply(this, args);
-    }
-    return registerRenderer(add, this, args, registration, filter, removers);
-  };
   // Renderer registrations have their own disposal tracking. Record each event only once.
   let renderer = false;
   const observe: typeof add = function (this: EventManager, ...args) {
     renderer = true;
     try {
-      return register.apply(this, args);
+      rememberRendererEvent(getDebugNode(args[0]), args[1]);
+      const registration = record(args[0], args[1]);
+      return registration ? registerRenderer(add, this, args, registration, filter, removers) : add.apply(this, args);
     } finally {
       renderer = false;
     }

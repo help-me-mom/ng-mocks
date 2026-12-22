@@ -52,7 +52,7 @@ const getAccessorType = (accessor: object, ivy: ReturnType<typeof getIvyDirectiv
   return getInstanceConstructor(accessor);
 };
 
-const exposesCallback = (accessor: object, callbacks: string[]) => {
+export const exposesCallback = (accessor: object, callbacks: string[]) => {
   for (const name of callbacks) {
     if (name in accessor) {
       return true;

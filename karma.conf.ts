@@ -79,6 +79,7 @@ export default async (config: Config) => {
       './tests/issue-15340/component-factory-resolver.spec.ts',
       './tests/issue-15340/late-factory.spec.ts',
       './tests/ng-mocks-change/dynamic-listeners-factory.spec.ts',
+      './tests/ng-mocks-crawl/factory-projection.spec.ts',
       './tests/ng-mocks-global-replace/owner-interpolation.spec.ts',
       './tests/issue-14898/experimental.spec.ts',
     ],

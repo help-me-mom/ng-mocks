@@ -67,6 +67,7 @@ const preserveSignalInitializer = (
 
 interface WrapperConfig {
   aliases: InitialAliases;
+  directInputs?: string[];
   bindings: undefined | null | unknown[];
   hostSignals: HostSignal[];
   inputs: Map<string, number>;
@@ -109,9 +110,7 @@ const generateWrapperComponent = (config: WrapperConfig) => {
       }
       coreDefineProperty(this, '__ngMocksOutput', generateWrapperOutput(this));
 
-      // The getter helps to remove the __ngContext__ attribute from <mock-render> tag.
-      // It helps with snapshot assertions.
-      // @see https://github.com/help-me-mom/ng-mocks/issues/3811
+      // Keep __ngContext__ out of <mock-render> snapshots (#3811).
       let ngContext = 0;
       helperDefinePropertyDescriptor(this, '__ngContext__', {
         get: () => ngContext,
@@ -215,8 +214,8 @@ const generateWrapperComponent = (config: WrapperConfig) => {
   coreDefineProperty(MockRenderComponent.prototype, index, undefined, false);
   wrapperFields.set(MockRenderComponent.prototype, new Set(['__ngMocksSignalTarget', index]));
   Component(options)(MockRenderComponent);
-  if (aliases.size > 0) {
-    prependInitialAliases(MockRenderComponent, aliases);
+  if (aliases.size > 0 || config.directInputs?.length) {
+    prependInitialAliases(MockRenderComponent, aliases, config.directInputs);
   }
 
   return MockRenderComponent;
@@ -243,6 +242,8 @@ export type RenderWrapper = Type<any> & {
   inputAliases: Map<string, string>;
   inputBindings: string[];
   middleware?: Type<unknown>;
+  directInputs?: string[];
+  privateInputs?: Map<string, string>;
   tpl: string;
   wrapperDirective?: Type<unknown>;
 };
@@ -313,13 +314,8 @@ const addHostInputs = (
   }
 };
 
-const getWrapperBindings = (names: string[], bindings: undefined | null | any[]): string[] => {
-  if (!bindings) {
-    return names;
-  }
-
-  return names.filter(name => bindings.indexOf(name) !== -1);
-};
+const getWrapperBindings = (names: string[], bindings: WrapperConfig['bindings']): string[] =>
+  bindings ? names.filter(name => bindings.indexOf(name) !== -1) : names;
 
 const matchesWrapper = (entry: RenderWrapper, cacheKey: unknown[]): boolean => {
   if (entry.cacheKey.length !== cacheKey.length) {
@@ -333,34 +329,7 @@ const matchesWrapper = (entry: RenderWrapper, cacheKey: unknown[]): boolean => {
   return true;
 };
 
-export const getRenderPipeName = (pipe: Type<unknown>): string =>
-  coreReflectPipeResolve(getRenderDeclaration(pipe)).name;
-
-export default (
-  template: any,
-  meta: Directive,
-  bindings: undefined | null | any[],
-  { providers, viewProviders }: Record<keyof any, any>,
-  current?: RenderWrapper,
-): RenderWrapper => {
-  const caches = getCache();
-  const pipeName =
-    bindings && bindings.indexOf('$implicit') !== -1 && isNgDef(template, 'p')
-      ? getRenderPipeName(template)
-      : undefined;
-
-  // Section lengths keep identical entries in different scopes distinct.
-  const cacheKey = [
-    template,
-    meta.selector,
-    pipeName,
-    bindings?.length,
-    providers?.length,
-    viewProviders?.length,
-    ...(bindings ?? [null]),
-    ...(providers ?? [null]),
-    ...(viewProviders ?? [null]),
-  ];
+const collectBindings = (template: Type<unknown>, meta: Directive, bindings: WrapperConfig['bindings']) => {
   const inputs = resolvePublicBindings(getRenderBindings(template, meta, 'inputs'));
   const aliases: InitialAliases = new Map();
   if (!bindings && inputs.length > 1 && ('ɵcmp' in template || 'ɵdir' in template)) {
@@ -394,11 +363,46 @@ export default (
     }
   };
   addHosts(meta.hostDirectives);
+  return { aliases, hostSignals, inputAliases, inputs, outputs, signalInputs };
+};
 
+export const getRenderPipeName = (pipe: Type<unknown>): string =>
+  coreReflectPipeResolve(getRenderDeclaration(pipe)).name;
+
+export default (
+  template: any,
+  meta: Directive,
+  bindings: undefined | null | any[],
+  { providers, viewProviders }: Record<keyof any, any>,
+  current?: RenderWrapper,
+): RenderWrapper => {
+  const caches = getCache();
+  const pipeName =
+    bindings && bindings.indexOf('$implicit') !== -1 && isNgDef(template, 'p')
+      ? getRenderPipeName(template)
+      : undefined;
+
+  // Section lengths keep identical entries in different scopes distinct.
+  const cacheKey = [
+    template,
+    meta.selector,
+    pipeName,
+    bindings?.length,
+    providers?.length,
+    viewProviders?.length,
+    ...(bindings ?? [null]),
+    ...(providers ?? [null]),
+    ...(viewProviders ?? [null]),
+  ];
+  const { aliases, hostSignals, inputAliases, inputs, outputs, signalInputs } = collectBindings(
+    template,
+    meta,
+    bindings,
+  );
   const { names: inputBindings, recipients } = getPublicNames(inputs);
   const wrapperInputs = getWrapperBindings(inputBindings, bindings);
   const wrapperOutputs = bindings ? getWrapperBindings(getPublicNames(outputs).names, bindings) : [];
-  const { selector, attribute, bound, middleware } = getTemplateSelector(
+  const { selector, attribute, bound, middleware, directInputs, privateInputs } = getTemplateSelector(
     template,
     meta.selector,
     inputBindings,
@@ -408,6 +412,9 @@ export default (
   // Only a generated selector needs the specific class it extends.
   if (meta.selector && !middleware) {
     cacheKey[0] = getSourceOfMock(template);
+  } else if (middleware) {
+    // Another visible component can require a different host after a reset.
+    cacheKey.push(selector, directInputs?.length, privateInputs?.size);
   }
 
   appendBindingKey(cacheKey, inputs, wrapperOutputs, hostSignals, aliases);
@@ -423,8 +430,7 @@ export default (
   if (current && matchesWrapper(current, cacheKey)) {
     return activate(current);
   }
-  for (let index = 0; index < caches.length; index += 1) {
-    const cached = caches[index];
+  for (const cached of caches) {
     if (matchesWrapper(cached, cacheKey)) {
       return activate(cached);
     }
@@ -436,19 +442,17 @@ export default (
     aliases,
     attribute,
     selector,
+    privateInputs,
     scope,
     signalTarget,
-    inputs: wrapperInputs,
+    inputs: directInputs?.length ? wrapperInputs.filter(name => directInputs.indexOf(name) === -1) : wrapperInputs,
     outputs: wrapperOutputs,
     pipeName,
   });
   const options: Component = {
-    // The MockRender wrapper is driven by fixture.detectChanges(), so it must stay
-    // checkable even when the rendered declaration itself uses OnPush.
+    // Let fixture.detectChanges() check the wrapper even when its child uses OnPush.
     changeDetection: ChangeDetectionStrategy.Default,
-    // The wrapper owns binding values, while the rendered declaration owns
-    // signal metadata and transforms. Keeping these inputs ordinary lets
-    // ComponentRef.setInput feed the generated template without transforming twice.
+    // Keep wrapper inputs ordinary so only the rendered declaration applies signal transforms.
     inputs: wrapperInputs,
     providers,
     selector: 'mock-render',
@@ -459,6 +463,7 @@ export default (
 
   const ctor = generateWrapperComponent({
     aliases,
+    directInputs,
     bindings,
     hostSignals,
     inputs: recipients,
@@ -471,6 +476,12 @@ export default (
   coreDefineProperty(ctor, 'inputBindings', inputBindings);
   coreDefineProperty(ctor, 'tpl', mockTemplate);
   coreDefineProperty(ctor, 'middleware', middleware);
+  if (directInputs?.length) {
+    coreDefineProperty(ctor, 'directInputs', directInputs);
+  }
+  if (privateInputs) {
+    coreDefineProperty(ctor, 'privateInputs', privateInputs);
+  }
 
   // View Engine needs a declaration for the generated tag even when its attributes match.
   if (selector && (bound || scope !== undefined)) {

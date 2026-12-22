@@ -224,8 +224,8 @@ export const createResolveProvider = (resolutions: CoreDefStack<any, any>, chang
   if (ngModule) {
     resolutions.providerValues.set(ngModule, shared);
   }
-  return (input: unknown, view = false) =>
-    helperMockService.resolveProvider(input, resolutions, change, shared, ngModule, view);
+  return (input: unknown, view?: boolean, omittedMulti?: Set<unknown>) =>
+    helperMockService.resolveProvider(input, resolutions, change, shared, ngModule, view, omittedMulti);
 };
 
 export default (
@@ -235,6 +235,7 @@ export default (
   shared = new Map<object, object>(),
   ngModule?: object,
   view = false,
+  omittedMulti?: Set<unknown>,
 ) => {
   const entry = resolveModuleEntry(input);
   const { value: provider, token: provide } = entry;
@@ -257,6 +258,10 @@ export default (
       ? createFromResolution(entry, resolutions, change, shared, view)
       : createMockProvider(entry, change, shared, view);
 
+  // Only an omitted module registration can supply an empty array to a module service.
+  if (multi && !mockDef) {
+    omittedMulti?.add(provide);
+  }
   if (multi && mockDef !== provider && mockDef && typeof mockDef === 'object' && !mockDef.multi) {
     // View providers have a different alias lookup scope.
     return view ? { ...mockDef, multi } : getMultiMock(entry, mockDef);

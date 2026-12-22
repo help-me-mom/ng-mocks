@@ -38,6 +38,17 @@ COMPOSE_PROJECT_NAME=ngmocks_audit_example sh test.sh e2e
 Check the current coverage summary and `test-reports/coverage/lcov.info` before using individual HTML
 reports. Old pages for removed files can remain. Keep workloads, timeouts and thresholds unchanged.
 
+For minifier changes, also run the [package entry tests](../../../../e2e/jest/src/esm/package-entries/test.spec.ts)
+against the production build. Check that `MockInstance.restore()` restores the outer customization.
+`sh test.sh jest` replaces the production bundles with development builds.
+
+```sh
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm ng-mocks npm run build
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm ng-mocks npm run s:jest
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm ng-mocks npm run s:files:jest
+COMPOSE_PROJECT_NAME=ngmocks_audit_example docker compose run --rm jest npm run test
+```
+
 ## Compare performance
 
 Run [benchmarks](../../../../CONTRIBUTING.md#runtime-performance) without concurrent builds or test runs.

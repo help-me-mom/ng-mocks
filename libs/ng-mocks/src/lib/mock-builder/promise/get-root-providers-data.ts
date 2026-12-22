@@ -1,11 +1,14 @@
 import { extractDependency } from '../../common/core.helpers';
 import coreReflectProvidedIn from '../../common/core.reflect.provided-in';
+import { AnyDeclaration } from '../../common/core.types';
 import { resolveForwardRef } from '../../common/func.extract-forward-ref';
 import { getProviderTarget, ModuleEntry } from '../../common/func.resolve-module-entry';
 import { getProviderRecipeKey, readProviderTarget } from '../../common/func.resolve-provider';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 import { ProviderRecipes } from '../../mock-module/mark-providers';
 
+import { includeDependency } from './extract-dep';
+import handleProvidedInDependency from './handle-provided-in-dependency';
 import skipRootProviderDependency from './skip-root-provider-dependency';
 
 interface Registrations {
@@ -20,7 +23,7 @@ export default (mockRoots: boolean) => {
   const nodes: ProviderRecipes = ngMocksUniverse.config.get('ngMocksNodeRecipes');
   const kept: Set<unknown> = ngMocksUniverse.config.get('ngMocksDepsSkip');
   const moduleDependencies = new Set<unknown>();
-  const dependencies = new Set<unknown>();
+  const dependencies = new Set<AnyDeclaration<unknown>>();
   const constructors = new Map<unknown, Map<unknown, boolean>>();
   // A node token is discovered through its owner's recipe. Do not construct it again as a module class.
   for (const token of ngMocksUniverse.config.get('ngMocksNodeProviders')) {
@@ -43,7 +46,7 @@ export default (mockRoots: boolean) => {
       if (Array.isArray(deps)) {
         // Multi providers can combine recipes from a kept module and the test.
         const keep = !mockRoots && moduleProviders && keptRecipes.has(registration);
-        extractDependency(deps, keep ? moduleDependencies : dependencies, references);
+        extractDependency(deps, keep ? moduleDependencies : dependencies, references, includeDependency);
       } else if (key === 'useClass' || (!key && fallback)) {
         const target =
           key &&
@@ -61,6 +64,11 @@ export default (mockRoots: boolean) => {
       }
     }
     constructors.set(token, targets);
+  }
+
+  // Explicit deps use the same module scope as reflected constructor parameters.
+  for (const dependency of dependencies) {
+    handleProvidedInDependency(dependency);
   }
 
   // A factory can request the service under test. Respect its own dependency policy.

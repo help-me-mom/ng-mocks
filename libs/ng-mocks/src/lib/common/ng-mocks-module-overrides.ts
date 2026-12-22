@@ -71,7 +71,12 @@ export const sameModuleLists = (type: Type<unknown>, current: ModuleMetadata, pe
 export const invalidateBuild = (source: Type<unknown>, declaration = true) => {
   const cached = ngMocksUniverse.global.get('builder:config');
   if (cached && (cached.nativeModules.has(source) || (declaration && cached.buildConfig.has(source)))) {
-    ngMocksUniverse.global.delete('builder:config');
+    // The compiled TestBed includes the callback's overrides. A fresh build() still needs to discover them.
+    if (cached.applyingCallbacks) {
+      cached.staleMetadata = true;
+    } else {
+      ngMocksUniverse.global.delete('builder:config');
+    }
   }
 };
 
@@ -257,7 +262,13 @@ export const restoreModuleProviders = (metadata: NgModule, added: NgModule['prov
 };
 
 // Skip changes already merged into the kept module's metadata.
-export const getModuleReplays = (type: Type<unknown>, fields: NgModule, queue: Queue) => {
+export const getModuleReplays = (
+  type: Type<unknown>,
+  fields: NgModule,
+  queue: Queue,
+  applied: number,
+  mocks?: ReadonlyMap<unknown, Type<unknown>>,
+) => {
   const replays: Replay[] = [];
   const kept = !readMockOf(type);
   // Only kept modules map original entries to rewritten ones. TestBed owns the replayed lists on a mock.
@@ -270,13 +281,14 @@ export const getModuleReplays = (type: Type<unknown>, fields: NgModule, queue: Q
     }
     // View Engine queues removals until compilation. Preserve later additions when replaying them.
     const entries: ModuleEntries = [...initial];
-    countOriginalEntries(active, queue, field, entries);
+    countOriginalEntries(active, queue.slice(0, applied), field, entries);
     if (hasComparisons(entries)) {
       lists.set(field, entries);
       replays.unshift({ set: { [field]: selectedList(entries, replays, field) } });
     }
   }
-  for (const [, override] of queue) {
+  for (let index = 0; index < queue.length; index += 1) {
+    const override = queue[index][1];
     const replay: MetadataOverride<Record<string, unknown>> = {};
     for (const operation of ['set', 'remove', 'add'] as const) {
       if (!override[operation]) {
@@ -284,13 +296,19 @@ export const getModuleReplays = (type: Type<unknown>, fields: NgModule, queue: Q
       }
       const change: Record<string, unknown> = { ...override[operation] };
       for (const key of Object.keys(change)) {
-        if (!(key in fields) || (kept && isModuleList(key))) {
+        if (!(key in fields) || (kept && index < applied && isModuleList(key))) {
           delete change[key];
         }
       }
       replay[operation] = change;
     }
-    replays.push(replay);
+    // TestBed can add, set or remove entries between build() and configuration.
+    if (lists && index >= applied) {
+      const selected = mocks ? selectedOverride(replay, mocks) : replay;
+      replays.push(selected, ...updateModuleLists(lists, replay, selected));
+    } else {
+      replays.push(replay);
+    }
   }
   return { lists, replays };
 };

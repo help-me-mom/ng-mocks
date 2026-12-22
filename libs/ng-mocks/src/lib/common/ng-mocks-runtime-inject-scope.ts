@@ -19,7 +19,7 @@ export interface DeclarationScope {
   nodeProviders: Set<object>;
   restorers: Array<() => void>;
   parameters: RootDependencyPolicies['constructorParameters'];
-  mockRoots: boolean;
+  observeNodeProviders: boolean;
   users: number;
   construction?: Construction;
   factoryOwner?: Construction;
@@ -30,7 +30,7 @@ export const createDeclarationScope = (): DeclarationScope => ({
   nodeProviders: new Set(),
   restorers: [],
   parameters: new Map(),
-  mockRoots: false,
+  observeNodeProviders: false,
   users: 0,
 });
 
@@ -58,6 +58,19 @@ const installNodeProviders = (scope: DeclarationScope, ...[view, node]: Paramete
     };
     scope.restorers.push(() => {
       entry.factory = original;
+    });
+  }
+};
+
+// A cached TView retains child factories, including those inside embedded templates.
+// Compile a fresh view for this injector and restore the original during teardown.
+export const resetDeclarationView = (declaration: unknown, scope: DeclarationScope): void => {
+  const definition = (declaration as { ɵcmp?: { tView: unknown } }).ɵcmp;
+  if (definition) {
+    const previous = definition.tView;
+    definition.tView = null;
+    scope.restorers.push(() => {
+      definition.tView = previous;
     });
   }
 };
@@ -99,7 +112,7 @@ export const installDeclaration = (declaration: any, scope: DeclarationScope): v
             }
           })
         : create();
-      if (scope.mockRoots && definition.providersResolver) {
+      if (scope.observeNodeProviders && definition.providersResolver) {
         installNodeProviders(scope, ...(args.slice(-2) as Parameters<typeof getPendingFactories>));
       }
       return instance;

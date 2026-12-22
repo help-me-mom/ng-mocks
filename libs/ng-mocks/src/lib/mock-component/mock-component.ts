@@ -75,7 +75,7 @@ const updateViews = (
   }
 
   const current: RenderedViews = new Map();
-  let position = 0;
+  const visible: EmbeddedViewRef<RenderContext>[] = [];
   for (let index = 0; index < templates.length; index += 1) {
     const template = templates[index];
     if (!(template instanceof TemplateRef)) {
@@ -95,8 +95,7 @@ const updateViews = (
       }
     }
     if (view) {
-      vcr.move(view, position);
-      position += 1;
+      visible.push(view);
     }
     entries.push(view);
     current.set(anchor, entries);
@@ -104,6 +103,16 @@ const updateViews = (
   for (const entries of previous.values()) {
     for (const view of entries) {
       view?.destroy();
+    }
+  }
+  // Removing stale views already shifts their siblings into place. A move
+  // would detach their DOM nodes and blur a focused editor.
+  for (let position = 0; position < visible.length; position += 1) {
+    const view = visible[position];
+    // View Engine wraps the view again on get(), but each context stays unique.
+    const currentView = vcr.get(position);
+    if (!currentView || !('context' in currentView) || currentView.context !== view.context) {
+      vcr.move(view, position);
     }
   }
   return current;
