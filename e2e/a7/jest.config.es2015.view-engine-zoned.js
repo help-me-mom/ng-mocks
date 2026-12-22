@@ -1,5 +1,7 @@
 module.exports = {
   preset: 'jest-preset-angular',
+  // The preset's jsdom 13 throws when blur() returns focus to the window.
+  testEnvironment: 'jsdom',
   maxWorkers: 1,
   setupFilesAfterEnv: ['<rootDir>/src/setup-jest.ts'],
   testURL: 'http://localhost',
