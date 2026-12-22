@@ -206,8 +206,8 @@ const replayMember = (
 };
 
 // Keep the API itself and all untouched members local to the child.
-const replayNested = (target: object, key: string | symbol, initial?: Member, edits?: Edits) => {
-  if (!initial?.nested) {
+const replayNested = (target: object, key: string | symbol, initial: Member, edits?: Edits) => {
+  if (!initial.nested) {
     return;
   }
   const local = Object.getOwnPropertyDescriptor(target, key);
@@ -219,8 +219,8 @@ const replayNested = (target: object, key: string | symbol, initial?: Member, ed
   const prototype = Object.getPrototypeOf(initial.value);
   const record = !prototype || isObjectPrototype(prototype);
   for (const name of getKeys(initial.value)) {
-    const descriptor = Object.getOwnPropertyDescriptor(initial.value, name);
-    if (!descriptor?.configurable) {
+    const descriptor = Object.getOwnPropertyDescriptor(initial.value, name)!;
+    if (!descriptor.configurable) {
       continue;
     }
     // Data fields on class instances can be private state, such as a Subject's subscribers.
@@ -312,7 +312,7 @@ export const replayPartialEdits = (
     if (descriptor.configurable && replayEdit(descriptor, initial.get(key), local, edits)) {
       copyStub(seed, target, key, descriptor);
     } else if (descriptor.configurable) {
-      replayNested(target, key, initial.get(key), edits);
+      replayNested(target, key, initial.get(key)!, edits);
       // Earlier callbacks own the child's initialized methods and accessor functions.
       if (!local || initial.get(key)!.initialized || !matches(local, baseline.get(key))) {
         for (const field of fields) {
@@ -363,8 +363,9 @@ export default (seed: object | undefined, target: object | undefined, original?:
     }
     const initial = original?.get(key);
     if (original && !replayMember(target, key, descriptor, initial, before)) {
-      if (initial?.nested) {
-        nested.set(key, initial);
+      // Only a member matching the original can skip replay.
+      if (initial!.nested) {
+        nested.set(key, initial!);
       }
       continue;
     }

@@ -107,9 +107,9 @@ const getModuleOverride = (original: NgModule, resolved: NgModule): NgModule | u
       if (key !== 'declarations' && before.length > after.length && ngMocksUniverse.isExcludedDef(entry.token)) {
         removed = true;
         if (key === 'imports') {
-          override.imports = resolved.imports ?? [];
+          override.imports = resolved.imports;
         } else {
-          override.exports = resolved.exports ?? [];
+          override.exports = resolved.exports;
         }
         continue;
       }

@@ -224,7 +224,7 @@ export const createResolveProvider = (resolutions: CoreDefStack<any, any>, chang
   if (ngModule) {
     resolutions.providerValues.set(ngModule, shared);
   }
-  return (input: unknown, view = false, omittedMulti?: Set<unknown>) =>
+  return (input: unknown, view?: boolean, omittedMulti?: Set<unknown>) =>
     helperMockService.resolveProvider(input, resolutions, change, shared, ngModule, view, omittedMulti);
 };
 

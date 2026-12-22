@@ -33,9 +33,9 @@ const rememberFallback = (spy: object, plan: Plan, key: string, value: unknown) 
   }
 };
 
-const readImplementation = (source: object, read: unknown) => {
+const readImplementation = (source: object, read: { call(receiver: object): unknown }) => {
   const fallback = plans.get(source)?.fallback;
-  return fallback ? fallback.implementation : typeof read === 'function' ? read.call(source) : undefined;
+  return fallback ? fallback.implementation : read.call(source);
 };
 
 const observePlan = (spy: object, methods: string[]): Plan => {

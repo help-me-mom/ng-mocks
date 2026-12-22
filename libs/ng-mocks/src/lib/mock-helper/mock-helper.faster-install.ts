@@ -121,9 +121,11 @@ const moduleSize = () => {
   );
 };
 
+const moduleProviders = () => getTestBedProviders() ?? [];
+
 const recordProviderChanges = (firstProvider: number, local: boolean) => {
   let changed = false;
-  const providers = getTestBedProviders() ?? [];
+  const providers = moduleProviders();
   for (let index = firstProvider; index < providers.length; index += 1) {
     if (!isChangeDetectionGroup(providers[index])) {
       changed = true;
@@ -164,7 +166,7 @@ const resetChangeDetection = () => {
     return;
   }
   global.delete('bullet:zoneless');
-  const providers = getTestBedProviders() ?? [];
+  const providers = moduleProviders();
   const scheduler = getTestBedInjector() && lastSchedulerProvider(providers);
   for (const group of groups) {
     for (let index = providers.length - 1; index >= 0; index -= 1) {
@@ -201,13 +203,14 @@ const configureTestingModule = (
 
     const { global } = ngMocksUniverse;
     const scope = global.get('bullet:stack:id');
+    const shared = scope?.shared;
     const render = isRenderModule(moduleDef);
     // Platform defaults can add providers even when the caller supplied only options.
     const registrations = !render && global.has('bullet') && changesDeferredModule(moduleDef);
     const reusable = render || registrations ? undefined : getDeferredReset();
     const native = registrations && startNativeChange();
     const compiling = global.get('builder:config')?.applyingCallbacks;
-    const local = !render && scope && !scope.shared && !compiling;
+    const local = !render && scope && !shared && !compiling;
     // Later beforeEach registrations still belong to the initial beforeAll setup.
     if (!global.has('bullet:customized')) {
       global.set('bullet:customized', global.get('bullet:stack:id'));
@@ -223,17 +226,17 @@ const configureTestingModule = (
         mockHelperFlushTestBed(true);
       }
       const size = native ? moduleSize() : 0;
-      const firstProvider = native || local ? (getTestBedProviders()?.length ?? 0) : 0;
+      const firstProvider = native || local ? moduleProviders().length : 0;
       const result = final.call(instance, moduleDef);
       const owner = global.get('bullet:customized');
       // Native beforeAll registrations remain in place when a child suite starts.
       // The first builder extends them without replacing a previous test module.
-      if (owner?.shared && (compiling || !scope?.shared)) {
+      if (owner?.shared && (compiling || !shared)) {
         owner.configured = true;
         // A nested beforeEach can compile a module on top of shared providers.
         // A cache hit keeps the scope that originally compiled it.
         if (compiling) {
-          owner.builderScope = scope?.shared ? undefined : scope;
+          owner.builderScope = shared ? undefined : scope;
         }
       }
       const changed = (native || local) && recordProviderChanges(firstProvider, local);

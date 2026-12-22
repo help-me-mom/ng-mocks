@@ -31,7 +31,6 @@ interface MetadataResolver {
 
 // View Engine resolves forward references when it compiles the testing module.
 // Read the cached recipes after overrides so each reference runs only once.
-/* istanbul ignore next: View Engine compatibility suites */
 export default (
   type: unknown,
   omitted: ReadonlySet<unknown>,

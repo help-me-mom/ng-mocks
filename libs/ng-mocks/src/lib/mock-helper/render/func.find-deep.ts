@@ -36,7 +36,10 @@ export const getTemplateContainers = (query: QueryList<ViewContainerRef>): Map<u
 // view providers first, which content queries cannot read.
 const countProviderValues = (container: ViewContainerRef, token: unknown) => {
   const node = getDebugNode(container.element.nativeElement);
-  const tokens = node?.providerTokens ?? [];
+  if (!node) {
+    return undefined;
+  }
+  const tokens = node.providerTokens;
   const ivy = getIvyDirectives(node);
   const index = tokens.indexOf(token, ivy?.viewProviderCount(tokens.length));
   if (index === -1) {
@@ -46,13 +49,14 @@ const countProviderValues = (container: ViewContainerRef, token: unknown) => {
   let value: unknown;
   if (ivy) {
     value = ivy.instance(ivy.node.directiveEnd - tokens.length + index);
-  } else if (node) {
+  } else {
     // View Engine stores the provider instance at its definition's index in the view.
     const injector = node.injector;
     const definition = getElementDefinition(injector);
     const entry = definition && getViewEngineProvider(definition, token, false);
     const { view } = injector as { view?: { nodes: Array<{ instance: unknown } | undefined> } };
-    value = entry && view?.nodes[entry.nodeIndex]?.instance;
+    const provider = entry && view && view.nodes[entry.nodeIndex];
+    value = provider?.instance;
   }
   return Array.isArray(value) ? flatten(value).length : 1;
 };

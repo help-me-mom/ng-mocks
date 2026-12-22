@@ -4,7 +4,7 @@ import { resolveForwardRef } from '../../common/func.extract-forward-ref';
 import ngMocksUniverse from '../../common/ng-mocks-universe';
 
 export const getProviderScope = (token: unknown) =>
-  resolveForwardRef(coreReflectProvidedIn(token), ngMocksUniverse.config.get('mockNgDefResolver')?.forwardRefs);
+  resolveForwardRef(coreReflectProvidedIn(token), ngMocksUniverse.config.get('mockNgDefResolver').forwardRefs);
 
 export default (provide: AnyDeclaration<unknown>): void => {
   if (ngMocksUniverse.touches.has(provide)) {

@@ -60,7 +60,8 @@ export default (
   const keepRoots = keepDef.has(NG_MOCKS_ROOT_PROVIDERS);
   // A field initializer can be the first consumer of a multi token omitted by a mocked module.
   const omittedMulti: ReadonlySet<unknown> | undefined = ngMocksUniverse.config.get('ngMocksMulti');
-  if (!environmentInitializer || (keepRoots && !policies && !omittedMulti?.size)) {
+  const hasOmittedMulti = !!omittedMulti?.size;
+  if (!environmentInitializer || (keepRoots && !policies && !hasOmittedMulti)) {
     return undefined;
   }
 
@@ -142,7 +143,7 @@ export default (
     }
   }
   // TestBed can supply the first class or factory after build().
-  if (!mockRoots && declarations.size === 0 && !omittedMulti?.size) {
+  if (!mockRoots && declarations.size === 0 && !hasOmittedMulti) {
     return undefined;
   }
 
@@ -157,7 +158,7 @@ export default (
       return noop;
     },
   };
-  if (mockRoots || omittedMulti?.size) {
+  if (mockRoots || hasOmittedMulti) {
     automaticRoots.set(initializer, 'initializer');
   }
   return initializer;

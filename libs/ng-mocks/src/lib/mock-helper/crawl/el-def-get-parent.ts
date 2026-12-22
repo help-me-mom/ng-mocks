@@ -19,7 +19,7 @@ const getVcr = (child: DebugNode): undefined | ViewContainerRef => {
   // View Engine stores the existing container directly on the element data.
   const ivy = getIvyDirectives(child);
   if (!ivy) {
-    return elDefGetNode(child)?.viewContainer;
+    return elDefGetNode(child).viewContainer;
   }
   const slot = ivy.view?.[ivy.node.index];
   return Array.isArray(slot) && slot[1] === true ? coreInjector(ViewContainerRef, child.injector) : undefined;
@@ -229,7 +229,8 @@ const isProjected = (node: DebugNode & { _debugContext?: { nodeDef?: ClassicNode
   };
   // View Engine gives text the enclosing element's injector, but the slot belongs to the text itself.
   const definition = node._debugContext?.nodeDef ?? elDef;
-  return (definition?.ngContentIndex ?? -1) >= 0 || Array.isArray(_tNode?.parent?.projection);
+  const host = _tNode && _tNode.parent;
+  return (definition?.ngContentIndex ?? -1) >= 0 || Array.isArray(host?.projection);
 };
 
 // Share the view scan only within one list of siblings. A later crawl can see new or moved views.

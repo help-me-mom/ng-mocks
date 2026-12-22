@@ -35,8 +35,8 @@ interface TemplateNode {
 
 const bindsBlur = (nodes: TemplateNode[], tags: Set<string>): boolean => {
   for (const node of nodes) {
-    if (node.name && tags.has(node.name)) {
-      for (const attr of node.attrs ?? []) {
+    if (node.name && tags.has(node.name) && node.attrs) {
+      for (const attr of node.attrs) {
         if (attr.name === '(blur)' || attr.name === 'on-blur') {
           return true;
         }
@@ -124,7 +124,8 @@ const reportsFieldTouch = (
 // Angular writes _pendingTouched on every callback, even after markAsTouched or
 // before submit. Observe just this event without clearing an earlier queued touch.
 const reportsTouch = (el: DebugElement, dispatch: () => void) => {
-  const control = getNgControl(el)?.control;
+  // A selected component accessor always comes from a local NgControl.
+  const control = getNgControl(el).control;
   const key = '_pendingTouched';
   let field = control && Object.getOwnPropertyDescriptor(control, key);
   if (!(control instanceof coreForm.FormControl) || (field && (!field.configurable || !field.writable))) {
