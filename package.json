@@ -290,7 +290,7 @@
     "@types/node": "26.6.12",
     "@typescript-eslint/eslint-plugin": "8.77.0",
     "@typescript-eslint/parser": "8.77.0",
-    "angular-eslint": "22.8.0",
+    "angular-eslint": "22.9.0",
     "core-js": "3.52.0",
     "coveralls": "3.1.1",
     "dts-bundle-generator": "10.0.0",

@@ -259,7 +259,13 @@ class DependencyComponent {
 }
 
 describe('performance:ng-mocks', () => {
-  const time = performance.now();
+  let time: number;
+
+  // Starting the timer during suite registration includes earlier Jasmine suites.
+  beforeAll(() => {
+    time = performance.now();
+  });
+
   beforeEach(async () => {
     const imports = [];
     for (let i = 0; i < 1000; i += 1) {
