@@ -243,6 +243,7 @@
   after a later provider registration. Use `ngMocks.flushTestBed()` before reading the added provider.
 - For mixed TestBed performance, compare the [existing benchmark](tests-e2e/src/performance/ng-mocks.spec.ts)
   before and after the change with `sh test.sh e2e`. Keep the workload and limits unchanged.
+  Start the timer in `beforeAll` to exclude other suites in the same Karma run.
   Check [binding reads](tests/mock-builder-cache/kept-bindings.spec.ts) and
   [wrapper order](tests/issue-15000/test.spec.ts) separately.
 - For [external resources](tests/issue-15004/resources.spec.ts), configure an unresolved JIT component before
