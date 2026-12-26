@@ -324,7 +324,7 @@
     "puppeteer": "26.3.0",
     "rxjs": "7.8.2",
     "semantic-release": "26.0.3",
-    "ts-loader": "9.6.2",
+    "ts-loader": "10.0.0",
     "ts-node": "10.9.2",
     "tsconfig-paths-webpack-plugin": "4.2.0",
     "tslib": "2.9.1",
